@@ -97,9 +97,10 @@ function validateFileSyntax(fullPath, relFile) {
 }
 
 async function generateEvolutionPatch(prompt, relFile, fileContent, apiKey) {
-  const snippet = fileContent.length > 42000
-    ? `${fileContent.slice(0, 18000)}\n/* ... middle truncated ... */\n${fileContent.slice(-22000)}`
-    : fileContent;
+  const normalized = fileContent.replace(/\r\n/g, "\n");
+  const snippet = normalized.length > 140000
+    ? `${normalized.slice(0, 70000)}\n/* ... middle truncated ... */\n${normalized.slice(-65000)}`
+    : normalized;
 
   const sysPrompt = `أنت محرك التطوير الذاتي (Self-Evolution Engine) لمنظومة المهندس محمود قطب وMr. Joker CRM.
 مهمتك: تحليل طلب التطوير وإرجاع تعديل جراحي دقيق جداً (find & replace) على الملف المستهدف.
@@ -309,7 +310,12 @@ export default async function handler(req, res) {
       }
     }
 
-    if (!originalContent.includes(find)) {
+    const usesCrlf = originalContent.includes("\r\n");
+    const normOrig = originalContent.replace(/\r\n/g, "\n");
+    const normFind = find.replace(/\r\n/g, "\n");
+    const normReplace = replace.replace(/\r\n/g, "\n");
+
+    if (!normOrig.includes(normFind)) {
       steps[1].status = "failed";
       steps[1].detail = "لم يطابق الباتش النص الموجود حرفياً في الملف";
       return finish(422, { ok: false, error: "التعديل المقترح لم يطابق السطر المطلوب حرفياً — جرب توضيح البرومبت أكتر." });
@@ -323,7 +329,8 @@ export default async function handler(req, res) {
     steps[2].status = "in_progress";
     sendEvent({ type: "steps", steps });
 
-    const updatedContent = originalContent.replace(find, replace);
+    const normUpdated = normOrig.replace(normFind, normReplace);
+    const updatedContent = usesCrlf ? normUpdated.replace(/\n/g, "\r\n") : normUpdated;
 
     if (writable) {
       fs.writeFileSync(fullPath, updatedContent, "utf8");
