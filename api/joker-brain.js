@@ -286,8 +286,10 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      deepseekConfigured: Boolean(process.env.DEEPSEEK_API_KEY),
       model: "gemini-3.5-flash-lite",
-      version: "v3.1-master-kb",
+      mathModel: process.env.DEEPSEEK_API_KEY ? "deepseek-chat" : "gemini-3.5-flash-lite",
+      version: "v3.2-master-kb-deepseek",
     });
   }
 
@@ -326,6 +328,58 @@ export default async function handler(req, res) {
         ],
       },
     ];
+
+    const deepseekKey = process.env.DEEPSEEK_API_KEY;
+    const isMathOrEquationsQuery = /(معادل|حساب|احسب|أرقام|ارقام|نسبة|ربح|تكلفة|عائد|roi|cac|clv|mrr|arr|aov|فولت|أمبير|أوم|مقاومة|بطارية|كفاءة|نقطة تعادل|هامش|ميزانية|تسعير|جدوى|تحليل مالي)/i.test(message);
+
+    // 0) DeepSeek Engine (متخصص للأرقام والمعادلات المالية والهندسية الدقيقة عند توفر المفتاح)
+    if (deepseekKey && isMathOrEquationsQuery) {
+      const dsController = new AbortController();
+      const dsTimer = setTimeout(() => dsController.abort(), 14000);
+      try {
+        const dsRes = await fetch("https://api.deepseek.com/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${deepseekKey}`,
+          },
+          body: JSON.stringify({
+            model: "deepseek-chat",
+            temperature: 0.35,
+            max_tokens: 900,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: SYSTEM_INSTRUCTION + customRulesBlock },
+              ...history.map((h) => ({
+                role: h.role === "model" ? "assistant" : "user",
+                content: String(h.text || ""),
+              })),
+              {
+                role: "user",
+                content: `بيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nأمر أو سؤال أرقام ومعادلات من المهندس محمود الآن (احسبها بدقة هندسية ومالية عالية ورد بالعامية المصرية): ${message}`,
+              },
+            ],
+          }),
+          signal: dsController.signal,
+        });
+        clearTimeout(dsTimer);
+        if (dsRes.ok) {
+          const dsJson = await dsRes.json();
+          const rawDs = String(dsJson?.choices?.[0]?.message?.content || "").trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+          const parsedDs = JSON.parse(rawDs);
+          if (parsedDs && parsedDs.reply) {
+            return res.status(200).json({
+              ok: true,
+              mode: "deepseek-chat",
+              reply: parsedDs.reply,
+              action: parsedDs.action || { type: "none", target: "" },
+            });
+          }
+        }
+      } catch (_) {
+        clearTimeout(dsTimer);
+      }
+    }
 
     const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
     let lastStatus = 500;
