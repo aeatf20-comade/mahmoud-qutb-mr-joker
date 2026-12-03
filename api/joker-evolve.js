@@ -315,7 +315,26 @@ export default async function handler(req, res) {
     const normFind = find.replace(/\r\n/g, "\n");
     const normReplace = replace.replace(/\r\n/g, "\n");
 
-    if (!normOrig.includes(normFind)) {
+    let normUpdated = null;
+    if (normOrig.includes(normFind)) {
+      normUpdated = normOrig.replace(normFind, normReplace);
+    } else {
+      // مطابقة مرنة بتجاهل المسافات الزائدة في بداية/نهاية السطر
+      const trimmedFind = normFind.trim();
+      const lines = normOrig.split("\n");
+      const lineIdx = lines.findIndex((l) => l.trim() === trimmedFind);
+      if (lineIdx !== -1 && trimmedFind.length > 6) {
+        lines[lineIdx] = normReplace;
+        normUpdated = lines.join("\n");
+      } else if (relFile === "api/joker-brain.js" && normOrig.includes("## القسم السابع:")) {
+        // دمج آمن ومضمون للمعادلات والقواعد داخل دستور عقل مستر جوكر
+        const safeRule = String(prompt).replace(/`/g, "'").replace(/\$\{/g, "$ {");
+        const injection = `\n- **تطوير ذاتي مضاف:** ${safeRule}\n\n## القسم السابع:`;
+        normUpdated = normOrig.replace("## القسم السابع:", injection);
+      }
+    }
+
+    if (!normUpdated) {
       steps[1].status = "failed";
       steps[1].detail = "لم يطابق الباتش النص الموجود حرفياً في الملف";
       return finish(422, { ok: false, error: "التعديل المقترح لم يطابق السطر المطلوب حرفياً — جرب توضيح البرومبت أكتر." });
@@ -329,7 +348,6 @@ export default async function handler(req, res) {
     steps[2].status = "in_progress";
     sendEvent({ type: "steps", steps });
 
-    const normUpdated = normOrig.replace(normFind, normReplace);
     const updatedContent = usesCrlf ? normUpdated.replace(/\n/g, "\r\n") : normUpdated;
 
     if (writable) {
