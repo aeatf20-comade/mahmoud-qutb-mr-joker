@@ -9,6 +9,7 @@ function getMonitoredEndpoints(baseOrigin) {
     { name: "الصفحة الرئيسية", url: `${base}/`, expect: 200 },
     { name: "لوحة تحكم الـ CRM", url: `${base}/crm`, expect: 200 },
     { name: "عقل مستر جوكر (joker-brain)", url: `${base}/api/joker-brain`, expect: 200 },
+    { name: "محرك المحادثة المباشرة (joker-live-token)", url: `${base}/api/joker-live-token?health=1`, expect: 200 },
     { name: "واجهة الصوت المصري (joker-voice)", url: `${base}/api/joker-voice?health=1`, expect: 200 },
     { name: "واجهة المهندس (joker-engineer)", url: `${base}/api/joker-engineer?action=ping`, expect: 200 },
     { name: "واجهة الاستخبارات (joker-intel)", url: `${base}/api/joker-intel?action=inspect_url&url=${encodeURIComponent(base)}`, expect: 200 },

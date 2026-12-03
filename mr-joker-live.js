@@ -581,6 +581,13 @@
 
     if (isVoiceMuted) return;
 
+    // لو المحادثة الحية Gemini 3.8 Live شغالة: مستر جوكر بيتكلم بصوته الحي بالفعل،
+    // فممنوع تشغيل الصوت القديم فوقه (منع تداخل صوتين أو قطع الصوت الحي)
+    if (liveSetupComplete && liveWs && liveWs.readyState === WebSocket.OPEN) {
+      setStatusPill(`💬 ${clean.slice(0, 54)}`, "idle");
+      return;
+    }
+
     stopAllJokerAudio();
     clearTimeout(micRestartTimer);
     const myTurnId = ++speechTurnCounter;
@@ -1091,8 +1098,16 @@ create table if not exists public.projects (
       await speakSingleEgyptianVoice(
         `تم التنفيذ يا بشمهندس! بنيت لك ${data.title} كامل بالواجهة وقاعدة البيانات والـ API، والمعاينة الحية وملفات التحميل قدامك دلوقتي، وسجلته في الأوبريشن!`
       );
+      return {
+        ok: true,
+        title: data.title,
+        summary: data.summary,
+        filesCount: Array.isArray(data.files) ? data.files.length : 0,
+        engine: data.engine || "gemini-free",
+      };
     } catch (_) {
       await speakSingleEgyptianVoice("تعذر الاتصال بمحرك البناء حالياً، تأكد من الشبكة وجرب تاني يا هندسة.");
+      return { ok: false, error: "تعذر الاتصال بمحرك البناء" };
     }
   }
 
@@ -1133,8 +1148,10 @@ create table if not exists public.projects (
       } else {
         await speakSingleEgyptianVoice(`رصدت ${data.alarms?.length || 1} مشكلة في النظام يا بشمهندس! عرضت لك التشخيص والحل على الشاشة، وجهزت لك رابط إبلاغ واتساب.`);
       }
+      return data;
     } catch (_) {
       await speakSingleEgyptianVoice("حصل خطأ أثناء فحص الأنظمة، جرب تاني يا هندسة.");
+      return { ok: false, error: "حصل خطأ أثناء فحص الأنظمة" };
     }
   }
 
@@ -2562,6 +2579,9 @@ create table if not exists public.projects (
   let liveNextPlayTime = 0;
   let liveActiveSources = [];
   let liveSpeakingResetTimer = null;
+  let liveFailCount = 0;
+  let liveInputBuf = "";
+  let liveOutputBuf = "";
 
   function arrayBufferToBase64(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -2721,7 +2741,6 @@ create table if not exists public.projects (
             name: "get_live_crm_status",
             description: "قراءة الأعداد والبيانات الحقيقية اللحظية من لوحة التحكم وقاعدة بيانات Supabase (إجمالي العملاء، المشاريع، التذاكر، التاب المفتوح).",
             behavior: "NON_BLOCKING",
-            parameters: { type: "OBJECT", properties: {} },
           },
           {
             name: "switch_crm_tab",
@@ -2814,7 +2833,6 @@ create table if not exists public.projects (
             name: "run_system_health_check",
             description: "فحص حي لجميع الـ APIs والسيرفرات وقاعدة بيانات Supabase وعرض النتيجة في غرفة المراقبة.",
             behavior: "NON_BLOCKING",
-            parameters: { type: "OBJECT", properties: {} },
           },
           {
             name: "open_meeting_room",
@@ -2831,7 +2849,6 @@ create table if not exists public.projects (
             name: "generate_executive_pdf",
             description: "إنشاء وتحميل تقرير PDF تنفيذي شامل بالبيانات الحية من الـ CRM.",
             behavior: "NON_BLOCKING",
-            parameters: { type: "OBJECT", properties: {} },
           },
           {
             name: "show_interactive_board",
@@ -2884,6 +2901,13 @@ create table if not exists public.projects (
           crmRestCall("projects", "GET", null, "?select=project_name,client_name,stage,progress&order=created_at.desc&limit=10"),
           crmRestCall("support_tickets", "GET", null, "?select=subject,status,client_name&order=created_at.desc&limit=10"),
         ]);
+        if (!lRes.ok || !pRes.ok || !tRes.ok) {
+          return {
+            ok: false,
+            error: "تعذرت قراءة قاعدة البيانات حالياً (غالباً تحتاج تسجيل دخول في الـ CRM). لا تذكر أي أرقام غير مؤكدة.",
+            statuses: [lRes.status, pRes.status, tRes.status],
+          };
+        }
         const leads = Array.isArray(lRes.data) ? lRes.data : [];
         const projects = Array.isArray(pRes.data) ? pRes.data : [];
         const tickets = Array.isArray(tRes.data) ? tRes.data : [];
@@ -2940,6 +2964,7 @@ create table if not exists public.projects (
           whatsapp_number: phone || "غير محدد",
           service_type: industry,
           project_description: projectName || notes || industry,
+          مشروع_وصف: projectName || notes || industry,
           assigned_to: "مستر جوكر",
           status: projectName ? "won" : "new",
           deal_value: dealValue,
@@ -2950,6 +2975,8 @@ create table if not exists public.projects (
           pRes = await crmRestCall("projects", "POST", {
             project_name: projectName,
             client_name: clientName,
+            client_whatsapp: phone,
+            service_type: industry,
             assigned_to: "مستر جوكر",
             stage: "in_progress",
             progress: 10,
@@ -2964,7 +2991,7 @@ create table if not exists public.projects (
       if (name === "create_support_ticket") {
         const tRes = await crmRestCall("support_tickets", "POST", {
           client_name: String(args.clientName || "عميل").trim(),
-          whatsapp_number: String(args.phone || "").trim(),
+          client_whatsapp: String(args.phone || "").trim(),
           subject: String(args.subject || "طلب دعم فني").trim(),
           priority: "high",
           status: "open",
@@ -2977,28 +3004,24 @@ create table if not exists public.projects (
 
       if (name === "build_software_project") {
         const prompt = String(args.prompt || "موقع ونظام CRM متكامل").trim();
-        runLiveEngineerBuild(prompt, undefined, {
+        const buildRes = await runLiveEngineerBuild(prompt, undefined, {
           industry: String(args.industry || ""),
           clientName: String(args.clientName || ""),
           silentVoice: true,
-        }).catch(() => { });
-        return { ok: true, status: "started_building", prompt };
+        });
+        return buildRes || { ok: true, prompt };
       }
 
       if (name === "inspect_website_url") {
         const rawU = String(args.url || "").trim();
         const u = rawU.startsWith("http") ? rawU : `https://${rawU}`;
-        inspectExternalLandingPage(u).catch(() => { });
-        return { ok: true, inspecting: u };
+        await inspectExternalLandingPage(u);
+        return { ok: true, inspected: u };
       }
 
       if (name === "run_system_health_check") {
-        const res = await fetchWithTimeout(`${API_BASE}/api/joker-monitor`, { method: "GET" }, 10000);
-        const data = await res.json().catch(() => ({}));
-        if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
-          window.switchTab("engineer");
-        }
-        return { ok: true, monitor: data };
+        const monData = await runLiveSystemMonitor();
+        return { ok: Boolean(monData?.ok !== false), summary: monData?.summary || "", overallHealth: monData?.overallHealth || "" };
       }
 
       if (name === "open_meeting_room") {
@@ -3094,6 +3117,13 @@ create table if not exists public.projects (
     liveMicProcessor.onaudioprocess = (ev) => {
       if (!liveWs || liveWs.readyState !== WebSocket.OPEN || !liveSetupComplete || isVoiceMuted) return;
       const inputData = ev.inputBuffer.getChannelData(0);
+      // حماية من الصدى: أثناء كلام مستر جوكر لا نرسل إلا صوت بشري واضح (مقاطعة) حتى لا يرد على صوته من السماعة
+      if (isJokerSpeaking) {
+        let sumSq = 0;
+        for (let i = 0; i < inputData.length; i++) sumSq += inputData[i] * inputData[i];
+        const rms = Math.sqrt(sumSq / inputData.length);
+        if (rms < 0.06) return;
+      }
       const pcm16 = downsampleTo16kInt16(inputData, inputSampleRate);
       const b64 = arrayBufferToBase64(pcm16.buffer);
       try {
@@ -3185,6 +3215,8 @@ create table if not exists public.projects (
               parts: [{ text: buildLiveSystemInstruction() }],
             },
             tools: getLiveToolDeclarations(),
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
             contextWindowCompression: { slidingWindow: {} },
             sessionResumption: liveSessionResumptionHandle ? { handle: liveSessionResumptionHandle } : {},
           },
@@ -3203,6 +3235,7 @@ create table if not exists public.projects (
           if (msg.setupComplete) {
             liveSetupComplete = true;
             liveConnecting = false;
+            liveFailCount = 0;
             voiceState = "LISTENING";
             updateCharacterVisualState();
             setStatusPill("🟢 متصل مباشر — اتكلم بحرية", "listening");
@@ -3225,6 +3258,24 @@ create table if not exists public.projects (
           if (content) {
             if (content.interrupted === true) {
               stopLiveAudioPlayback();
+            }
+            // عرض ما فهمه مستر جوكر من كلامك وما يقوله (في الشريط الصغير فقط + حفظه في السجل)
+            if (content.inputTranscription?.text) {
+              liveInputBuf += content.inputTranscription.text;
+              setStatusPill(`👂 ${liveInputBuf.trim().slice(-54)}`, "listening");
+            }
+            if (content.outputTranscription?.text) {
+              if (liveInputBuf.trim()) {
+                pushJokerChat("user", liveInputBuf.trim());
+                liveInputBuf = "";
+              }
+              liveOutputBuf += content.outputTranscription.text;
+            }
+            if (content.turnComplete || content.interrupted) {
+              if (liveInputBuf.trim()) pushJokerChat("user", liveInputBuf.trim());
+              if (liveOutputBuf.trim()) pushJokerChat("model", liveOutputBuf.trim());
+              liveInputBuf = "";
+              liveOutputBuf = "";
             }
             if (content.modelTurn?.parts) {
               for (const part of content.modelTurn.parts) {
@@ -3261,13 +3312,25 @@ create table if not exists public.projects (
         liveConnecting = false;
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         const wasCurrent = liveWs === ws;
+        const hadSetup = liveSetupComplete;
         liveConnecting = false;
         liveSetupComplete = false;
         if (wasCurrent) liveWs = null;
         stopLiveAudioPlayback();
         updateCharacterVisualState();
+        if (!hadSetup) {
+          liveFailCount++;
+          try { console.warn("[Mr.Joker Live] closed before setup:", ev?.code, ev?.reason); } catch (_) { }
+          // بعد 3 محاولات فاشلة متتالية نتحول للمحرك الاحتياطي بدل استنزاف الحصة في حلقة لا نهائية
+          if (liveFailCount >= 3) {
+            stopLiveMicStreaming();
+            setStatusPill("🎙️ بسمعك (وضع احتياطي)...", "listening");
+            startGeminiSttRecording(true);
+            return;
+          }
+        }
         if (isLiveConversation && !isVoiceMuted) {
           setStatusPill("🔄 جاري إعادة الاتصال المباشر...", "thinking");
           clearTimeout(liveReconnectTimer);
@@ -3721,8 +3784,8 @@ create table if not exists public.projects (
     if (keepLive) isLiveConversation = true;
     clearTimeout(micRestartTimer);
     if (isVoiceMuted) return;
-    // الأولوية الدائمة لمحرك المحادثة البشرية الحية المباشرة Gemini 3.8 Live (صوت لصوت فوري بدون تسجيل نصوص)
-    if (typeof WebSocket !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    // الأولوية الدائمة لمحرك المحادثة البشرية الحية المباشرة Gemini 3.8 Live (طالما لم يفشل 3 مرات متتالية)
+    if (liveFailCount < 3 && typeof WebSocket !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       startGemini38LiveSession();
       return;
     }
@@ -3847,6 +3910,7 @@ create table if not exists public.projects (
 
     if (micBtn) {
       micBtn.addEventListener("click", () => {
+        liveFailCount = 0;
         if (isJokerSpeaking) {
           stopAllJokerAudio();
           isVoiceMuted = false;
@@ -3885,6 +3949,7 @@ create table if not exists public.projects (
           stopAllJokerAudio();
           stopVoiceListening();
         } else {
+          liveFailCount = 0;
           isLiveConversation = true;
           updateCharacterVisualState();
           startVoiceListening(true);
