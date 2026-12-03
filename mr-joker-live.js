@@ -1282,7 +1282,7 @@ create table if not exists public.projects (
         if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
           extLink.href = `https://meet.jit.si/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
         }
-        const targetTab = ["errors", "formulas", "projects", "design"].includes(target) ? target : "formulas";
+        const targetTab = ["errors", "formulas", "projects", "design", "evolve_formulas"].includes(target) ? target : "formulas";
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
         loadMeetingDashboardData().then(() => renderMeetingTab(targetTab)).catch(() => {});
         speakAsync(fallbackReply || "عرضتها لك قدامك على الداشبورد التفاعلي حالاً يا بشمهندس محمود، إيه رأيك فيها؟");
@@ -1424,7 +1424,11 @@ create table if not exists public.projects (
       await executeBrainAction({ type: "generate_pdf", target: "" }, "بجهّزلك التقرير التنفيذي وهنزله فوراً يا هندسة.");
       return true;
     }
-    if (/(افتح محادثة التعديل|محادثة التعديل|عايز أضيف معادلات|عايز اضيف معادلات|أضف معادلات|اضف معادلات|تعديل ذاتي)/i.test(clean)) {
+    if (/(افتح تابة المعادلات|تابة المعادلات|عايز أضيف معادلات|عايز اضيف معادلات|أضف معادلات|اضف معادلات|إضافة معادلات)/i.test(clean)) {
+      await executeBrainAction({ type: "show_board", target: "evolve_formulas" }, "فتحتلك صندوق إضافة المعادلات والتطوير الذاتي داخل قاعة الاجتماع فوراً يا هندسة، الصق معادلاتك واضغط احفظ وعدّل نفسك.");
+      return true;
+    }
+    if (/(افتح محادثة التعديل|محادثة التعديل|تعديل ذاتي)/i.test(clean)) {
       await executeBrainAction({ type: "open_self_patch", target: "" }, "فتحتلك نافذة إضافة المعادلات والتعديل الذاتي قدامك يا هندسة، اكتب أو الصق معادلاتك واضغط نفّذ وعدّل نفسك.");
       return true;
     }
@@ -2196,7 +2200,7 @@ create table if not exists public.projects (
       }
       .joker-meet-side {
         background: rgba(10,19,36,0.92); border: 1px solid rgba(168,85,247,0.32);
-        border-radius: 18px; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+        border-radius: 18px; padding: 14px 14px 250px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
       }
       .joker-meet-kpi-grid {
         display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px;
@@ -2247,6 +2251,7 @@ create table if not exists public.projects (
         <button type="button" class="joker-meet-tab" data-mtab="formulas">📐 المعادلات والحسابات الحية</button>
         <button type="button" class="joker-meet-tab" data-mtab="projects">⚙️ المشاريع والعملاء</button>
         <button type="button" class="joker-meet-tab" data-mtab="design">🎨 الشكل والتصميم المقترح</button>
+        <button type="button" class="joker-meet-tab" data-mtab="evolve_formulas" style="border-color:rgba(34,197,94,0.55);color:#86efac;">🧬 إضافة معادلات وتطوير ذاتي</button>
       </div>
 
       <div class="joker-meet-body">
@@ -2255,14 +2260,14 @@ create table if not exists public.projects (
         </div>
 
         <aside class="joker-meet-side">
-          <strong style="color:#c084fc;font-size:0.9rem;">📋 أجندة ونقاط الاجتماع الحية</strong>
-          <div id="jokerMeetAgendaBox" style="display:grid;gap:7px;font-size:0.8rem;color:#cbd5e1;"></div>
-          <strong style="color:#22d3ee;font-size:0.85rem;margin-top:6px;">⚡ أمر سريع لمستر جوكر أثناء الاجتماع</strong>
+          <strong style="color:#22d3ee;font-size:0.86rem;">⚡ أمر سريع لمستر جوكر أثناء الاجتماع</strong>
           <form id="jokerMeetQuickForm" style="display:flex;gap:6px;">
             <input type="text" id="jokerMeetQuickInput" class="joker-comm-input" placeholder="مثال: ابني نموذج لمتجر إلكتروني أو احسب ROI..." />
             <button type="submit" class="joker-comm-send">نفّذ</button>
           </form>
-          <div id="jokerMeetNotesLog" style="flex:1;overflow-y:auto;display:grid;gap:6px;font-size:0.78rem;color:#94a3b8;"></div>
+          <strong style="color:#c084fc;font-size:0.9rem;margin-top:4px;">📋 أجندة ونقاط الاجتماع الحية</strong>
+          <div id="jokerMeetAgendaBox" style="display:grid;gap:7px;font-size:0.8rem;color:#cbd5e1;"></div>
+          <div id="jokerMeetNotesLog" style="flex:1;overflow-y:auto;display:grid;gap:6px;font-size:0.78rem;color:#94a3b8;padding-bottom:24px;"></div>
         </aside>
       </div>
     `;
@@ -2354,10 +2359,114 @@ create table if not exists public.projects (
     }
   }
 
+  function buildBoardroomEquationsCardHTML() {
+    const savedRules = getTrainingNotes();
+    const listHtml = savedRules.length
+      ? savedRules.map((r, i) => `
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:10px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.32);font-size:0.8rem;color:#e2e8f0;">
+            <span style="white-space:pre-wrap;word-break:break-word;">📐 ${String(r).replace(/</g, "&lt;")}</span>
+            <button type="button" data-meet-del-eq="${i}" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:900;font-size:0.9rem;flex-shrink:0;" title="حذف">✕</button>
+          </div>
+        `).join("")
+      : '<div style="font-size:0.79rem;color:#94a3b8;padding:6px 2px;">لم يتم حفظ معادلات مخصصة بعد — الصق أي معادلات فوق واضغط «💾 احفظ المعادلات وعدّل نفسك الآن».</div>';
+
+    return `
+      <div style="background:linear-gradient(145deg,rgba(7,24,42,0.96),rgba(12,23,42,0.95));border:1.5px solid rgba(34,197,94,0.5);border-radius:16px;padding:16px;display:grid;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,0.4);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:0.96rem;color:#86efac;">📝 الصق معادلاتك أو أوامر التطوير هنا (Copy / Paste)</strong>
+          <span style="font-size:0.74rem;color:#67e8f9;font-weight:800;">🔒 Self-Patch آمن (بدون لمس joker-voice.js)</span>
+        </div>
+        <textarea id="jokerMeetEqInput" rows="4" style="width:100%;padding:11px 13px;border-radius:12px;background:#050b16;color:#f8fafc;border:1px solid rgba(34,211,238,0.42);font-family:inherit;font-size:0.88rem;line-height:1.65;outline:none;resize:vertical;" placeholder="الصق هنا أي معادلات مالية، هندسية، معادلات تسعير، أو برومبت تطوير ذاتي لمستر جوكر..."></textarea>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span id="jokerMeetEqHint" style="font-size:0.76rem;color:#94a3b8;">يأخذ نسخة احتياطية + يدمجها في api/joker-brain.js + يفحص بـ node --check تلقائياً</span>
+          <button type="button" id="jokerMeetEqSaveBtn" style="padding:9px 20px;border-radius:11px;border:none;cursor:pointer;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;font-size:0.88rem;">💾 احفظ المعادلات وعدّل نفسك الآن</button>
+        </div>
+        <div id="jokerMeetEqStatus"></div>
+        <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:10px;display:grid;gap:6px;">
+          <strong style="font-size:0.84rem;color:#67e8f9;">✅ المعادلات والقواعد المحفوظة حالياً في عقل مستر جوكر (${savedRules.length}):</strong>
+          <div id="jokerMeetSavedEqList" style="display:grid;gap:6px;max-height:160px;overflow-y:auto;">${listHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindBoardroomEquationsCard(currentTabName) {
+    const saveBtn = document.getElementById("jokerMeetEqSaveBtn");
+    const inp = document.getElementById("jokerMeetEqInput");
+    const statusEl = document.getElementById("jokerMeetEqStatus");
+    const listBox = document.getElementById("jokerMeetSavedEqList");
+
+    if (listBox) {
+      listBox.querySelectorAll("[data-meet-del-eq]").forEach((b) => {
+        b.onclick = () => {
+          removeTrainingNote(Number(b.getAttribute("data-meet-del-eq")));
+          renderMeetingTab(currentTabName);
+        };
+      });
+    }
+
+    if (saveBtn && inp) {
+      saveBtn.onclick = async () => {
+        const eqText = inp.value.trim();
+        if (!eqText) {
+          if (statusEl) statusEl.innerHTML = '<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">✍️ الصق معادلة أو برومبت تطوير الأول يا هندسة.</div>';
+          return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = "⏳ جاري النسخ الاحتياطي ودمج المعادلات في العقل...";
+        if (statusEl) statusEl.innerHTML = '<div style="padding:8px 11px;border-radius:10px;background:rgba(34,211,238,0.14);border:1px solid #22d3ee;color:#a5f3fc;font-size:0.82rem;">🔄 جاري حفظ نسخة أمان ودمج المعادلات في api/joker-brain.js وفحص الكود...</div>';
+
+        try {
+          const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: eqText, targetFile: "api/joker-brain.js", stream: false }),
+          });
+          const data = await resp.json().catch(() => ({ ok: false, error: "تعذر قراءة رد السيرفر" }));
+
+          if (!resp.ok || !data.ok) {
+            if (statusEl) statusEl.innerHTML = `<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">❌ ${String(data.error || "تعذر الحفظ").replace(/</g, "&lt;")}${data.rolledBack ? " (تم الاسترجاع التلقائي Auto-Rollback)" : ""}</div>`;
+            speakSingleEgyptianVoice(data.rolledBack ? "لقيت خطأ أثناء فحص الكود ورجعت تلقائياً للنسخة السليمة." : "مقدرتش أحفظ المعادلة دي، راجعها وجرب تاني يا هندسة.");
+            return;
+          }
+
+          // حفظ دائم في قواعد العقل لتعمل فوراً في كل سؤال واجتماع
+          addTrainingNote(eqText.slice(0, 360));
+          inp.value = "";
+          renderMeetingTab(currentTabName);
+
+          const freshStatus = document.getElementById("jokerMeetEqStatus");
+          if (freshStatus) {
+            freshStatus.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:rgba(34,197,94,0.16);border:1px solid #22c55e;color:#bbf7d0;font-size:0.83rem;">
+              <strong>✅ تم حفظ المعادلات وتعديل عقل مستر جوكر بنجاح!</strong><br/>
+              <span style="font-size:0.78rem;color:#a5f3fc;">${String(data.summaryAr || "").replace(/</g, "&lt;")}${data.backupPath ? ` • نسخة أمان: <code>${data.backupPath}</code>` : ""}</span>
+            </div>`;
+          }
+          await speakSingleEgyptianVoice("تم يا بشمهندس محمود! حفظت المعادلات في عقلي وعدّلت نفسي وبقيت شغال بيها فوراً في كل حساباتنا واجتماعاتنا.");
+        } catch (err) {
+          if (statusEl) statusEl.innerHTML = `<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">❌ ${String(err?.message || "خطأ في الاتصال").replace(/</g, "&lt;")}</div>`;
+        } finally {
+          const freshBtn = document.getElementById("jokerMeetEqSaveBtn");
+          if (freshBtn) { freshBtn.disabled = false; freshBtn.textContent = "💾 احفظ المعادلات وعدّل نفسك الآن"; }
+        }
+      };
+    }
+  }
+
   function renderMeetingTab(tabName) {
     const main = document.getElementById("jokerMeetMainPane");
     const d = lastMeetingReportData;
     if (!main || !d) return;
+
+    if (tabName === "evolve_formulas") {
+      main.innerHTML = `
+        <h3 style="font-size:1rem;color:#86efac;">🧬 إضافة معادلات وتطوير ذاتي لعقل مستر جوكر</h3>
+        ${buildBoardroomEquationsCardHTML()}
+      `;
+      bindBoardroomEquationsCard("evolve_formulas");
+      setTimeout(() => document.getElementById("jokerMeetEqInput")?.focus(), 50);
+      return;
+    }
 
     if (tabName === "errors") {
       main.innerHTML = `
@@ -2386,6 +2495,7 @@ create table if not exists public.projects (
 
     if (tabName === "formulas") {
       main.innerHTML = `
+        ${buildBoardroomEquationsCardHTML()}
         <div class="joker-meet-kpi-grid">
           <div class="joker-meet-kpi"><span>معدل التحويل (Conversion)</span><strong>${d.convRate}%</strong></div>
           <div class="joker-meet-kpi"><span>متوسط الصفقة (ADV)</span><strong style="color:#4ade80;">${d.avgDeal} ج.م</strong></div>
@@ -2423,6 +2533,7 @@ create table if not exists public.projects (
           </div>
         </div>
       `;
+      bindBoardroomEquationsCard("formulas");
       const calcBtn = document.getElementById("calcRoiBtn");
       if (calcBtn) {
         calcBtn.onclick = () => {
