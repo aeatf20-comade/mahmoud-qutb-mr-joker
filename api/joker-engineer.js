@@ -349,7 +349,7 @@ function diagnoseTechnicalIssue(issueText) {
       fixSteps: [
         "استدعاء audioContext.resume() مباشرة عند أول تفاعل للمستخدم.",
         "تفعيل قناة صوتية موحدة توقف أي صوت قديم فوراً قبل تشغيل الصوت الجديد.",
-        "إضافة مسار Fallback تلقائي (Edge TTS -> Voice Backup -> Browser SpeechSynthesis).",
+        "إضافة مسار Fallback مجاني موحد عبر /api/joker-voice (Gemini 3.8 Studio Egyptian -> Edge ar-EG-ShakirNeural).",
       ],
       patchCode: `if (audioCtx && audioCtx.state === "suspended") await audioCtx.resume();`,
     };

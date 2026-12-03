@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ============================================================================
  * 🃏 MR. JOKER — Autonomous Human Executive, Market Analyst & Systems Architect
  * منظومة المهندس محمود قطب (Mahmoud Qutb — Systems Developer)
@@ -19,6 +19,7 @@
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
 
   const isCrmPage = /crm\.html|\/crm/i.test(location.pathname);
+  const isLandingPage = /landing\.html|\/landing/i.test(location.pathname);
   const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
   const API_BASE = location.protocol === "file:" ? CLOUD_ORIGIN : "";
   const SITE_ORIGIN = location.protocol === "file:" ? CLOUD_ORIGIN : location.origin;
@@ -28,9 +29,23 @@
   const VOICE_PRESET_KEY = "mq_joker_voice_preset";
   const VOICE_STYLE_KEY = "mq_joker_voice_style";
 
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeHttpUrl(url) {
+    const s = String(url || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "#";
+  }
+
   // يظهر مستر جوكر تلقائياً على الـ CRM وعلى الويب سايت بالكامل (ولا يختفي إلا إذا أخفاه المهندس محمود صراحةً)
-  function isAllowedOnCurrentPage() {
-    if (isCrmPage) return true;
+  function isAllowedOnCurrentPage(forceMount = false) {
+    if (forceMount || isCrmPage) return true;
     const params = new URLSearchParams(location.search || "");
     if (params.get("joker") === "0") return false;
     if (params.get("joker") === "1") return true;
@@ -233,6 +248,8 @@
   // ==========================================================================
   let speechTurnCounter = 0;
   let activeAudioElement = null;
+  let activeAudioBlobUrl = null;
+  let activeMediaSource = null;
   let activeAudioResolve = null;
   let audioCtx = null;
   let analyser = null;
@@ -334,17 +351,18 @@
       const leads = Array.isArray(lRes.data) ? lRes.data : [];
       const projects = Array.isArray(pRes.data) ? pRes.data : [];
       const tickets = Array.isArray(tRes.data) ? tRes.data : [];
-      const won = leads.filter((l) => l.status === "won").length;
-      const rev = leads.reduce((s, l) => s + Number(l.deal_value || 0), 0);
+      const wonList = leads.filter((l) => l.status === "won");
+      const won = wonList.length;
+      const rev = wonList.reduce((s, l) => s + Number(l.deal_value || 0), 0);
       const dateStr = new Date().toISOString().slice(0, 10);
 
       const reportContainer = document.createElement("div");
-      reportContainer.style.cssText = "direction:rtl;font-family:'Cairo',Arial,sans-serif;padding:28px;background:#ffffff;color:#0f172a;width:760px;";
+      reportContainer.style.cssText = "position:fixed;left:-9999px;top:0;direction:rtl;font-family:'Cairo',Arial,sans-serif;padding:28px;background:#ffffff;color:#0f172a;width:760px;";
       reportContainer.innerHTML = `
         <div style="border-bottom:3px solid #0284c7;padding-bottom:14px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;">
           <div>
             <h1 style="margin:0;font-size:22px;color:#0f172a;">📊 التقرير التنفيذي الشامل — منظومة المهندس محمود قطب</h1>
-            <p style="margin:4px 0 0;color:#475569;font-size:13px;">إعداد: مستر جوكر (مهندس البرمجيات والأنظمة) • التاريخ: ${dateStr}</p>
+            <p style="margin:4px 0 0;color:#475569;font-size:13px;">إعداد: مستر جوكر (مهندس البرمجيات والأنظمة) • التاريخ: ${escapeHtml(dateStr)}</p>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px;">
@@ -354,7 +372,7 @@
           </div>
           <div style="background:#f1f5f9;padding:12px;border-radius:10px;text-align:center;">
             <div style="font-size:12px;color:#475569;">الصفقات المتعاقدة</div>
-            <strong style="font-size:20px;color:#16a34a;">${won} (${rev} ج.م)</strong>
+            <strong style="font-size:20px;color:#16a34a;">${won} (${rev.toLocaleString()} ج.م)</strong>
           </div>
           <div style="background:#f1f5f9;padding:12px;border-radius:10px;text-align:center;">
             <div style="font-size:12px;color:#475569;">مشاريع الأوبريشن</div>
@@ -368,35 +386,35 @@
         <h3 style="margin:14px 0 8px;color:#0f172a;font-size:16px;">💼 قائمة العملاء والمبيعات (${leads.length})</h3>
         <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px;">
           <thead><tr style="background:#0f172a;color:#fff;"><th style="padding:7px;text-align:right;">العميل</th><th style="padding:7px;text-align:right;">الواتساب</th><th style="padding:7px;text-align:right;">الخدمة</th><th style="padding:7px;text-align:right;">الحالة</th></tr></thead>
-          <tbody>${leads.slice(0, 15).map((l) => `<tr style="border-bottom:1px solid #cbd5e1;"><td style="padding:6px;">${l.full_name || "—"}</td><td style="padding:6px;">${l.whatsapp_number || "—"}</td><td style="padding:6px;">${l.service_type || "—"}</td><td style="padding:6px;">${l.status || "new"}</td></tr>`).join("") || '<tr><td colspan="4" style="padding:8px;">لا يوجد عملاء مسجلين بعد</td></tr>'}</tbody>
+          <tbody>${leads.slice(0, 15).map((l) => `<tr style="border-bottom:1px solid #cbd5e1;"><td style="padding:6px;">${escapeHtml(l.full_name || "—")}</td><td style="padding:6px;">${escapeHtml(l.whatsapp_number || "—")}</td><td style="padding:6px;">${escapeHtml(l.service_type || "—")}</td><td style="padding:6px;">${escapeHtml(l.status || "new")}</td></tr>`).join("") || '<tr><td colspan="4" style="padding:8px;">لا يوجد عملاء مسجلين بعد</td></tr>'}</tbody>
         </table>
         <h3 style="margin:14px 0 8px;color:#0f172a;font-size:16px;">⚙️ مشاريع الأوبريشن (${projects.length})</h3>
         <table style="width:100%;border-collapse:collapse;font-size:12px;">
           <thead><tr style="background:#0f172a;color:#fff;"><th style="padding:7px;text-align:right;">المشروع</th><th style="padding:7px;text-align:right;">العميل</th><th style="padding:7px;text-align:right;">المرحلة</th><th style="padding:7px;text-align:right;">الإنجاز</th></tr></thead>
-          <tbody>${projects.slice(0, 15).map((p) => `<tr style="border-bottom:1px solid #cbd5e1;"><td style="padding:6px;">${p.project_name || "—"}</td><td style="padding:6px;">${p.client_name || "—"}</td><td style="padding:6px;">${p.stage || "in_progress"}</td><td style="padding:6px;">${p.progress || 0}%</td></tr>`).join("") || '<tr><td colspan="4" style="padding:8px;">لا يوجد مشاريع مسجلة بعد</td></tr>'}</tbody>
+          <tbody>${projects.slice(0, 15).map((p) => `<tr style="border-bottom:1px solid #cbd5e1;"><td style="padding:6px;">${escapeHtml(p.project_name || "—")}</td><td style="padding:6px;">${escapeHtml(p.client_name || "—")}</td><td style="padding:6px;">${escapeHtml(p.stage || "in_progress")}</td><td style="padding:6px;">${Number(p.progress || 0)}%</td></tr>`).join("") || '<tr><td colspan="4" style="padding:8px;">لا يوجد مشاريع مسجلة بعد</td></tr>'}</tbody>
         </table>
       `;
 
       if (typeof window.html2pdf === "function") {
         document.body.appendChild(reportContainer);
-        await window.html2pdf().set({
-          margin: 10,
-          filename: `MrJoker-Report-${dateStr}.pdf`,
-          image: { type: "jpeg", quality: 0.96 },
-          html2canvas: { scale: 2, useCORS: true },
-          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-        }).from(reportContainer).save();
-        reportContainer.remove();
-      } else {
-        const w = window.open("", "_blank");
-        if (w) {
-          w.document.write(`<html lang="ar" dir="rtl"><head><title>تقرير مستر جوكر ${dateStr}</title></head><body>${reportContainer.outerHTML}<script>setTimeout(()=>window.print(),400);</script></body></html>`);
-          w.document.close();
+        try {
+          await window.html2pdf().set({
+            margin: 10,
+            filename: `MrJoker-Report-${dateStr}.pdf`,
+            image: { type: "jpeg", quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true },
+            jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+          }).from(reportContainer).save();
+        } finally {
+          reportContainer.remove();
         }
+      } else {
+        const htmlReport = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><title>تقرير مستر جوكر ${dateStr}</title></head><body>${reportContainer.innerHTML}</body></html>`;
+        downloadTextFile(`MrJoker-Report-${dateStr}.html`, htmlReport, "text/html;charset=utf-8");
       }
 
       await speakSingleEgyptianVoice(
-        `جهزت لك التقرير الشامل بصيغة PDF ونزلته على جهازك حالاً يا هندسة! عندنا ${leads.length} عميل في السيلز، و${projects.length} مشاريع شغالة في الأوبريشن، و${tickets.length} تذاكر دعم.`
+        `جهزتلك التقرير التنفيذي الشامل ونزلته على جهازك حالاً يا هندسة! عندنا ${leads.length} عميل، منهم ${won} صفقات متعاقدة بقيمة ${rev} جنيه، و${projects.length} مشاريع شغالة في الأوبريشن، و${tickets.length} تذاكر دعم.`
       );
     } catch (_) {
       await speakSingleEgyptianVoice("حصلت مشكلة وأنا بجهز ملف الـ PDF، جرب تاني يا هندسة.");
@@ -418,6 +436,10 @@
     speechTurnCounter++;
     isJokerSpeaking = false;
     if (voiceState === "SPEAKING") voiceState = "IDLE";
+    if (activeMediaSource) {
+      try { activeMediaSource.disconnect(); } catch (_) { }
+      activeMediaSource = null;
+    }
     if (activeAudioElement) {
       try {
         activeAudioElement.onplay = null;
@@ -428,17 +450,16 @@
       } catch (_) { }
       activeAudioElement = null;
     }
+    if (activeAudioBlobUrl) {
+      try { URL.revokeObjectURL(activeAudioBlobUrl); } catch (_) { }
+      activeAudioBlobUrl = null;
+    }
     if (activeAudioResolve) {
       try { activeAudioResolve(); } catch (_) { }
       activeAudioResolve = null;
     }
-    if ("speechSynthesis" in window) {
-      try { window.speechSynthesis.cancel(); } catch (_) { }
-    }
     updateCharacterVisualState();
   }
-
-  let pendingBlockedAudioText = "";
 
   function scheduleMicRestart(delayMs = 380) {
     clearTimeout(micRestartTimer);
@@ -458,10 +479,10 @@
       .replace(/[*#_`~>-]/g, " ")
       .replace(/\s+/g, " ")
       .trim()
-      .slice(0, 520);
+      .slice(0, 600);
     if (!clean) return;
 
-    // احفظ كل ما يقوله مستر جوكر في ذاكرة المحادثة (لو مش متسجل بالفعل) عشان يقدر يناقش فيه بعد كده
+    // احفظ كل ما يقوله مستر جوكر في ذاكرة المحادثة (لو مش متسجل بالفعل)
     if (!opts.skipHistory) {
       const last = jokerHistory[jokerHistory.length - 1];
       if (!last || last.role !== "model" || last.text !== clean) {
@@ -490,45 +511,58 @@
       const done = () => {
         if (finished) return;
         finished = true;
+        if (activeMediaSource) {
+          try { activeMediaSource.disconnect(); } catch (_) { }
+          activeMediaSource = null;
+        }
+        if (activeAudioBlobUrl) {
+          try { URL.revokeObjectURL(activeAudioBlobUrl); } catch (_) { }
+          activeAudioBlobUrl = null;
+        }
         if (activeAudioResolve === resolve) activeAudioResolve = null;
         if (myTurnId === speechTurnCounter) {
           isJokerSpeaking = false;
           voiceState = "IDLE";
           updateCharacterVisualState();
           if (isLiveConversation && !isVoiceMuted && !isProcessingTurn) {
-            scheduleMicRestart(400);
+            scheduleMicRestart(420);
           }
         }
         resolve();
       };
 
       // مهلة أمان حتى لا يعلق الصوت أبداً
-      const safetyTimer = setTimeout(done, 28000);
+      const safetyTimer = setTimeout(done, 32000);
 
       try {
-        const voiceUrl = `${API_BASE}/api/joker-voice?text=${encodeURIComponent(clean)}&preset=${encodeURIComponent(getVoicePreset())}&style=${encodeURIComponent(getVoiceStyle())}&t=${myTurnId}`;
-        const audio = new Audio();
-        audio.crossOrigin = "anonymous";
-        audio.src = voiceUrl;
-        activeAudioElement = audio;
+        // استدعاء POST /api/joker-voice لتفادي حدود طول الرابط وضمان صوت مصري نقي 100% ومجاني
+        const voiceRes = await fetch(`${API_BASE}/api/joker-voice`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: clean,
+            preset: getVoicePreset(),
+            style: getVoiceStyle(),
+          }),
+        });
+        if (!voiceRes.ok || myTurnId !== speechTurnCounter) {
+          clearTimeout(safetyTimer);
+          done();
+          return;
+        }
 
-        try {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!audioCtx && AudioContextClass) {
-            audioCtx = new AudioContextClass();
-            analyser = audioCtx.createAnalyser();
-            analyser.fftSize = 128;
-            freqData = new Uint8Array(analyser.frequencyBinCount);
-          }
-          if (audioCtx && audioCtx.state === "suspended") {
-            await audioCtx.resume();
-          }
-          if (audioCtx && analyser) {
-            const source = audioCtx.createMediaElementSource(audio);
-            source.connect(analyser);
-            analyser.connect(audioCtx.destination);
-          }
-        } catch (_) { }
+        const audioBlob = await voiceRes.blob();
+        if (!audioBlob || audioBlob.size < 200 || myTurnId !== speechTurnCounter) {
+          clearTimeout(safetyTimer);
+          done();
+          return;
+        }
+
+        const blobUrl = URL.createObjectURL(audioBlob);
+        activeAudioBlobUrl = blobUrl;
+
+        const audio = new Audio(blobUrl);
+        activeAudioElement = audio;
 
         audio.onplay = () => {
           if (myTurnId !== speechTurnCounter) {
@@ -537,7 +571,6 @@
             done();
             return;
           }
-          pendingBlockedAudioText = "";
           isJokerSpeaking = true;
           voiceState = "SPEAKING";
           updateCharacterVisualState();
@@ -546,23 +579,38 @@
         audio.onended = () => { clearTimeout(safetyTimer); done(); };
         audio.onerror = () => { clearTimeout(safetyTimer); done(); };
 
+        // تشغيل الصوت أولاً بدون await audioCtx.resume() الذي كان يعلق 28 ثانية قبل تفاعل المستخدم!
         await audio.play();
+
+        // ربط Web Audio Analyser لتحريك الفم فقط بعد بدء التشغيل بنجاح (بدون تسريب عقد)
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx && AudioContextClass) {
+            audioCtx = new AudioContextClass();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 128;
+            freqData = new Uint8Array(analyser.frequencyBinCount);
+            analyser.connect(audioCtx.destination);
+          }
+          if (audioCtx && audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => { });
+          }
+          if (audioCtx && analyser && audioCtx.state === "running") {
+            activeMediaSource = audioCtx.createMediaElementSource(audio);
+            activeMediaSource.connect(analyser);
+          }
+        } catch (_) { }
       } catch (_) {
         clearTimeout(safetyTimer);
-        pendingBlockedAudioText = clean;
+        if (myTurnId === speechTurnCounter) {
+          isJokerSpeaking = false;
+          voiceState = "IDLE";
+          setStatusPill("🎙️ اضغط عليا للتحدث بالصوت", "idle");
+        }
         done();
       }
     });
   }
-
-  // Unlock single male voice on first user interaction if autoplay was blocked
-  document.addEventListener("pointerdown", () => {
-    if (pendingBlockedAudioText && !isVoiceMuted && !isJokerSpeaking) {
-      const txt = pendingBlockedAudioText;
-      pendingBlockedAudioText = "";
-      speakSingleEgyptianVoice(txt);
-    }
-  }, { passive: true });
 
   // ==========================================================================
   // 3. قارئ الشاشة الذكي التلقائي (Autonomous Screen & DOM Context Reader)
@@ -592,6 +640,10 @@
       };
     }
 
+    if (isLandingPage) {
+      return { page: "landing", currentSection: "صفحة الهبوط السريعة لطلب الأنظمة" };
+    }
+
     const sections = [
       { id: "services", label: "قسم الخدمات والحلول البرمجية" },
       { id: "portfolio", label: "قسم سابقة الأعمال والمشاريع" },
@@ -619,13 +671,20 @@
   // ==========================================================================
   async function crmRestCall(table, method, payload, query = "") {
     let authToken = DEFAULT_SB_KEY;
+    let isAuthed = false;
     try {
       const rawSession = localStorage.getItem("mq_crm_session");
       if (rawSession) {
         const parsed = JSON.parse(rawSession);
-        if (parsed?.access_token) authToken = parsed.access_token;
+        if (parsed?.access_token) {
+          authToken = parsed.access_token;
+          isAuthed = true;
+        }
       }
     } catch (_) { }
+
+    // استخدام return=minimal للكتابة بـ anon key حتى لا يرفض Supabase RLS (403 / 42501)
+    const preferHeader = method === "POST" && !isAuthed ? "return=minimal" : "return=representation";
 
     const res = await fetch(`${DEFAULT_SB_URL}/rest/v1/${table}${query}`, {
       method,
@@ -633,12 +692,12 @@
         "Content-Type": "application/json",
         apikey: DEFAULT_SB_KEY,
         Authorization: `Bearer ${authToken}`,
-        Prefer: "return=representation",
+        Prefer: preferHeader,
       },
       ...(payload ? { body: JSON.stringify(payload) } : {}),
     });
-    const data = await res.json().catch(() => []);
-    return { ok: res.ok, data };
+    const data = res.status === 204 ? [] : await res.json().catch(() => []);
+    return { ok: res.ok, status: res.status, data };
   }
 
   function findCompetitorSpecialty(queryText) {
@@ -668,28 +727,28 @@
         return data;
       }
 
-      // إذا كان هناك صندوق عرض نتيجة الفحص في صفحة الـ CRM نحدّثه فوراً
+      // إذا كان هناك صندوق عرض نتيجة الفحص في صفحة الـ CRM نحدّثه فوراً (مع حماية XSS كاملة)
       const outBox = document.getElementById("jokerLandingAuditOutput");
       if (outBox) {
         const a = data.analysis;
         outBox.innerHTML = `
           <div style="background:#071022;border:1px solid #22d3ee;border-radius:14px;padding:16px;display:grid;gap:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <strong style="color:#22d3ee;font-size:1rem;">🔍 نتيجة فحص: ${a.title}</strong>
-              <a href="${a.url}" target="_blank" rel="noopener" style="color:#a855f7;font-weight:800;font-size:0.84rem;">فتح الموقع الأصلي ↗</a>
+              <strong style="color:#22d3ee;font-size:1rem;">🔍 نتيجة فحص: ${escapeHtml(a.title)}</strong>
+              <a href="${escapeHtml(safeHttpUrl(a.url))}" target="_blank" rel="noopener noreferrer" style="color:#a855f7;font-weight:800;font-size:0.84rem;">فتح الموقع الأصلي ↗</a>
             </div>
-            <p style="font-size:0.85rem;color:#cbd5e1;"><strong>الوصف (Meta):</strong> ${a.description}</p>
+            <p style="font-size:0.85rem;color:#cbd5e1;"><strong>الوصف (Meta):</strong> ${escapeHtml(a.description)}</p>
             <div style="font-size:0.84rem;color:#e2e8f0;">
-              <strong>العناوين الرئيسية (H1 / H2):</strong> ${[...a.h1s, ...a.h2s].slice(0, 5).join(" • ") || "لا توجد عناوين واضحة"}
+              <strong>العناوين الرئيسية (H1 / H2):</strong> ${escapeHtml([...(a.h1s || []), ...(a.h2s || [])].slice(0, 5).join(" • ") || "لا توجد عناوين واضحة")}
             </div>
             <div style="font-size:0.84rem;color:#86efac;">
-              <strong>نقاط القوة المرصودة:</strong> ${data.strengths.join(" ، ") || "تصميم أساسي"}
+              <strong>نقاط القوة المرصودة:</strong> ${escapeHtml((data.strengths || []).join(" ، ") || "تصميم أساسي")}
             </div>
             <div style="font-size:0.84rem;color:#fca5a5;">
-              <strong>الثغرات ونقاط الضعف اللي نتفوق بيها عليهم:</strong> ${data.gaps.join(" ، ") || "لا توجد"}
+              <strong>الثغرات ونقاط الضعف اللي نتفوق بيها عليهم:</strong> ${escapeHtml((data.gaps || []).join(" ، ") || "لا توجد")}
             </div>
-            ${a.detectedPrices.length
-            ? `<div style="font-size:0.84rem;color:#fcd34d;"><strong>الأسعار المرصودة في الصفحة:</strong> ${a.detectedPrices.join(" | ")}</div>`
+            ${(a.detectedPrices || []).length
+            ? `<div style="font-size:0.84rem;color:#fcd34d;"><strong>الأسعار المرصودة في الصفحة:</strong> ${escapeHtml(a.detectedPrices.join(" | "))}</div>`
             : ""
           }
           </div>
@@ -798,7 +857,8 @@ create table if not exists public.projects (
     clearTimeout(window.__jokerWalkTimer);
     window.__jokerWalkTimer = setTimeout(() => stage.classList.remove("walking"), 1000);
     const sidebarGuard = isCrmPage && window.innerWidth > 960 ? 290 : 18;
-    const maxL = Math.max(18, window.innerWidth - sidebarGuard - 185);
+    const stageW = stage.offsetWidth || 244;
+    const maxL = Math.max(18, window.innerWidth - sidebarGuard - stageW);
     const maxB = Math.max(18, window.innerHeight - 230);
     stage.style.left = `${Math.max(14, Math.min(maxL, leftPx))}px`;
     stage.style.bottom = `${Math.max(14, Math.min(maxB, bottomPx))}px`;
@@ -853,7 +913,7 @@ create table if not exists public.projects (
     return `إحنا في لوحة القيادة الرئيسية: ${snap.totalLeads} عميل مبيعات، ${snap.dealValue} جنيه صفقات، ${snap.activeProjects} مشاريع أوبريشن، و${snap.openTickets} تذاكر دعم.`;
   }
 
-  async function runLiveEngineerBuild(promptText, explicitType) {
+  async function runLiveEngineerBuild(promptText, explicitType, extra = {}) {
     setBubbleText("⚙️ مهندس البرمجيات Mr. Joker يبني المشروع وملفاته الآن...");
     try {
       const res = await fetch(`${API_BASE}/api/joker-engineer`, {
@@ -863,6 +923,8 @@ create table if not exists public.projects (
           action: "build_project",
           prompt: promptText,
           projectType: explicitType || undefined,
+          industry: extra.industry || undefined,
+          clientName: extra.clientName || undefined,
         }),
       });
       const data = await res.json();
@@ -876,14 +938,14 @@ create table if not exists public.projects (
       const filesBox = document.getElementById("jokerEngFilesList");
       const summaryBox = document.getElementById("jokerEngSummaryBox");
       if (summaryBox) {
-        summaryBox.innerHTML = `<div style="padding:12px;border-radius:12px;background:rgba(34,211,238,0.12);border:1px solid #22d3ee;color:#e0f2fe;"><strong>✅ ${data.title}</strong><p style="margin-top:4px;font-size:0.84rem;color:#cbd5e1;">${data.summary}</p></div>`;
+        summaryBox.innerHTML = `<div style="padding:12px;border-radius:12px;background:rgba(34,211,238,0.12);border:1px solid #22d3ee;color:#e0f2fe;"><strong>✅ ${escapeHtml(data.title)}</strong><p style="margin-top:4px;font-size:0.84rem;color:#cbd5e1;">${escapeHtml(data.summary)}</p></div>`;
       }
       if (previewFrame && data.previewHtml) {
         previewFrame.srcdoc = data.previewHtml;
       }
       if (filesBox && Array.isArray(data.files)) {
         filesBox.innerHTML = data.files
-          .map((f, idx) => `<button type="button" class="btn btn-outline btn-sm" data-eng-file-idx="${idx}">⬇️ تحميل ${f.path}</button>`)
+          .map((f, idx) => `<button type="button" class="btn btn-outline btn-sm" data-eng-file-idx="${idx}">⬇️ تحميل ${escapeHtml(f.path)}</button>`)
           .join("");
         filesBox.querySelectorAll("[data-eng-file-idx]").forEach((btn) => {
           btn.onclick = () => {
@@ -908,16 +970,16 @@ create table if not exists public.projects (
       }
 
       try {
-        await crmRestCall("projects", "POST", {
+        const saveRes = await crmRestCall("projects", "POST", {
           project_name: data.title,
-          client_name: data.industry || "مشروع جديد",
+          client_name: extra.clientName || data.industry || "مشروع جديد",
           service_type: data.projectType === "mobile_app" ? "تطبيق موبايل" : data.projectType === "crm" ? "نظام CRM" : "موقع إلكتروني",
           assigned_to: "مستر جوكر",
           stage: "in_progress",
           progress: 40,
           notes: data.summary,
         });
-        if (typeof window.loadProjects === "function") {
+        if (saveRes.ok && typeof window.loadProjects === "function") {
           await window.loadProjects();
           window.renderOverview && window.renderOverview();
         }
@@ -1022,9 +1084,11 @@ create table if not exists public.projects (
 
   async function executeBrainAction(action, fallbackReply) {
     const type = action?.type || "none";
-    const target = action?.target || "";
+    const target = String(action?.target || "").trim();
     const sidebarGuard = isCrmPage && window.innerWidth > 960 ? 290 : 18;
-    const maxL = Math.max(24, window.innerWidth - sidebarGuard - 185);
+    const stageEl = document.getElementById("mrJokerHumanStage");
+    const stageW = stageEl?.offsetWidth || 244;
+    const maxL = Math.max(24, window.innerWidth - sidebarGuard - stageW);
     if (type === "move_joker") {
       const positions = [
         [20, 18],
@@ -1037,12 +1101,17 @@ create table if not exists public.projects (
       await speakSingleEgyptianVoice(fallbackReply);
       return true;
     }
-    if (type === "switch_tab" && isCrmPage && typeof window.switchTab === "function") {
-      const tab = target || "overview";
-      if (document.getElementById(`tab-${tab}`)) {
-        window.switchTab(tab);
-        if (tab === "intelligence") window.MrJokerLiveEngine?.renderMarketIntelligence?.();
-        await speakSingleEgyptianVoice(fallbackReply || explainTabInDetail(tab));
+    if (type === "switch_tab") {
+      if (isCrmPage && typeof window.switchTab === "function") {
+        const tab = target || "overview";
+        if (document.getElementById(`tab-${tab}`)) {
+          window.switchTab(tab);
+          if (tab === "intelligence") window.MrJokerLiveEngine?.renderMarketIntelligence?.();
+          await speakSingleEgyptianVoice(fallbackReply || explainTabInDetail(tab));
+          return true;
+        }
+      } else {
+        await speakSingleEgyptianVoice("الأقسام دي موجودة داخل لوحة تحكم الـ سي آر إم، افتح صفحة الـ سي آر إم وهنقلّك ليها فوراً!");
         return true;
       }
     }
@@ -1054,7 +1123,8 @@ create table if not exists public.projects (
         refresh: "[onclick*='refreshAll']",
         add_member: "[onclick*='openAddMemberModal']",
       };
-      const btn = document.querySelector(map[target] || "");
+      const sel = map[target];
+      const btn = sel ? document.querySelector(sel) : null;
       if (btn) {
         highlightAndFocusElement(btn);
         setTimeout(() => btn.click(), 450);
@@ -1063,12 +1133,16 @@ create table if not exists public.projects (
       }
     }
     if (type === "inspect_url") {
-      const u = target.startsWith("/") ? `${SITE_ORIGIN}${target}` : target || `${SITE_ORIGIN}/`;
+      const rawU = target || String(action?.prompt || "").trim();
+      const u = rawU.startsWith("/") ? `${SITE_ORIGIN}${rawU}` : rawU || `${SITE_ORIGIN}/`;
       await inspectExternalLandingPage(u);
       return true;
     }
     if (type === "build_project") {
-      await runLiveEngineerBuild(action.prompt || target || "موقع ونظام CRM متكامل");
+      await runLiveEngineerBuild(action.prompt || target || "موقع ونظام CRM متكامل", undefined, {
+        industry: action.industry || "",
+        clientName: action.clientName || "",
+      });
       return true;
     }
     if (type === "run_monitor") {
@@ -1082,6 +1156,10 @@ create table if not exists public.projects (
     if (type === "show_board") {
       const overlay = ensureMeetingOverlayDOM();
       overlay.classList.add("open");
+      const extLink = document.getElementById("jokerMeetExternalLink");
+      if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
+        extLink.href = `https://meet.jit.si/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      }
       const targetTab = ["errors", "formulas", "projects", "design"].includes(target) ? target : "formulas";
       overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
       await loadMeetingDashboardData();
@@ -1106,39 +1184,89 @@ create table if not exists public.projects (
     if (type === "change_voice") {
       const preset = ["executive", "advisor", "friendly", "senior", "fast"].includes(target) ? target : "executive";
       setVoiceSettings(preset, null);
-      await speakSingleEgyptianVoice(fallbackReply || `غيرت نبرة صوتي دلوقتي يا هندسة، إيه رأيك في النبرة الجديدة دي؟`);
+      await speakSingleEgyptianVoice(fallbackReply || `غيرت نبرة صوتي المصري دلوقتي يا هندسة، إيه رأيك في النبرة الجديدة دي؟`);
+      return true;
+    }
+    if (type === "toggle_public_client") {
+      setPublicClientAccess(target !== "hide");
+      return true;
+    }
+    if (type === "send_whatsapp") {
+      const rawPhone = String(action.phone || target || action.prompt || "");
+      const m = rawPhone.match(/(01[0125]\d{8}|\+?\d{10,14})/);
+      if (m) {
+        let digits = m[1].replace(/[^\d]/g, "");
+        if (digits.startsWith("01") && digits.length === 11) digits = "2" + digits;
+        const waMsg = action.prompt && action.prompt.length > 8
+          ? action.prompt
+          : "أهلاً بحضرتك يا فندم! معاك منظومة المهندس محمود قطب، جاهزين نبدأ تنفيذ مشروعك فوراً.";
+        window.open(`https://wa.me/${digits}?text=${encodeURIComponent(waMsg)}`, "_blank", "noopener");
+        await speakSingleEgyptianVoice(fallbackReply || "فتحتلك محادثة الواتساب مع العميل حالاً يا هندسة!");
+        return true;
+      }
+    }
+    if (type === "create_ticket") {
+      const prompt = String(action.prompt || target || "");
+      const phoneM = String(action.phone || prompt).match(/(01[0125]\d{8}|\+?\d{10,14})/);
+      const clientName = String(action.clientName || "").trim() || "عميل دعم فني";
+      const subject = String(action.projectName || prompt || "طلب دعم فني جديد").slice(0, 120);
+      const tRes = await crmRestCall("support_tickets", "POST", {
+        client_name: clientName,
+        client_whatsapp: phoneM ? phoneM[1] : "",
+        subject,
+        priority: "high",
+        status: "open",
+        assigned_to: "مستر جوكر",
+        notes: prompt,
+      });
+      if (tRes.ok) {
+        if (typeof window.refreshAll === "function") await window.refreshAll();
+        if (isCrmPage && typeof window.switchTab === "function") window.switchTab("support");
+        await speakSingleEgyptianVoice(fallbackReply || `فتحت تذكرة دعم للعميل ${clientName} وسجلتها في قسم خدمة العملاء يا هندسة!`);
+      } else {
+        await speakSingleEgyptianVoice("حصلت مشكلة في تسجيل التذكرة في قاعدة البيانات — اتأكد إنك مسجّل دخول في الـ سي آر إم يا هندسة.");
+      }
       return true;
     }
     if (type === "create_client" || type === "create_project") {
-      const prompt = action.prompt || target || "";
+      const prompt = String(action.prompt || target || "");
+      const phoneM = String(action.phone || prompt).match(/(01[0125]\d{8}|\+?\d{10,14})/);
       const nameMatch = prompt.match(/العميل\s+([^\s]+(?:\s+[^\s]+)?)/i) || prompt.match(/([^\s]+(?:\s+[^\s]+)?)\s+عايز/i);
       const projectMatch = prompt.match(/مشروع\s+([^\n]+)/i) || prompt.match(/يبدأ\s+([^\n]+)/i);
-      const clientName = nameMatch ? nameMatch[1].replace(/(عايز|يبدأ|في|مشروع)/gi, "").trim() || "عميل جديد" : "عميل جديد";
-      const projectName = projectMatch ? projectMatch[1].trim() : (prompt.slice(0, 70) || "مشروع جديد");
+      const clientName = String(action.clientName || "").trim() || (nameMatch ? nameMatch[1].replace(/(عايز|يبدأ|في|مشروع)/gi, "").trim() || "عميل جديد" : "عميل جديد");
+      const projectName = String(action.projectName || "").trim() || (projectMatch ? projectMatch[1].trim() : (prompt.slice(0, 70) || "مشروع جديد"));
+      const phone = phoneM ? phoneM[1] : "غير محدد";
       try {
-        await crmRestCall("leads", "POST", {
+        const lRes = await crmRestCall("leads", "POST", {
           full_name: clientName,
-          whatsapp_number: "01000000000",
-          service_type: "مشروع مخصص",
+          whatsapp_number: phone,
+          service_type: String(action.industry || "مشروع مخصص"),
           project_description: projectName,
           مشروع_وصف: projectName,
+          deal_value: Number(action.dealValue || 0) || 0,
           assigned_to: "مستر جوكر",
-          status: "won",
+          status: type === "create_project" ? "won" : "new",
           source: "voice_command",
         });
-        await crmRestCall("projects", "POST", {
+        const pRes = await crmRestCall("projects", "POST", {
           project_name: projectName.slice(0, 80),
           client_name: clientName,
+          client_whatsapp: phoneM ? phoneM[1] : "",
+          service_type: String(action.industry || "مشروع مخصص"),
           assigned_to: "مستر جوكر",
           stage: "in_progress",
           progress: 15,
           notes: prompt,
         });
-        if (typeof window.refreshAll === "function") await window.refreshAll();
-        if (isCrmPage && typeof window.switchTab === "function") window.switchTab("operations");
-        await speakSingleEgyptianVoice(fallbackReply || `سجلت العميل ${clientName} وفتحت له مشروع ${projectName} في الأوبريشن وظهرت البيانات قدامك يا هندسة!`);
-      } catch (e) {
-        await speakSingleEgyptianVoice(fallbackReply || `فاهم يا هندسة: العميل ${clientName} بمشروع ${projectName}. حصل خطأ بسيط في الحفظ خليني أراجع.`);
+        if (lRes.ok || pRes.ok) {
+          if (typeof window.refreshAll === "function") await window.refreshAll();
+          if (isCrmPage && typeof window.switchTab === "function") window.switchTab(type === "create_project" ? "operations" : "sales");
+          await speakSingleEgyptianVoice(fallbackReply || `سجلت العميل ${clientName} وفتحت له مشروع ${projectName} وظهرت البيانات قدامك يا هندسة!`);
+        } else {
+          await speakSingleEgyptianVoice("تعذر الحفظ في قاعدة البيانات حالياً — اتأكد إنك مسجّل دخول في لوحة الـ سي آر إم وجرب تاني.");
+        }
+      } catch (_) {
+        await speakSingleEgyptianVoice(`فاهم يا هندسة: العميل ${clientName} بمشروع ${projectName}، لكن حصل خطأ اتصال وأنا بسجّل في القاعدة.`);
       }
       return true;
     }
@@ -1174,6 +1302,8 @@ create table if not exists public.projects (
 
     try {
       const screen = readLiveScreenSnapshot();
+      // نأخذ نسخة الـ history قبل إضافة الرسالة الحالية لتفادي إرسال رسالتين متتاليتين للمستخدم
+      const priorHistory = jokerHistory.slice(-10);
       pushJokerChat("user", t);
 
       // لو المهندس محمود بعت لينك Zoom / Google Meet / Jitsi مباشر ندخل معاه فوراً
@@ -1183,7 +1313,7 @@ create table if not exists public.projects (
         return;
       }
 
-      // 0.0) سؤال العقل المركزي (Gemini 3.5/3.1 Flash Lite + ذاكرة التطوير الذاتي + بيانات الشاشة الحية) أولاً
+      // 0.0) سؤال العقل المركزي (100% Free Tier Gemini 3.8 Flash + 3.5 Flash-Lite + ذاكرة التطوير الذاتي)
       try {
         const brainRes = await fetch(`${API_BASE}/api/joker-brain`, {
           method: "POST",
@@ -1191,7 +1321,7 @@ create table if not exists public.projects (
           body: JSON.stringify({
             message: t,
             screenContext: screen,
-            history: jokerHistory.slice(-10),
+            history: priorHistory,
             trainingNotes: getTrainingNotes(),
           }),
         });
@@ -1745,9 +1875,19 @@ create table if not exists public.projects (
         33%      { transform: translateY(-5px) rotateZ(-2.2deg) scale(1.03); }
         66%      { transform: translateY(-2px) rotateZ(2.2deg) scale(1.02); }
       }
-      .joker-avatar-portal { animation: jokerHumanBreathe 3.8s ease-in-out infinite; }
-      .joker-character-wrap.speaking .joker-avatar-portal { animation: jokerHumanTalkGesture 0.85s ease-in-out infinite; }
+      .joker-character-wrap { animation: jokerHumanBreathe 3.8s ease-in-out infinite; }
+      .joker-character-wrap.speaking { animation: jokerHumanTalkGesture 0.85s ease-in-out infinite; }
       .joker-character-wrap.thinking .joker-spin-ring { opacity: 1; animation-duration: 0.8s; }
+      .joker-quick-chips {
+        display: flex; flex-wrap: wrap; gap: 5px;
+      }
+      .joker-quick-chip {
+        padding: 4px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800;
+        font-family: inherit; cursor: pointer; color: #bae6fd;
+        background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.32);
+        transition: 0.18s;
+      }
+      .joker-quick-chip:hover { background: #22d3ee; color: #04101f; }
       /* COLLAPSIBLE COMMUNICATION & VOICE/TRAINING HUB */
       .joker-comm-drawer {
         pointer-events: auto;
@@ -1958,8 +2098,9 @@ create table if not exists public.projects (
       const checks = Array.isArray(monRes.checks) ? monRes.checks : [];
       const failedChecks = checks.filter((c) => !c.ok);
 
-      const wonLeads = leads.filter((l) => l.status === "won").length;
-      const totalRevenue = leads.reduce((s, l) => s + Number(l.deal_value || 0), 0);
+      const wonList = leads.filter((l) => l.status === "won");
+      const wonLeads = wonList.length;
+      const totalRevenue = wonList.reduce((s, l) => s + Number(l.deal_value || 0), 0);
       const convRate = leads.length ? ((wonLeads / leads.length) * 100).toFixed(1) : "0.0";
       const avgDeal = wonLeads ? Math.round(totalRevenue / wonLeads) : 0;
       const avgProgress = projects.length ? Math.round(projects.reduce((s, p) => s + Number(p.progress || 0), 0) / projects.length) : 0;
@@ -2169,7 +2310,10 @@ create table if not exists public.projects (
     const extLink = document.getElementById("jokerMeetExternalLink");
     if (extLink) extLink.href = meetUrl;
 
-    window.open(meetUrl, "_blank", "noopener");
+    // افتح الرابط الخارجي تلقائياً فقط لو المهندس لصق لينك Zoom/Meet خارجي، وإلا القاعة التفاعلية مفتوحة فوراً بدون إزعاج popup blocker
+    if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
+      window.open(meetUrl, "_blank", "noopener");
+    }
     isLiveConversation = true;
     isVoiceMuted = false;
     updateCharacterVisualState();
@@ -2337,7 +2481,8 @@ create table if not exists public.projects (
         const dy = e.clientY - startY;
         if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
         if (!moved) return;
-        const newLeft = Math.max(8, Math.min(window.innerWidth - 175, origLeft + dx));
+        const stageW = stage.offsetWidth || 244;
+        const newLeft = Math.max(8, Math.min(window.innerWidth - stageW, origLeft + dx));
         const newBottom = Math.max(8, Math.min(window.innerHeight - 210, origBottom - dy));
         stage.style.right = "auto";
         stage.style.top = "auto";
@@ -2380,7 +2525,9 @@ create table if not exists public.projects (
           stopVoiceListening();
           speakSingleEgyptianVoice("وقفت الوضع المباشر مؤقتاً، اضغط عليا في أي وقت وأنا معاك.");
         } else {
-          startVoiceListening(true);
+          isVoiceMuted = false;
+          isLiveConversation = true;
+          updateCharacterVisualState();
           speakSingleEgyptianVoice("أنا معاك لايف دلوقتي يا هندسة! اتكلم وأنا سامعك وبنفذ فوراً.");
         }
       });
@@ -2411,7 +2558,8 @@ create table if not exists public.projects (
           stopAllJokerAudio();
           stopVoiceListening();
         } else {
-          startVoiceListening(true);
+          isLiveConversation = true;
+          updateCharacterVisualState();
           speakSingleEgyptianVoice("رجعتلك تاني يا هندسة، أنا سامعك!");
         }
         updateCharacterVisualState();
@@ -2462,6 +2610,20 @@ create table if not exists public.projects (
         speakSingleEgyptianVoice("حفظت قاعدة التطوير الجديدة في ذاكرتي يا هندسة وهلتزم بيها من دلوقتي.");
       });
     }
+    const clearChatBtn = document.getElementById("jokerClearChatBtn");
+    if (clearChatBtn) {
+      clearChatBtn.addEventListener("click", () => {
+        jokerHistory = [];
+        try { localStorage.removeItem(CHAT_HISTORY_KEY); } catch (_) { }
+        renderCommDrawer();
+      });
+    }
+    document.querySelectorAll("[data-joker-chip]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const cmd = chip.getAttribute("data-joker-chip");
+        if (cmd) handleBrainTurn(cmd);
+      });
+    });
 
     if (dlHtmlBtn) {
       dlHtmlBtn.addEventListener("click", () => {
@@ -2530,8 +2692,8 @@ create table if not exists public.projects (
     }
   }
 
-  function buildLivingHumanDOM() {
-    if (!isAllowedOnCurrentPage()) return;
+  function buildLivingHumanDOM(forceMount = false) {
+    if (!isAllowedOnCurrentPage(forceMount)) return;
     if (document.getElementById("mrJokerHumanStage")) return;
     injectHumanStageStyles();
 
@@ -2588,8 +2750,21 @@ create table if not exists public.projects (
     drawer.className = "joker-comm-drawer";
     drawer.innerHTML = `
       <div class="joker-comm-head">
-        <strong style="font-size:0.9rem;color:#22d3ee;">🃏 غرفة التواصل والتطوير — Mr. Joker</strong>
-        <button type="button" id="jokerCommCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;">✕</button>
+        <div>
+          <strong style="font-size:0.9rem;color:#22d3ee;">🃏 مساعدك البشري — Mr. Joker</strong>
+          <div style="font-size:0.68rem;color:#4ade80;font-weight:700;">✅ مجاني 100% (Free Tier) • صوت مصري طبيعي</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="jokerClearChatBtn" title="مسح المحادثة" style="background:none;border:none;color:#94a3b8;font-size:0.86rem;cursor:pointer;">🗑️</button>
+          <button type="button" id="jokerCommCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <div class="joker-quick-chips">
+        <button type="button" class="joker-quick-chip" data-joker-chip="اديني ملخص الشغل والداشبورد دلوقتي">📊 ملخص اليوم</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="افحص النظام والسيرفرات الآن">🛡️ فحص النظام</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="اعمل ميتينج واعرض التقرير">🎥 اجتماع لايف</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="وريني المعادلات والحاسبة">📐 حاسبة ROI</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="نزّل التقرير PDF">📄 تقرير PDF</button>
       </div>
       <div class="joker-comm-messages" id="jokerCommMessages"></div>
       <form class="joker-comm-row" id="jokerCommForm">
@@ -2598,16 +2773,16 @@ create table if not exists public.projects (
       </form>
       <div class="joker-comm-section">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:0.78rem;color:#a5f3fc;">🎙️ نبرة الصوت المصري (Gemini 3.8 Studio)</strong>
+          <strong style="font-size:0.78rem;color:#a5f3fc;">🎙️ نبرة الصوت المصري 100% (مجاني)</strong>
           <button type="button" id="jokerTestVoiceBtn" style="padding:3px 9px;border-radius:8px;border:1px solid #22d3ee;background:rgba(34,211,238,0.14);color:#67e8f9;font-size:0.72rem;cursor:pointer;font-family:inherit;font-weight:800;">جرّب الصوت ▶</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <select id="jokerVoicePresetSel" title="اختر الصوت">
-            <option value="executive">تنفيذي واثق (Executive)</option>
-            <option value="advisor">مستشار خبير (Advisor)</option>
-            <option value="friendly">زميل ودود (Companion)</option>
-            <option value="senior">مهندس هادئ (Senior)</option>
-            <option value="fast">سريع فوري (Fast Edge)</option>
+          <select id="jokerVoicePresetSel" title="اختر الصوت المصري">
+            <option value="executive">مصري تنفيذي واثق (Studio)</option>
+            <option value="advisor">مصري مستشار خبير (Studio)</option>
+            <option value="friendly">مصري زميل ودود (Studio)</option>
+            <option value="senior">مصري مهندس عميق (Studio)</option>
+            <option value="fast">مصري سريع فوري (Shakir)</option>
           </select>
           <select id="jokerVoiceStyleSel" title="اختر الأسلوب">
             <option value="warm">دافي وطبيعي</option>
@@ -2633,18 +2808,11 @@ create table if not exists public.projects (
     startHumanAnimationLoop();
     startAutonomousScreenObserver();
 
-    // تفعيل الميكروفون تلقائياً فقط إذا كان الإذن ممنوحاً مسبقاً (بدون نافذة منبثقة مزعجة عند فتح الصفحة)
-    if (navigator.permissions && navigator.permissions.query && location.protocol !== "file:") {
-      navigator.permissions.query({ name: "microphone" }).then((st) => {
-        if (st.state === "granted" && !isVoiceMuted) {
-          setTimeout(() => startVoiceListening(true), 1800);
-        }
-      }).catch(() => { });
-    }
-
-    setTimeout(() => {
-      speakSingleEgyptianVoice("أهلاً يا بشمهندس محمود! أنا مستر جوكر جاهز معاك، اضغط عليا أو على المايك وقولّي ننفذ إيه فوراً!");
-    }, 1000);
+    // إظهار شارة جاهزية لطيفة بدون إزعاج أو تعليق Autoplay عند فتح الصفحة
+    setStatusPill(
+      isCrmPage ? "🎙️ مستر جوكر جاهز معاك — اضغط للتحدث" : "🎙️ اسأل مستر جوكر عن مشروعك",
+      "idle"
+    );
   }
 
   // ==========================================================================
@@ -2691,10 +2859,19 @@ create table if not exists public.projects (
       )
       .join("");
 
-    const toggleEl = document.getElementById("jokerPublicClientToggle");
-    if (toggleEl) {
-      toggleEl.checked = localStorage.getItem(CLIENT_ENABLED_KEY) !== "false";
-    }
+    // ربط الضغط على أي صف في جدول المنافسين لقراءة التحليل الصوتي المصري فوراً
+    tbody.querySelectorAll("tr[data-specialty-id]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const specId = row.getAttribute("data-specialty-id");
+        const item = MARKET_COMPETITORS_DB.find((x) => x.id === specId);
+        if (!item) return;
+        highlightAndFocusElement(row);
+        const compNames = item.competitors.map((c) => c.name).join("، و");
+        speakSingleEgyptianVoice(
+          `بص يا هندسة، تخصص ${item.specialty}: أبرز المنافسين بره هم ${compNames}. أسعارهم ${item.marketPriceOutside}، وسعرنا التنافسي المقترح ${item.ourRecommendedPrice}. وميزتنا القوية: ${item.winningPitch}`
+        );
+      });
+    });
   }
 
   function setPublicClientAccess(enabled, clientProjectName = "") {
@@ -2720,17 +2897,19 @@ create table if not exists public.projects (
 
   window.MrJokerLiveEngine = {
     openStudio: (mode, tab) => {
-      buildLivingHumanDOM();
+      buildLivingHumanDOM(true);
       if (tab === "intelligence" && typeof window.switchTab === "function") {
         window.switchTab("intelligence");
-      } else if (tab === "engineer") {
-        handleBrainTurn("صمم لاندينج بيج ونظام CRM لشركة عقارات");
+        renderMarketIntelligenceInCrm();
+      } else if (tab === "engineer" && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
+        window.switchTab("engineer");
+        document.getElementById("jokerEngPromptInput")?.focus();
       } else {
         handleBrainTurn("شايف إيه على الشاشة؟");
       }
     },
     openChat: () => {
-      buildLivingHumanDOM();
+      buildLivingHumanDOM(true);
       const d = document.getElementById("jokerCommDrawer");
       if (d) {
         d.classList.add("open");
@@ -2739,9 +2918,15 @@ create table if not exists public.projects (
       }
     },
     startListening: () => {
-      buildLivingHumanDOM();
+      buildLivingHumanDOM(true);
       isVoiceMuted = false;
       startVoiceListening(true);
+    },
+    enableLiveMode: () => {
+      buildLivingHumanDOM(true);
+      isVoiceMuted = false;
+      isLiveConversation = true;
+      updateCharacterVisualState();
     },
     speak: speakSingleEgyptianVoice,
     readScreen: readLiveScreenSnapshot,

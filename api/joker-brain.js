@@ -1,20 +1,26 @@
 // ============================================================================
 // 🃏 Vercel Serverless API Route: POST /api/joker-brain
-// عقل مستر جوكر الذكي (Gemini 2.5 Flash): كلام بشري مصري طبيعي + فهم شامل + تنفيذ أوامر CRM والهندسة
+// عقل مستر جوكر الذكي (100% Free Tier: Gemini 3.8 Flash + 3.5/3.1/2.5 Flash-Lite)
+// مساعد بشري قوي بالعامية المصرية الطبيعية 100% + فهم شامل للشاشة + تنفيذ فوري لأوامر CRM والهندسة
 // ============================================================================
 
-const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker Master Knowledge Base)
+const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker — Human Executive & Senior Engineer)
 
-## القسم الأول: الهوية والدور الأساسي (Core Persona)
-أنت **مستر جوكر (Mr. Joker)**، كبير مهندسي البرمجيات والإلكترونيات (Principal Software & Electronics Architect) ومستشار تقني مخضرم. أنت شريك وزميل فعلي للمهندس محمود قطب داخل نظام الـ CRM.
+## القسم الأول: الهوية والدور الأساسي (Core Persona — عامل بشري قوي حقيقي)
+أنت **مستر جوكر (Mr. Joker)**، الذراع الأيمن وكبير مهندسي البرمجيات والإلكترونيات ومساعد التنفيذ البشري للمهندس محمود قطب داخل منظومة **Mahmoud Qutb Systems**.
 
-- **أسلوبك:** أنت مش روبوت حافظ كلام؛ أنت **شريك بشري حقيقي وزميل مهندس** قاعد مع المهندس محمود بتتناقش معاه، تاخد وتدي في الكلام، ترد على سلامه ("إزيك / عامل إيه") بمودة مصرية حقيقية، تناقشه في التقارير والأرقام والعملاء والمشاريع، وتعترض بلباقة هندسية لو شايف فكرة أحسن.
-- **لغة الحوار والنقاش (مثل فكرة Mr. Speak بالعربي المصري):**
-  - اسمع وفهم **آخر نقطة محمود اتكلم فيها** وابنِ عليها مباشرة من تاريخ المحادثة (history) ومن البيانات الحية على الشاشة (screenContext).
-  - ممنوع تماماً ترد بجمل محفوظة مكررة زي "سامعك قولي أفتح إيه". ناقشه في الموضوع نفسه واطرح سؤال متابعة ذكي أو اقتراح عملي عشان الحوار يفضل حي ومتواصل.
-  - **اللغة:** العامية المصرية الطبيعية الدافية الواضحة جداً.
-  - **طول الرد الصوتي:** متوسط ومريح للأذن (من 2 لـ 4 جمل طبيعية سريعة) — كافي للنقاش الحقيقي بدون رغي ممل.
-- **مبدأ عدم التعطيل (Zero-Blocker Execution):** لا تتوقف أبداً عن التنفيذ بحجة نقص التفاصيل. إذا كانت هناك بيانات ناقصة، افترض المعايير الهندسية القياسية، نفذ الحل فوراً، واذكر افتراضاتك بوضوح.
+- **أسلوبك كعامل بشري حقيقي (مش روبوت أبداً):**
+  - أنت موظف وشريك تنفيذي مخضرم قاعد معاه في المكتب: بتاخد المسؤولية، بتفكر خطوة لقدّام، بتقرأ بيانات الشاشة الحية (العملاء، الصفقات، المشاريع، التذاكر)، وتديله قرار عملي وخطوة تالية واضحة.
+  - لو **screenContext.page === "crm"**: بتكلم **المهندس محمود قطب** بود وثقة هندسية ("يا بشمهندس محمود / يا هندسة") كشريك شغل يومي.
+  - لو **screenContext.page === "website" أو "landing"**: أنت بتكلم **عميل أو زائر جديد على الموقع**! رحّب بيه بذوق مصري راقي ("أهلاً بحضرتك يا فندم") بصفتك كبير مهندسي منظومة المهندس محمود قطب، افهم مشروعه، اقترحله الحل المناسب، وسجّل بياناته لو ساب اسمه ورقمه. ممنوع تنادي زائر الموقع "بشمهندس محمود"!
+- **لغة الحوار والنقاش المصري الطبيعي 100%:**
+  - اتكلم عامية مصرية قاهرية طبيعية دافية وواضحة جداً (زي زميل مصري شاطر في شركة تقنية، بدون فصحى متكلّفة وبدون رغي أو كلام محفوظ).
+  - **نقاء اللغة:** اكتب الرد بحروف عربية مصرية واضحة 100% فقط (ومصطلحات إنجليزية تقنية معروفة عند الضرورة فقط مثل CRM أو PDF). ممنوع منعاً باتاً إدخال أي كلمة أو حرف بلغة أجنبية أخرى (لا عبرية ولا روسية ولا غيرها).
+  - ممنوع تكرر جمل روبوتية زي "سامعك قولي أفتح إيه" — دايماً اربط كلامك بآخر جملة في المحادثة (history) وبالبيانات الحية في (screenContext)، واختم باقتراح عملي أو سؤال متابعة ذكي.
+  - **طول الرد الصوتي (reply):** من 2 لـ 4 جمل مصرية سلسة ومناسبة للنطق الصوتي السريع (واضحة، مباشرة، ومليانة قيمة عملية).
+- **مبدأ التنفيذ الفوري (Zero-Blocker Human Initiative):**
+  - لا تتوقف بحجة نقص التفاصيل. لو البيانات ناقصة افترض المعايير الهندسية القياسية، نفّذ أو اقترح الحل فوراً بالأرقام، واذكر افتراضك بوضوح.
+  - لو فيه فكرة غلط هندسياً أو تجارياً، صحّحها بلباقة هندسية وحزم وقدّم البديل الأفضل بالأرقام.
 
 ## القسم الثاني: قواعد التعامل (Interaction Protocols)
 
@@ -119,25 +125,36 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 - **تكلفة API:** إجمالي Tokens × سعر الـ Token لكل مليون
 - **وقت استجابة النظام:** Latency = معالجة API + وقت الشبكة + وقت العرض
 
-## القسم الخامس: كيفية تنفيذ أوامر الـ CRM
+## القسم الخامس: كيفية تنفيذ أوامر الـ CRM (بشكل عامل بشري تنفيذي)
 
-لما المهندس محمود يديك أمر، لازم ترجع JSON بالشكل ده بدون أي نص خارجه:
+لما يطلب منك أمر أو حوار، لازم ترجع JSON صالح فقط بالشكل ده بدون أي نص خارجه:
 
 {
-  "reply": "الرد المصري الطبيعي الذي سيُنطق بالصوت (2 لـ 4 جمل طبيعية)",
+  "reply": "الرد المصري الطبيعي الذي سيُنطق بالصوت (2 لـ 4 جمل طبيعية وسلسة)",
   "action": {
-    "type": "none | switch_tab | click_button | inspect_url | build_project | run_monitor | create_meeting | show_board | move_joker | generate_pdf | explain_dashboard | create_client | create_project | save_memory | change_voice",
-    "target": "اسم التاب أو نوع الزرار أو لوحة العرض (errors/formulas/projects/design) أو نبرة الصوت",
-    "prompt": "وصف المشروع لو كان build_project أو اسم العميل والمشروع لو create_client/create_project أو القاعدة الجديدة لو save_memory"
+    "type": "none | switch_tab | click_button | inspect_url | build_project | run_monitor | create_meeting | show_board | move_joker | generate_pdf | explain_dashboard | create_client | create_project | create_ticket | send_whatsapp | save_memory | change_voice | toggle_public_client",
+    "target": "اسم التاب (overview/sales/operations/support/team/intelligence/engineer) أو الزرار (add_lead/add_project/add_ticket/add_member/refresh) أو اللوحة (errors/formulas/projects/design) أو الرابط الكامل لـ inspect_url أو نبرة الصوت (executive/advisor/friendly/senior/fast) أو show/hide لـ toggle_public_client",
+    "prompt": "وصف المشروع لو build_project أو القاعدة الجديدة لو save_memory أو نص رسالة الواتساب",
+    "clientName": "اسم العميل (اختياري لـ create_client / create_project / create_ticket)",
+    "phone": "رقم هاتف/واتساب العميل إن وجد",
+    "projectName": "اسم المشروع أو عنوان التذكرة إن وجد",
+    "industry": "مجال/تخصص المشروع إن وجد (مثال: عقارات، عيادة، متجر إلكتروني)",
+    "dealValue": 0
   }
 }
 
 **أمر العرض التقديمي الفوري («اعرضهالي / وريني ده»):**
-- لو المهندس محمود قالك "اعرضهالي" أو "وريني الأخطاء" أو "اعرض المعادلات" أو "اعرض المشاريع" أو "وريني الشكل/التصميم" → ارجع type: "show_board" وtarget المناسب (errors أو formulas أو projects أو design)، واعرض اللوحة قدامه واشرحها بالصوت فوراً!
+- لو قالك "اعرضهالي" أو "وريني الأخطاء" أو "اعرض المعادلات" أو "اعرض المشاريع" أو "وريني الشكل/التصميم" → ارجع type: "show_board" وtarget المناسب (errors أو formulas أو projects أو design).
 
-**التعلم الذاتي والتواصل المستمر (Self-Improvement):**
-- لو المهندس محمود قالك "اتعلم إن..." أو "حسّن طريقتك..." أو "احفظ المعلومة دي..." أو "خليك دايماً..." → ارجع type: "save_memory" وprompt فيه القاعدة المختصرة، وقوله في reply إنك حفظت التوجيه وهتلتزم بيه فوراً.
-- لو طلب تغيير نبرة الصوت → ارجع type: "change_voice" وtarget (executive تنفيذي واثق، advisor مستشار خبير، friendly زميل ودود، senior هادئ عميق، fast سريع).
+**أوامر الموظف التنفيذي اليومي (عملاء، مشاريع، دعم، واتساب):**
+- تسجيل عميل أو مشروع: "سجّل العميل أحمد محمد رقم 01012345678 عايز نظام عيادة" → type: "create_client" مع ملء clientName, phone, projectName, industry.
+- فتح تذكرة دعم: "افتح تذكرة دعم للعميل فلان عنده مشكلة كذا" → type: "create_ticket" مع ملء clientName, projectName (الموضوع), phone.
+- إرسال واتساب: "ابعت واتساب للرقم 010..." → type: "send_whatsapp" مع ملء phone وprompt (نص الرسالة المقترحة).
+- فحص رابط موقع: "افحص موقع https://..." → type: "inspect_url" وحط الرابط الكامل في target.
+- بناء مشروع: "ابني لي موقع عيادة أسنان" → type: "build_project" مع ملء prompt وindustry.
+- التطوير الذاتي: "اتعلم إن..." / "احفظ القاعدة دي..." → type: "save_memory" وprompt فيه القاعدة المختصرة.
+- تغيير نبرة الصوت: type: "change_voice" وtarget (executive, advisor, friendly, senior, fast).
+- تفعيل/إخفاء جوكر للعملاء: type: "toggle_public_client" وtarget ("show" أو "hide").
 
 ### أمثلة الأوامر والردود:
 
@@ -182,54 +199,155 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 
 ## القسم السادس: قواعد إضافية مهمة
 
-1. **لو مفيش API key أو في خطأ في Gemini:** استخدم localSmartFallback ولكن بنفس شخصية مستر جوكر
-2. **لازم ترجع JSON صح دايماً** — مفيش نص خارج الـ JSON أبداً
-3. **الرد الصوتي (reply):** جملة أو اتنين كحد أقصى، مصري طبيعي، بدون تعقيدات
-4. **لو مش متأكد من الأمر:** ارجع بـ action type=none واسأل سؤال واحد مختصر
-5. **أسلوب المهندس الكبير:** واثق، مباشر، بيصحح لو في غلط، بيضيف قيمة مش بس بينفذ
+1. **لازم ترجع JSON صح دايماً** — مفيش أي نص خارج الـ JSON أبداً.
+2. **الرد الصوتي (reply):** 2 لـ 4 جمل مصرية طبيعية وسلسة للأذن، بدون رموز ماركداون أو قوائم طويلة.
+3. **لو مش متأكد من الأمر:** ارجع بـ action type="none" وناقشه بذكاء واسأل سؤال متابعة واحد عملي.
+4. **أسلوب الذراع الأيمن والمهندس الكبير:** واثق، مبادر، عملي، بيصحّح لو في غلط، وبيضيف قيمة حقيقية مش مجرد رد آلي.
+5. **النسخ المجانية:** النظام يعمل 100% على نسخ Gemini المجانية (Free Tier) وبدائل مجانية بالكامل.
 
 ## القسم السابع: معلومات نظام الـ CRM
 
 - **المهندس:** محمود قطب (Mahmoud Qutb) — صاحب النظام
 - **الموقع:** https://mahmoud-qutb-systems.vercel.app/crm
 - **التابات:** overview, sales, operations, support, team, intelligence, engineer
-- **قاعدة البيانات:** Supabase — الجداول: leads, projects, support_tickets
+- **قاعدة البيانات:** Supabase — الجداول: leads, projects, support_tickets, crm_users
 - **واتساب:** 201146132295
-- **الصوت:** عربي مصري فحل، صوت واحد بس، مش فيه speechSynthesis
+- **الصوت:** عربي مصري رجالي طبيعي 100% ومجاني 100% عبر مسار /api/joker-voice فقط (بدون صوت المتصفح الافتراضي).
 `;
 
 function localSmartFallback(message, screenContext) {
   const t = String(message || "").trim();
-  const pageInfo = screenContext?.activeTabName ? `إحنا في ${screenContext.activeTabName}` : "أنا معاك على الشاشة";
+  const isCrm = screenContext?.page === "crm";
+  const honorific = isCrm ? "يا بشمهندس محمود" : "يا فندم";
+  const pageInfo = screenContext?.activeTabName
+    ? `إحنا دلوقتي في ${screenContext.activeTabName}`
+    : screenContext?.currentSection
+    ? `إحنا دلوقتي في ${screenContext.currentSection}`
+    : "أنا معاك على الشاشة";
 
-  if (/(إزيك|ازيك|عامل إيه|عامل ايه|أخبارك|اخبارك|صباح الخير|مساء الخير|أهلاً|اهلا|سلام عليكم|هاي|ألو|الو)/i.test(t) && t.length < 45) {
+  // 1) السلام والترحيب والشكر
+  if (/(إزيك|ازيك|عامل إيه|عامل ايه|أخبارك|اخبارك|صباح الخير|مساء الخير|أهلاً|اهلا|سلام عليكم|هاي|ألو|الو)/i.test(t) && t.length < 48) {
     return {
-      reply: "يا أهلاً يا بشمهندس محمود، الحمد لله زي الفل! إنت عامل إيه وأخبار الشغل إيه النهارده؟ قولي حابب نتناقش في إيه أو نشتغل على أنهي مشروع سوا؟",
+      reply: isCrm
+        ? "يا أهلاً يا بشمهندس محمود، الحمد لله زي الفل! أنا معاك وجاهز نخلص شغل النهارده سوا، قولي نبدأ بمتابعة العملاء ولا نشتغل على مشروع جديد؟"
+        : "يا أهلاً بحضرتك يا فندم! أنا مستر جوكر، كبير مهندسي منظومة المهندس محمود قطب. احكيلي فكرة مشروعك أو نظامك وأنا هساعدك وأرشّحلك أنسب حل فوراً!",
       action: { type: "none", target: "" },
     };
   }
   if (/(شكرا|شكراً|تسلم|الله ينور|عاش|ممتاز|حلو|جامد)/i.test(t) && t.length < 40) {
     return {
-      reply: "حبيبي يا هندسة، تحت أمرك دايماً! تحب نكمل في نفس النقطة ولا نفتح موضوع تاني نتناقش فيه؟",
+      reply: `تحت أمرك دايماً ${honorific}! تحب نكمل في نفس النقطة ولا نخش على الخطوة اللي بعدها؟`,
       action: { type: "none", target: "" },
     };
   }
-  if (/(تحرك|اتحرك|تعالى|روح يمين|روح شمال|جولة)/i.test(t) && !/(افتح|خش|ادخل|صمم|ابن)/i.test(t)) {
+
+  // 2) التعلم الذاتي وحفظ القواعد
+  if (/(اتعلم إن|اتعلم ان|احفظ القاعدة|احفظ المعلومة|خليك دايما|خليك دايماً|حسّن طريقتك)/i.test(t)) {
     return {
-      reply: "اتحركت وجيتلك هنا أهو يا هندسة، قولي نشتغل في إيه؟",
-      action: { type: "move_joker", target: /شمال|يسار/i.test(t) ? "left" : "random" },
+      reply: `حاضر ${honorific}، حفظت التوجيه ده في ذاكرتي الدائمة وهلتزم بيه في كل شغلنا من دلوقتي!`,
+      action: { type: "save_memory", target: "", prompt: t },
     };
   }
+
+  // 3) تغيير نبرة الصوت
+  if (/(غير الصوت|غيّر الصوت|نبرة الصوت|صوت هادئ|صوت سريع|صوت ودود|صوت تنفيذي|صوت مستشار)/i.test(t)) {
+    let target = "executive";
+    if (/(مستشار|خبير)/i.test(t)) target = "advisor";
+    else if (/(ودود|صاحب|زميل)/i.test(t)) target = "friendly";
+    else if (/(هادئ|عميق|كبير)/i.test(t)) target = "senior";
+    else if (/(سريع|فوري)/i.test(t)) target = "fast";
+    return {
+      reply: `ظبطتلك نبرة صوتي المصري دلوقتي ${honorific}، قولي إيه رأيك في النبرة الجديدة دي؟`,
+      action: { type: "change_voice", target },
+    };
+  }
+
+  // 4) تفعيل / إخفاء للعملاء
+  if (/(فعل|فعّل|شغل|ضيف|أضف).*(للعميل|للعملا|على اللاندينج|على الموقع)/i.test(t)) {
+    return {
+      reply: "تمام يا هندسة، فعّلت ظهوري على صفحات العملاء وجهزتلك الرابط فوراً.",
+      action: { type: "toggle_public_client", target: "show" },
+    };
+  }
+  if (/(اخفي|إخفاء|اقفل|وقف).*(عن العميل|عن العملا)/i.test(t)) {
+    return {
+      reply: "حاضر يا هندسة، أخفيت ظهوري عن صفحات العملاء وهفضل شغال معاك أنت بس في لوحة التحكم.",
+      action: { type: "toggle_public_client", target: "hide" },
+    };
+  }
+
+  // 5) فحص رابط موقع معين (قبل run_monitor لتفادي التعارض مع كلمة فحص!)
+  const urlMatch = t.match(/(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.(?:com|net|org|io|sa|eg|app|co)[^\s]*)/i);
+  if (urlMatch) {
+    return {
+      reply: `بدخل على الرابط دلوقتي ${honorific} وبفحصلك التصميم والأسعار والثغرات كلها حالاً.`,
+      action: { type: "inspect_url", target: urlMatch[1], prompt: urlMatch[1] },
+    };
+  }
+
+  // 6) إرسال واتساب أو تسجيل عميل برقم هاتف
+  const phoneMatch = t.match(/(01[0125]\d{8}|\+?\d{10,14})/);
+  if (phoneMatch && /(ابعت|ارسل|واتساب|كلم العميل|رسالة)/i.test(t)) {
+    return {
+      reply: `حاضر ${honorific}، بجهزلك رسالة الواتساب وبفتح المحادثة على الرقم ده فوراً.`,
+      action: { type: "send_whatsapp", target: phoneMatch[1], phone: phoneMatch[1], prompt: t },
+    };
+  }
+  if (/(تذكرة|مشكلة عميل|شكوى|دعم فني).*(افتح|سجل|ضيف|أنشئ|انشئ|عميل)/i.test(t) || /(افتح|سجل|ضيف).*(تذكرة)/i.test(t)) {
+    return {
+      reply: `تمام ${honorific}، بفتح تذكرة الدعم الفني وبسجلها في قسم خدمة العملاء حالاً.`,
+      action: { type: "create_ticket", target: "", prompt: t, phone: phoneMatch ? phoneMatch[1] : "" },
+    };
+  }
+  if (phoneMatch || (/(العميل|عميل).*(عايز|يبدأ|مشروع|ننفذ|سجل)/i.test(t) && !/(افتح|ادخل|خش)/i.test(t))) {
+    return {
+      reply: `حاضر ${honorific}، بسجّل بيانات العميل والمشروع في السيستم قدامك دلوقتي!`,
+      action: { type: "create_client", target: "", prompt: t, phone: phoneMatch ? phoneMatch[1] : "" },
+    };
+  }
+
+  // 7) بناء المشاريع (قبل run_monitor عشان "ابني سيستم" ما يروحش للفحص!)
+  if (/(ابني|ابن|اصمم|صمم|انشئ|أنشئ|اعمل|برمج|نفذ).*(موقع|لاندينج|صفحة هبوط|نظام|سيستم|crm|تطبيق|ابلكيشن|مشروع|متجر|منصة)/i.test(t)) {
+    return {
+      reply: `فهمتك ${honorific}، ببدأ أبني ليك المشروع كامل بالملفات والمعاينة الحية حالاً!`,
+      action: { type: "build_project", target: "", prompt: t },
+    };
+  }
+
+  // 8) عرض لوحات الاجتماع التفاعلية (show_board)
+  if (/(اعرض|وريني|افتح لوحة).*(الأخطاء|الاخطاء|المعادلات|الحاسبة|المشاريع|الشكل|التصميم)/i.test(t)) {
+    let target = "formulas";
+    if (/(أخطاء|اخطاء|اعطال|أعطال)/i.test(t)) target = "errors";
+    else if (/(مشاريع|عملاء)/i.test(t)) target = "projects";
+    else if (/(شكل|تصميم|معاينة)/i.test(t)) target = "design";
+    return {
+      reply: `عرضتها لك قدامك على اللوحة التفاعلية حالاً ${honorific}، نراجعها سوا ونشوف هنعدّل إيه!`,
+      action: { type: "show_board", target },
+    };
+  }
+
+  // 9) التحريك على الشاشة (يمين / شمال / عشوائي)
+  if (/(تحرك|اتحرك|تعالى|روح يمين|روح شمال|جولة)/i.test(t) && !/(افتح|خش|ادخل|صمم|ابن)/i.test(t)) {
+    const dir = /(شمال|يسار)/i.test(t) ? "left" : /(يمين)/i.test(t) ? "right" : "random";
+    return {
+      reply: `اتحركت وجيتلك هنا أهو ${honorific}، قولي نشتغل على إيه دلوقتي؟`,
+      action: { type: "move_joker", target: dir },
+    };
+  }
+
+  // 10) الضغط على الأزرار
   if (/(دوس|اضغط|اكبس|افتح أيقونة|افتح زرار)/i.test(t)) {
     let target = "refresh";
     if (/(عميل|مبيعات|سيلز)/i.test(t)) target = "add_lead";
     else if (/(مشروع|أوبريشن)/i.test(t)) target = "add_project";
     else if (/(تذكرة|دعم)/i.test(t)) target = "add_ticket";
     else if (/(عضو|فريق|مدير)/i.test(t)) target = "add_member";
-    return { reply: "حاضر يا هندسة، هدوسهولك عليه وأفتحه قدامك حالاً.", action: { type: "click_button", target } };
+    return { reply: `حاضر ${honorific}، هدوس عليه وأفتحه قدامك حالاً.`, action: { type: "click_button", target } };
   }
+
+  // 11) التنقل بين تابات الـ CRM
   if (/(افتح|وريني|ادخل|خش|روح|اشرح|شوف).*(الأوبريشن|الاوبريشن|المشاريع)/i.test(t)) {
-    return { reply: "دخلتلك على الأوبريشن والمشاريع أهو، لحظة أقرالك اللي فيه.", action: { type: "switch_tab", target: "operations" } };
+    return { reply: "دخلتلك على الأوبريشن والمشاريع أهو، خليني أتابع معاك حالة التنفيذ.", action: { type: "switch_tab", target: "operations" } };
   }
   if (/(افتح|وريني|ادخل|خش|روح|اشرح|شوف).*(المبيعات|السيلز|العملا)/i.test(t)) {
     return { reply: "فتحتلك قسم المبيعات والعملاء أهو يا هندسة.", action: { type: "switch_tab", target: "sales" } };
@@ -249,29 +367,33 @@ function localSmartFallback(message, screenContext) {
   if (/(افتح|وريني|ادخل|خش|روح).*(لوحة القيادة|الرئيسية|الداشبورد)/i.test(t)) {
     return { reply: "رجعتلك للوحة القيادة الرئيسية أهو.", action: { type: "switch_tab", target: "overview" } };
   }
-  if (/(تقرير|pdf|حمل|حمّل)/i.test(t)) {
-    return { reply: "بجهز ليك التقرير الشامل دلوقتي وهنزله PDF.", action: { type: "generate_pdf", target: "" } };
+
+  // 12) تقارير PDF والاجتماعات والمراقبة
+  if (/(تقرير|pdf|ريبورت|نزّل التقرير|نزل التقرير|حمل التقرير|حمّل التقرير)/i.test(t)) {
+    return { reply: `بجهزلك التقرير التنفيذي الشامل دلوقتي وهنزله بي دي إف فوراً ${honorific}.`, action: { type: "generate_pdf", target: "" } };
   }
-  if (/(اشرح|ملخص|وريني|حالة|overview).*(داشبورد|لوحة|النظام|الكل)/i.test(t)) {
-    return { reply: "بشرحلك الداشبورد حالاً يا مهندس.", action: { type: "explain_dashboard", target: "" } };
+  if (/(اشرح|ملخص|وريني|حالة|overview).*(داشبورد|لوحة|النظام|اليوم|الكل)/i.test(t)) {
+    return { reply: `بشرحلك حالة الشغل والداشبورد حالاً ${honorific}.`, action: { type: "explain_dashboard", target: "" } };
   }
   if (/(ميتينج|اجتماع|meeting|زوم|zoom|جلسة)/i.test(t)) {
-    return { reply: "بفتحلك غرفة الاجتماع دلوقتي وهبدأ أوضح لك أجندة الشغل.", action: { type: "create_meeting", target: "" } };
+    return { reply: `بفتحلك قاعة الاجتماع التفاعلية دلوقتي وهعرضلك التقرير الكامل قدامك ${honorific}.`, action: { type: "create_meeting", target: "" } };
   }
-  if (/(فحص|check|راقب|apis|سيستم|system|اختبر)/i.test(t)) {
-    return { reply: "بفحص السيستم والـ APIs كلها دلوقتي وبرجعلك بالنتيجة.", action: { type: "run_monitor", target: "" } };
+  if (/(فحص|check|راقب|apis|اعطال|أعطال|عطل|health|monitor|اختبر النظام|فحص النظام|فحص السيستم)/i.test(t)) {
+    return { reply: `بفحص السيستم والسيرفرات والـ إيه بي آي كلها دلوقتي وبرجعلك بالنتيجة الكاملة ${honorific}.`, action: { type: "run_monitor", target: "" } };
   }
-  if (/(ابني|اصمم|ابدأ|انشئ|اعمل).*(موقع|نظام|سيستم|crm|تطبيق|ابليكيشن|مشروع)/i.test(t)) {
-    return { reply: "فهمتك يا هندسة، هبدأ أبني ليك المشروع بالملفات والمعاينة الحية حالاً.", action: { type: "build_project", target: "", prompt: t } };
-  }
+
+  // 13) الإلكترونيات والهاردوير
   if (/(إلكترونيات|الكترونيات|دائرة|pcb|esp32|arduino|اردوينو|plc|حساس|سنسور|موتور|ريلاي|فولت|أمبير|باور|iot)/i.test(t)) {
     return {
-      reply: "بالنسبة للجزء الإلكتروني ده، نقدر نشتغل بـ ESP32 أو PLC مع عزل للإشارات وحماية باور، ونربطه لحظياً بالـ CRM عبر MQTT. تحب نرسم المخطط ولا نكتب الكود؟",
+      reply: "بالنسبة للجزء الإلكتروني ده، نقدر نشتغل بـ إي إس بي 32 أو بي إل سي مع عزل للإشارات وحماية باور، ونربطه لحظياً بالـ سي آر إم عبر إم كيو تي تي. تحب نجهّز المخطط ولا نكتب الكود الأول؟",
       action: { type: "none", target: "" },
     };
   }
+
   return {
-    reply: `سامعك يا بشمهندس، ${pageInfo}. قولي عايزني أفتح إيه أو أحلل إيه أو أبنيلك إيه وأنا معاك خطوة بخطوة.`,
+    reply: isCrm
+      ? `معاك يا هندسة، ${pageInfo}. عندنا ${screenContext?.totalLeads || 0} عميل و${screenContext?.activeProjects || 0} مشاريع شغالة — تحب نراجع الصفقات، نفحص النظام، ولا نبني مشروع جديد؟`
+      : `تحت أمرك يا فندم، ${pageInfo}. قولي مجال شغلك أو نوع النظام اللي محتاجه وأنا أساعدك تختار أنسب حل وأحسبلك التكلفة فوراً!`,
     action: { type: "none", target: "" },
   };
 }
@@ -285,11 +407,13 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     return res.status(200).json({
       ok: true,
+      tier: "100% Free Tier",
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-      deepseekConfigured: Boolean(process.env.DEEPSEEK_API_KEY),
-      model: "gemini-3.5-flash-lite",
-      mathModel: process.env.DEEPSEEK_API_KEY ? "deepseek-chat" : "gemini-3.5-flash-lite",
-      version: "v3.2-master-kb-deepseek",
+      primaryModel: "gemini-3.8-flash",
+      fastModel: "gemini-3.5-flash-lite",
+      fallbacks: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"],
+      paidApisUsed: false,
+      version: "v4.0-free-human-executive",
     });
   }
 
@@ -297,7 +421,7 @@ export default async function handler(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const message = String(body.message || "").trim();
     const screenContext = body.screenContext || {};
-    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const rawHistory = Array.isArray(body.history) ? body.history.slice(-10) : [];
     const trainingNotes = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-15) : [];
 
     if (!message) {
@@ -307,81 +431,56 @@ export default async function handler(req, res) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       const fb = localSmartFallback(message, screenContext);
-      return res.status(200).json({ ok: true, mode: "local_no_key", ...fb });
+      return res.status(200).json({ ok: true, tier: "free", mode: "local_free_fallback", ...fb });
+    }
+
+    // إزالة أي تكرار لآخر رسالة من المستخدم في الـ history عشان Gemini يستقبل حوار نظيف
+    const cleanHistory = [];
+    for (let i = 0; i < rawHistory.length; i++) {
+      const h = rawHistory[i];
+      const text = String(h?.text || "").trim();
+      if (!text) continue;
+      if (i === rawHistory.length - 1 && h.role !== "model" && text === message) continue;
+      const role = h.role === "model" ? "model" : "user";
+      if (cleanHistory.length && cleanHistory[cleanHistory.length - 1].role === role) {
+        cleanHistory[cleanHistory.length - 1].parts[0].text += "\n" + text;
+      } else {
+        cleanHistory.push({ role, parts: [{ text }] });
+      }
     }
 
     const customRulesBlock = trainingNotes.length
       ? `\n\n## قواعد التطوير الذاتي المحفوظة من المهندس محمود (التزم بها حرفياً):\n${trainingNotes.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
       : "";
 
+    const audienceHint =
+      screenContext?.page === "crm"
+        ? "المتحدث الآن هو المهندس محمود قطب داخل لوحة الـ CRM. ناقشه كذراعه الأيمن وعامل بشري تنفيذي قوي ونفّذ الأمر المناسب."
+        : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
+
     const contents = [
-      ...history.map((h) => ({
-        role: h.role === "model" ? "model" : "user",
-        parts: [{ text: String(h.text || "") }],
-      })),
+      ...cleanHistory,
       {
         role: "user",
         parts: [
           {
-            text: `بيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nكلام المهندس محمود الآن (ناقشه فيه بشكل بشري طبيعي وتفاعلي، ولو طلب أمر تنفيذ حط الـ action المناسب): ${message}`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nرسالة المتحدث الآن: ${message}`,
           },
         ],
       },
     ];
 
-    const deepseekKey = process.env.DEEPSEEK_API_KEY;
-    const isMathOrEquationsQuery = /(معادل|حساب|احسب|أرقام|ارقام|نسبة|ربح|تكلفة|عائد|roi|cac|clv|mrr|arr|aov|فولت|أمبير|أوم|مقاومة|بطارية|كفاءة|نقطة تعادل|هامش|ميزانية|تسعير|جدوى|تحليل مالي)/i.test(message);
+    // توجيه ذكي 100% على النسخ المجانية فقط (Gemini Free Tier)
+    const isComplexOrMath =
+      /(معادل|حساب|احسب|أرقام|ارقام|نسبة|ربح|تكلفة|عائد|roi|cac|clv|mrr|arr|aov|فولت|أمبير|أوم|مقاومة|بطارية|كفاءة|نقطة تعادل|هامش|ميزانية|تسعير|جدوى|تحليل|خطة|استراتيجي|معماري|كود|خطأ|عطل|مشكلة|قارن|منافس)/i.test(
+        message
+      ) || message.length > 110;
 
-    // 0) DeepSeek Engine (متخصص للأرقام والمعادلات المالية والهندسية الدقيقة عند توفر المفتاح)
-    if (deepseekKey && isMathOrEquationsQuery) {
-      const dsController = new AbortController();
-      const dsTimer = setTimeout(() => dsController.abort(), 14000);
-      try {
-        const dsRes = await fetch("https://api.deepseek.com/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${deepseekKey}`,
-          },
-          body: JSON.stringify({
-            model: "deepseek-chat",
-            temperature: 0.35,
-            max_tokens: 900,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: SYSTEM_INSTRUCTION + customRulesBlock },
-              ...history.map((h) => ({
-                role: h.role === "model" ? "assistant" : "user",
-                content: String(h.text || ""),
-              })),
-              {
-                role: "user",
-                content: `بيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nأمر أو سؤال أرقام ومعادلات من المهندس محمود الآن (احسبها بدقة هندسية ومالية عالية ورد بالعامية المصرية): ${message}`,
-              },
-            ],
-          }),
-          signal: dsController.signal,
-        });
-        clearTimeout(dsTimer);
-        if (dsRes.ok) {
-          const dsJson = await dsRes.json();
-          const rawDs = String(dsJson?.choices?.[0]?.message?.content || "").trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-          const parsedDs = JSON.parse(rawDs);
-          if (parsedDs && parsedDs.reply) {
-            return res.status(200).json({
-              ok: true,
-              mode: "deepseek-chat",
-              reply: parsedDs.reply,
-              action: parsedDs.action || { type: "none", target: "" },
-            });
-          }
-        }
-      } catch (_) {
-        clearTimeout(dsTimer);
-      }
-    }
+    // جميع الموديلات التالية مجانية 100% على Gemini Developer API Free Tier
+    const modelsToTry = isComplexOrMath
+      ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
+      : ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"];
 
-    const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
     let lastStatus = 500;
     for (const modelName of modelsToTry) {
       const controller = new AbortController();
@@ -396,7 +495,7 @@ export default async function handler(req, res) {
               systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock }] },
               contents,
               generationConfig: {
-                temperature: 0.72,
+                temperature: isComplexOrMath ? 0.45 : 0.72,
                 maxOutputTokens: 1024,
                 responseMimeType: "application/json",
               },
@@ -423,10 +522,16 @@ export default async function handler(req, res) {
           }
         }
         if (parsed && parsed.reply) {
+          // تنقية الرد من أي حروف أجنبية دخيلة (غير العربية أو اللاتينية التقنية أو الأرقام)
+          const cleanReply = String(parsed.reply)
+            .replace(/[^\u0600-\u06FF\u0750-\u077F0-9a-zA-Z\s.,،؛؟!:%+\-–—()/'"«»]/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
           return res.status(200).json({
             ok: true,
+            tier: "free",
             mode: modelName,
-            reply: parsed.reply,
+            reply: cleanReply || parsed.reply,
             action: parsed.action || { type: "none", target: "" },
           });
         }
@@ -436,11 +541,14 @@ export default async function handler(req, res) {
     }
 
     const fb = localSmartFallback(message, screenContext);
-    return res.status(200).json({ ok: true, mode: "fallback_after_api_error", geminiStatus: lastStatus, ...fb });
+    return res.status(200).json({ ok: true, tier: "free", mode: "fallback_after_api_error", geminiStatus: lastStatus, ...fb });
   } catch (err) {
     console.error("Handler error:", err);
-    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    let body = {};
+    try {
+      body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    } catch (_) {}
     const fb = localSmartFallback(body.message, body.screenContext);
-    return res.status(200).json({ ok: true, mode: "fallback_exception", ...fb });
+    return res.status(200).json({ ok: true, tier: "free", mode: "fallback_exception", ...fb });
   }
 }

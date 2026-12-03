@@ -282,7 +282,7 @@
     }
     .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
     .toast {
-      position: fixed; bottom: 20px; left: 20px; z-index: 95;
+      position: fixed; bottom: 20px; right: 20px; left: auto; z-index: 9998;
       padding: 12px 18px; border-radius: 12px; font-weight: 800; font-size: 0.88rem;
       background: var(--bg-card-2); border: 1px solid var(--cyan); color: #fff; box-shadow: var(--glow);
     }
@@ -1045,26 +1045,33 @@
       return res;
     }
 
+    let refreshInFlight = null;
     async function refreshSession() {
       if (!session?.refresh_token) return false;
-      try {
-        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
-          body: JSON.stringify({ refresh_token: session.refresh_token }),
-        });
-        if (!res.ok) return false;
-        const data = await res.json();
-        if (data?.access_token) {
-          saveSession({
-            access_token: data.access_token,
-            refresh_token: data.refresh_token || session.refresh_token,
-            user: data.user || session.user,
+      if (refreshInFlight) return refreshInFlight;
+      refreshInFlight = (async () => {
+        try {
+          const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+            body: JSON.stringify({ refresh_token: session.refresh_token }),
           });
-          return true;
-        }
-      } catch (_) {}
-      return false;
+          if (!res.ok) return false;
+          const data = await res.json();
+          if (data?.access_token) {
+            saveSession({
+              access_token: data.access_token,
+              refresh_token: data.refresh_token || session.refresh_token,
+              user: data.user || session.user,
+            });
+            return true;
+          }
+        } catch (_) {}
+        return false;
+      })().finally(() => {
+        refreshInFlight = null;
+      });
+      return refreshInFlight;
     }
 
     async function ensureCrmUserRow(user, overrideName, overrideDeptRole) {
@@ -1466,7 +1473,9 @@
     /* ================= OVERVIEW RENDER ================= */
     function renderOverview() {
       document.getElementById("ovTotalLeads").textContent = allLeads.length;
-      const totalDealVal = allLeads.reduce((a, b) => a + Number(b.deal_value || 0), 0);
+      const totalDealVal = allLeads
+        .filter((l) => l.status !== "lost")
+        .reduce((a, b) => a + Number(b.deal_value || 0), 0);
       document.getElementById("ovDealValue").textContent = totalDealVal.toLocaleString("en-US");
       document.getElementById("ovActiveProjects").textContent = allProjects.filter((p) => p.stage !== "delivered").length;
       document.getElementById("ovOpenTickets").textContent = allTickets.filter((t) => t.status !== "resolved").length;
@@ -1507,16 +1516,26 @@
         showToast("تعذر الحفظ ❌ — تأكد من الصلاحية");
         return;
       }
+      // مزامنة الذاكرة المحلية فوراً حتى لا تضيع التعديلات عند البحث أو الفلترة
+      const list = table === "leads" ? allLeads : table === "projects" ? allProjects : table === "support_tickets" ? allTickets : null;
+      if (list) {
+        const item = list.find((x) => String(x.id) === String(id));
+        if (item) Object.assign(item, payload);
+      }
       showToast(okMsg || "تم الحفظ ✅");
       if (afterFn) {
         await afterFn();
-        renderOverview();
       }
+      renderOverview();
     }
 
     function openAddLeadModal() { openModal("addLeadModal"); }
     function openAddProjectModal() {
+      const form = document.querySelector("#addProjectModal form");
+      if (form) form.reset();
       document.getElementById("newProjLeadId").value = "";
+      const assEl = document.getElementById("newProjAssignee");
+      if (assEl) assEl.value = "مستر جوكر";
       openModal("addProjectModal");
     }
     function openAddTicketModal() { openModal("addTicketModal"); }
@@ -1647,9 +1666,13 @@
           }
           return;
         }
+        if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+          showAlert("memStatus", "هذا البريد الإلكتروني مسجل بالفعل — يمكنك تعديل صلاحيته من قائمة الفريق أدناه.", "err");
+          return;
+        }
         const newUserId = data.user?.id || data.id;
         if (newUserId) {
-          await sbFetch("/rest/v1/crm_users", {
+          const cuRes = await sbFetch("/rest/v1/crm_users", {
             method: "POST",
             headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
             body: JSON.stringify({
@@ -1660,6 +1683,10 @@
               department_role: deptRole,
             }),
           });
+          if (!cuRes.ok) {
+            showAlert("memStatus", "تم إنشاء حساب الدخول لكن تعذر حفظ الصلاحية في جدول crm_users — راجع صلاحيات RLS.", "err");
+            return;
+          }
         }
         e.target.reset();
         showAlert("memStatus", `تمت إضافة (${full_name}) بصلاحية ${meta.label}! يضغط العضو على رابط التأكيد في إيميله (${email}) أو فعّله من Supabase للدخول.`, "ok");
@@ -1776,6 +1803,6 @@
     })();
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="mr-joker-live.js?v=20261203_v8_clean"></script>
+  <script src="mr-joker-live.js?v=20261203_v9_free_eg"></script>
 </body>
 </html>

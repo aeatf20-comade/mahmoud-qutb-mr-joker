@@ -749,8 +749,12 @@
 
   <script src="config.js?v=20261128_01146132295"></script>
   <script>
-    const CFG = window.SITE_CONFIG || { WHATSAPP_NUMBER: '201146132295', FACEBOOK_URL: 'https://www.facebook.com/profile.php?id=61596682871837' };
-    const cleanWa = '201146132295';
+    const FALLBACK_SB_URL = 'https://cdtmqkaxjoslteoodoou.supabase.co';
+    const FALLBACK_SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY';
+    const CFG = window.SITE_CONFIG || { WHATSAPP_NUMBER: '201146132295', FACEBOOK_URL: 'https://www.facebook.com/profile.php?id=61596682871837', SUPABASE_URL: FALLBACK_SB_URL, SUPABASE_ANON_KEY: FALLBACK_SB_KEY };
+    const SB_URL = (CFG.SUPABASE_URL || FALLBACK_SB_URL).replace(/\/$/, '');
+    const SB_KEY = CFG.SUPABASE_ANON_KEY || FALLBACK_SB_KEY;
+    const cleanWa = String(CFG.WHATSAPP_NUMBER || '201146132295').replace(/[^\d]/g, '');
     const waFloatBtn = document.getElementById('waFloatBtn');
     const BRAND_URL = 'https://mahmoud-qutb-systems.vercel.app';
     if (cleanWa) {
@@ -838,69 +842,68 @@
         'مشروع_وصف': details || 'طلب تنفيذ مشروع جديد',
         source: 'website',
       };
+      let saved = false;
       try {
         const apiRes = await fetch('/api/leads', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (!apiRes.ok && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
-          await fetch(`${CFG.SUPABASE_URL}/rest/v1/leads`, {
+        saved = apiRes.ok;
+      } catch (_) {}
+
+      if (!saved && SB_URL && SB_KEY) {
+        try {
+          const sbRes = await fetch(`${SB_URL}/rest/v1/leads`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              apikey: CFG.SUPABASE_ANON_KEY,
-              Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
+              apikey: SB_KEY,
+              Authorization: `Bearer ${SB_KEY}`,
               Prefer: 'return=minimal',
             },
             body: JSON.stringify(payload),
           });
-        }
-      } catch (_) {
-        if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
-          try {
-            await fetch(`${CFG.SUPABASE_URL}/rest/v1/leads`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                apikey: CFG.SUPABASE_ANON_KEY,
-                Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
-                Prefer: 'return=minimal',
-              },
-              body: JSON.stringify(payload),
-            });
-          } catch (_) {}
-        }
+          saved = sbRes.ok;
+        } catch (_) {}
       }
 
       if (btn) btn.disabled = false;
 
       if (cleanWa) {
-        statusEl.textContent =
-          currentLang === 'ar'
-            ? 'تم تسجيل طلبك بنجاح! جاري فتح واتساب للتواصل المباشر...'
-            : 'Request saved! Opening WhatsApp...';
-        window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank');
+        const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`;
+        const popup = window.open(waHref, '_blank', 'noopener');
+        const label = saved
+          ? (currentLang === 'ar' ? 'تم تسجيل طلبك في النظام بنجاح ✅' : 'Request saved! ✅')
+          : (currentLang === 'ar' ? 'تم تجهيز طلبك للتواصل المباشر على واتساب:' : 'Ready to send via WhatsApp:');
+        statusEl.innerHTML = `${label} <a href="${waHref}" target="_blank" rel="noopener" style="color:#22d3ee;text-decoration:underline;font-weight:900;">${currentLang === 'ar' ? 'افتح واتساب الآن ↗' : 'Open WhatsApp ↗'}</a>`;
+        if (!popup) statusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       } else {
         if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
         statusEl.textContent =
           currentLang === 'ar'
             ? 'تم حفظ طلبك! جاري فتح صفحتنا على فيسبوك...'
             : 'Request saved! Opening Facebook Page...';
-        window.open(CFG.FACEBOOK_URL, '_blank');
+        window.open(CFG.FACEBOOK_URL, '_blank', 'noopener');
       }
       e.target.reset();
     }
 
     function launchMrJokerHere() {
       try { localStorage.setItem('mq_joker_enabled_for_public_clients', 'true'); } catch (_) {}
-      if (window.MrJokerLiveEngine && typeof window.MrJokerLiveEngine.startListening === 'function') {
-        window.MrJokerLiveEngine.startListening();
-        window.MrJokerLiveEngine.speak('أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك لايف على الموقع، قولي نبدأ بإيه؟');
+      if (window.MrJokerLiveEngine && typeof window.MrJokerLiveEngine.enableLiveMode === 'function') {
+        window.MrJokerLiveEngine.enableLiveMode();
+        window.MrJokerLiveEngine.speak('أهلاً بحضرتك يا فندم! أنا مستر جوكر، كبير مهندسي منظومة المهندس محمود قطب. احكيلي فكرة مشروعك أو النظام اللي محتاجه وأنا معاك لايف دلوقتي!');
         return;
       }
       const s = document.createElement('script');
-      s.src = 'mr-joker-live.js?v=20261203_v5_studio_' + Date.now();
+      s.src = 'mr-joker-live.js?v=20261203_v9_free_eg';
+      s.onload = () => {
+        if (window.MrJokerLiveEngine?.enableLiveMode) {
+          window.MrJokerLiveEngine.enableLiveMode();
+          window.MrJokerLiveEngine.speak('أهلاً بحضرتك يا فندم! أنا مستر جوكر معاك لايف دلوقتي، احكيلي فكرة مشروعك!');
+        }
+      };
       document.body.appendChild(s);
     }
 
@@ -913,6 +916,6 @@
       }
     }
   </script>
-  <script src="mr-joker-live.js?v=20261203_v8_clean"></script>
+  <script src="mr-joker-live.js?v=20261203_v9_free_eg"></script>
 </body>
 </html>

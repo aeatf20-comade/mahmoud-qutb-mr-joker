@@ -117,7 +117,7 @@
     .status { font-size: 0.88rem; font-weight: 700; color: var(--cyan); min-height: 22px; }
 
     .wa-float {
-      position: fixed; bottom: 20px; left: 20px; z-index: 60;
+      position: fixed; bottom: 20px; right: 20px; left: auto; z-index: 60;
       display: inline-flex; align-items: center; gap: 8px;
       padding: 12px 20px; border-radius: 999px;
       background: linear-gradient(135deg, #25d366, #128c7e);
@@ -210,7 +210,7 @@
     const CFG = window.SITE_CONFIG || {};
     const SB_URL = (CFG.SUPABASE_URL || FALLBACK_URL).replace(/\/$/, "");
     const SB_KEY = CFG.SUPABASE_ANON_KEY || FALLBACK_KEY;
-    const cleanWa = "201146132295";
+    const cleanWa = String(CFG.WHATSAPP_NUMBER || "201146132295").replace(/[^\d]/g, "");
 
     const BRAND_URL = "https://mahmoud-qutb-systems.vercel.app";
     document.getElementById("waFloat").href = `https://wa.me/${cleanWa}?text=${encodeURIComponent(BRAND_URL + "\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود، جاي من صفحة الهبوط وأريد طلب تنفيذ نظام لمشروعي.")}`;
@@ -263,15 +263,15 @@
       }
 
       btn.disabled = false;
-      status.textContent = saved
-        ? "تم تسجيل طلبك في الـ CRM بنجاح ✅ جاري فتح واتساب..."
-        : "جاري فتح واتساب للتواصل المباشر...";
-
       const msg = `${BRAND_URL}\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود،\nالاسم: ${full_name}\nرقم الواتساب: ${whatsapp_number}\nالخدمة: ${service_type}\nالتفاصيل: ${desc}`;
-      window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, "_blank");
+      const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`;
+      status.innerHTML =
+        (saved ? "تم تسجيل طلبك في الـ CRM بنجاح ✅ " : "تم تجهيز طلبك للتواصل المباشر: ") +
+        `<a href="${waHref}" target="_blank" rel="noopener" style="color:#22d3ee;text-decoration:underline;font-weight:900;">افتح واتساب الآن ↗</a>`;
+      window.open(waHref, "_blank", "noopener");
       e.target.reset();
     }
   </script>
-  <script src="mr-joker-live.js?v=20261203_v8_clean"></script>
+  <script src="mr-joker-live.js?v=20261203_v9_free_eg"></script>
 </body>
 </html>

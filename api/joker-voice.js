@@ -1,6 +1,8 @@
 // ============================================================================
 // 🃏 Vercel Serverless API Route: POST/GET /api/joker-voice
-// يولّد صوت مصري رجالي طبيعي 100% (ar-EG-ShakirNeural) بنبرة تنفيذية دافئة لمستر جوكر
+// محرك الصوت المصري الطبيعي 100% والمجاني 100% لمستر جوكر
+// Primary: Gemini 3.8 Free Tier Studio Egyptian Voice (ar-eg-concierge-6)
+// Fallback: Microsoft Edge Free Egyptian Male Neural Voice (ar-EG-ShakirNeural) مع إعادة محاولة مضمونة
 // ============================================================================
 import crypto from "node:crypto";
 import WebSocket from "ws";
@@ -235,32 +237,79 @@ export function generateSecMsGecV2(unixSeconds) {
   return `${cs64}-${digest.toString("hex").toUpperCase()}`;
 }
 
-// تحويل كل الكلمات الإنجليزية والرموز إلى حروف عربية مضبوطة التشكيل بنطق مصري طبيعي 100%
+// تحويل كل الكلمات الإنجليزية والرموز إلى نطق مصري طبيعي 100% بدون تكسير
 const EN_TO_AR_MAP = [
   [/Mahmoud Qutb Systems/gi, "منظومة البشمهندس محمود قطب"],
   [/Mahmoud Qutb/gi, "البشمهندس محمود قطب"],
   [/Mr\.?\s*Joker/gi, "مستر جوكر"],
+  [/Google Meet/gi, "جوجل ميت"],
+  [/Live Boardroom/gi, "قاعة الاجتماع الحية"],
   [/SQL Schema/gi, "قواعد بيانات إس كيو إل"],
   [/Schema/gi, "سكيما"],
+  [/PostgreSQL/gi, "بوستجريس"],
+  [/MySQL/gi, "ماي إس كيو إل"],
   [/SQL/gi, "إس كيو إل"],
   [/RLS/gi, "صلاحيات الأمان"],
   [/Supabase/gi, "سوبابيز"],
-  [/PostgreSQL/gi, "بوستجريس"],
   [/Vercel/gi, "فيرسل"],
+  [/GitHub/gi, "جيت هاب"],
+  [/Gemini/gi, "جيميني"],
   [/CRM/gi, "سي آر إم"],
   [/ERP/gi, "إي آر بي"],
-  [/API/gi, "إيه بي آي"],
+  [/POS/gi, "كاشير ونقاط بيع"],
+  [/SaaS/gi, "ساس"],
+  [/APIs?/gi, "إيه بي آي"],
   [/PDF/gi, "بي دي إف"],
   [/ROI/gi, "العائد على الاستثمار"],
-  [/Webhook/gi, "ويب هوك"],
+  [/MRR/gi, "الإيراد الشهري المتكرر"],
+  [/ARR/gi, "الإيراد السنوي المتكرر"],
+  [/CAC/gi, "تكلفة اكتساب العميل"],
+  [/CLV/gi, "قيمة العميل"],
+  [/AOV/gi, "متوسط قيمة الطلب"],
+  [/KPIs?/gi, "مؤشرات الأداء"],
+  [/Webhooks?/gi, "ويب هوك"],
+  [/WebSockets?/gi, "ويب سوكيت"],
   [/HTML5?/gi, "إتش تي إم إل"],
   [/CSS3?/gi, "سي إس إس"],
-  [/JavaScript|JS/gi, "جافاسكريبت"],
+  [/JavaScript|JS\b/gi, "جافاسكريبت"],
+  [/TypeScript|TS\b/gi, "تايب سكريبت"],
+  [/Node\.?js/gi, "نود جي إس"],
+  [/React Native/gi, "ريأكت نيتيف"],
   [/React/gi, "ريأكت"],
+  [/Next\.?js/gi, "نكست جي إس"],
+  [/Flutter/gi, "فلاتر"],
+  [/Python/gi, "بايثون"],
+  [/Docker/gi, "دوكر"],
   [/WhatsApp/gi, "واتساب"],
   [/Dashboard/gi, "الداشبورد"],
   [/Landing Page/gi, "لاندينج بيج"],
-  [/AI/gi, "الذكاء الاصطناعي"],
+  [/Frontend/gi, "الفرونت إند"],
+  [/Backend/gi, "الباك إند"],
+  [/Database/gi, "قاعدة البيانات"],
+  [/Server/gi, "السيرفر"],
+  [/Mobile/gi, "الموبايل"],
+  [/Android/gi, "أندرويد"],
+  [/iOS/gi, "آيفون"],
+  [/Windows/gi, "ويندوز"],
+  [/Zoom/gi, "زوم"],
+  [/Meeting/gi, "ميتينج"],
+  [/Live/gi, "لايف"],
+  [/Online/gi, "أونلاين"],
+  [/Offline/gi, "أوفلاين"],
+  [/ESP32/gi, "إي إس بي 32"],
+  [/ESP8266/gi, "إي إس بي 8266"],
+  [/Arduino/gi, "أردوينو"],
+  [/Raspberry Pi/gi, "راسبيري باي"],
+  [/MQTT/gi, "إم كيو تي تي"],
+  [/IoT/gi, "إنترنت الأشياء"],
+  [/PCB/gi, "بي سي بي"],
+  [/PLC/gi, "بي إل سي"],
+  [/EGP/gi, "جنيه مصري"],
+  [/USD/gi, "دولار"],
+  [/\bAI\b/gi, "الذكاء الاصطناعي"],
+  [/\bOK\b/gi, "تمام"],
+  [/HEALTHY/gi, "سليم مية في المية"],
+  [/CRITICAL/gi, "حرج"],
 ];
 
 function transliterateRemainingLatinToArabic(str) {
@@ -270,13 +319,21 @@ function transliterateRemainingLatinToArabic(str) {
     q: "ك", r: "ر", s: "س", t: "ت", u: "و", v: "ف", w: "و", x: "كس",
     y: "ي", z: "ز",
   };
-  return str.replace(/[a-zA-Z]+/g, (word) =>
-    word
+  return str.replace(/[a-zA-Z]+/g, (word) => {
+    if (word.length <= 2) return word.toLowerCase().split("").map((ch) => letterMap[ch] || "").join("");
+    return word
       .toLowerCase()
+      .replace(/tion/g, "شن")
+      .replace(/sh/g, "ش")
+      .replace(/ch/g, "تش")
+      .replace(/ph/g, "ف")
+      .replace(/th/g, "ث")
+      .replace(/oo/g, "و")
+      .replace(/ee/g, "ي")
       .split("")
-      .map((ch) => letterMap[ch] || "")
-      .join("")
-  );
+      .map((ch) => (letterMap[ch] !== undefined ? letterMap[ch] : ch))
+      .join("");
+  });
 }
 
 function normalizeEgyptianArabicForSpeech(rawText) {
@@ -284,7 +341,7 @@ function normalizeEgyptianArabicForSpeech(rawText) {
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`]*`/g, " ")
     .replace(/https?:\/\/\S+/g, " ")
-    .replace(/[^\u0600-\u06FFa-zA-Z0-9\s.,،؟!%]/g, " ");
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9\s.,،؟!%+-]/g, " ");
 
   for (const [regex, replacement] of EN_TO_AR_MAP) {
     text = text.replace(regex, ` ${replacement} `);
@@ -296,13 +353,22 @@ function normalizeEgyptianArabicForSpeech(rawText) {
     .replace(/\s+/g, " ")
     .trim();
 
-  return text.slice(0, 550);
+  return text.slice(0, 620);
 }
 
-export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeural") {
+const EDGE_PROSODY = {
+  executive: { rate: "+2%", pitch: "-2Hz" },
+  advisor: { rate: "-2%", pitch: "-3Hz" },
+  friendly: { rate: "+4%", pitch: "+1Hz" },
+  senior: { rate: "-4%", pitch: "-5Hz" },
+  fast: { rate: "+6%", pitch: "-1Hz" },
+};
+
+export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeural", preset = "executive") {
   const cleanText = normalizeEgyptianArabicForSpeech(text);
   if (!cleanText) return Buffer.alloc(0);
 
+  const prosody = EDGE_PROSODY[preset] || EDGE_PROSODY.executive;
   const unixSeconds = Math.floor(Date.now() / 1000);
   const secMsGec = generateSecMsGecV2(unixSeconds);
   const connId = crypto.randomUUID().replace(/-/g, "");
@@ -324,7 +390,7 @@ export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeu
         "Cache-Control": "no-cache",
         Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
         "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_MAJOR_VERSION}.0.0.0 Safari/537.36 Edg/${CHROMIUM_MAJOR_VERSION}.0.0.0`,
-        "Accept-Language": "en-US,en;q=0.9",
+        "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8",
         Cookie: `muid=${muid};`,
       },
     });
@@ -333,7 +399,7 @@ export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeu
       try { ws.close(); } catch (_) {}
       if (audioChunks.length > 0) resolve(Buffer.concat(audioChunks));
       else reject(new Error("Egyptian TTS synthesis timed out"));
-    }, 9000);
+    }, 8500);
 
     ws.on("open", () => {
       const configMsg =
@@ -360,7 +426,7 @@ export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeu
       const ssml =
         `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${voice.slice(0, 5)}'>` +
         `<voice name='${voice}'>` +
-        `<prosody pitch='+0Hz' rate='+0%' volume='+0%'>${escapedText}</prosody>` +
+        `<prosody pitch='${prosody.pitch}' rate='${prosody.rate}' volume='+0%'>${escapedText}</prosody>` +
         `</voice></speak>`;
 
       const ssmlMsg =
@@ -405,17 +471,21 @@ export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeu
   });
 }
 
-const GEMINI_EGYPTIAN_VOICES = {
-  executive: "ar-eg-concierge-6",
-  advisor: "ar-eg-advisor-7",
-  friendly: "ar-eg-assistant-6",
-  senior: "ar-eg-advisor-6",
+// كل النبرات تستخدم الصوت المصري الرجالي الرسمي المُتحقق منه (ar-eg-concierge-6) على Gemini 3.8 Free Tier
+// مع توجيه أداء بشري مصري قاهري طبيعي 100% لكل نبرة بدون سقوط لأي لهجة غير مصرية!
+const GEMINI_EGYPTIAN_VOICE_ID = "ar-eg-concierge-6";
+
+const GEMINI_PRESET_DIRECTIONS = {
+  executive: "natural authentic Cairene Egyptian male voice, confident senior software engineer talking to his partner, warm human intonation, smooth conversational rhythm",
+  advisor: "authentic Egyptian Arabic male voice, wise and calm technical consultant, clear articulation, reassuring human conversational tone",
+  friendly: "natural friendly Egyptian male colleague voice, upbeat, warm, approachable everyday Cairo accent, lively natural pacing",
+  senior: "deep composed authentic Egyptian male principal architect voice, steady unhurried cadence, mature human warmth",
 };
 
-const GEMINI_VOICE_STYLES = {
-  warm: "warm, confident, natural Egyptian colleague tone, clear conversational pacing",
-  calm: "calm, deep, composed senior architect tone, steady natural Egyptian pacing",
-  energetic: "friendly, energetic, upbeat Egyptian partner tone, lively and clear",
+const GEMINI_STYLE_MODIFIERS = {
+  warm: "warm, genuine, natural human pauses, zero robotic cadence",
+  calm: "calm, relaxed, deep, steady conversational flow",
+  energetic: "energetic, enthusiastic, crisp and brisk natural Egyptian delivery",
 };
 
 async function synthesizeGeminiStudioVoice(text, voiceKey = "executive", styleKey = "warm") {
@@ -425,59 +495,66 @@ async function synthesizeGeminiStudioVoice(text, voiceKey = "executive", styleKe
   const cleanText = normalizeEgyptianArabicForSpeech(text);
   if (!cleanText) return null;
 
-  const voiceId = GEMINI_EGYPTIAN_VOICES[voiceKey] || (voiceKey.startsWith("ar-eg-") ? voiceKey : GEMINI_EGYPTIAN_VOICES.executive);
-  const styleText = GEMINI_VOICE_STYLES[styleKey] || GEMINI_VOICE_STYLES.warm;
+  const voiceId = GEMINI_EGYPTIAN_VOICE_ID;
+  const presetDir = GEMINI_PRESET_DIRECTIONS[voiceKey] || GEMINI_PRESET_DIRECTIONS.executive;
+  const styleMod = GEMINI_STYLE_MODIFIERS[styleKey] || GEMINI_STYLE_MODIFIERS.warm;
+  const combinedStyle = `${presetDir}; ${styleMod}`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9500);
-  try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gemini-3.8-flash-lite-tts",
-        input: [
-          {
-            type: "user_input",
-            content: [
-              {
-                type: "text",
-                text: cleanText,
-                annotations: [{ type: "speech_metadata", style: styleText }],
-              },
-            ],
-          },
-        ],
-        response_format: { type: "audio" },
-        generation_config: {
-          speech_config: [{ voice: voiceId }],
+  // 100% Free Tier Gemini 3.8 TTS models (low-latency lite primary, studio flash secondary)
+  const freeTtsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+
+  for (const modelName of freeTtsModels) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": apiKey,
+          "Content-Type": "application/json",
         },
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
+        body: JSON.stringify({
+          model: modelName,
+          input: [
+            {
+              type: "user_input",
+              content: [
+                {
+                  type: "text",
+                  text: cleanText,
+                  annotations: [{ type: "speech_metadata", style: combinedStyle }],
+                },
+              ],
+            },
+          ],
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [{ voice: voiceId }],
+          },
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) continue;
 
-    const json = await res.json();
-    let audioBlock = null;
-    for (const step of json?.steps || []) {
-      if (step?.type === "model_output") {
-        for (const c of step?.content || []) {
-          if (c?.type === "audio" && c?.data) audioBlock = c;
+      const json = await res.json();
+      let audioBlock = null;
+      for (const step of json?.steps || []) {
+        if (step?.type === "model_output") {
+          for (const c of step?.content || []) {
+            if (c?.type === "audio" && c?.data) audioBlock = c;
+          }
         }
       }
+      if (!audioBlock?.data) continue;
+      const buf = Buffer.from(audioBlock.data, "base64");
+      if (buf.length < 500) continue;
+      return { buffer: buf, mime: audioBlock.mime_type || "audio/wav", voiceId, modelName };
+    } catch (_) {
+      clearTimeout(timer);
     }
-    if (!audioBlock?.data) return null;
-    const buf = Buffer.from(audioBlock.data, "base64");
-    if (buf.length < 500) return null;
-    return { buffer: buf, mime: audioBlock.mime_type || "audio/wav", voiceId };
-  } catch (_) {
-    clearTimeout(timer);
-    return null;
   }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -497,38 +574,58 @@ export default async function handler(req, res) {
           : req.body || {}
         : req.query || {};
 
+    if (req.method === "GET" && body.health === "1") {
+      return res.status(200).json({
+        ok: true,
+        tier: "100% Free Tier",
+        primaryModel: "gemini-3.8-flash-lite-tts",
+        secondaryModel: "gemini-3.8-flash-tts",
+        egyptianVoice: GEMINI_EGYPTIAN_VOICE_ID,
+        edgeFallback: "ar-EG-ShakirNeural",
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      });
+    }
+
     const text = String(body.text || "أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك وجاهز للتنفيذ").trim();
     const voicePreset = String(body.preset || body.voice || "executive").trim();
     const stylePreset = String(body.style || "warm").trim();
 
-    // 1) Primary: Gemini 3.8 Studio Egyptian Male Voice (ultra-natural human tone)
+    // 1) Primary (Free Tier): Gemini 3.8 Studio Egyptian Male Voice (100% طبيعي مصري)
     if (voicePreset !== "fast") {
       const studio = await synthesizeGeminiStudioVoice(text, voicePreset, stylePreset);
       if (studio?.buffer) {
         res.setHeader("Content-Type", studio.mime);
         res.setHeader("Cache-Control", "public, max-age=3600");
-        res.setHeader("X-Voice-Model", `gemini-3.8-flash-lite-tts/${studio.voiceId}`);
+        res.setHeader("X-Voice-Model", `${studio.modelName}/${studio.voiceId}`);
+        res.setHeader("X-Voice-Tier", "free");
         return res.status(200).send(studio.buffer);
       }
     }
 
-    // 2) Fast clean fallback: Edge ar-EG-ShakirNeural at 96kbps natural prosody
-    const voicesToTry = ["ar-EG-ShakirNeural", "ar-SA-HamedNeural", "ar-AE-HamdanNeural"];
+    // 2) Free Egyptian Edge Neural fallback: إعادة محاولة مضمونة على ar-EG-ShakirNeural مرتين أولاً عشان يفضل مصري 100%
+    const edgeAttempts = [
+      { voice: "ar-EG-ShakirNeural", delay: 0 },
+      { voice: "ar-EG-ShakirNeural", delay: 220 },
+      { voice: "ar-EG-ShakirNeural", delay: 450 },
+      { voice: "ar-SA-HamedNeural", delay: 0 },
+    ];
 
-    for (const v of voicesToTry) {
+    for (const attempt of edgeAttempts) {
       try {
-        const mp3Buffer = await synthesizeEgyptianMaleVoice(text, v);
+        if (attempt.delay) await new Promise((r) => setTimeout(r, attempt.delay));
+        const mp3Buffer = await synthesizeEgyptianMaleVoice(text, attempt.voice, voicePreset);
         if (mp3Buffer && mp3Buffer.length > 200) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "public, max-age=3600");
-          res.setHeader("X-Voice-Model", v);
+          res.setHeader("X-Voice-Model", attempt.voice);
+          res.setHeader("X-Voice-Tier", "free");
           return res.status(200).send(mp3Buffer);
         }
       } catch (_) {}
     }
-    throw new Error("Empty audio buffer across male voices");
+    throw new Error("Empty audio buffer across Egyptian male voices");
   } catch (err) {
-    // Graceful Arabic MP3 fallback when datacenter IPs are blocked from Bing Edge TTS WebSocket
+    // Graceful free Arabic MP3 fallback when datacenter IPs are blocked from Bing Edge TTS WebSocket
     try {
       const body =
         req.method === "POST"
@@ -555,7 +652,8 @@ export default async function handler(req, res) {
         if (buf.length > 200) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "public, max-age=1800");
-          res.setHeader("X-Voice-Fallback", "google-ar");
+          res.setHeader("X-Voice-Fallback", "google-ar-free");
+          res.setHeader("X-Voice-Tier", "free");
           return res.status(200).send(buf);
         }
       }

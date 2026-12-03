@@ -3,13 +3,18 @@
 // Mr. Joker — مراقبة، اكتشاف مشاكل، تشخيص، حل فوري، وإبلاغ المهندس محمود قطب
 // ============================================================================
 
-const MONITORED_ENDPOINTS = [
-  { name: "الصفحة الرئيسية", url: "https://mahmoud-qutb-systems.vercel.app/", expect: 200 },
-  { name: "واجهة الصوت (joker-voice)", url: "https://mahmoud-qutb-systems.vercel.app/api/joker-voice?text=%D8%AA%D8%AC%D8%B1%D8%A8%D8%A9", expect: 200 },
-  { name: "واجهة المهندس (joker-engineer)", url: "https://mahmoud-qutb-systems.vercel.app/api/joker-engineer?action=ping", expect: 200 },
-  { name: "واجهة الاستخبارات (joker-intel)", url: "https://mahmoud-qutb-systems.vercel.app/api/joker-intel?action=inspect_url&url=https://mahmoud-qutb-systems.vercel.app", expect: 200 },
-  { name: "الأفاتار (mr_joker_avatar.jpg)", url: "https://mahmoud-qutb-systems.vercel.app/assets/mr_joker_avatar.jpg", expect: 200 },
-];
+function getMonitoredEndpoints(baseOrigin) {
+  const base = (baseOrigin || "https://mahmoud-qutb-systems.vercel.app").replace(/\/$/, "");
+  return [
+    { name: "الصفحة الرئيسية", url: `${base}/`, expect: 200 },
+    { name: "لوحة تحكم الـ CRM", url: `${base}/crm`, expect: 200 },
+    { name: "عقل مستر جوكر (joker-brain)", url: `${base}/api/joker-brain`, expect: 200 },
+    { name: "واجهة الصوت المصري (joker-voice)", url: `${base}/api/joker-voice?health=1`, expect: 200 },
+    { name: "واجهة المهندس (joker-engineer)", url: `${base}/api/joker-engineer?action=ping`, expect: 200 },
+    { name: "واجهة الاستخبارات (joker-intel)", url: `${base}/api/joker-intel?action=inspect_url&url=${encodeURIComponent(base)}`, expect: 200 },
+    { name: "الأفاتار (mr_joker_avatar.jpg)", url: `${base}/assets/mr_joker_avatar.jpg`, expect: 200 },
+  ];
+}
 
 const WHATSAPP_OWNER = "201146132295";
 
@@ -56,23 +61,25 @@ function diagnoseAlarm(name, statusCode, error) {
   return { diagnosis: "وضع مجهول — يحتاج فحصاً يدوياً مباشراً", fixes: ["فحص Network وConsole في المتصفح"], severity: "low" };
 }
 
-async function runHealthCheck(controller) {
-  const results = [];
-  for (const ep of MONITORED_ENDPOINTS) {
-    let status = null, error = null, latencyMs = 0;
-    const start = Date.now();
-    try {
-      const r = await fetch(ep.url, { signal: controller?.signal, headers: { "User-Agent": "MrJokerMonitor/1.0" } });
-      status = r.status;
-      latencyMs = Date.now() - start;
-    } catch (e) {
-      error = e?.message || "timeout";
-      latencyMs = Date.now() - start;
-    }
-    const ok = status === ep.expect;
-    const { diagnosis, fixes, severity } = ok ? { diagnosis: "كل شيء يعمل", fixes: [], severity: "ok" } : diagnoseAlarm(ep.name, status, error);
-    results.push({ name: ep.name, url: ep.url, expected: ep.expect, status, latencyMs, ok, error, diagnosis, severity, fixes });
-  }
+async function runHealthCheck(controller, baseOrigin) {
+  const endpoints = getMonitoredEndpoints(baseOrigin);
+  const results = await Promise.all(
+    endpoints.map(async (ep) => {
+      let status = null, error = null, latencyMs = 0;
+      const start = Date.now();
+      try {
+        const r = await fetch(ep.url, { signal: controller?.signal, headers: { "User-Agent": "MrJokerMonitor/2.0" } });
+        status = r.status;
+        latencyMs = Date.now() - start;
+      } catch (e) {
+        error = e?.message || "timeout";
+        latencyMs = Date.now() - start;
+      }
+      const ok = status === ep.expect;
+      const { diagnosis, fixes, severity } = ok ? { diagnosis: "كل شيء يعمل", fixes: [], severity: "ok" } : diagnoseAlarm(ep.name, status, error);
+      return { name: ep.name, url: ep.url, expected: ep.expect, status, latencyMs, ok, error, diagnosis, severity, fixes };
+    })
+  );
   return results;
 }
 
@@ -118,9 +125,12 @@ export default async function handler(req, res) {
   }
 
   try {
+    const host = req.headers?.host || "";
+    const proto = host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https";
+    const baseOrigin = host ? `${proto}://${host}` : "https://mahmoud-qutb-systems.vercel.app";
     const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 10000);
-    const allChecks = await runHealthCheck(ctrl);
+    const to = setTimeout(() => ctrl.abort(), 12000);
+    const allChecks = await runHealthCheck(ctrl, baseOrigin);
     clearTimeout(to);
     const alarms = allChecks.filter(c => !c.ok);
     const report = buildResolutionReport(alarms, allChecks);
