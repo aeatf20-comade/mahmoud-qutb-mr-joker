@@ -131,20 +131,15 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 لما يطلب منك أمر أو حوار، لازم ترجع JSON صالح فقط بالشكل ده بدون أي نص خارجه:
 
 {
-  "heard": "ما سمعته من المستخدم حرفياً بالعامية المصرية (مهم جداً عند استلام صوت؛ لو النص صامت أو ضوضاء فقط اجعله فارغاً \"\")",
+  "heard": "ما سمعته من المستخدم حرفياً بالعامية المصرية (مهم جداً عند استلام صوت؛ لو صامت اجعله \"\")",
   "reply": "جملة أو جملتين مكثفتين بالعامية المصرية الطبيعية للنطق الصوتي الفوري (بدون رموز ماركداون)",
-  "details": "تفاصيل مكتوبة اختيارية تظهر في الدردشة على الشاشة فقط (مثال: خطوات أو أرقام إضافية)",
+  "details": "تفاصيل مكتوبة اختيارية للشاشة فقط (اتركها فارغة \"\" لو مش محتاج تفاصيل)",
   "action": {
     "type": "none | switch_tab | click_button | inspect_url | build_project | run_monitor | create_meeting | show_board | move_joker | generate_pdf | explain_dashboard | create_client | create_project | create_ticket | send_whatsapp | save_memory | change_voice | toggle_public_client",
-    "target": "اسم التاب (overview/sales/operations/support/team/intelligence/engineer) أو الزرار (add_lead/add_project/add_ticket/add_member/refresh) أو اللوحة (errors/formulas/projects/design) أو الرابط الكامل لـ inspect_url أو نبرة الصوت (executive/advisor/friendly/senior/fast) أو show/hide لـ toggle_public_client",
-    "prompt": "وصف المشروع لو build_project أو القاعدة الجديدة لو save_memory أو نص رسالة الواتساب",
-    "clientName": "اسم العميل (اختياري لـ create_client / create_project / create_ticket)",
-    "phone": "رقم هاتف/واتساب العميل إن وجد",
-    "projectName": "اسم المشروع أو عنوان التذكرة إن وجد",
-    "industry": "مجال/تخصص المشروع إن وجد (مثال: عقارات، عيادة، متجر إلكتروني)",
-    "dealValue": 0
+    "target": "هدف الأمر فقط لو موجود"
   }
 }
+(أضف في action حقول prompt / clientName / phone / projectName / industry / dealValue عند الحاجة فقط لتقليل حجم الـ JSON وتسريع الرد!)
 
 **أمر العرض التقديمي الفوري («اعرضهالي / وريني ده»):**
 - لو قالك "اعرضهالي" أو "وريني الأخطاء" أو "اعرض المعادلات" أو "اعرض المشاريع" أو "وريني الشكل/التصميم" → ارجع type: "show_board" وtarget المناسب (errors أو formulas أو projects أو design).
@@ -506,8 +501,8 @@ export default async function handler(req, res) {
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const genConfig = {
-          temperature: isComplexOrMath ? 0.35 : 0.65,
-          maxOutputTokens: 480,
+          temperature: isComplexOrMath ? 0.35 : 0.6,
+          maxOutputTokens: 1024,
           responseMimeType: "application/json",
         };
         const tc = getThinkingConfig(modelName);
@@ -528,8 +523,11 @@ export default async function handler(req, res) {
         );
         clearTimeout(timer);
         if (!geminiRes.ok) {
-          const err = new Error(`HTTP ${geminiRes.status}`);
+          let errSnippet = "";
+          try { errSnippet = (await geminiRes.text()).slice(0, 140); } catch (_) {}
+          const err = new Error(`${modelName}:HTTP_${geminiRes.status}:${errSnippet}`);
           err.status = geminiRes.status;
+          err.model = modelName;
           throw err;
         }
 
@@ -546,8 +544,28 @@ export default async function handler(req, res) {
           if (jsonMatch) {
             try { parsed = JSON.parse(jsonMatch[0]); } catch (_) {}
           }
+          // إنقاذ ذكي لو الرد اتقطع قبل إغلاق الـ JSON
+          if (!parsed && rawText) {
+            const rMatch = rawText.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+            const hMatch = rawText.match(/"heard"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+            const dMatch = rawText.match(/"details"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+            const tMatch = rawText.match(/"type"\s*:\s*"([^"]+)"/);
+            const tgMatch = rawText.match(/"target"\s*:\s*"([^"]*)"/);
+            if (rMatch || hMatch) {
+              parsed = {
+                heard: hMatch ? hMatch[1] : message,
+                reply: rMatch ? rMatch[1] : "",
+                details: dMatch ? dMatch[1] : "",
+                action: { type: tMatch ? tMatch[1] : "none", target: tgMatch ? tgMatch[1] : "" },
+              };
+            }
+          }
         }
-        if (!parsed) throw new Error("Empty parsed JSON");
+        if (!parsed) {
+          const err = new Error(`${modelName}:EmptyJSON:${rawText.slice(0, 80)}`);
+          err.model = modelName;
+          throw err;
+        }
 
         const sanitize = (s) =>
           String(s || "")
@@ -589,37 +607,61 @@ export default async function handler(req, res) {
     };
 
     let lastStatus = 500;
-    // الجولة 1 (متوازي فائق السرعة مع حفظ حصة Free Tier): gemini-3.5-flash-lite + gemini-3.8-flash
+    const debugErrors = [];
+    const r1Timeout = hasAudio ? 9000 : 6500;
+    // الجولة 1 (سباق متوازي سريع على 3 موديلات Free Tier): 3.5-flash-lite + 3.1-flash-lite + 3.8-flash
     try {
       const winner = await Promise.any([
-        tryOneGeminiModel("gemini-3.5-flash-lite", 6500),
-        tryOneGeminiModel("gemini-3.8-flash", 7000),
+        tryOneGeminiModel("gemini-3.5-flash-lite", r1Timeout),
+        tryOneGeminiModel("gemini-3.1-flash-lite", r1Timeout),
+        tryOneGeminiModel("gemini-3.8-flash", r1Timeout + 500),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner });
     } catch (aggErr) {
-      const errs = aggErr?.errors || [];
-      const st = errs.find((e) => e?.status)?.status;
-      if (st) lastStatus = st;
+      const errs = aggErr?.errors || [aggErr];
+      for (const e of errs) {
+        if (e?.status && lastStatus === 500) lastStatus = e.status;
+        debugErrors.push(String(e?.message || e).slice(0, 120));
+      }
     }
 
-    // الجولة 2 (احتياطي متوازي سريع): gemini-3.1-flash-lite + gemini-2.5-flash-lite
+    // الجولة 2 (احتياطي متوازي): gemini-3.6-flash + gemini-2.5-flash-lite
     try {
       const winner2 = await Promise.any([
-        tryOneGeminiModel("gemini-3.1-flash-lite", 5500),
-        tryOneGeminiModel("gemini-2.5-flash-lite", 5000),
+        tryOneGeminiModel("gemini-3.6-flash", 6000),
+        tryOneGeminiModel("gemini-2.5-flash-lite", 5500),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner2 });
     } catch (err2) {
       const errs2 = err2?.errors || [err2];
-      const st2 = errs2.find((e) => e?.status)?.status;
-      if (st2) lastStatus = st2;
+      for (const e of errs2) {
+        if (e?.status && lastStatus === 500) lastStatus = e.status;
+        debugErrors.push(String(e?.message || e).slice(0, 120));
+      }
     }
 
     if (hasAudio && !message) {
-      return res.status(200).json({ ok: true, tier: "free", mode: "audio_fallback_retry", geminiStatus: lastStatus, silent: true, heard: "", reply: "" });
+      return res.status(200).json({
+        ok: true,
+        tier: "free",
+        mode: "audio_fallback_retry",
+        geminiStatus: lastStatus,
+        debugErrors: debugErrors.slice(0, 5),
+        silent: true,
+        heard: "",
+        reply: "",
+      });
     }
     const fb = localSmartFallback(message, screenContext);
-    return res.status(200).json({ ok: true, tier: "free", mode: "fallback_after_api_error", geminiStatus: lastStatus, heard: message, ...fb });
+    return res.status(200).json({
+      ok: true,
+      tier: "free",
+      mode: "fallback_after_api_error",
+      geminiStatus: lastStatus,
+      debugErrors: debugErrors.slice(0, 5),
+      heard: message,
+      ...fb,
+    });
   } catch (err) {
     console.error("Handler error:", err);
     let body = {};
