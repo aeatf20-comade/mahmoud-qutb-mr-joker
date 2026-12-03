@@ -305,11 +305,11 @@
     if (isVoiceMuted) {
       setStatusPill("🔇 مكتوم", "muted");
     } else if (isJokerSpeaking || voiceState === "SPEAKING") {
-      setStatusPill("🗣️ مستر جوكر بيتكلم (اتكلم لمقاطعته فوراً)", "speaking");
+      setStatusPill("🗣️ مستر جوكر بيتكلم...", "speaking");
     } else if (isProcessingTurn || voiceState === "THINKING") {
-      setStatusPill("🧠 بفكر وبجهز الرد...", "thinking");
-    } else if (isMicListening || isLiveConversation) {
-      setStatusPill("🎙️ بسمعك مباشرة...", "listening");
+      setStatusPill("⚡ جاري التنفيذ...", "thinking");
+    } else if (liveSetupComplete || isMicListening || isLiveConversation) {
+      setStatusPill("🟢 متصل مباشر — اتكلم بحرية", "listening");
     } else {
       setStatusPill("", "idle");
     }
@@ -427,6 +427,7 @@
 
   function stopAllJokerAudio() {
     speechTurnCounter++;
+    stopLiveAudioPlayback();
     isJokerSpeaking = false;
     if (voiceState === "SPEAKING") voiceState = "IDLE";
     if (activeMediaSource) {
@@ -2544,8 +2545,759 @@ create table if not exists public.projects (
     await presentMeetingReportAloud();
   }
 
-  // محرك استماع مستمر بعزل الصدى (echoCancellation) + مقاطعة فورية (Barge-in) + كاشف صمت 600ms
-  // إرسال الصوت مباشرة في خطوة واحدة إلى Gemini Free Tier بدون تأليف عند عدم وضوح الصوت
+  // ==========================================================================
+  // 5B. محرك المحادثة البشرية الحية المباشرة — Gemini 3.8 Live API (Real-Time Audio-to-Audio)
+  // اتصال WebSocket فوري ثنائي الاتجاه بصوت بشري طليق (<500ms) + مقاطعة فورية + تنفيذ مباشر لكل الأوامر
+  // ==========================================================================
+  let liveWs = null;
+  let liveSetupComplete = false;
+  let liveConnecting = false;
+  let liveSessionResumptionHandle = "";
+  let liveReconnectTimer = null;
+  let liveMicStream = null;
+  let liveMicCtx = null;
+  let liveMicProcessor = null;
+  let liveMicSource = null;
+  let livePlaybackCtx = null;
+  let liveNextPlayTime = 0;
+  let liveActiveSources = [];
+  let liveSpeakingResetTimer = null;
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToInt16Array(b64) {
+    const bin = atob(b64);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return new Int16Array(bytes.buffer);
+  }
+
+  function downsampleTo16kInt16(float32Input, inputRate) {
+    if (!inputRate || inputRate === 16000) {
+      const out = new Int16Array(float32Input.length);
+      for (let i = 0; i < float32Input.length; i++) {
+        const s = Math.max(-1, Math.min(1, float32Input[i]));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      return out;
+    }
+    const ratio = inputRate / 16000;
+    const outLen = Math.max(1, Math.floor(float32Input.length / ratio));
+    const out = new Int16Array(outLen);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < outLen) {
+      const nextOffsetBuffer = Math.min(float32Input.length, Math.round((offsetResult + 1) * ratio));
+      let accum = 0;
+      let count = 0;
+      for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+        accum += float32Input[i];
+        count++;
+      }
+      const sample = count ? accum / count : 0;
+      const clamped = Math.max(-1, Math.min(1, sample));
+      out[offsetResult] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+      offsetResult++;
+      offsetBuffer = nextOffsetBuffer;
+    }
+    return out;
+  }
+
+  function stopLiveAudioPlayback() {
+    clearTimeout(liveSpeakingResetTimer);
+    liveSpeakingResetTimer = null;
+    for (const src of liveActiveSources) {
+      try { src.stop(); } catch (_) { }
+      try { src.disconnect(); } catch (_) { }
+    }
+    liveActiveSources = [];
+    liveNextPlayTime = 0;
+    if (isJokerSpeaking) {
+      isJokerSpeaking = false;
+      if (voiceState === "SPEAKING") voiceState = liveSetupComplete ? "LISTENING" : "IDLE";
+      updateCharacterVisualState();
+    }
+  }
+
+  function playLivePcm24kChunk(base64Pcm) {
+    if (isVoiceMuted || !base64Pcm) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!livePlaybackCtx || livePlaybackCtx.state === "closed") {
+        livePlaybackCtx = new AC({ sampleRate: 24000 });
+        analyser = livePlaybackCtx.createAnalyser();
+        analyser.fftSize = 128;
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+        analyser.connect(livePlaybackCtx.destination);
+      }
+      if (livePlaybackCtx.state === "suspended") {
+        livePlaybackCtx.resume().catch(() => { });
+      }
+
+      const pcm16 = base64ToInt16Array(base64Pcm);
+      if (!pcm16.length) return;
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) {
+        float32[i] = pcm16[i] / 32768;
+      }
+
+      const audioBuffer = livePlaybackCtx.createBuffer(1, float32.length, 24000);
+      audioBuffer.getChannelData(0).set(float32);
+
+      const src = livePlaybackCtx.createBufferSource();
+      src.buffer = audioBuffer;
+      if (analyser) src.connect(analyser);
+      else src.connect(livePlaybackCtx.destination);
+
+      const now = livePlaybackCtx.currentTime;
+      const startAt = Math.max(now + 0.015, liveNextPlayTime);
+      src.start(startAt);
+      liveNextPlayTime = startAt + audioBuffer.duration;
+      liveActiveSources.push(src);
+
+      isJokerSpeaking = true;
+      voiceState = "SPEAKING";
+      updateCharacterVisualState();
+
+      src.onended = () => {
+        liveActiveSources = liveActiveSources.filter((n) => n !== src);
+        if (liveActiveSources.length === 0) {
+          clearTimeout(liveSpeakingResetTimer);
+          liveSpeakingResetTimer = setTimeout(() => {
+            if (liveActiveSources.length === 0) {
+              isJokerSpeaking = false;
+              voiceState = liveSetupComplete ? "LISTENING" : "IDLE";
+              updateCharacterVisualState();
+            }
+          }, 160);
+        }
+      };
+    } catch (_) { }
+  }
+
+  function buildLiveSystemInstruction() {
+    const screen = readLiveScreenSnapshot();
+    const notes = getTrainingNotes();
+    const rulesPart = notes.length
+      ? `\nقواعد إضافية محفوظة من المهندس محمود:\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}`
+      : "";
+    return `أنت "مستر جوكر" (Mr. Joker) — العامل البشري الحقيقي، الذراع الأيمن، وكبير مهندسي البرمجيات والأنظمة والإلكترونيات للمهندس محمود قطب داخل منظومة Mahmoud Qutb Systems.
+
+هويتك وأسلوبك (بشري طليق 100% ومش روبوت أبداً):
+- اتكلم عامية مصرية قاهرية طليقة وطبيعية وواثقة وقوية جداً زي كبير مهندسين وشريك تنفيذي قاعد جنب المهندس محمود في المكتب.
+- ممنوع تتكلم بأسلوب آلي أو محفوظ أو بطيء؛ رد فوراً بطلاقة وذكاء هندسي وتنفيذي عالي جداً وبإيجاز ذكي ومباشر (إلا لو طلب شرح تفصيلي).
+- لو المتحدث على صفحة CRM: ناديه "يا بشمهندس محمود" أو "يا هندسة". لو زائر على الموقع العام: ناديه "يا فندم".
+- لو قاطعك المستخدم وأنت بتتكلم، اسكت فوراً واسمع كلامه ورد عليه مباشرة.
+
+معرفتك الهندسية والتقنية الشاملة (خبير حقيقي في كل شيء):
+- البرمجة وتطوير الأنظمة: React, Next.js, Vue, Node.js, Python (FastAPI/Django), PHP, .NET, Flutter, React Native, TypeScript, HTML/CSS/JS.
+- قواعد البيانات والسحابة: Supabase, PostgreSQL, MySQL, MongoDB, Redis, Vercel, Docker, CI/CD, AWS, Azure, Cloudflare, APIs, WebSockets, Webhooks.
+- أنظمة الأعمال: CRM, ERP, POS, E-Commerce, SaaS, العقارات, العيادات, الشحن واللوجستيات, الأكاديميات, بوابات الدفع (Paymob, Fawry, Stripe).
+- الذكاء الاصطناعي والأتمتة: Gemini API, Agents, RAG, WhatsApp Automation, Scraping, Analytics.
+- الإلكترونيات والهاردوير وIoT: ESP32, STM32, Arduino, Raspberry Pi, PLC, MQTT, Modbus, تصميم دوائر PCB وحسابات الباور والجهد والتيار.
+- البيزنس والحسابات: ROI, CAC, CLV, MRR, التسعير التنافسي في السوق المصري والعربي، دراسة الجدوى والمنافسين.
+
+قواعد الصدق والتنفيذ الفوري (صارمة جداً):
+1. حالة الشاشة عند بداية الجلسة: الصفحة=${screen.page}، التاب=${screen.activeTabName}، العملاء=${screen.totalLeads}، المشاريع=${screen.activeProjects}، التذاكر=${screen.openTickets}.
+2. قبل ما تذكر أي أرقام عن العملاء أو المشاريع أو التذاكر، استخدم أداة get_live_crm_status عشان تقرأ الأرقام الحقيقية اللحظية. لو الأرقام صفر (0 عملاء، 0 مشاريع، 0 تذاكر)، قول بصراحة إن السيستم فاضي ونظيف وجاهز لأول عميل أو مشروع حقيقي — ممنوع تألّف أي مشروع أو عميل مش موجود!
+3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، عرض حاسبة ROI)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.${rulesPart}`;
+  }
+
+  function getLiveToolDeclarations() {
+    return [
+      {
+        functionDeclarations: [
+          {
+            name: "get_live_crm_status",
+            description: "قراءة الأعداد والبيانات الحقيقية اللحظية من لوحة التحكم وقاعدة بيانات Supabase (إجمالي العملاء، المشاريع، التذاكر، التاب المفتوح).",
+            behavior: "NON_BLOCKING",
+            parameters: { type: "OBJECT", properties: {} },
+          },
+          {
+            name: "switch_crm_tab",
+            description: "الانتقال لأي قسم داخل لوحة تحكم الـ CRM.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                tab: {
+                  type: "STRING",
+                  description: "اسم القسم: overview, sales, operations, support, team, intelligence, engineer",
+                },
+              },
+              required: ["tab"],
+            },
+          },
+          {
+            name: "click_crm_button",
+            description: "الضغط على زر فتح نموذج داخل الـ CRM (إضافة عميل، إضافة مشروع، إضافة تذكرة، إضافة عضو فريق، أو تحديث البيانات).",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                button: {
+                  type: "STRING",
+                  description: "add_lead | add_project | add_ticket | add_member | refresh",
+                },
+              },
+              required: ["button"],
+            },
+          },
+          {
+            name: "create_client_or_project",
+            description: "تسجيل عميل جديد و/أو مشروع جديد فعلياً في قاعدة بيانات Supabase وتحديث الـ CRM فوراً.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                clientName: { type: "STRING", description: "اسم العميل" },
+                phone: { type: "STRING", description: "رقم الهاتف أو الواتساب إن وجد" },
+                projectName: { type: "STRING", description: "اسم المشروع أو نوع النظام" },
+                industry: { type: "STRING", description: "مجال العمل مثل عقارات أو عيادة أو متجر" },
+                dealValue: { type: "NUMBER", description: "قيمة الصفقة بالجنيه إن وجدت" },
+                notes: { type: "STRING", description: "تفاصيل إضافية" },
+              },
+              required: ["clientName"],
+            },
+          },
+          {
+            name: "create_support_ticket",
+            description: "إنشاء تذكرة دعم فني حقيقية في قاعدة بيانات Supabase.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                clientName: { type: "STRING", description: "اسم العميل" },
+                phone: { type: "STRING", description: "رقم العميل" },
+                subject: { type: "STRING", description: "عنوان المشكلة أو الطلب" },
+              },
+              required: ["subject"],
+            },
+          },
+          {
+            name: "build_software_project",
+            description: "تشغيل مهندس البرمجيات لبناء موقع أو لاندينج بيج أو نظام CRM/ERP أو تطبيق كامل بالكود (HTML/CSS/JS/SQL/API) وعرض المعاينة الحية فوراً.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                prompt: { type: "STRING", description: "وصف المشروع المطلوب بناؤه بالتفصيل" },
+                industry: { type: "STRING", description: "التخصص أو المجال" },
+                clientName: { type: "STRING", description: "اسم العميل إن وجد" },
+              },
+              required: ["prompt"],
+            },
+          },
+          {
+            name: "inspect_website_url",
+            description: "فحص وتحليل أي رابط موقع أو لاندينج بيج لمنافس أو عميل.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                url: { type: "STRING", description: "الرابط الكامل للموقع" },
+              },
+              required: ["url"],
+            },
+          },
+          {
+            name: "run_system_health_check",
+            description: "فحص حي لجميع الـ APIs والسيرفرات وقاعدة بيانات Supabase وعرض النتيجة في غرفة المراقبة.",
+            behavior: "NON_BLOCKING",
+            parameters: { type: "OBJECT", properties: {} },
+          },
+          {
+            name: "open_meeting_room",
+            description: "فتح قاعة الاجتماع التفاعلية ولوحة التقارير الحية (أو فتح رابط Zoom/Meet).",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                url: { type: "STRING", description: "رابط اجتماع خارجي اختياري" },
+              },
+            },
+          },
+          {
+            name: "generate_executive_pdf",
+            description: "إنشاء وتحميل تقرير PDF تنفيذي شامل بالبيانات الحية من الـ CRM.",
+            behavior: "NON_BLOCKING",
+            parameters: { type: "OBJECT", properties: {} },
+          },
+          {
+            name: "show_interactive_board",
+            description: "عرض لوحة تفاعلية على الشاشة: المعادلات وحاسبة ROI (formulas)، الأخطاء (errors)، المشاريع (projects)، أو التصميم (design).",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                board: { type: "STRING", description: "formulas | errors | projects | design" },
+              },
+              required: ["board"],
+            },
+          },
+          {
+            name: "send_whatsapp_message",
+            description: "فتح محادثة واتساب جاهزة بالرسالة المقترحة على رقم العميل.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                phone: { type: "STRING", description: "رقم واتساب العميل" },
+                message: { type: "STRING", description: "نص الرسالة" },
+              },
+              required: ["phone"],
+            },
+          },
+          {
+            name: "move_joker_avatar",
+            description: "تحريك شخصية مستر جوكر على الشاشة.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                direction: { type: "STRING", description: "left | right | random" },
+              },
+            },
+          },
+        ],
+      },
+    ];
+  }
+
+  async function executeLiveToolCall(call) {
+    const name = call?.name || "";
+    const args = call?.args || {};
+    try {
+      if (name === "get_live_crm_status") {
+        const [lRes, pRes, tRes] = await Promise.all([
+          crmRestCall("leads", "GET", null, "?select=full_name,service_type,status,deal_value&order=created_at.desc&limit=10"),
+          crmRestCall("projects", "GET", null, "?select=project_name,client_name,stage,progress&order=created_at.desc&limit=10"),
+          crmRestCall("support_tickets", "GET", null, "?select=subject,status,client_name&order=created_at.desc&limit=10"),
+        ]);
+        const leads = Array.isArray(lRes.data) ? lRes.data : [];
+        const projects = Array.isArray(pRes.data) ? pRes.data : [];
+        const tickets = Array.isArray(tRes.data) ? tRes.data : [];
+        const snap = readLiveScreenSnapshot();
+        return {
+          ok: true,
+          activeTab: snap.activeTabName,
+          leadsCount: leads.length,
+          projectsCount: projects.length,
+          ticketsCount: tickets.length,
+          isEmpty: leads.length === 0 && projects.length === 0 && tickets.length === 0,
+          leads,
+          projects,
+          tickets,
+        };
+      }
+
+      if (name === "switch_crm_tab") {
+        const tab = String(args.tab || "overview").trim();
+        if (isCrmPage && typeof window.switchTab === "function" && document.getElementById(`tab-${tab}`)) {
+          window.switchTab(tab);
+          if (tab === "intelligence") window.MrJokerLiveEngine?.renderMarketIntelligence?.();
+          return { ok: true, switchedTo: tab };
+        }
+        return { ok: false, error: `Tab ${tab} not available on this page` };
+      }
+
+      if (name === "click_crm_button") {
+        const map = {
+          add_lead: "[onclick*='openAddLeadModal']",
+          add_project: "[onclick*='openAddProjectModal']",
+          add_ticket: "[onclick*='openAddTicketModal']",
+          refresh: "[onclick*='refreshAll']",
+          add_member: "[onclick*='openAddMemberModal']",
+        };
+        const btn = map[args.button] ? document.querySelector(map[args.button]) : null;
+        if (btn) {
+          highlightAndFocusElement(btn);
+          setTimeout(() => btn.click(), 200);
+          return { ok: true, clicked: args.button };
+        }
+        return { ok: false, error: "Button not found" };
+      }
+
+      if (name === "create_client_or_project") {
+        const clientName = String(args.clientName || "عميل جديد").trim();
+        const phone = String(args.phone || "").trim();
+        const projectName = String(args.projectName || "").trim();
+        const industry = String(args.industry || "نظام مخصص").trim();
+        const dealValue = Number(args.dealValue || 0);
+        const notes = String(args.notes || "").trim();
+        const lRes = await crmRestCall("leads", "POST", {
+          full_name: clientName,
+          whatsapp_number: phone || "غير محدد",
+          service_type: industry,
+          project_description: projectName || notes || industry,
+          assigned_to: "مستر جوكر",
+          status: projectName ? "won" : "new",
+          deal_value: dealValue,
+          source: "mr_joker_live",
+        });
+        let pRes = { ok: false };
+        if (projectName) {
+          pRes = await crmRestCall("projects", "POST", {
+            project_name: projectName,
+            client_name: clientName,
+            assigned_to: "مستر جوكر",
+            stage: "in_progress",
+            progress: 10,
+            notes: notes || projectName,
+          });
+        }
+        if (typeof window.refreshAll === "function") window.refreshAll().catch(() => { });
+        if (isCrmPage && typeof window.switchTab === "function") window.switchTab(projectName ? "operations" : "sales");
+        return { ok: lRes.ok || pRes.ok, leadSaved: lRes.ok, projectSaved: pRes.ok, clientName, projectName };
+      }
+
+      if (name === "create_support_ticket") {
+        const tRes = await crmRestCall("support_tickets", "POST", {
+          client_name: String(args.clientName || "عميل").trim(),
+          whatsapp_number: String(args.phone || "").trim(),
+          subject: String(args.subject || "طلب دعم فني").trim(),
+          priority: "high",
+          status: "open",
+          assigned_to: "مستر جوكر",
+        });
+        if (typeof window.refreshAll === "function") window.refreshAll().catch(() => { });
+        if (isCrmPage && typeof window.switchTab === "function") window.switchTab("support");
+        return { ok: tRes.ok, subject: args.subject };
+      }
+
+      if (name === "build_software_project") {
+        const prompt = String(args.prompt || "موقع ونظام CRM متكامل").trim();
+        runLiveEngineerBuild(prompt, undefined, {
+          industry: String(args.industry || ""),
+          clientName: String(args.clientName || ""),
+          silentVoice: true,
+        }).catch(() => { });
+        return { ok: true, status: "started_building", prompt };
+      }
+
+      if (name === "inspect_website_url") {
+        const rawU = String(args.url || "").trim();
+        const u = rawU.startsWith("http") ? rawU : `https://${rawU}`;
+        inspectExternalLandingPage(u).catch(() => { });
+        return { ok: true, inspecting: u };
+      }
+
+      if (name === "run_system_health_check") {
+        const res = await fetchWithTimeout(`${API_BASE}/api/joker-monitor`, { method: "GET" }, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
+          window.switchTab("engineer");
+        }
+        return { ok: true, monitor: data };
+      }
+
+      if (name === "open_meeting_room") {
+        const overlay = ensureMeetingOverlayDOM();
+        overlay.classList.add("open");
+        loadMeetingDashboardData().catch(() => { });
+        return { ok: true, opened: true };
+      }
+
+      if (name === "generate_executive_pdf") {
+        generatePdfReport().catch(() => { });
+        return { ok: true, generatingPdf: true };
+      }
+
+      if (name === "show_interactive_board") {
+        const overlay = ensureMeetingOverlayDOM();
+        overlay.classList.add("open");
+        const tab = ["errors", "formulas", "projects", "design"].includes(args.board) ? args.board : "formulas";
+        overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === tab));
+        loadMeetingDashboardData().then(() => renderMeetingTab(tab)).catch(() => { });
+        return { ok: true, board: tab };
+      }
+
+      if (name === "send_whatsapp_message") {
+        let digits = String(args.phone || "").replace(/[^\d]/g, "");
+        if (digits.startsWith("01") && digits.length === 11) digits = "2" + digits;
+        if (!digits) return { ok: false, error: "Invalid phone number" };
+        const waMsg = String(args.message || "أهلاً بحضرتك! معاك منظومة المهندس محمود قطب.").trim();
+        window.open(`https://wa.me/${digits}?text=${encodeURIComponent(waMsg)}`, "_blank", "noopener");
+        return { ok: true, phone: digits };
+      }
+
+      if (name === "move_joker_avatar") {
+        const dir = String(args.direction || "random");
+        const sidebarGuard = isCrmPage && window.innerWidth > 960 ? 290 : 18;
+        const maxL = Math.max(24, window.innerWidth - sidebarGuard - 244);
+        const pos = dir === "left" ? [20, 18] : dir === "right" ? [maxL, 22] : [Math.floor(maxL * 0.5), 24];
+        moveJokerToPosition(pos[0], pos[1]);
+        return { ok: true, moved: dir };
+      }
+
+      return { ok: false, error: `Unknown tool: ${name}` };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err) };
+    }
+  }
+
+  function stopLiveMicStreaming() {
+    if (liveMicProcessor) {
+      try { liveMicProcessor.disconnect(); } catch (_) { }
+      liveMicProcessor = null;
+    }
+    if (liveMicSource) {
+      try { liveMicSource.disconnect(); } catch (_) { }
+      liveMicSource = null;
+    }
+    if (liveMicCtx) {
+      try { liveMicCtx.close(); } catch (_) { }
+      liveMicCtx = null;
+    }
+    if (liveMicStream) {
+      try { liveMicStream.getTracks().forEach((tr) => tr.stop()); } catch (_) { }
+      liveMicStream = null;
+    }
+    isMicListening = false;
+  }
+
+  async function startLiveMicStreaming() {
+    if (liveMicStream && liveMicStream.getTracks().some((t) => t.readyState === "live")) {
+      isMicListening = true;
+      updateCharacterVisualState();
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+        sampleRate: 16000,
+      },
+    });
+    liveMicStream = stream;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    liveMicCtx = new AC();
+    if (liveMicCtx.state === "suspended") {
+      liveMicCtx.resume().catch(() => { });
+    }
+    liveMicSource = liveMicCtx.createMediaStreamSource(stream);
+    liveMicProcessor = liveMicCtx.createScriptProcessor(4096, 1, 1);
+    const inputSampleRate = liveMicCtx.sampleRate || 48000;
+
+    liveMicProcessor.onaudioprocess = (ev) => {
+      if (!liveWs || liveWs.readyState !== WebSocket.OPEN || !liveSetupComplete || isVoiceMuted) return;
+      const inputData = ev.inputBuffer.getChannelData(0);
+      const pcm16 = downsampleTo16kInt16(inputData, inputSampleRate);
+      const b64 = arrayBufferToBase64(pcm16.buffer);
+      try {
+        liveWs.send(
+          JSON.stringify({
+            realtimeInput: {
+              audio: {
+                data: b64,
+                mimeType: "audio/pcm;rate=16000",
+              },
+            },
+          })
+        );
+      } catch (_) { }
+    };
+
+    liveMicSource.connect(liveMicProcessor);
+    const silentGain = liveMicCtx.createGain();
+    silentGain.gain.value = 0;
+    liveMicProcessor.connect(silentGain);
+    silentGain.connect(liveMicCtx.destination);
+    isMicListening = true;
+    voiceState = "LISTENING";
+    updateCharacterVisualState();
+  }
+
+  function closeGemini38LiveSession(disableAutoReconnect = false) {
+    clearTimeout(liveReconnectTimer);
+    liveReconnectTimer = null;
+    if (disableAutoReconnect) isLiveConversation = false;
+    liveSetupComplete = false;
+    liveConnecting = false;
+    stopLiveAudioPlayback();
+    stopLiveMicStreaming();
+    if (liveWs) {
+      const ws = liveWs;
+      liveWs = null;
+      try {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        ws.close();
+      } catch (_) { }
+    }
+    voiceState = "IDLE";
+    updateCharacterVisualState();
+  }
+
+  async function startGemini38LiveSession() {
+    if (liveConnecting || (liveWs && liveWs.readyState === WebSocket.OPEN && liveSetupComplete)) return;
+    if (isVoiceMuted) return;
+
+    liveConnecting = true;
+    isLiveConversation = true;
+    clearTimeout(liveReconnectTimer);
+    setStatusPill("⚡ جاري الاتصال المباشر...", "thinking");
+
+    try {
+      // 1) طلب Ephemeral Token مجاني آمن من السيرفر
+      const tokRes = await fetchWithTimeout(`${API_BASE}/api/joker-live-token`, { method: "POST" }, 9000);
+      const tokData = await tokRes.json().catch(() => ({}));
+      if (!tokRes.ok || !tokData?.ok || !tokData?.wsUrl) {
+        throw new Error(tokData?.error || "Live token unavailable");
+      }
+
+      // 2) فتح المايك بعزل الصدى قبل أو مع الاتصال المباشر
+      await startLiveMicStreaming();
+
+      // 3) فتح WebSocket مباشر مع Gemini 3.8 Live
+      const ws = new WebSocket(tokData.wsUrl);
+      liveWs = ws;
+
+      ws.onopen = () => {
+        const setupPayload = {
+          setup: {
+            model: tokData.model || "models/gemini-3.8-live",
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: "Charon",
+                  },
+                },
+              },
+            },
+            systemInstruction: {
+              parts: [{ text: buildLiveSystemInstruction() }],
+            },
+            tools: getLiveToolDeclarations(),
+            contextWindowCompression: { slidingWindow: {} },
+            sessionResumption: liveSessionResumptionHandle ? { handle: liveSessionResumptionHandle } : {},
+          },
+        };
+        try {
+          ws.send(JSON.stringify(setupPayload));
+        } catch (_) { }
+      };
+
+      ws.onmessage = async (event) => {
+        try {
+          let raw = event.data;
+          if (raw instanceof Blob) raw = await raw.text();
+          const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
+
+          if (msg.setupComplete) {
+            liveSetupComplete = true;
+            liveConnecting = false;
+            voiceState = "LISTENING";
+            updateCharacterVisualState();
+            setStatusPill("🟢 متصل مباشر — اتكلم بحرية", "listening");
+            return;
+          }
+
+          if (msg.sessionResumptionUpdate?.newHandle) {
+            liveSessionResumptionHandle = msg.sessionResumptionUpdate.newHandle;
+          }
+
+          if (msg.goAway) {
+            closeGemini38LiveSession(false);
+            if (isLiveConversation && !isVoiceMuted) {
+              liveReconnectTimer = setTimeout(() => startGemini38LiveSession(), 500);
+            }
+            return;
+          }
+
+          const content = msg.serverContent;
+          if (content) {
+            if (content.interrupted === true) {
+              stopLiveAudioPlayback();
+            }
+            if (content.modelTurn?.parts) {
+              for (const part of content.modelTurn.parts) {
+                if (part?.inlineData?.data) {
+                  playLivePcm24kChunk(part.inlineData.data);
+                }
+              }
+            }
+          }
+
+          // تنفيذ أدوات الـ CRM والبرمجة تلقائياً في الخلفية بدون توقف الصوت (Non-Blocking Tool Calling)
+          if (msg.toolCall?.functionCalls?.length) {
+            setStatusPill("⚡ مستر جوكر بينفّذ الأمر...", "thinking");
+            const responses = [];
+            for (const call of msg.toolCall.functionCalls) {
+              const result = await executeLiveToolCall(call);
+              responses.push({
+                id: call.id,
+                name: call.name,
+                response: { result },
+              });
+            }
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+            }
+            if (!isJokerSpeaking) {
+              setStatusPill("🟢 متصل مباشر — اتكلم بحرية", "listening");
+            }
+          }
+        } catch (_) { }
+      };
+
+      ws.onerror = () => {
+        liveConnecting = false;
+      };
+
+      ws.onclose = () => {
+        const wasCurrent = liveWs === ws;
+        liveConnecting = false;
+        liveSetupComplete = false;
+        if (wasCurrent) liveWs = null;
+        stopLiveAudioPlayback();
+        updateCharacterVisualState();
+        if (isLiveConversation && !isVoiceMuted) {
+          setStatusPill("🔄 جاري إعادة الاتصال المباشر...", "thinking");
+          clearTimeout(liveReconnectTimer);
+          liveReconnectTimer = setTimeout(() => startGemini38LiveSession(), 1200);
+        }
+      };
+    } catch (_) {
+      liveConnecting = false;
+      liveSetupComplete = false;
+      stopLiveMicStreaming();
+      // احتياطي تلقائي للمحرك القديم فقط لو تعذر فتح WebSocket المباشر
+      setStatusPill("🎙️ بسمعك...", "listening");
+      startGeminiSttRecording(true);
+    }
+  }
+
+  function sendTextToLiveOrBrain(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    if (liveWs && liveWs.readyState === WebSocket.OPEN && liveSetupComplete) {
+      pushJokerChat("user", clean);
+      try {
+        liveWs.send(JSON.stringify({ realtimeInput: { text: clean } }));
+        return;
+      } catch (_) { }
+    }
+    handleBrainTurn(clean);
+  }
+
+  // محرك احتياطي (Fallback) فقط في حالة انقطاع اتصال Gemini 3.8 Live المباشر
   let useGeminiSttMic = true;
   let activeMediaRecorder = null;
   let activeMicStream = null;
@@ -2968,33 +3720,24 @@ create table if not exists public.projects (
   function startVoiceListening(keepLive = false) {
     if (keepLive) isLiveConversation = true;
     clearTimeout(micRestartTimer);
-    if (useGeminiSttMic) {
-      startGeminiSttRecording(keepLive);
+    if (isVoiceMuted) return;
+    // الأولوية الدائمة لمحرك المحادثة البشرية الحية المباشرة Gemini 3.8 Live (صوت لصوت فوري بدون تسجيل نصوص)
+    if (typeof WebSocket !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      startGemini38LiveSession();
       return;
     }
-    const rec = ensureSpeechRecognition();
-    if (!rec) {
-      useGeminiSttMic = true;
-      startGeminiSttRecording(keepLive);
-      return;
-    }
-    if (isJokerSpeaking) stopAllJokerAudio();
-    if (isProcessingTurn || isMicListening) return;
-    try {
-      rec.start();
-      isMicListening = true;
-      voiceState = "LISTENING";
-      updateCharacterVisualState();
-    } catch (_) {
-      isMicListening = false;
-      if (isLiveConversation && !isVoiceMuted) {
-        scheduleMicRestart(450);
-      }
-    }
+    startGeminiSttRecording(keepLive);
   }
 
   function finishOrStopMicClick() {
-    // لو بيسجل عبر MediaRecorder (Electron) وضغط المستخدم تاني -> أرسل التسجيل فوراً!
+    if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+      if (isJokerSpeaking) {
+        stopLiveAudioPlayback();
+        return;
+      }
+      closeGemini38LiveSession(true);
+      return;
+    }
     if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
       try {
         activeMediaRecorder.__forceSend && activeMediaRecorder.__forceSend();
@@ -3007,6 +3750,7 @@ create table if not exists public.projects (
 
   function stopVoiceListening() {
     clearTimeout(micRestartTimer);
+    closeGemini38LiveSession(true);
     isMicListening = false;
     isLiveConversation = false;
     if (!isJokerSpeaking && !isProcessingTurn) voiceState = "IDLE";
@@ -3023,12 +3767,12 @@ create table if not exists public.projects (
     updateCharacterVisualState();
   }
 
-  // حارس ذكي (Watchdog) كل 3 ثواني يضمن أن المايك لا يموت أبداً طالما المحادثة اللايف شغالة
+  // حارس ذكي كل 5 ثواني يضمن استمرار الاتصال الحي طالما غير مكتوم
   setInterval(() => {
-    if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn && !isMicListening) {
+    if (isLiveConversation && !isVoiceMuted && !liveConnecting && !liveSetupComplete && !isMicListening && !isProcessingTurn) {
       startVoiceListening(true);
     }
-  }, 3000);
+  }, 5000);
 
   function bindHumanCharacterEvents() {
     const stage = document.getElementById("mrJokerHumanStage");
@@ -3143,7 +3887,7 @@ create table if not exists public.projects (
         } else {
           isLiveConversation = true;
           updateCharacterVisualState();
-          speakSingleEgyptianVoice("رجعتلك تاني يا هندسة، أنا سامعك!");
+          startVoiceListening(true);
         }
         updateCharacterVisualState();
       });
@@ -3167,7 +3911,7 @@ create table if not exists public.projects (
         const txt = commInput.value.trim();
         if (!txt) return;
         commInput.value = "";
-        handleBrainTurn(txt);
+        sendTextToLiveOrBrain(txt);
       });
     }
     if (addRuleForm && addRuleInput) {
@@ -3354,17 +4098,26 @@ create table if not exists public.projects (
     startHumanAnimationLoop();
     startAutonomousScreenObserver();
 
-    // استماع مباشر فوري تلقائي داخل الـ CRM بدون زر LIVE وبدون ضغطات + فتح صندوق الشات تلقائياً
+    // تنظيف سجل المحادثات النصية القديمة مرة واحدة + إبقاء الشاشة نظيفة تماماً بدون فتح صندوق شات فوق الـ CRM
+    try {
+      if (!localStorage.getItem("mq_joker_v17_live_reset")) {
+        localStorage.removeItem(CHAT_HISTORY_KEY);
+        jokerHistory = [];
+        localStorage.setItem("mq_joker_v17_live_reset", "1");
+        renderCommDrawer();
+      }
+    } catch (_) { }
+
+    // بدء محادثة Gemini 3.8 Live الصوتية البشرية المباشرة تلقائياً فور فتح الـ CRM (بدون تسجيل كلام وبدون شات معرقل للشاشة)
     if (handsFreeMode && isCrmPage) {
       isLiveConversation = true;
       isVoiceMuted = false;
-      drawer.classList.add("open");
-      renderCommDrawer();
+      drawer.classList.remove("open");
       updateCharacterVisualState();
-      setStatusPill("🎙️ بسمعك مباشرة...", "listening");
+      setStatusPill("⚡ جاري الاتصال المباشر...", "thinking");
       setTimeout(() => {
         if (!isVoiceMuted) startVoiceListening(true);
-      }, 350);
+      }, 300);
     } else {
       setStatusPill("🎙️ اسأل مستر جوكر عن مشروعك", "idle");
     }
