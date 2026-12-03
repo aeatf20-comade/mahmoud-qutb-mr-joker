@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+process.env.LOCAL_DEV_SERVER = "1";
 const PORT = Number(process.env.PORT || 3000);
 const PROD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
 
@@ -121,6 +122,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const rawBody = await readRawBody(req);
+      // /api/joker-evolve ALWAYS runs locally so it can create .bak + git commit + node --check + write files
       const needsGemini = apiName === "joker-brain" || apiName === "joker-voice" || apiName === "joker-engineer" || apiName === "joker-stt";
       if (needsGemini && !process.env.GEMINI_API_KEY && process.env.LOCAL_ONLY !== "1") {
         // Seamless proxy to live Vercel when GEMINI_API_KEY isn't stored locally

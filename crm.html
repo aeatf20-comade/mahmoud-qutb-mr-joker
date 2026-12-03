@@ -407,6 +407,10 @@
             <span>⚙️ مهندس البرمجيات والمراقبة</span>
             <span class="nav-count" style="background:rgba(34,211,238,0.25);color:#67e8f9;">AI</span>
           </button>
+          <button type="button" class="nav-item" data-tab="evolve" style="border-color:rgba(34,197,94,0.55);background:linear-gradient(135deg,rgba(34,197,94,0.18),rgba(34,211,238,0.16));margin-top:6px;" onclick="switchTab('evolve')">
+            <span>🧬 تطوير مستر جوكر الذاتي</span>
+            <span class="nav-count" style="background:rgba(34,197,94,0.28);color:#86efac;">EVO</span>
+          </button>
         </nav>
       </div>
 
@@ -556,7 +560,10 @@
           <div class="panel">
             <div class="panel-head">
               <h3>⚙️ قسم الأوبريشن وتنفيذ المشاريع (مستر جوكر والفريق)</h3>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openAddProjectModal()">+ مشروع جديد</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" style="border-color:#ef4444;color:#fca5a5;" onclick="cleanupTestProjects()">🧹 تنظيف المشاريع التجريبية</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openAddProjectModal()">+ مشروع جديد</button>
+              </div>
             </div>
             <div class="filters" style="grid-template-columns: 2fr 1fr auto;">
               <input type="text" id="projSearch" oninput="renderProjects()" placeholder="ابحث باسم المشروع، العميل، أو المنفّذ (مثل مستر جوكر)..." />
@@ -765,6 +772,52 @@
             <iframe id="jokerEngPreviewFrame" title="Mr. Joker Live Project Preview" style="width:100%;height:460px;border:1px solid rgba(34,211,238,0.3);border-radius:14px;background:#050b16;"></iframe>
           </div>
         </section>
+
+        <!-- TAB 8: MR. JOKER SELF-EVOLUTION ENGINE -->
+        <section id="tab-evolve" class="hidden">
+          <div class="panel" style="border-color:rgba(34,197,94,0.45);background:linear-gradient(145deg,rgba(12,23,42,0.98),rgba(7,24,42,0.95));">
+            <div class="panel-head">
+              <div>
+                <h3>🧬 تطوير مستر جوكر الذاتي (Antigravity-Style Self-Evolution)</h3>
+                <p style="font-size:0.84rem;color:var(--muted);">اكتب أو الصق أي برومبت تطوير، معادلة، أو تعديل للسيستم — ومستر جوكر هيأخذ نسخة احتياطية، يولّد التعديل عبر Gemini Free Tier، يفحص الكود آلياً (Auto-Rollback عند أي خطأ)، ويطبّقه فوراً.</p>
+              </div>
+              <span class="role-badge" style="background:rgba(34,197,94,0.2);color:#86efac;border:1px solid rgba(34,197,94,0.45);">🔒 ملف الصوت والمايك محمي 100%</span>
+            </div>
+
+            <div style="display:grid;gap:12px;">
+              <label for="jokerEvolvePromptInput" style="font-weight:800;font-size:0.95rem;color:#67e8f9;">✍️ اكتب أو الصق أي برومبت تطوير، معادلة، أو تعديل لمستر جوكر</label>
+              <textarea id="jokerEvolvePromptInput" rows="5" style="font-size:0.95rem;line-height:1.7;border-color:rgba(34,211,238,0.4);" placeholder="مثال: أضف شارة ترحيب احترافية في أعلى لوحة القيادة... أو أضف معادلة حساب صافي هامش الربح للـ E-Commerce في عقل مستر جوكر..."></textarea>
+
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <select id="jokerEvolveTargetSelect" style="max-width:260px;">
+                  <option value="">🎯 تحديد الملف تلقائياً حسب البرومبت</option>
+                  <option value="crm.html">crm.html (لوحة تحكم الـ CRM)</option>
+                  <option value="api/joker-brain.js">api/joker-brain.js (عقل ومعادلات مستر جوكر)</option>
+                  <option value="index.html">index.html (الموقع الرئيسي)</option>
+                  <option value="landing.html">landing.html (صفحة الهبوط)</option>
+                  <option value="api/joker-engineer.js">api/joker-engineer.js (محرك بناء المشاريع)</option>
+                  <option value="api/joker-monitor.js">api/joker-monitor.js (المراقبة الذاتية)</option>
+                  <option value="mr-joker-live.js">mr-joker-live.js (واجهة وأدوات جوكر — بدون الصوت)</option>
+                </select>
+                <button type="button" id="jokerEvolveRunBtn" class="btn btn-primary" style="background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-size:0.96rem;padding:11px 22px;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.runSelfEvolution()">🚀 نفّذ وطوّر السيستم تلقائياً</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" id="jokerEvolveStepsCard">
+            <div class="panel-head">
+              <h3>⚡ خطوات التنفيذ الحي (Live Execution Pipeline)</h3>
+              <span id="jokerEvolveModeBadge" style="font-size:0.8rem;color:var(--cyan);font-weight:800;">جاهز للتنفيذ</span>
+            </div>
+            <div id="jokerEvolveStepsList" style="display:grid;gap:10px;">
+              <div class="mini-item" data-evo-step="1"><div><strong>1. أخذ نسخة احتياطية أمان (.bak + git commit)</strong><span>في الانتظار...</span></div><span class="role-badge badge-ops">⏳ انتظار</span></div>
+              <div class="mini-item" data-evo-step="2"><div><strong>2. تحليل البرومبت وتوليد التعديل عبر Gemini Free Tier</strong><span>مع حظر قاطع لتعديل api/joker-voice.js ودوال الصوت</span></div><span class="role-badge badge-ops">⏳ انتظار</span></div>
+              <div class="mini-item" data-evo-step="3"><div><strong>3. فحص الكود آلياً (node --check) + Auto-Rollback</strong><span>استرجاع تلقائي فوري لو ظهر أي خطأ برمجي</span></div><span class="role-badge badge-ops">⏳ انتظار</span></div>
+              <div class="mini-item" data-evo-step="4"><div><strong>4. تطبيق التعديل، التحديث التلقائي للواجهة (Auto-Reload) والإبلاغ بالصوت</strong><span>في الانتظار...</span></div><span class="role-badge badge-ops">⏳ انتظار</span></div>
+            </div>
+            <div id="jokerEvolveResultBox" style="margin-top:14px;"></div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -951,6 +1004,7 @@
       team: "👥 إدارة الفريق والصلاحيات",
       intelligence: "🃏 Mr. Joker — تحليل أسعار المنافسين، فحص اللاندينج بيج، والتصميم",
       engineer: "⚙️ مهندس البرمجيات والمراقبة — Mr. Joker AI",
+      evolve: "🧬 تطوير مستر جوكر الذاتي — Self-Evolution Engine",
     };
 
     let session = null;
@@ -999,7 +1053,7 @@
       document.querySelectorAll(".nav-item").forEach((b) => {
         b.classList.toggle("active", b.getAttribute("data-tab") === tab);
       });
-      ["overview", "sales", "operations", "support", "team", "intelligence", "engineer"].forEach((t) => {
+      ["overview", "sales", "operations", "support", "team", "intelligence", "engineer", "evolve"].forEach((t) => {
         const el = document.getElementById(`tab-${t}`);
         if (el) el.classList.toggle("hidden", t !== tab);
       });
@@ -1543,6 +1597,18 @@
       if (assEl) assEl.value = "مستر جوكر";
       openModal("addProjectModal");
     }
+    async function cleanupTestProjects() {
+      if (!confirm("هل تريد مسح كل المشاريع التجريبية والاختبارية القديمة من جدول الأوبريشن ليرجع نظيفاً 0؟")) return;
+      try {
+        const res = await sbFetch("/rest/v1/projects?id=not.is.null", { method: "DELETE" });
+        if (!res.ok) throw new Error("تعذر حذف المشاريع — تأكد من تسجيل الدخول.");
+        await loadProjects();
+        renderOverview();
+        showToast("✅ تم تنظيف جدول الأوبريشن والمشاريع بنجاح (0 مشاريع)!");
+      } catch (err) {
+        showToast("❌ " + (err?.message || "فشل التنظيف"));
+      }
+    }
     function openAddTicketModal() { openModal("addTicketModal"); }
     function openAddMemberModal() {
       document.getElementById("memStatus").classList.add("hidden");
@@ -1808,7 +1874,7 @@
     })();
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="mr-joker-live.js?v=20261203_v18_live_audited"></script>
+  <script src="mr-joker-live.js?v=20261203_v18_self_evolve"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {

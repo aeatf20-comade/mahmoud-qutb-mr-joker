@@ -166,6 +166,7 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 - "خش على الأوبريشن" / "ادخل على المشاريع" → switch_tab → operations
 - "خش على الدعم" / "ادخل على التذاكر" → switch_tab → support
 - "خش على المهندس" / "ادخل على البرمجة" → switch_tab → engineer
+- "افتح تابة التطوير الذاتي" / "افتح التطوير" → switch_tab → evolve
 - "خش على الأسعار" / "ادخل على المنافسين" → switch_tab → intelligence
 - "خش على الفريق" / "ادخل على الصلاحيات" → switch_tab → team
 - "الرئيسية" / "الداشبورد" / "الرئيس" → switch_tab → overview
@@ -344,6 +345,9 @@ function localSmartFallback(message, screenContext) {
   }
   if (/(افتح|وريني|ادخل|خش|روح|اشرح|شوف).*(الدعم|خدمة العملا|التذاكر)/i.test(t)) {
     return { reply: "دخلت على خدمة العملاء والتذاكر أهو.", action: { type: "switch_tab", target: "support" } };
+  }
+  if (/(افتح|وريني|ادخل|خش|روح|اشرح|شوف).*(التطوير الذاتي|تابة التطوير|التطوير)/i.test(t)) {
+    return { reply: "فتحتلك تابة التطوير الذاتي لمستر جوكر أهو يا هندسة.", action: { type: "switch_tab", target: "evolve" } };
   }
   if (/(افتح|وريني|ادخل|خش|روح|اشرح|شوف).*(المهندس|برمجة|إلكترونيات)/i.test(t)) {
     return { reply: "فتحتلك غرفة عمليات المهندس والمراقبة أهو.", action: { type: "switch_tab", target: "engineer" } };

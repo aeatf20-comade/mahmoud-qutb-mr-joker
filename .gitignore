@@ -1,5 +1,6 @@
 node_modules/
 .vercel/
+.evolve-backups/
 .env
 .env.local
 .env*

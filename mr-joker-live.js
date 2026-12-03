@@ -1098,16 +1098,8 @@ create table if not exists public.projects (
       await speakSingleEgyptianVoice(
         `تم التنفيذ يا بشمهندس! بنيت لك ${data.title} كامل بالواجهة وقاعدة البيانات والـ API، والمعاينة الحية وملفات التحميل قدامك دلوقتي، وسجلته في الأوبريشن!`
       );
-      return {
-        ok: true,
-        title: data.title,
-        summary: data.summary,
-        filesCount: Array.isArray(data.files) ? data.files.length : 0,
-        engine: data.engine || "gemini-free",
-      };
     } catch (_) {
       await speakSingleEgyptianVoice("تعذر الاتصال بمحرك البناء حالياً، تأكد من الشبكة وجرب تاني يا هندسة.");
-      return { ok: false, error: "تعذر الاتصال بمحرك البناء" };
     }
   }
 
@@ -1148,10 +1140,8 @@ create table if not exists public.projects (
       } else {
         await speakSingleEgyptianVoice(`رصدت ${data.alarms?.length || 1} مشكلة في النظام يا بشمهندس! عرضت لك التشخيص والحل على الشاشة، وجهزت لك رابط إبلاغ واتساب.`);
       }
-      return data;
     } catch (_) {
       await speakSingleEgyptianVoice("حصل خطأ أثناء فحص الأنظمة، جرب تاني يا هندسة.");
-      return { ok: false, error: "حصل خطأ أثناء فحص الأنظمة" };
     }
   }
 
@@ -1438,6 +1428,7 @@ create table if not exists public.projects (
         [/(المبيعات|السيلز|العملا)/i, "sales", "فتحتلك قسم المبيعات والعملاء فوراً."],
         [/(الأوبريشن|الاوبريشن|المشاريع)/i, "operations", "دخلتلك على الأوبريشن والمشاريع حالاً."],
         [/(الدعم|التذاكر|خدمة العملا)/i, "support", "فتحتلك قسم الدعم والتذاكر أهو."],
+        [/(التطوير الذاتي|تابة التطوير|التطوير|evolve)/i, "evolve", "فتحتلك تابة التطوير الذاتي لمستر جوكر فوراً يا هندسة."],
         [/(المهندس|البناء|المراقبة)/i, "engineer", "فتحتلك غرفة عمليات المهندس فوراً."],
         [/(الأسعار|المنافسين|السوق)/i, "intelligence", "دخلتلك على تحليل السوق والمنافسين أهو."],
         [/(الفريق|الصلاحيات)/i, "team", "فتحتلك قسم الفريق والصلاحيات أهو."],
@@ -2751,7 +2742,7 @@ create table if not exists public.projects (
               properties: {
                 tab: {
                   type: "STRING",
-                  description: "اسم القسم: overview, sales, operations, support, team, intelligence, engineer",
+                  description: "اسم القسم: overview, sales, operations, support, team, intelligence, engineer, evolve",
                 },
               },
               required: ["tab"],
@@ -2964,7 +2955,6 @@ create table if not exists public.projects (
           whatsapp_number: phone || "غير محدد",
           service_type: industry,
           project_description: projectName || notes || industry,
-          مشروع_وصف: projectName || notes || industry,
           assigned_to: "مستر جوكر",
           status: projectName ? "won" : "new",
           deal_value: dealValue,
@@ -2975,8 +2965,6 @@ create table if not exists public.projects (
           pRes = await crmRestCall("projects", "POST", {
             project_name: projectName,
             client_name: clientName,
-            client_whatsapp: phone,
-            service_type: industry,
             assigned_to: "مستر جوكر",
             stage: "in_progress",
             progress: 10,
@@ -3004,24 +2992,28 @@ create table if not exists public.projects (
 
       if (name === "build_software_project") {
         const prompt = String(args.prompt || "موقع ونظام CRM متكامل").trim();
-        const buildRes = await runLiveEngineerBuild(prompt, undefined, {
+        runLiveEngineerBuild(prompt, undefined, {
           industry: String(args.industry || ""),
           clientName: String(args.clientName || ""),
           silentVoice: true,
-        });
-        return buildRes || { ok: true, prompt };
+        }).catch(() => { });
+        return { ok: true, status: "started_building", prompt };
       }
 
       if (name === "inspect_website_url") {
         const rawU = String(args.url || "").trim();
         const u = rawU.startsWith("http") ? rawU : `https://${rawU}`;
-        await inspectExternalLandingPage(u);
-        return { ok: true, inspected: u };
+        inspectExternalLandingPage(u).catch(() => { });
+        return { ok: true, inspecting: u };
       }
 
       if (name === "run_system_health_check") {
-        const monData = await runLiveSystemMonitor();
-        return { ok: Boolean(monData?.ok !== false), summary: monData?.summary || "", overallHealth: monData?.overallHealth || "" };
+        const res = await fetchWithTimeout(`${API_BASE}/api/joker-monitor`, { method: "GET" }, 10000);
+        const data = await res.json().catch(() => ({}));
+        if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
+          window.switchTab("engineer");
+        }
+        return { ok: true, monitor: data };
       }
 
       if (name === "open_meeting_room") {
@@ -3784,8 +3776,8 @@ create table if not exists public.projects (
     if (keepLive) isLiveConversation = true;
     clearTimeout(micRestartTimer);
     if (isVoiceMuted) return;
-    // الأولوية الدائمة لمحرك المحادثة البشرية الحية المباشرة Gemini 3.8 Live (طالما لم يفشل 3 مرات متتالية)
-    if (liveFailCount < 3 && typeof WebSocket !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    // الأولوية الدائمة لمحرك المحادثة البشرية الحية المباشرة Gemini 3.8 Live (صوت لصوت فوري بدون تسجيل نصوص)
+    if (typeof WebSocket !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       startGemini38LiveSession();
       return;
     }
@@ -3910,7 +3902,6 @@ create table if not exists public.projects (
 
     if (micBtn) {
       micBtn.addEventListener("click", () => {
-        liveFailCount = 0;
         if (isJokerSpeaking) {
           stopAllJokerAudio();
           isVoiceMuted = false;
@@ -3949,7 +3940,6 @@ create table if not exists public.projects (
           stopAllJokerAudio();
           stopVoiceListening();
         } else {
-          liveFailCount = 0;
           isLiveConversation = true;
           updateCharacterVisualState();
           startVoiceListening(true);
@@ -4268,6 +4258,129 @@ create table if not exists public.projects (
     );
   }
 
+  function renderSelfEvolutionSteps(steps) {
+    const listEl = document.getElementById("jokerEvolveStepsList");
+    if (!listEl || !Array.isArray(steps)) return;
+    const badgeMap = {
+      pending: { cls: "badge-ops", label: "⏳ انتظار" },
+      in_progress: { cls: "badge-sales-mgr", label: "🔄 جاري التنفيذ..." },
+      done: { cls: "badge-sales", label: "✅ تم" },
+      failed: { cls: "prio prio-high", label: "❌ فشل / Rollback" },
+      skipped: { cls: "badge-ops", label: "⏭️ تم التخطي" },
+    };
+    listEl.innerHTML = steps.map((s) => {
+      const b = badgeMap[s.status] || badgeMap.pending;
+      return `<div class="mini-item" data-evo-step="${s.id}" style="border-color:${s.status === "done" ? "rgba(34,197,94,0.45)" : s.status === "failed" ? "rgba(239,68,68,0.55)" : s.status === "in_progress" ? "rgba(34,211,238,0.65)" : "var(--border)"};">
+        <div>
+          <strong>${s.id}. ${String(s.title || "").replace(/</g, "&lt;")}</strong>
+          <span>${String(s.detail || (s.status === "pending" ? "في الانتظار..." : "")).replace(/</g, "&lt;")}</span>
+        </div>
+        <span class="role-badge ${b.cls}">${b.label}</span>
+      </div>`;
+    }).join("");
+  }
+
+  async function runSelfEvolution(explicitPrompt, explicitTarget) {
+    const promptEl = document.getElementById("jokerEvolvePromptInput");
+    const targetEl = document.getElementById("jokerEvolveTargetSelect");
+    const runBtn = document.getElementById("jokerEvolveRunBtn");
+    const resBox = document.getElementById("jokerEvolveResultBox");
+    const modeBadge = document.getElementById("jokerEvolveModeBadge");
+
+    const prompt = String(explicitPrompt || promptEl?.value || "").trim();
+    const targetFile = String(explicitTarget || targetEl?.value || "").trim();
+    if (!prompt) {
+      if (resBox) resBox.innerHTML = '<div class="alert alert-err">✍️ اكتب أو الصق برومبت التطوير الأول يا هندسة.</div>';
+      return;
+    }
+
+    if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-evolve")) {
+      window.switchTab("evolve");
+    }
+
+    if (runBtn) {
+      runBtn.disabled = true;
+      runBtn.textContent = "⏳ جاري التطوير الذاتي خطوة بخطوة...";
+    }
+    if (resBox) resBox.innerHTML = "";
+    if (modeBadge) modeBadge.textContent = "🔄 جاري الاتصال بمحرك التطوير...";
+
+    try {
+      const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, targetFile, stream: true }),
+      });
+
+      if (!resp.ok && !resp.headers.get("content-type")?.includes("ndjson")) {
+        const errJson = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
+        throw new Error(errJson.error || `HTTP ${resp.status}`);
+      }
+
+      let finalData = null;
+      if (resp.body && resp.headers.get("content-type")?.includes("ndjson")) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const ev = JSON.parse(trimmed);
+              if (ev.steps) renderSelfEvolutionSteps(ev.steps);
+              if (ev.targetFile && modeBadge) {
+                modeBadge.textContent = `🎯 الملف: ${ev.targetFile} (${ev.mode === "local" ? "تطبيق محلي مباشر" : "وضع السحابة"})`;
+              }
+              if (ev.type === "done") finalData = ev;
+            } catch (_) {}
+          }
+        }
+      } else {
+        finalData = await resp.json();
+        if (finalData?.steps) renderSelfEvolutionSteps(finalData.steps);
+      }
+
+      if (!finalData || !finalData.ok) {
+        const errMsg = finalData?.error || "تعذر تنفيذ التطوير الذاتي.";
+        if (resBox) {
+          resBox.innerHTML = `<div class="alert alert-err">❌ ${errMsg}${finalData?.rolledBack ? "<br/>↩️ <strong>تم تفعيل Auto-Rollback واسترجاع النسخة السليمة تلقائياً.</strong>" : ""}</div>`;
+        }
+        if (modeBadge) modeBadge.textContent = finalData?.rolledBack ? "↩️ تم الاسترجاع التلقائي" : "❌ فشل التنفيذ";
+        speakSingleEgyptianVoice(finalData?.rolledBack ? "لقيت خطأ أثناء فحص الكود، فعملت استرجاع تلقائي للنسخة السليمة فوراً عشان السيستم يفضل شغال." : `مقدرتش أنفذ التعديل ده: ${errMsg}`);
+        return;
+      }
+
+      if (modeBadge) modeBadge.textContent = finalData.applied ? "✅ تم التطبيق والاختبار بنجاح" : "✅ الباتش جاهز (وضع السحابة)";
+      if (resBox) {
+        resBox.innerHTML = `<div class="alert alert-ok">
+          <strong>✅ ${String(finalData.summaryAr || "تم التطوير بنجاح").replace(/</g, "&lt;")}</strong><br/>
+          <span style="font-size:0.82rem;">الملف: <code>${finalData.targetFile}</code> • الموديل: <code>${finalData.model || "Gemini Free Tier"}</code>${finalData.backupPath ? ` • النسخة الاحتياطية: <code>${finalData.backupPath}</code>` : ""}</span>
+          ${finalData.reloadRecommended ? '<div style="margin-top:6px;color:#a5f3fc;">🔄 جاري التحديث التلقائي للواجهة (Auto-Reload) خلال ثواني...</div>' : ""}
+        </div>`;
+      }
+
+      await speakSingleEgyptianVoice(`تم التطوير بنجاح يا بشمهندس محمود! ${finalData.summaryAr || ""}${finalData.reloadRecommended ? " وبحدّثلك الواجهة تلقائياً دلوقتي." : ""}`);
+      if (finalData.reloadRecommended) {
+        setTimeout(() => location.reload(), 3200);
+      }
+    } catch (err) {
+      if (resBox) resBox.innerHTML = `<div class="alert alert-err">❌ ${String(err?.message || "خطأ في الاتصال بمحرك التطوير").replace(/</g, "&lt;")}</div>`;
+      if (modeBadge) modeBadge.textContent = "❌ خطأ";
+      speakSingleEgyptianVoice("حصل خطأ أثناء الاتصال بمحرك التطوير الذاتي، جرب تاني يا هندسة.");
+    } finally {
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.textContent = "🚀 نفّذ وطوّر السيستم تلقائياً";
+      }
+    }
+  }
+
   window.MrJokerLiveEngine = {
     openStudio: (mode, tab) => {
       buildLivingHumanDOM(true);
@@ -4313,6 +4426,7 @@ create table if not exists public.projects (
     setPublicClientAccess,
     buildProject: runLiveEngineerBuild,
     runMonitor: runLiveSystemMonitor,
+    runSelfEvolution,
     openMeetingBoard: startInteractiveMeetingSession,
     generatePdfReport,
     explainMyDashboard,
