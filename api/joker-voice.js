@@ -588,20 +588,24 @@ export default async function handler(req, res) {
       return res.status(200).send(studio.buffer);
     }
 
-    // 2) Sole Egyptian Male Fallback: ar-EG-ShakirNeural فقط (ممنوع أي صوت غير مصري!)
-    const edgeDelays = [0, 220];
-    for (const delay of edgeDelays) {
+    // 2) Sole Egyptian Male Fallback: سباق متوازي على ar-EG-ShakirNeural فقط (يتفادى فصل Edge 1006 العشوائي ويضمن صوت مصري رجالي 100%)
+    const tryShakirOnce = async () => {
+      const buf = await synthesizeEgyptianMaleVoice(text);
+      if (!buf || buf.length <= 200) throw new Error("Empty Shakir buffer");
+      return buf;
+    };
+
+    for (let round = 0; round < 2; round++) {
       try {
-        if (delay) await new Promise((r) => setTimeout(r, delay));
-        const mp3Buffer = await synthesizeEgyptianMaleVoice(text);
-        if (mp3Buffer && mp3Buffer.length > 200) {
-          res.setHeader("Content-Type", "audio/mpeg");
-          res.setHeader("Cache-Control", "public, max-age=3600");
-          res.setHeader("X-Voice-Model", SINGLE_EDGE_EGYPTIAN_VOICE);
-          res.setHeader("X-Voice-Tier", "free");
-          return res.status(200).send(mp3Buffer);
-        }
-      } catch (_) {}
+        const mp3Buffer = await Promise.any([tryShakirOnce(), tryShakirOnce()]);
+        res.setHeader("Content-Type", "audio/mpeg");
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.setHeader("X-Voice-Model", SINGLE_EDGE_EGYPTIAN_VOICE);
+        res.setHeader("X-Voice-Tier", "free");
+        return res.status(200).send(mp3Buffer);
+      } catch (_) {
+        if (round === 0) await new Promise((r) => setTimeout(r, 150));
+      }
     }
     throw new Error("Empty audio buffer across single Egyptian male voice");
   } catch (err) {
