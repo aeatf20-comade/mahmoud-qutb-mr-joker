@@ -262,7 +262,8 @@
   let micRestartTimer = null;
   let speechRec = null;
   let lastBlueprint = null;
-  let isLiveConversation = false; // يُفعَّل بضغطة الأفاتار أو المايك أو LIVE
+  let isLiveConversation = isCrmPage; // وضع Hands-Free تلقائي داخل الـ CRM
+  let handsFreeMode = isCrmPage; // يبدأ التحية ويفتح المايك تلقائياً عند فتح /crm بدون ضغطات
   let isAutoRoaming = false; // لا تجوال تلقائي إلا بزرار 🚶
   let isDraggingJoker = false;
   let pointerPos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -2335,13 +2336,33 @@ create table if not exists public.projects (
     if (!cur) return;
     const errPart = cur.failedChecks.length
       ? `رصدت ${cur.failedChecks.length} أخطاء في النظام وعارضلك تفاصيلها وحلولها قدامك.`
-      : `كل السيرفرات والـ APIs سليمة 100% ومفيش أي أعطال.`;
+      : `كل السيرفرات والـ إيه بي آي سليمة مية في المية ومفيش أي أعطال.`;
+
+    // استخراج أهم أولويات اليوم من البيانات الحية
+    const priorities = [];
+    if (cur.openTickets > 0) {
+      const topTicket = cur.tickets.find((t) => t.status !== "resolved");
+      priorities.push(`متابعة ${cur.openTickets} تذاكر دعم مفتوحة${topTicket?.subject ? ` أولهم ${topTicket.subject}` : ""}`);
+    }
+    const pendingLeads = cur.leads.filter((l) => l.status === "new" || l.status === "contacted");
+    if (pendingLeads.length > 0) {
+      priorities.push(`التواصل مع ${pendingLeads.length} عملاء جدد في المبيعات لتحويلهم لصفقات`);
+    }
+    const activeProjs = cur.projects.filter((p) => p.stage !== "delivered");
+    if (activeProjs.length > 0) {
+      priorities.push(`رفع نسبة إنجاز ${activeProjs.length} مشاريع جارية في الأوبريشن`);
+    }
+    const prioritySpeech = priorities.length
+      ? `وأهم أولوياتنا النهارده: ${priorities.slice(0, 3).join("، و")}. `
+      : "والوضع مستقر تماماً ونقدر نبدأ مشروع جديد دلوقتي. ";
+
     const reportSpeech =
-      `أهلاً بيك في قاعة الاجتماع يا بشمهندس محمود! ده التقرير التنفيذي الكامل قدامك على الداشبورد: ` +
+      `أهلاً بيك في قاعة الاجتماع يا بشمهندس محمود! ده ملخص الداشبورد الحي قدامك دلوقتي: ` +
       `أولاً، ${errPart} ` +
-      `ثانياً، في المعادلات والأرقام: عندنا ${cur.leads.length} عميل، بمعدل تحويل ${cur.convRate} في المية، وإجمالي إيرادات ${cur.totalRevenue} جنيه. ` +
-      `ثالثاً، في الأوبريشن: شغالين على ${cur.projects.length} مشاريع بمتوسط إنجاز ${cur.avgProgress} في المية، وفيه ${cur.openTickets} تذاكر دعم مفتوحة. ` +
-      `تقدر تقلّب بين الأخطاء والمعادلات والمشاريع والشكل المقترح فوق — قولي إيه رأيك ونبدأ تعديل أو تنفيذ أنهي نقطة الأول؟`;
+      `ثانياً، في المبيعات عندنا ${cur.leads.length} عميل، منهم ${cur.wonLeads} صفقات مغلقة بإيرادات ${cur.totalRevenue} جنيه ومعدل تحويل ${cur.convRate} في المية. ` +
+      `ثالثاً، في الأوبريشن شغالين على ${cur.projects.length} مشاريع بمتوسط إنجاز ${cur.avgProgress} في المية، وفيه ${cur.openTickets} تذاكر دعم مفتوحة. ` +
+      prioritySpeech +
+      `أنا سامعك هاندز فري دلوقتي — قولي ننفّذ إيه على الداشبورد أو نبدأ نبني أنهي مشروع فوراً؟`;
     await speakSingleEgyptianVoice(reportSpeech);
   }
 
@@ -2441,9 +2462,11 @@ create table if not exists public.projects (
 
       const chunks = [];
       let heardSpeech = false;
+      let forcedSend = false;
       let silenceMs = 0;
       let stoppedByCancel = false;
       recorder.__cancelSilent = () => { stoppedByCancel = true; };
+      recorder.__forceSend = () => { forcedSend = true; };
 
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
@@ -2458,11 +2481,20 @@ create table if not exists public.projects (
           updateCharacterVisualState();
           return;
         }
+        // في وضع Hands-Free المستمر: لو لم يُرصد أي كلام حقيقي (صمت فقط) لا نستهلك API ونعيد فتح الاستماع بسلاسة
+        if (!heardSpeech && !forcedSend) {
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn) {
+            scheduleMicRestart(350);
+          }
+          return;
+        }
         const blob = new Blob(chunks, { type: finalMime });
         if (blob.size < 900) {
           voiceState = "IDLE";
           updateCharacterVisualState();
-          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(700);
+          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(600);
           return;
         }
 
@@ -2485,13 +2517,14 @@ create table if not exists public.projects (
             await handleBrainTurn(transcript);
           } else {
             voiceState = "IDLE";
-            setStatusPill("🎙️ لم أسمع كلاماً — اضغط وتحدث", "idle");
-            if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(900);
+            setStatusPill("🎙️ سامعك — اتكلم في أي وقت", "idle");
+            if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(650);
           }
         } catch (_) {
           isProcessingTurn = false;
           voiceState = "IDLE";
-          setStatusPill("🎙️ تعذر قراءة الصوت — جرّب تاني", "idle");
+          setStatusPill("🎙️ تعذر قراءة الصوت — جاري إعادة الاستماع", "idle");
+          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(1200);
         }
       };
 
@@ -2655,9 +2688,12 @@ create table if not exists public.projects (
   }
 
   function finishOrStopMicClick() {
-    // لو بيسجل عبر MediaRecorder (Electron) وضغط المستخدم تاني -> أرسل التسجيل فوراً بدل إلغائه!
+    // لو بيسجل عبر MediaRecorder (Electron) وضغط المستخدم تاني -> أرسل التسجيل فوراً!
     if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
-      try { activeMediaRecorder.stop(); } catch (_) { }
+      try {
+        activeMediaRecorder.__forceSend && activeMediaRecorder.__forceSend();
+        activeMediaRecorder.stop();
+      } catch (_) { }
       return;
     }
     stopVoiceListening();
@@ -3063,11 +3099,26 @@ create table if not exists public.projects (
     startHumanAnimationLoop();
     startAutonomousScreenObserver();
 
-    // إظهار شارة جاهزية لطيفة بدون إزعاج أو تعليق Autoplay عند فتح الصفحة
-    setStatusPill(
-      isCrmPage ? "🎙️ مستر جوكر جاهز معاك — اضغط للتحدث" : "🎙️ اسأل مستر جوكر عن مشروعك",
-      "idle"
-    );
+    // تفعيل وضع Hands-Free التلقائي الكامل داخل الـ CRM (تحية مصرية قصيرة ثم فتح المايك تلقائياً للاستماع المستمر)
+    if (handsFreeMode && isCrmPage) {
+      isLiveConversation = true;
+      isVoiceMuted = false;
+      updateCharacterVisualState();
+      setStatusPill("🎙️ وضع Hands-Free نشط — جاري الترحيب...", "speaking");
+      setTimeout(async () => {
+        if (!handsFreeMode || isVoiceMuted) return;
+        await speakSingleEgyptianVoice(
+          "أهلاً يا بشمهندس محمود! أنا مستر جوكر معاك هاندز فري دلوقتي، اتكلم في أي وقت وأنا سامعك وبنفّذ فوراً!",
+          { skipHistory: true }
+        );
+        // بعد انتهاء التحية يفتح المايك تلقائياً للاستماع المستمر
+        if (handsFreeMode && isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn) {
+          startVoiceListening(true);
+        }
+      }, 1200);
+    } else {
+      setStatusPill("🎙️ اسأل مستر جوكر عن مشروعك", "idle");
+    }
   }
 
   // ==========================================================================
