@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mr. Joker CRM — تعذر الاتصال</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      background: radial-gradient(circle at 20% 15%, rgba(34,211,238,0.16), transparent 45%), #050b16;
+      color: #f8fafc; text-align: center;
+    }
+    .card {
+      max-width: 480px; width: 100%; padding: 32px 26px; border-radius: 22px;
+      background: #0c172a; border: 1.5px solid rgba(34,211,238,0.35);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.65); display: grid; gap: 14px;
+    }
+    h1 { color: #22d3ee; font-size: 1.45rem; }
+    p { color: #94a3b8; line-height: 1.7; font-size: 0.94rem; }
+    .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+    button {
+      padding: 11px 20px; border-radius: 12px; border: none; cursor: pointer;
+      font-weight: 800; font-size: 0.92rem;
+    }
+    .primary { background: linear-gradient(135deg, #22d3ee, #3b82f6); color: #04101f; }
+    .outline { background: transparent; color: #e2e8f0; border: 1px solid rgba(34,211,238,0.4); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div style="font-size: 2.6rem;">🃏</div>
+    <h1>تعذر الاتصال بسيرفر مستر جوكر</h1>
+    <p>تأكد من اتصالك بالإنترنت لتحميل آخر تحديث من السيرفر الحي، أو شغّل السيرفر المحلي على جهازك بالأمر <code>npm run dev</code>.</p>
+    <div class="btns">
+      <button class="primary" onclick="location.href='https://mahmoud-qutb-systems.vercel.app/crm'">🔄 إعادة الاتصال بالسيرفر الحي</button>
+      <button class="outline" onclick="location.href='http://127.0.0.1:3000/crm'">💻 فتح النسخة المحلية</button>
+    </div>
+  </div>
+</body>
+</html>

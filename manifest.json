@@ -1,0 +1,36 @@
+{
+  "id": "/crm",
+  "name": "Mr. Joker AI — Mahmoud Qutb CRM",
+  "short_name": "Mr. Joker CRM",
+  "description": "مساعدك البشري الذكي مستر جوكر ولوحة إدارة العملاء والمشاريع والمبيعات — منظومة المهندس محمود قطب",
+  "start_url": "/crm",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050b16",
+  "theme_color": "#050b16",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/assets/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "لوحة تحكم الـ CRM",
+      "short_name": "CRM",
+      "url": "/crm",
+      "icons": [{ "src": "/assets/logo.png", "sizes": "512x512", "type": "image/png" }]
+    },
+    {
+      "name": "الموقع الرئيسي",
+      "short_name": "الموقع",
+      "url": "/",
+      "icons": [{ "src": "/assets/logo.png", "sizes": "512x512", "type": "image/png" }]
+    }
+  ]
+}

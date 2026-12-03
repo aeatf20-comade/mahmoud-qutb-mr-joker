@@ -1,0 +1,3 @@
+desktop/
+*.log
+.env*

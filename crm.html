@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نظام إدارة الأعمال المتكامل — Mahmoud Qutb CRM</title>
+  <meta name="theme-color" content="#050b16" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -424,6 +428,7 @@
           <h2 id="pageTitle">📊 لوحة القيادة العامة</h2>
         </div>
         <div class="topbar-actions">
+          <button type="button" id="pwaInstallBtn" class="btn btn-outline btn-sm hidden" style="border-color:#22c55e;color:#86efac;" onclick="triggerPwaInstall()">💻 تثبيت كتطبيق</button>
           <button type="button" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">📈 أسعار المنافسين والبحث (Mr. Joker)</button>
           <button type="button" class="btn btn-outline btn-sm" style="border-color:#a855f7;color:#e9d5ff;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openStudio('commander','engineer')">🎨 تصميم لاندينج وسيستم</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="refreshAll()">تحديث 🔄</button>
@@ -1804,5 +1809,30 @@
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="mr-joker-live.js?v=20261203_v10_builder"></script>
+  <script>
+    let deferredPwaPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      const btn = document.getElementById("pwaInstallBtn");
+      if (btn) btn.classList.remove("hidden");
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredPwaPrompt = null;
+      const btn = document.getElementById("pwaInstallBtn");
+      if (btn) btn.classList.add("hidden");
+    });
+    async function triggerPwaInstall() {
+      if (!deferredPwaPrompt) return;
+      deferredPwaPrompt.prompt();
+      await deferredPwaPrompt.userChoice.catch(() => {});
+      deferredPwaPrompt = null;
+      const btn = document.getElementById("pwaInstallBtn");
+      if (btn) btn.classList.add("hidden");
+    }
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  </script>
 </body>
 </html>

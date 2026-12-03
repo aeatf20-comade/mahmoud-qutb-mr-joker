@@ -15,7 +15,10 @@
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Mahmoud Qutb — Systems Developer" />
   <meta name="twitter:image" content="https://mahmoud-qutb-systems.vercel.app/assets/logo.png" />
+  <meta name="theme-color" content="#050b16" />
+  <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -917,5 +920,10 @@
     }
   </script>
   <script src="mr-joker-live.js?v=20261203_v9_free_eg"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  </script>
 </body>
 </html>

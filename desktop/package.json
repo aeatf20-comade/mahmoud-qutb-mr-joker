@@ -1,0 +1,43 @@
+{
+  "name": "mr-joker-crm-desktop",
+  "productName": "Mr. Joker CRM",
+  "version": "1.0.0",
+  "author": "Mahmoud Qutb",
+  "description": "تطبيق سطح المكتب الرسمي لمنظومة المهندس محمود قطب ومساعده البشري الذكي Mr. Joker AI (يتحدث تلقائياً من السيرفر الحي)",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable",
+    "build:dir": "electron-builder --win dir"
+  },
+  "devDependencies": {
+    "electron": "^35.1.2",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.mahmoudqutb.mrjoker.crm",
+    "productName": "Mr-Joker-CRM",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline.html",
+      "icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Mr-Joker-CRM.exe"
+    }
+  }
+}
