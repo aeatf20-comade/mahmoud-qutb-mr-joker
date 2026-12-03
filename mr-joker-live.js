@@ -938,15 +938,68 @@ create table if not exists public.projects (
       const filesBox = document.getElementById("jokerEngFilesList");
       const summaryBox = document.getElementById("jokerEngSummaryBox");
       if (summaryBox) {
-        summaryBox.innerHTML = `<div style="padding:12px;border-radius:12px;background:rgba(34,211,238,0.12);border:1px solid #22d3ee;color:#e0f2fe;"><strong>✅ ${escapeHtml(data.title)}</strong><p style="margin-top:4px;font-size:0.84rem;color:#cbd5e1;">${escapeHtml(data.summary)}</p></div>`;
+        const engBadge = data.engine ? `<span style="display:inline-block;margin-right:8px;padding:2px 9px;border-radius:999px;background:rgba(34,197,94,0.18);border:1px solid #22c55e;color:#86efac;font-size:0.72rem;font-weight:800;">⚡ ${escapeHtml(data.engine)}</span>` : "";
+        const filesArr = Array.isArray(data.files) ? data.files : [];
+        summaryBox.innerHTML = `
+          <div style="padding:14px;border-radius:14px;background:rgba(34,211,238,0.1);border:1px solid #22d3ee;color:#e0f2fe;display:grid;gap:10px;">
+            <div>
+              <strong>✅ ${escapeHtml(data.title)}</strong>${engBadge}
+              <p style="margin-top:4px;font-size:0.84rem;color:#cbd5e1;">${escapeHtml(data.summary)}</p>
+            </div>
+            ${filesArr.length ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;" id="jokerEngCodeTabs">
+                ${filesArr.map((f, idx) => `<button type="button" class="btn btn-outline btn-sm" data-code-tab="${idx}" style="${idx === 0 ? "border-color:#22d3ee;color:#22d3ee;" : ""}">📄 ${escapeHtml(f.path)} (${(f.content || "").length} حرف)</button>`).join("")}
+                <button type="button" class="btn btn-primary btn-sm" id="jokerEngCopyActiveBtn">📋 نسخ الكود المعروض</button>
+              </div>
+              <pre id="jokerEngCodeViewer" dir="ltr" style="margin:0;max-height:240px;overflow:auto;padding:12px;border-radius:10px;background:#030712;border:1px solid rgba(34,211,238,0.28);color:#a5f3fc;font-size:0.76rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;text-align:left;"></pre>
+            ` : ""}
+          </div>
+        `;
+        if (filesArr.length) {
+          let activeIdx = 0;
+          const viewer = document.getElementById("jokerEngCodeViewer");
+          const showFile = (idx) => {
+            activeIdx = idx;
+            if (viewer) viewer.textContent = filesArr[idx]?.content || "";
+            summaryBox.querySelectorAll("[data-code-tab]").forEach((b) => {
+              const isAct = Number(b.getAttribute("data-code-tab")) === idx;
+              b.style.borderColor = isAct ? "#22d3ee" : "";
+              b.style.color = isAct ? "#22d3ee" : "";
+            });
+          };
+          showFile(0);
+          summaryBox.querySelectorAll("[data-code-tab]").forEach((b) => {
+            b.onclick = () => showFile(Number(b.getAttribute("data-code-tab")));
+          });
+          const copyBtn = document.getElementById("jokerEngCopyActiveBtn");
+          if (copyBtn) {
+            copyBtn.onclick = async () => {
+              try {
+                await navigator.clipboard.writeText(filesArr[activeIdx]?.content || "");
+                copyBtn.textContent = "✅ تم النسخ!";
+                setTimeout(() => (copyBtn.textContent = "📋 نسخ الكود المعروض"), 1600);
+              } catch (_) {}
+            };
+          }
+        }
       }
       if (previewFrame && data.previewHtml) {
         previewFrame.srcdoc = data.previewHtml;
       }
       if (filesBox && Array.isArray(data.files)) {
-        filesBox.innerHTML = data.files
-          .map((f, idx) => `<button type="button" class="btn btn-outline btn-sm" data-eng-file-idx="${idx}">⬇️ تحميل ${escapeHtml(f.path)}</button>`)
-          .join("");
+        filesBox.innerHTML =
+          `<button type="button" class="btn btn-primary btn-sm" id="jokerEngDownloadAllBtn">📦 تحميل كل ملفات المشروع (${data.files.length} ملفات)</button>` +
+          data.files
+            .map((f, idx) => `<button type="button" class="btn btn-outline btn-sm" data-eng-file-idx="${idx}">⬇️ ${escapeHtml(f.path)}</button>`)
+            .join("");
+        const dlAll = document.getElementById("jokerEngDownloadAllBtn");
+        if (dlAll) {
+          dlAll.onclick = () => {
+            data.files.forEach((f, i) => {
+              setTimeout(() => downloadTextFile(f.path.replace(/\//g, "_"), f.content), i * 260);
+            });
+          };
+        }
         filesBox.querySelectorAll("[data-eng-file-idx]").forEach((btn) => {
           btn.onclick = () => {
             const f = data.files[Number(btn.getAttribute("data-eng-file-idx"))];

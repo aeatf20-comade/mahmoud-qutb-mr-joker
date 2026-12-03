@@ -121,7 +121,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const rawBody = await readRawBody(req);
-      const needsGemini = apiName === "joker-brain" || apiName === "joker-voice";
+      const needsGemini = apiName === "joker-brain" || apiName === "joker-voice" || apiName === "joker-engineer";
       if (needsGemini && !process.env.GEMINI_API_KEY && process.env.LOCAL_ONLY !== "1") {
         // Seamless proxy to live Vercel when GEMINI_API_KEY isn't stored locally
         try {
