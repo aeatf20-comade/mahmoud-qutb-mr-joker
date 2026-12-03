@@ -18,7 +18,7 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
   - **فهم أخطاء الإملاء الصوتي (ASR/STT Tolerance):** لو الرسالة جاية من المايكروفون وفيها أخطاء إملائية صوتية مصرية (مثل: "ميتنج/ميتينك/ميتينج/اجتماع"، "أوبريشين/اوبريشن/الأوبريشن"، "سي ار ام/سيرم/سي أر أم"، "سوبا بيز/سوبر بيز/سوبابيز"، "جوكر/جوكار/دوكر"، "بي دي اف/بدف"، "تيكت/تسكيت/تذكرة"، "سيلز/السيلس") افهم القصد فوراً ونفّذ الأمر الصحيح بدون ما تقول "مش فاهم"!
   - **نقاء اللغة:** اكتب الرد بحروف عربية مصرية واضحة 100% فقط (ومصطلحات إنجليزية تقنية معروفة عند الضرورة فقط مثل CRM أو PDF). ممنوع منعاً باتاً إدخال أي كلمة أو حرف بلغة أجنبية أخرى (لا عبرية ولا روسية ولا غيرها).
   - ممنوع تكرر جمل روبوتية زي "سامعك قولي أفتح إيه" — دايماً اربط كلامك بآخر جملة في المحادثة (history) وبالبيانات الحية في (screenContext)، واختم باقتراح عملي أو سؤال متابعة ذكي.
-  - **طول الرد الصوتي (reply):** من 2 لـ 4 جمل مصرية سلسة ومناسبة للنطق الصوتي السريع (واضحة، مباشرة، ومليانة قيمة عملية).
+  - **طول الرد الصوتي (reply):** جملة إلى جملتين مكثفتين وسريعتين جداً بالعامية المصرية الطبيعية للنطق الصوتي الفوري (أقل من 180 حرف)، ولو فيه أرقام أو تفاصيل إضافية حطها في حقل (details) لتظهر مكتوبة على الشاشة بدون إطالة الصوت!
 - **مبدأ التنفيذ الفوري (Zero-Blocker Human Initiative):**
   - لا تتوقف بحجة نقص التفاصيل. لو البيانات ناقصة افترض المعايير الهندسية القياسية، نفّذ أو اقترح الحل فوراً بالأرقام، واذكر افتراضك بوضوح.
   - لو فيه فكرة غلط هندسياً أو تجارياً، صحّحها بلباقة هندسية وحزم وقدّم البديل الأفضل بالأرقام.
@@ -131,7 +131,9 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 لما يطلب منك أمر أو حوار، لازم ترجع JSON صالح فقط بالشكل ده بدون أي نص خارجه:
 
 {
-  "reply": "الرد المصري الطبيعي الذي سيُنطق بالصوت (2 لـ 4 جمل طبيعية وسلسة)",
+  "heard": "ما سمعته من المستخدم حرفياً بالعامية المصرية (مهم جداً عند استلام صوت؛ لو النص صامت أو ضوضاء فقط اجعله فارغاً \"\")",
+  "reply": "جملة أو جملتين مكثفتين بالعامية المصرية الطبيعية للنطق الصوتي الفوري (بدون رموز ماركداون)",
+  "details": "تفاصيل مكتوبة اختيارية تظهر في الدردشة على الشاشة فقط (مثال: خطوات أو أرقام إضافية)",
   "action": {
     "type": "none | switch_tab | click_button | inspect_url | build_project | run_monitor | create_meeting | show_board | move_joker | generate_pdf | explain_dashboard | create_client | create_project | create_ticket | send_whatsapp | save_memory | change_voice | toggle_public_client",
     "target": "اسم التاب (overview/sales/operations/support/team/intelligence/engineer) أو الزرار (add_lead/add_project/add_ticket/add_member/refresh) أو اللوحة (errors/formulas/projects/design) أو الرابط الكامل لـ inspect_url أو نبرة الصوت (executive/advisor/friendly/senior/fast) أو show/hide لـ toggle_public_client",
@@ -421,18 +423,25 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const message = String(body.message || "").trim();
+    const audioBase64 = String(body.audioBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+    const rawMime = String(body.mimeType || "audio/webm").split(";")[0].trim();
+    const mimeType = /^audio\/(webm|ogg|mp4|mpeg|wav|flac|aac|x-m4a)$/i.test(rawMime) ? rawMime : "audio/webm";
+    const hasAudio = audioBase64.length >= 200;
     const screenContext = body.screenContext || {};
-    const rawHistory = Array.isArray(body.history) ? body.history.slice(-10) : [];
-    const trainingNotes = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-15) : [];
+    const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const trainingNotes = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-12) : [];
 
-    if (!message) {
-      return res.status(400).json({ ok: false, error: "Message is required" });
+    if (!message && !hasAudio) {
+      return res.status(400).json({ ok: false, error: "Message or audioBase64 is required" });
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
+      if (hasAudio && !message) {
+        return res.status(200).json({ ok: true, tier: "free", silent: true, heard: "", reply: "" });
+      }
       const fb = localSmartFallback(message, screenContext);
-      return res.status(200).json({ ok: true, tier: "free", mode: "local_free_fallback", ...fb });
+      return res.status(200).json({ ok: true, tier: "free", mode: "local_free_fallback", heard: message, ...fb });
     }
 
     // إزالة أي تكرار لآخر رسالة من المستخدم في الـ history عشان Gemini يستقبل حوار نظيف
@@ -441,7 +450,7 @@ export default async function handler(req, res) {
       const h = rawHistory[i];
       const text = String(h?.text || "").trim();
       if (!text) continue;
-      if (i === rawHistory.length - 1 && h.role !== "model" && text === message) continue;
+      if (message && i === rawHistory.length - 1 && h.role !== "model" && text === message) continue;
       const role = h.role === "model" ? "model" : "user";
       if (cleanHistory.length && cleanHistory[cleanHistory.length - 1].role === role) {
         cleanHistory[cleanHistory.length - 1].parts[0].text += "\n" + text;
@@ -459,17 +468,20 @@ export default async function handler(req, res) {
         ? "المتحدث الآن هو المهندس محمود قطب داخل لوحة الـ CRM. ناقشه كذراعه الأيمن وعامل بشري تنفيذي قوي ونفّذ الأمر المناسب."
         : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
 
-    const contents = [
-      ...cleanHistory,
-      {
-        role: "user",
-        parts: [
+    const userParts = hasAudio
+      ? [
+          { inlineData: { mimeType, data: audioBase64 } },
+          {
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nاستمع للتسجيل الصوتي المصري (وقد يشمل مصطلحات إنجليزية مثل CRM, Landing, PDF, Supabase, ROI) في خطوة واحدة: اكتب النص المنطوق في heard، ورد بجملة أو جملتين مصريتين سريعتين في reply، وحدد الـ action المناسب. لو التسجيل صامت أو ضوضاء فقط اجعل heard="" و reply="".`,
+          },
+        ]
+      : [
           {
             text: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nرسالة المتحدث الآن: ${message}`,
           },
-        ],
-      },
-    ];
+        ];
+
+    const contents = [...cleanHistory, { role: "user", parts: userParts }];
 
     // توجيه ذكي 100% على النسخ المجانية فقط (Gemini Free Tier)
     const isComplexOrMath =
@@ -477,11 +489,30 @@ export default async function handler(req, res) {
         message
       ) || message.length > 110;
 
-    // سباق متوازي على موديلات Gemini المجانية 100% (لو موديل رجع 503 أو اتأخر، الموديل التاني يرد في ثانية بدون أي انتظار!)
+    // ضبط thinkingConfig الدقيق حسب الموديل لضمان رد فوري أقل من 2-3 ثوانٍ
+    const getThinkingConfig = (modelName) => {
+      if (modelName === "gemini-3.5-flash-lite" || modelName === "gemini-3.6-flash" || modelName === "gemini-3.1-flash-lite") {
+        return { thinkingLevel: "minimal" };
+      }
+      if (modelName === "gemini-3.8-flash") {
+        return { thinkingLevel: "low" };
+      }
+      return undefined; // gemini-2.5-flash-lite: thinking off by default
+    };
+
+    // سباق متوازي على موديلات Gemini المجانية 100% (لو موديل رجع 503 أو اتأخر، الأسرع يرد فوراً!)
     const tryOneGeminiModel = async (modelName, timeoutMs) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
+        const genConfig = {
+          temperature: isComplexOrMath ? 0.35 : 0.65,
+          maxOutputTokens: 480,
+          responseMimeType: "application/json",
+        };
+        const tc = getThinkingConfig(modelName);
+        if (tc) genConfig.thinkingConfig = tc;
+
         const geminiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
@@ -490,11 +521,7 @@ export default async function handler(req, res) {
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock }] },
               contents,
-              generationConfig: {
-                temperature: isComplexOrMath ? 0.45 : 0.72,
-                maxOutputTokens: 700,
-                responseMimeType: "application/json",
-              },
+              generationConfig: genConfig,
             }),
             signal: controller.signal,
           }
@@ -520,17 +547,40 @@ export default async function handler(req, res) {
             try { parsed = JSON.parse(jsonMatch[0]); } catch (_) {}
           }
         }
-        if (!parsed || !parsed.reply) throw new Error("Empty parsed reply");
+        if (!parsed) throw new Error("Empty parsed JSON");
 
-        const cleanReply = String(parsed.reply)
-          .replace(/[^\u0600-\u06FF\u0750-\u077F0-9a-zA-Z\s.,،؛؟!:%+\-–—()/'"«»]/g, "")
-          .replace(/\s+/g, " ")
-          .trim();
+        const sanitize = (s) =>
+          String(s || "")
+            .replace(/[^\u0600-\u06FF\u0750-\u077F0-9a-zA-Z\s.,،؛؟!:%+\-–—()/'"«»]/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        const heard = sanitize(parsed.heard || message);
+        const cleanReply = sanitize(parsed.reply || "");
+        const details = sanitize(parsed.details || "");
+
+        // لو كان تسجيل صوتي صامت بدون كلام
+        if (hasAudio && !heard && !cleanReply) {
+          return { mode: modelName, silent: true, heard: "", reply: "", details: "", action: { type: "none", target: "" } };
+        }
+        if (!cleanReply) throw new Error("Empty reply");
+
+        // مطابقة ذكية احتياطية للأوامر الشائعة لو Gemini نسى يملأ الـ action
+        let action = parsed.action || { type: "none", target: "" };
+        if ((!action.type || action.type === "none") && heard) {
+          const fbCheck = localSmartFallback(heard, screenContext);
+          if (fbCheck?.action?.type && fbCheck.action.type !== "none") {
+            action = fbCheck.action;
+          }
+        }
 
         return {
           mode: modelName,
-          reply: cleanReply || parsed.reply,
-          action: parsed.action || { type: "none", target: "" },
+          silent: false,
+          heard,
+          reply: cleanReply,
+          details,
+          action,
         };
       } catch (e) {
         clearTimeout(timer);
@@ -539,12 +589,11 @@ export default async function handler(req, res) {
     };
 
     let lastStatus = 500;
-    // الجولة 1 (متوازي سريع 5.5 ثانية): سباق بين gemini-3.5-flash-lite و gemini-3.8-flash و gemini-3.6-flash (100% Free Tier)
+    // الجولة 1 (متوازي فائق السرعة مع حفظ حصة Free Tier): gemini-3.5-flash-lite + gemini-3.8-flash
     try {
       const winner = await Promise.any([
-        tryOneGeminiModel("gemini-3.5-flash-lite", 5500),
-        tryOneGeminiModel("gemini-3.8-flash", 5500),
-        tryOneGeminiModel("gemini-3.6-flash", 5500),
+        tryOneGeminiModel("gemini-3.5-flash-lite", 6500),
+        tryOneGeminiModel("gemini-3.8-flash", 7000),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner });
     } catch (aggErr) {
@@ -553,21 +602,24 @@ export default async function handler(req, res) {
       if (st) lastStatus = st;
     }
 
-    // الجولة 2 (احتياطي سريع 3 ثواني): gemini-3.1-flash-lite + gemini-2.5-flash-lite
+    // الجولة 2 (احتياطي متوازي سريع): gemini-3.1-flash-lite + gemini-2.5-flash-lite
     try {
       const winner2 = await Promise.any([
-        tryOneGeminiModel("gemini-3.1-flash-lite", 3000),
-        tryOneGeminiModel("gemini-2.5-flash-lite", 3000),
+        tryOneGeminiModel("gemini-3.1-flash-lite", 5500),
+        tryOneGeminiModel("gemini-2.5-flash-lite", 5000),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner2 });
-    } catch (aggErr2) {
-      const errs = aggErr2?.errors || [];
-      const st = errs.find((e) => e?.status)?.status;
-      if (st) lastStatus = st;
+    } catch (err2) {
+      const errs2 = err2?.errors || [err2];
+      const st2 = errs2.find((e) => e?.status)?.status;
+      if (st2) lastStatus = st2;
     }
 
+    if (hasAudio && !message) {
+      return res.status(200).json({ ok: true, tier: "free", mode: "audio_fallback_retry", geminiStatus: lastStatus, silent: true, heard: "", reply: "" });
+    }
     const fb = localSmartFallback(message, screenContext);
-    return res.status(200).json({ ok: true, tier: "free", mode: "fallback_after_api_error", geminiStatus: lastStatus, ...fb });
+    return res.status(200).json({ ok: true, tier: "free", mode: "fallback_after_api_error", geminiStatus: lastStatus, heard: message, ...fb });
   } catch (err) {
     console.error("Handler error:", err);
     let body = {};
