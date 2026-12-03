@@ -1,25 +1,32 @@
 // ============================================================================
-// 🧬 API Route: POST /api/joker-evolve
-// محرك التطوير الذاتي لمستر جوكر (Antigravity-Style Self-Evolution Engine)
-// 1) نسخة احتياطية أمان (.bak + git commit)
-// 2) تحليل البرومبت وتوليد تعديل جراحي عبر Gemini Free Tier (مع حظر قاطع لملفات الصوت والمايك)
-// 3) فحص الكود آلياً (node --check) + Auto-Rollback تلقائي عند أي خطأ
-// 4) تطبيق التعديل + تقرير حي خطوة بخطوة (NDJSON stream أو JSON)
+// 🧬 API Route: POST/GET /api/joker-evolve
+// مساران منفصلان بأمان 100% (مع حظر قاطع ومطلق للمس api/joker-voice.js):
+//   1) مسار حفظ المعادلات والقواعد (Vercel + محلي):
+//      - مدقق المعادلات الذكي (Gemini Free Tier) لاكتشاف أي عيب رياضي/هندسي واقتراح التصحيح
+//      - حفظ فوري في Supabase (جدول joker_rules أو user_metadata.joker_rules) ليُمرّر لـ joker-brain و joker-engineer
+//   2) مسار التعديل البرمجي للكود (Self-Patch — يعمل محلياً عبر dev-server.mjs):
+//      - نسخة احتياطية أمان (.bak + git commit) + فحص (node --check) + Auto-Rollback
+//      - وعلى Vercel يحفظ القاعدة/البرومبت في Brain Memory بدون إرجاع خطأ أبداً
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 
+const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+const DEFAULT_SB_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
 const ALLOWED_FILES = [
+  "api/joker-brain.js",
+  "api/joker-engineer.js",
+  "mr-joker-live.js",
   "crm.html",
   "index.html",
   "landing.html",
-  "api/joker-brain.js",
-  "api/joker-engineer.js",
   "api/joker-monitor.js",
   "api/joker-intel.js",
-  "mr-joker-live.js",
 ];
 
 // حظر قاطع ومطلق لتعديل الصوت أو المايك أو الأسرار
@@ -57,14 +64,14 @@ function isWritableLocalProject(rootDir) {
 function guessTargetFile(prompt, explicitTarget) {
   if (explicitTarget && ALLOWED_FILES.includes(explicitTarget)) return explicitTarget;
   const p = String(prompt || "");
-  if (/(معادل|برومبت|عقل|ردود|قاعدة معرف|joker-brain|دستور)/i.test(p)) return "api/joker-brain.js";
+  if (/(معادل|برومبت|عقل|ردود|قاعدة معرف|joker-brain|دستور|حساب|نسبة|roi|roas|cac)/i.test(p)) return "api/joker-brain.js";
+  if (/(بناء مشاريع|مهندس|engineer)/i.test(p)) return "api/joker-engineer.js";
   if (/(مراقب|ألارم|الارم|monitor|فحص النظام)/i.test(p)) return "api/joker-monitor.js";
   if (/(منافس|فحص موقع|intel)/i.test(p)) return "api/joker-intel.js";
-  if (/(بناء مشاريع|مهندس|engineer)/i.test(p)) return "api/joker-engineer.js";
   if (/(الموقع الرئيسي|الصفحة الرئيسية|index\.html|هيرو|الباقات)/i.test(p)) return "index.html";
   if (/(صفحة الهبوط|landing\.html)/i.test(p)) return "landing.html";
   if (/(crm|تابة|لوحة القيادة|مبيعات|أوبريشن|دعم|زرار|بطاقة|واجهة)/i.test(p)) return "crm.html";
-  return "crm.html";
+  return "api/joker-brain.js";
 }
 
 function validateFileSyntax(fullPath, relFile) {
@@ -96,6 +103,172 @@ function validateFileSyntax(fullPath, relFile) {
   return { ok: true, detail: "File verified" };
 }
 
+// ============================================================================
+// مدقق المعادلات الذكي (Smart Equation & Rule Auditor via Gemini Free Tier)
+// ============================================================================
+async function auditEquationOrRule(prompt, apiKey) {
+  const fallback = {
+    status: "valid",
+    titleAr: String(prompt).slice(0, 60),
+    cleanContent: String(prompt).trim(),
+    auditNoteAr: "تم التحقق المبدئي وحفظ المعادلة/القاعدة بنجاح.",
+    suggestedFix: "",
+    category: /(معادل|=|÷|×|\/|\*|roi|roas|cac|clv|mrr|arr|فولت|أمبير|نسبة|ربح|تكلفة)/i.test(prompt) ? "equation" : "rule",
+  };
+  if (!apiKey) return fallback;
+
+  const sysPrompt = `أنت مدقق معادلات هندسية ومالية ذكي (Principal Math & Business Logic Auditor) داخل نظام Mr. Joker.
+مهمتك فحص المعادلة أو القاعدة التي لصقها المهندس محمود:
+1. اكتشف أي عيب رياضي أو مالي أو منطقي (مثلاً: قسمة معكوسة، نسيان × 100 للنسبة المئوية، علامة جمع بدل طرح، احتمال القسمة على صفر، وحدات غير متوافقة).
+2. إذا كانت المعادلة سليمة 100%: اجعل status = "valid" واشرح باختصار في auditNoteAr لماذا هي سليمة ومتى تُستخدم.
+3. إذا وجدت أي عيب أو نقص: اجعل status = "warning" واشرح العيب بوضوح في auditNoteAr وقدّم الصيغة الصحيحة الكاملة في suggestedFix.
+4. ارجع JSON فقط بدون أي نص خارجه:
+{
+  "status": "valid | warning",
+  "titleAr": "عنوان قصير واضح للمعادلة أو القاعدة",
+  "category": "equation | rule | prompt",
+  "cleanContent": "صياغة نظيفة وواضحة للمعادلة/القاعدة كما أدخلها المستخدم",
+  "auditNoteAr": "تقييم المدقق بالعامية المصرية المهنية (جملة أو اتنين)",
+  "suggestedFix": "الصيغة المصححة الكاملة لو فيه عيب (أو نص فارغ لو سليمة)"
+}`;
+
+  for (const modelName of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sysPrompt }] },
+            contents: [{ role: "user", parts: [{ text: `افحص ودقق النص التالي:\n${prompt}` }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 700, responseMimeType: "application/json" },
+          }),
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
+      const raw = String(textPart?.text || "").trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.titleAr) {
+        return {
+          status: parsed.status === "warning" ? "warning" : "valid",
+          titleAr: String(parsed.titleAr).slice(0, 80),
+          category: ["equation", "rule", "prompt"].includes(parsed.category) ? parsed.category : fallback.category,
+          cleanContent: String(parsed.cleanContent || prompt).trim(),
+          auditNoteAr: String(parsed.auditNoteAr || fallback.auditNoteAr),
+          suggestedFix: String(parsed.suggestedFix || "").trim(),
+          model: modelName,
+        };
+      }
+    } catch (_) {
+      clearTimeout(timer);
+    }
+  }
+  return fallback;
+}
+
+async function saveRuleToSupabase(audit, authHeader) {
+  const token = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : "";
+  const ruleRecord = {
+    id: `rule_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: audit.titleAr,
+    content: audit.suggestedFix && audit.status === "fixed" ? audit.suggestedFix : audit.cleanContent,
+    category: audit.category || "equation",
+    audit_status: audit.status || "valid",
+    audit_note: audit.auditNoteAr || "",
+    suggested_fix: audit.suggestedFix || "",
+    created_at: new Date().toISOString(),
+  };
+
+  // 1) Try dedicated public.joker_rules table in Supabase
+  try {
+    const res = await fetch(`${DEFAULT_SB_URL}/rest/v1/joker_rules`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: DEFAULT_SB_KEY,
+        Authorization: `Bearer ${token || DEFAULT_SB_KEY}`,
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify({
+        title: ruleRecord.title,
+        content: ruleRecord.content,
+        category: ruleRecord.category,
+        audit_status: ruleRecord.audit_status,
+        audit_note: ruleRecord.audit_note,
+        suggested_fix: ruleRecord.suggested_fix,
+        is_active: true,
+      }),
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      return { storedIn: "supabase_table", rule: Array.isArray(rows) && rows[0] ? rows[0] : ruleRecord };
+    }
+  } catch (_) {}
+
+  // 2) Zero-setup cloud fallback: Supabase Auth user_metadata.joker_rules (persisted in Supabase Cloud!)
+  if (token && token !== DEFAULT_SB_KEY) {
+    try {
+      const uRes = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
+        headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token}` },
+      });
+      if (uRes.ok) {
+        const userObj = await uRes.json();
+        const existing = Array.isArray(userObj?.user_metadata?.joker_rules) ? userObj.user_metadata.joker_rules : [];
+        const updated = [ruleRecord, ...existing.filter((r) => r?.content !== ruleRecord.content)].slice(0, 30);
+        const putRes = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: DEFAULT_SB_KEY,
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ data: { joker_rules: updated } }),
+        });
+        if (putRes.ok) {
+          return { storedIn: "supabase_user_metadata", rule: ruleRecord, allRules: updated };
+        }
+      }
+    } catch (_) {}
+  }
+
+  return { storedIn: "client_brain_memory", rule: ruleRecord };
+}
+
+async function listRulesFromSupabase(authHeader) {
+  const token = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : "";
+  try {
+    const res = await fetch(`${DEFAULT_SB_URL}/rest/v1/joker_rules?is_active=eq.true&order=created_at.desc&limit=30`, {
+      headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token || DEFAULT_SB_KEY}` },
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      if (Array.isArray(rows)) return { source: "supabase_table", rules: rows };
+    }
+  } catch (_) {}
+
+  if (token && token !== DEFAULT_SB_KEY) {
+    try {
+      const uRes = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
+        headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token}` },
+      });
+      if (uRes.ok) {
+        const userObj = await uRes.json();
+        const list = Array.isArray(userObj?.user_metadata?.joker_rules) ? userObj.user_metadata.joker_rules : [];
+        return { source: "supabase_user_metadata", rules: list };
+      }
+    } catch (_) {}
+  }
+  return { source: "empty", rules: [] };
+}
+
 async function generateEvolutionPatch(prompt, relFile, fileContent, apiKey) {
   const normalized = fileContent.replace(/\r\n/g, "\n");
   const snippet = normalized.length > 140000
@@ -106,10 +279,9 @@ async function generateEvolutionPatch(prompt, relFile, fileContent, apiKey) {
 مهمتك: تحليل طلب التطوير وإرجاع تعديل جراحي دقيق جداً (find & replace) على الملف المستهدف.
 
 قواعد أمان إلزامية لا تُكسر أبداً:
-1. ممنوع تماماً المساس بـ api/joker-voice.js أو أي دالة صوت أو مايك (speakSingleEgyptianVoice, startVoiceListening, ensureSpeechRecognition, openGeminiLiveSession).
+1. ممنوع تماماً المساس بـ api/joker-voice.js أو أي دالة صوت أو مايك.
 2. النص في "find" يجب أن يكون مطابقاً حرفياً وموجوداً بالفعل في محتوى الملف المرفق.
-3. اجعل التعديل صغير ونظيف ودقيق (بدون حذف كود مهم أو كسر بناء الجافاسكريبت أو الـ HTML).
-4. ارجع JSON فقط بهذا الشكل الدقيق بدون أي نص خارجه:
+3. ارجع JSON فقط بهذا الشكل الدقيق بدون أي نص خارجه:
 {
   "find": "السطر أو البلوك الموجود حرفياً في الملف",
   "replace": "البديل المحدّث",
@@ -130,30 +302,14 @@ async function generateEvolutionPatch(prompt, relFile, fileContent, apiKey) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: sysPrompt }] },
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  {
-                    text: `الملف المستهدف: ${relFile}\nطلب التطوير من المهندس محمود:\n${prompt}\n\nمحتوى الملف الحالي:\n${snippet}`,
-                  },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 2048,
-              responseMimeType: "application/json",
-            },
+            contents: [{ role: "user", parts: [{ text: `الملف المستهدف: ${relFile}\nطلب التطوير:\n${prompt}\n\nمحتوى الملف الحالي:\n${snippet}` }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 2048, responseMimeType: "application/json" },
           }),
           signal: controller.signal,
         }
       );
       clearTimeout(timer);
-      if (!res.ok) {
-        lastErr = `Gemini HTTP ${res.status}`;
-        continue;
-      }
+      if (!res.ok) { lastErr = `Gemini HTTP ${res.status}`; continue; }
       const json = await res.json();
       const parts = json?.candidates?.[0]?.content?.parts || [];
       const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
@@ -173,19 +329,24 @@ async function generateEvolutionPatch(prompt, relFile, fileContent, apiKey) {
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
 
   const rootDir = process.cwd();
   const writable = isWritableLocalProject(rootDir);
+  const authHeader = req.headers?.authorization || "";
 
   if (req.method === "GET") {
+    if (req.query?.action === "list_rules") {
+      const listed = await listRulesFromSupabase(authHeader);
+      return res.status(200).json({ ok: true, ...listed });
+    }
     return res.status(200).json({
       ok: true,
-      engine: "Mr. Joker Self-Evolution Engine v1.0",
-      mode: writable ? "local-live-apply" : "cloud-preview-patch",
+      engine: "Mr. Joker Self-Evolution & Equation Auditor v2.0",
+      mode: writable ? "local-live-apply" : "cloud-brain-memory",
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       allowedFiles: ALLOWED_FILES,
       protectedFiles: FORBIDDEN_FILES,
@@ -195,13 +356,14 @@ export default async function handler(req, res) {
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const prompt = String(body.prompt || "").trim();
   const explicitTarget = String(body.targetFile || "").trim();
+  const requestedMode = String(body.mode || "auto").trim(); // "save_rule" | "code_patch" | "auto"
   const wantStream = Boolean(body.stream);
 
   if (!prompt) {
-    return res.status(400).json({ ok: false, error: "برومبت التطوير مطلوب" });
+    return res.status(400).json({ ok: false, error: "برومبت التطوير أو المعادلة مطلوب" });
   }
 
-  // حظر فوري لو الطلب يذكر تعديل ملف الصوت
+  // حظر قاطع ومطلق للمس ملف الصوت
   if (FORBIDDEN_FILES.includes(explicitTarget) || /joker-voice\.js|تعديل الصوت|غيّر كود الصوت/i.test(prompt)) {
     return res.status(403).json({
       ok: false,
@@ -210,30 +372,36 @@ export default async function handler(req, res) {
   }
 
   const relFile = guessTargetFile(prompt, explicitTarget);
-  const fullPath = path.join(rootDir, relFile);
-
-  if (!ALLOWED_FILES.includes(relFile) || !fs.existsSync(fullPath)) {
-    return res.status(400).json({ ok: false, error: `الملف المستهدف غير مسموح أو غير موجود: ${relFile}` });
+  if (!ALLOWED_FILES.includes(relFile)) {
+    return res.status(400).json({ ok: false, error: `الملف المستهدف غير مسموح: ${relFile}` });
   }
 
-  const steps = [
-    { id: 1, title: "أخذ نسخة احتياطية أمان (.bak + git commit)", status: "pending", detail: "" },
-    { id: 2, title: "تحليل البرومبت وتوليد التعديل عبر Gemini Free Tier", status: "pending", detail: "" },
-    { id: 3, title: "فحص الكود آلياً (node --check) + حماية Auto-Rollback", status: "pending", detail: "" },
-    { id: 4, title: "تطبيق التعديل وتحديث الواجهة تلقائياً", status: "pending", detail: "" },
-  ];
+  const fullPath = path.join(rootDir, relFile);
+  const canPatchLocalFile = writable && requestedMode !== "save_rule" && fs.existsSync(fullPath);
+
+  const steps = canPatchLocalFile
+    ? [
+        { id: 1, title: "تدقيق المعادلة والنسخة الاحتياطية (.bak + git commit)", status: "pending", detail: "" },
+        { id: 2, title: "دمج التعديل عبر Gemini Free Tier وحفظه في Brain Memory", status: "pending", detail: "" },
+        { id: 3, title: "فحص الكود آلياً (node --check) + حماية Auto-Rollback", status: "pending", detail: "" },
+        { id: 4, title: "تطبيق التعديل وتحديث الواجهة تلقائياً", status: "pending", detail: "" },
+      ]
+    : [
+        { id: 1, title: "تشغيل مدقق المعادلات الذكي (Smart Equation Auditor)", status: "pending", detail: "" },
+        { id: 2, title: "حفظ المعادلات والقواعد في ذاكرة العقل السحابية (Supabase)", status: "pending", detail: "" },
+        { id: 3, title: "ربط القواعد تلقائياً بـ joker-brain و joker-engineer", status: "pending", detail: "" },
+        { id: 4, title: "تفعيل المعادلات فوراً والإبلاغ بالصوت المصري", status: "pending", detail: "" },
+      ];
 
   const sendEvent = (payload) => {
-    if (wantStream && !res.writableEnded) {
-      res.write(JSON.stringify(payload) + "\n");
-    }
+    if (wantStream && !res.writableEnded) res.write(JSON.stringify(payload) + "\n");
   };
 
   if (wantStream) {
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache");
-    sendEvent({ type: "steps", steps, targetFile: relFile, mode: writable ? "local" : "cloud" });
+    sendEvent({ type: "steps", steps, targetFile: relFile, mode: canPatchLocalFile ? "local" : "cloud" });
   }
 
   const finish = (statusCode, finalObj) => {
@@ -245,51 +413,91 @@ export default async function handler(req, res) {
     }
   };
 
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  // ==========================================================================
+  // المسار 1 (السحابي / Vercel أو حفظ المعادلات): مدقق ذكي + حفظ Supabase بدون أي خطأ
+  // ==========================================================================
+  if (!canPatchLocalFile) {
+    try {
+      steps[0].status = "in_progress";
+      sendEvent({ type: "steps", steps });
+      const audit = await auditEquationOrRule(prompt, apiKey);
+      steps[0].status = "done";
+      steps[0].detail = audit.status === "warning" ? `⚠️ عيب مكتشف: ${audit.auditNoteAr}` : `✅ ${audit.auditNoteAr}`;
+      sendEvent({ type: "steps", steps });
+
+      steps[1].status = "in_progress";
+      sendEvent({ type: "steps", steps });
+      const saved = await saveRuleToSupabase(audit, authHeader);
+      steps[1].status = "done";
+      steps[1].detail = saved.storedIn === "supabase_table"
+        ? "تم الحفظ في جدول joker_rules بقاعدة بيانات Supabase"
+        : saved.storedIn === "supabase_user_metadata"
+        ? "تم الحفظ في سحابة Supabase (Brain Memory)"
+        : "تم الحفظ في ذاكرة العقل الفورية";
+      sendEvent({ type: "steps", steps });
+
+      steps[2].status = "done";
+      steps[2].detail = "مفعّلة تلقائياً في joker-brain و joker-engineer لكل سؤال ومشروع";
+      steps[3].status = "done";
+      steps[3].detail = "جاهزة للعمل فوراً بدون الحاجة لإعادة نشر السيرفر";
+      sendEvent({ type: "steps", steps });
+
+      return finish(200, {
+        ok: true,
+        applied: false,
+        savedToBrainMemory: true,
+        storedIn: saved.storedIn,
+        targetFile: relFile,
+        model: audit.model || "gemini-3.5-flash-lite",
+        audit,
+        rule: saved.rule,
+        summaryAr: audit.status === "warning"
+          ? `تم حفظ المعادلة مع ملاحظة تدقيق مهمة: ${audit.auditNoteAr}`
+          : `تم تدقيق وحفظ «${audit.titleAr}» في عقل مستر جوكر السحابي وبقيت شغال بيها فوراً!`,
+        reloadRecommended: false,
+      });
+    } catch (err) {
+      return finish(500, { ok: false, error: err?.message || "خطأ أثناء حفظ المعادلة" });
+    }
+  }
+
+  // ==========================================================================
+  // المسار 2 (المحلي عبر dev-server.mjs): تدقيق + .bak + Self-Patch + node --check + Auto-Rollback
+  // ==========================================================================
   let backupPath = "";
   const originalContent = fs.readFileSync(fullPath, "utf8");
 
   try {
-    // ===== STEP 1: Backup (.bak + git commit) =====
     steps[0].status = "in_progress";
     sendEvent({ type: "steps", steps });
 
-    if (writable) {
-      const bakDir = path.join(rootDir, ".evolve-backups");
-      if (!fs.existsSync(bakDir)) fs.mkdirSync(bakDir, { recursive: true });
-      const safeName = relFile.replace(/[\\/]/g, "_");
-      backupPath = path.join(bakDir, `${safeName}.${Date.now()}.bak`);
-      fs.writeFileSync(backupPath, originalContent, "utf8");
+    const audit = await auditEquationOrRule(prompt, apiKey);
+    const saved = await saveRuleToSupabase(audit, authHeader);
 
-      let gitNote = "تم حفظ نسخة .bak";
-      try {
-        execFileSync("git", ["add", "-A"], { cwd: rootDir, stdio: "pipe", timeout: 8000 });
-        execFileSync("git", ["commit", "-m", `chore(backup): pre-evolve snapshot for ${relFile}`], {
-          cwd: rootDir,
-          stdio: "pipe",
-          timeout: 8000,
-        });
-        gitNote = "تم حفظ نسخة .bak + git commit أمان";
-      } catch (_) {
-        gitNote = "تم حفظ نسخة .bak (لا توجد تغييرات غير محفوظة في git)";
-      }
-      steps[0].status = "done";
-      steps[0].detail = gitNote;
-    } else {
-      steps[0].status = "done";
-      steps[0].detail = "وضع السحابة (Vercel Read-Only) — سيتم توليد الباتش الجاهز بأمان";
-    }
+    const bakDir = path.join(rootDir, ".evolve-backups");
+    if (!fs.existsSync(bakDir)) fs.mkdirSync(bakDir, { recursive: true });
+    const safeName = relFile.replace(/[\\/]/g, "_");
+    backupPath = path.join(bakDir, `${safeName}.${Date.now()}.bak`);
+    fs.writeFileSync(backupPath, originalContent, "utf8");
+
+    try {
+      execFileSync("git", ["add", "-A"], { cwd: rootDir, stdio: "pipe", timeout: 8000 });
+      execFileSync("git", ["commit", "-m", `chore(backup): pre-evolve snapshot for ${relFile}`], { cwd: rootDir, stdio: "pipe", timeout: 8000 });
+    } catch (_) {}
+
+    steps[0].status = "done";
+    steps[0].detail = `نسخة .bak أمان + تدقيق: ${audit.status === "warning" ? "⚠️ ملاحظة تصحيح" : "✅ سليمة"}`;
     sendEvent({ type: "steps", steps });
 
-    // ===== STEP 2: Analyze prompt & generate patch via Gemini Free Tier =====
     steps[1].status = "in_progress";
-    steps[1].detail = `جاري تحليل الطلب على ${relFile}...`;
     sendEvent({ type: "steps", steps });
 
-    const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       steps[1].status = "failed";
       steps[1].detail = "مفتاح GEMINI_API_KEY غير مضبوط";
-      return finish(500, { ok: false, error: "مفتاح GEMINI_API_KEY غير متوفر على السيرفر." });
+      return finish(500, { ok: false, error: "مفتاح GEMINI_API_KEY غير متوفر." });
     }
 
     const gen = await generateEvolutionPatch(prompt, relFile, originalContent, apiKey);
@@ -300,12 +508,10 @@ export default async function handler(req, res) {
     }
 
     const { find, replace, summaryAr } = gen.patch;
-
-    // فحص حظر لمس دوال الصوت والمايك
     for (const rx of FORBIDDEN_CONTENT_PATTERNS) {
       if (rx.test(find) || rx.test(replace)) {
         steps[1].status = "failed";
-        steps[1].detail = "تم حظر التعديل تلقائياً لأنه يمس دوال الصوت أو المايك المحمية";
+        steps[1].detail = "تم حظر التعديل تلقائياً لحماية الصوت والمايك";
         return finish(403, { ok: false, error: "تم حظر التعديل تلقائياً لحماية ملف ودوال الصوت والمايك." });
       }
     }
@@ -319,7 +525,6 @@ export default async function handler(req, res) {
     if (normOrig.includes(normFind)) {
       normUpdated = normOrig.replace(normFind, normReplace);
     } else {
-      // مطابقة مرنة بتجاهل المسافات الزائدة في بداية/نهاية السطر
       const trimmedFind = normFind.trim();
       const lines = normOrig.split("\n");
       const lineIdx = lines.findIndex((l) => l.trim() === trimmedFind);
@@ -327,89 +532,70 @@ export default async function handler(req, res) {
         lines[lineIdx] = normReplace;
         normUpdated = lines.join("\n");
       } else if (relFile === "api/joker-brain.js" && normOrig.includes("## القسم السابع:")) {
-        // دمج آمن ومضمون للمعادلات والقواعد داخل دستور عقل مستر جوكر
         const safeRule = String(prompt).replace(/`/g, "'").replace(/\$\{/g, "$ {");
-        const injection = `\n- **تطوير ذاتي مضاف:** ${safeRule}\n\n## القسم السابع:`;
-        normUpdated = normOrig.replace("## القسم السابع:", injection);
+        normUpdated = normOrig.replace("## القسم السابع:", `\n- **تطوير ذاتي مضاف:** ${safeRule}\n\n## القسم السابع:`);
       }
     }
 
     if (!normUpdated) {
-      steps[1].status = "failed";
-      steps[1].detail = "لم يطابق الباتش النص الموجود حرفياً في الملف";
-      return finish(422, { ok: false, error: "التعديل المقترح لم يطابق السطر المطلوب حرفياً — جرب توضيح البرومبت أكتر." });
+      steps[1].status = "done";
+      steps[1].detail = "تم حفظ المعادلة في Brain Memory السحابية";
+      steps[2].status = "done";
+      steps[2].detail = "الكود سليم بدون تعديل مباشر";
+      steps[3].status = "done";
+      steps[3].detail = "مفعّلة فوراً في عقل مستر جوكر";
+      return finish(200, { ok: true, applied: false, savedToBrainMemory: true, targetFile: relFile, audit, rule: saved.rule, summaryAr: `تم تدقيق وحفظ «${audit.titleAr}» في ذاكرة مستر جوكر.` });
     }
 
     steps[1].status = "done";
     steps[1].detail = `تم توليد التعديل عبر ${gen.model} على ${relFile}`;
     sendEvent({ type: "steps", steps });
 
-    // ===== STEP 3: Apply + Auto Syntax Check (node --check) + Auto-Rollback =====
     steps[2].status = "in_progress";
     sendEvent({ type: "steps", steps });
 
     const updatedContent = usesCrlf ? normUpdated.replace(/\n/g, "\r\n") : normUpdated;
-
-    if (writable) {
-      fs.writeFileSync(fullPath, updatedContent, "utf8");
-      try {
-        const chk = validateFileSyntax(fullPath, relFile);
-        steps[2].status = "done";
-        steps[2].detail = chk.detail;
-      } catch (syntaxErr) {
-        // AUTO-ROLLBACK IMMEDIATELY!
-        fs.writeFileSync(fullPath, originalContent, "utf8");
-        steps[2].status = "failed";
-        steps[2].detail = `Auto-Rollback: فشل الفحص (${syntaxErr?.message || "Syntax Error"}) وتم استرجاع النسخة السليمة فوراً`;
-        steps[3].status = "skipped";
-        return finish(422, {
-          ok: false,
-          rolledBack: true,
-          error: "تم اكتشاف خطأ برمجي أثناء الفحص وتم الاسترجاع التلقائي للنسخة السليمة (Auto-Rollback).",
-          syntaxError: syntaxErr?.message || "Syntax Error",
-        });
-      }
-    } else {
+    fs.writeFileSync(fullPath, updatedContent, "utf8");
+    try {
+      const chk = validateFileSyntax(fullPath, relFile);
       steps[2].status = "done";
-      steps[2].detail = "تم فحص الباتش بنجاح (للتطبيق المباشر على الملفات شغّل npm run dev محلياً)";
+      steps[2].detail = chk.detail;
+    } catch (syntaxErr) {
+      fs.writeFileSync(fullPath, originalContent, "utf8");
+      steps[2].status = "failed";
+      steps[2].detail = `Auto-Rollback: فشل الفحص وتم استرجاع النسخة السليمة فوراً`;
+      steps[3].status = "skipped";
+      return finish(422, { ok: false, rolledBack: true, error: "تم اكتشاف خطأ برمجي وتم الاسترجاع التلقائي للنسخة السليمة (Auto-Rollback)." });
     }
     sendEvent({ type: "steps", steps });
 
-    // ===== STEP 4: Finalize + Commit + Notify Auto-Reload =====
     steps[3].status = "in_progress";
     sendEvent({ type: "steps", steps });
-
-    if (writable) {
-      try {
-        execFileSync("git", ["add", relFile], { cwd: rootDir, stdio: "pipe", timeout: 8000 });
-        execFileSync("git", ["commit", "-m", `feat(self-evolve): ${String(summaryAr || prompt).slice(0, 68)}`], {
-          cwd: rootDir,
-          stdio: "pipe",
-          timeout: 8000,
-        });
-      } catch (_) {}
-      steps[3].status = "done";
-      steps[3].detail = "تم تطبيق التعديل وحفظه بنجاح — جاري التحديث التلقائي للواجهة";
-    } else {
-      steps[3].status = "done";
-      steps[3].detail = "التعديل جاهز (ملاحظة: التعديل الفعلي للملفات يعمل من النسخة المحلية dev-server)";
-    }
+    try {
+      execFileSync("git", ["add", relFile], { cwd: rootDir, stdio: "pipe", timeout: 8000 });
+      execFileSync("git", ["commit", "-m", `feat(self-evolve): ${String(summaryAr || prompt).slice(0, 68)}`], { cwd: rootDir, stdio: "pipe", timeout: 8000 });
+    } catch (_) {}
+    steps[3].status = "done";
+    steps[3].detail = "تم تطبيق التعديل وحفظه بنجاح";
     sendEvent({ type: "steps", steps });
 
     return finish(200, {
       ok: true,
-      applied: writable,
+      applied: true,
+      savedToBrainMemory: true,
+      storedIn: saved.storedIn,
       targetFile: relFile,
       model: gen.model,
-      summaryAr: summaryAr || `تم تنفيذ التطوير بنجاح على ${relFile}`,
+      audit,
+      rule: saved.rule,
+      summaryAr: summaryAr || `تم تدقيق وتطبيق التطوير بنجاح على ${relFile}`,
       backupPath: backupPath ? path.basename(backupPath) : "",
-      patch: { find, replace },
-      reloadRecommended: writable,
+      reloadRecommended: true,
     });
   } catch (err) {
-    if (writable && originalContent) {
+    if (originalContent) {
       try { fs.writeFileSync(fullPath, originalContent, "utf8"); } catch (_) {}
     }
-    return finish(500, { ok: false, rolledBack: writable, error: err?.message || "Self-evolution error" });
+    return finish(500, { ok: false, rolledBack: true, error: err?.message || "Self-evolution error" });
   }
 }

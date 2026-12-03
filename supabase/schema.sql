@@ -116,3 +116,26 @@ create policy "Allow public insert support tickets"
 drop policy if exists "Allow authenticated manage crm_users" on public.crm_users;
 create policy "Allow authenticated manage crm_users"
   on public.crm_users for all to authenticated using (true) with check (true);
+
+-- 5) Mr. Joker Cloud Brain Memory (Equations, Rules & Smart Auditor)
+create table if not exists public.joker_rules (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  title text not null,
+  content text not null,
+  category text not null default 'equation',
+  audit_status text not null default 'valid',
+  audit_note text,
+  suggested_fix text,
+  is_active boolean not null default true
+);
+
+alter table public.joker_rules enable row level security;
+
+drop policy if exists "Allow read active joker_rules" on public.joker_rules;
+create policy "Allow read active joker_rules"
+  on public.joker_rules for select to anon, authenticated using (is_active = true);
+
+drop policy if exists "Allow auth manage joker_rules" on public.joker_rules;
+create policy "Allow auth manage joker_rules"
+  on public.joker_rules for all to authenticated using (true) with check (true);

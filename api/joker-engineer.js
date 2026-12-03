@@ -85,8 +85,49 @@ function extractBlock(text, tag) {
   return m[1].trim().replace(/^```[a-z]*\s*/i, "").replace(/```$/i, "").trim();
 }
 
-async function generateFullProjectWithGemini(prompt, projectType, industry, clientName) {
+const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+const DEFAULT_SB_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+async function loadCloudJokerRules(authHeader) {
+  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2200);
+  try {
+    const r1 = await fetch(`${DEFAULT_SB_URL}/rest/v1/joker_rules?select=content&is_active=eq.true&order=created_at.desc&limit=20`, {
+      headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token || DEFAULT_SB_KEY}` },
+      signal: controller.signal,
+    });
+    if (r1.ok) {
+      const rows = await r1.json();
+      if (Array.isArray(rows) && rows.length) {
+        clearTimeout(timer);
+        return rows.map((r) => String(r?.content || "").trim()).filter(Boolean);
+      }
+    }
+    if (token && token !== DEFAULT_SB_KEY) {
+      const r2 = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
+        headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      if (r2.ok) {
+        const u = await r2.json();
+        const list = Array.isArray(u?.user_metadata?.joker_rules) ? u.user_metadata.joker_rules : [];
+        clearTimeout(timer);
+        return list.map((r) => String(r?.content || r || "").trim()).filter(Boolean);
+      }
+    }
+  } catch (_) {}
+  clearTimeout(timer);
+  return [];
+}
+
+async function generateFullProjectWithGemini(prompt, projectType, industry, clientName, activeRules = []) {
   const brand = clientName || (projectType === "crm" ? `CRM ${industry}` : projectType === "mobile_app" ? `تطبيق ${industry}` : `منظومة ${industry}`);
+  const rulesBlock = activeRules.length
+    ? `\n\n## معادلات وقواعد المهندس محمود المحفوظة (طبّقها بدقة في الحسابات والمنطق البرمجي):\n${activeRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
+    : "";
 
   const uiSystem = `أنت كبير مهندسي Frontend في Mahmoud Qutb Systems.
 اكتب ملف HTML واحد كامل ومتكامل 100% يعمل فوراً بدون أي شرح خارجه (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>).
@@ -111,7 +152,7 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
 3 خطوات مختصرة بالعربي لتشغيل SQL على Supabase والنشر على Vercel.
 <<<END_README>>>`;
 
-  const userSpec = `الطلب: ${prompt}\nالنوع: ${projectType}\nالمجال: ${industry}\nالاسم: ${brand}`;
+  const userSpec = `الطلب: ${prompt}\nالنوع: ${projectType}\nالمجال: ${industry}\nالاسم: ${brand}${rulesBlock}`;
 
   // استدعاءان متوازيان بسرعة فائقة (thinkingLevel: minimal + raw blocks بدون JSON escaping)
   const [uiRes, beRes] = await Promise.all([
@@ -593,7 +634,7 @@ function diagnoseTechnicalIssue(issueText) {
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
 
@@ -627,10 +668,16 @@ export default async function handler(req, res) {
     const clientName = sanitizeText(body.clientName || "");
     const projectType = detectProjectType(prompt, body.projectType);
 
+    const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-20) : [];
+    const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
+    const activeRules = Array.from(
+      new Set([...cloudRules, ...clientRules.map((r) => String(r || "").trim())].filter(Boolean))
+    ).slice(0, 24);
+
     // 1) المحرك الذكي المتوازي (100% Free Tier Gemini): يولّد واجهة مخصصة + SQL + Vercel API في توازي كامل بدون Timeout
     let result = null;
     if (body.useTemplateOnly !== true && process.env.GEMINI_API_KEY) {
-      result = await generateFullProjectWithGemini(prompt, projectType, industry, clientName);
+      result = await generateFullProjectWithGemini(prompt, projectType, industry, clientName, activeRules);
     }
 
     // 2) شبكة الأمان الفورية (Guaranteed Fallback)

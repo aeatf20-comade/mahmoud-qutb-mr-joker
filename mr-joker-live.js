@@ -64,10 +64,36 @@
     }
   }
 
+  function getSessionAuthHeaders() {
+    const h = { "Content-Type": "application/json" };
+    try {
+      const raw = localStorage.getItem("mq_crm_session");
+      if (raw) {
+        const sess = JSON.parse(raw);
+        if (sess?.access_token) h.Authorization = `Bearer ${sess.access_token}`;
+      }
+    } catch (_) {}
+    return h;
+  }
+
+  function isJunkTestRule(txt) {
+    const s = String(txt || "").trim();
+    if (!s || s.length < 4) return true;
+    // احتفظ بأي معادلة أو قاعدة حقيقية فيها (= أو ÷ أو × أو أرقام أو نسبة)
+    if (/[=÷×/*%0-9]/.test(s)) return false;
+    // امسح الرسائل التجريبية العشوائية القديمة
+    return /^(تجربة|تجريب|اختبار|تيست|test|testing|hello|hi|الو|ألو|مستر جوكر|شغال|تمام|ok|مرحبا|اهلا|أهلاً|السلام عليكم|صباح الخير|مساء الخير)[\s!؟?.]*$/i.test(s);
+  }
+
   function getTrainingNotes() {
     try {
       const arr = JSON.parse(localStorage.getItem(TRAINING_NOTES_KEY) || "[]");
-      return Array.isArray(arr) ? arr.filter(Boolean) : [];
+      if (!Array.isArray(arr)) return [];
+      const cleaned = Array.from(new Set(arr.map((x) => String(x || "").trim()).filter((x) => x && !isJunkTestRule(x))));
+      if (cleaned.length !== arr.length) {
+        try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(cleaned)); } catch (_) {}
+      }
+      return cleaned;
     } catch (_) { return []; }
   }
 
@@ -76,8 +102,8 @@
     if (!clean) return getTrainingNotes();
     const list = getTrainingNotes();
     if (!list.includes(clean)) {
-      list.push(clean);
-      try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list.slice(-20))); } catch (_) {}
+      list.unshift(clean);
+      try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list.slice(0, 25))); } catch (_) {}
     }
     renderCommDrawer();
     return list;
@@ -88,6 +114,33 @@
     list.splice(idx, 1);
     try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list)); } catch (_) {}
     renderCommDrawer();
+  }
+
+  function clearAllTrainingNotes() {
+    try { localStorage.setItem(TRAINING_NOTES_KEY, "[]"); } catch (_) {}
+    renderCommDrawer();
+  }
+
+  let _cloudRulesSyncedOnce = false;
+  async function syncCloudRulesIntoLocal(force = false) {
+    if (_cloudRulesSyncedOnce && !force) return getTrainingNotes();
+    _cloudRulesSyncedOnce = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/joker-evolve?action=list_rules`, {
+        method: "GET",
+        headers: getSessionAuthHeaders(),
+      });
+      if (!res.ok) return getTrainingNotes();
+      const data = await res.json().catch(() => null);
+      if (data?.ok && Array.isArray(data.rules) && data.rules.length) {
+        const local = getTrainingNotes();
+        const cloudTexts = data.rules.map((r) => String(r?.content || r || "").trim()).filter((x) => x && !isJunkTestRule(x));
+        const merged = Array.from(new Set([...cloudTexts, ...local])).slice(0, 25);
+        try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(merged)); } catch (_) {}
+        return merged;
+      }
+    } catch (_) {}
+    return getTrainingNotes();
   }
 
   // ==========================================================================
@@ -975,13 +1028,14 @@ create table if not exists public.projects (
     try {
       const res = await fetch(`${API_BASE}/api/joker-engineer`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getSessionAuthHeaders(),
         body: JSON.stringify({
           action: "build_project",
           prompt: promptText,
           projectType: explicitType || undefined,
           industry: extra.industry || undefined,
           clientName: extra.clientName || undefined,
+          trainingNotes: getTrainingNotes(),
         }),
       });
       const data = await res.json();
@@ -1528,7 +1582,7 @@ create table if not exists public.projects (
           `${API_BASE}/api/joker-brain`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getSessionAuthHeaders(),
             body: JSON.stringify({
               message: t,
               screenContext: screen,
@@ -2368,23 +2422,26 @@ create table if not exists public.projects (
             <button type="button" data-meet-del-eq="${i}" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:900;font-size:0.9rem;flex-shrink:0;" title="حذف">✕</button>
           </div>
         `).join("")
-      : '<div style="font-size:0.79rem;color:#94a3b8;padding:6px 2px;">لم يتم حفظ معادلات مخصصة بعد — الصق أي معادلات فوق واضغط «💾 احفظ المعادلات وعدّل نفسك الآن».</div>';
+      : '<div style="font-size:0.79rem;color:#94a3b8;padding:6px 2px;">القائمة نظيفة — الصق أي معادلات مالية أو هندسية فوق واضغط «💾 احفظ المعادلات وعدّل نفسك الآن».</div>';
 
     return `
       <div style="background:linear-gradient(145deg,rgba(7,24,42,0.96),rgba(12,23,42,0.95));border:1.5px solid rgba(34,197,94,0.5);border-radius:16px;padding:16px;display:grid;gap:10px;box-shadow:0 10px 28px rgba(0,0,0,0.4);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <strong style="font-size:0.96rem;color:#86efac;">📝 الصق معادلاتك أو أوامر التطوير هنا (Copy / Paste)</strong>
-          <span style="font-size:0.74rem;color:#67e8f9;font-weight:800;">🔒 Self-Patch آمن (بدون لمس joker-voice.js)</span>
+          <span style="font-size:0.74rem;color:#67e8f9;font-weight:800;">🧠 مدقق معادلات ذكي + Supabase Cloud (بدون لمس joker-voice.js)</span>
         </div>
-        <textarea id="jokerMeetEqInput" rows="4" style="width:100%;padding:11px 13px;border-radius:12px;background:#050b16;color:#f8fafc;border:1px solid rgba(34,211,238,0.42);font-family:inherit;font-size:0.88rem;line-height:1.65;outline:none;resize:vertical;" placeholder="الصق هنا أي معادلات مالية، هندسية، معادلات تسعير، أو برومبت تطوير ذاتي لمستر جوكر..."></textarea>
+        <textarea id="jokerMeetEqInput" rows="4" style="width:100%;padding:11px 13px;border-radius:12px;background:#050b16;color:#f8fafc;border:1px solid rgba(34,211,238,0.42);font-family:inherit;font-size:0.88rem;line-height:1.65;outline:none;resize:vertical;" placeholder="الصق هنا أي معادلات مالية، هندسية، معادلات تسعير، أو قواعد تطوير ذاتي لمستر جوكر..."></textarea>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <span id="jokerMeetEqHint" style="font-size:0.76rem;color:#94a3b8;">يأخذ نسخة احتياطية + يدمجها في api/joker-brain.js + يفحص بـ node --check تلقائياً</span>
+          <span id="jokerMeetEqHint" style="font-size:0.76rem;color:#94a3b8;">يفحص المعادلة بالمدقق الذكي + يحفظها على Supabase ويمرّرها فوراً لـ joker-brain و joker-engineer</span>
           <button type="button" id="jokerMeetEqSaveBtn" style="padding:9px 20px;border-radius:11px;border:none;cursor:pointer;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;font-size:0.88rem;">💾 احفظ المعادلات وعدّل نفسك الآن</button>
         </div>
         <div id="jokerMeetEqStatus"></div>
         <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:10px;display:grid;gap:6px;">
-          <strong style="font-size:0.84rem;color:#67e8f9;">✅ المعادلات والقواعد المحفوظة حالياً في عقل مستر جوكر (${savedRules.length}):</strong>
-          <div id="jokerMeetSavedEqList" style="display:grid;gap:6px;max-height:160px;overflow-y:auto;">${listHtml}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:0.84rem;color:#67e8f9;">✅ المعادلات والقواعد المحفوظة حالياً في عقل مستر جوكر (${savedRules.length}):</strong>
+            ${savedRules.length ? '<button type="button" id="jokerMeetClearAllEqBtn" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(248,113,113,0.45);background:rgba(239,68,68,0.14);color:#fca5a5;cursor:pointer;font-family:inherit;font-size:0.74rem;font-weight:800;">🧹 تنظيف القائمة</button>' : ""}
+          </div>
+          <div id="jokerMeetSavedEqList" style="display:grid;gap:6px;max-height:175px;overflow-y:auto;">${listHtml}</div>
         </div>
       </div>
     `;
@@ -2395,6 +2452,14 @@ create table if not exists public.projects (
     const inp = document.getElementById("jokerMeetEqInput");
     const statusEl = document.getElementById("jokerMeetEqStatus");
     const listBox = document.getElementById("jokerMeetSavedEqList");
+    const clearAllBtn = document.getElementById("jokerMeetClearAllEqBtn");
+
+    if (clearAllBtn) {
+      clearAllBtn.onclick = () => {
+        clearAllTrainingNotes();
+        renderMeetingTab(currentTabName);
+      };
+    }
 
     if (listBox) {
       listBox.querySelectorAll("[data-meet-del-eq]").forEach((b) => {
@@ -2405,51 +2470,102 @@ create table if not exists public.projects (
       });
     }
 
-    if (saveBtn && inp) {
-      saveBtn.onclick = async () => {
-        const eqText = inp.value.trim();
-        if (!eqText) {
-          if (statusEl) statusEl.innerHTML = '<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">✍️ الصق معادلة أو برومبت تطوير الأول يا هندسة.</div>';
+    // مزامنة سحابية صامتة من Supabase أول مرة
+    if (!_cloudRulesSyncedOnce) {
+      syncCloudRulesIntoLocal().then((merged) => {
+        if (merged.length && document.getElementById("jokerMeetSavedEqList")) {
+          renderMeetingTab(currentTabName);
+        }
+      });
+    }
+
+    const executeSaveRule = async (ruleText) => {
+      const eqText = String(ruleText || "").trim();
+      if (!eqText) {
+        if (statusEl) statusEl.innerHTML = '<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">✍️ الصق معادلة أو قاعدة تطوير الأول يا هندسة.</div>';
+        return;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "⏳ جاري التدقيق الذكي والحفظ في العقل...";
+      }
+      const st = document.getElementById("jokerMeetEqStatus");
+      if (st) st.innerHTML = '<div style="padding:8px 11px;border-radius:10px;background:rgba(34,211,238,0.14);border:1px solid #22d3ee;color:#a5f3fc;font-size:0.82rem;">🔍 مدقق المعادلات الذكي يفحص المعادلة ويحفظها في Supabase Brain Memory...</div>';
+
+      try {
+        const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
+          method: "POST",
+          headers: getSessionAuthHeaders(),
+          body: JSON.stringify({ prompt: eqText, mode: "save_rule", targetFile: "api/joker-brain.js", stream: false }),
+        });
+        const data = await resp.json().catch(() => ({ ok: false, error: "تعذر قراءة رد السيرفر" }));
+
+        if (!resp.ok || !data.ok) {
+          const stErr = document.getElementById("jokerMeetEqStatus");
+          if (stErr) stErr.innerHTML = `<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">❌ ${String(data.error || "تعذر الحفظ").replace(/</g, "&lt;")}${data.rolledBack ? " (تم الاسترجاع التلقائي Auto-Rollback)" : ""}</div>`;
+          speakSingleEgyptianVoice(data.rolledBack ? "لقيت خطأ أثناء فحص الكود ورجعت تلقائياً للنسخة السليمة." : "مقدرتش أحفظ المعادلة دي، راجعها وجرب تاني يا هندسة.");
           return;
         }
-        saveBtn.disabled = true;
-        saveBtn.textContent = "⏳ جاري النسخ الاحتياطي ودمج المعادلات في العقل...";
-        if (statusEl) statusEl.innerHTML = '<div style="padding:8px 11px;border-radius:10px;background:rgba(34,211,238,0.14);border:1px solid #22d3ee;color:#a5f3fc;font-size:0.82rem;">🔄 جاري حفظ نسخة أمان ودمج المعادلات في api/joker-brain.js وفحص الكود...</div>';
 
-        try {
-          const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt: eqText, targetFile: "api/joker-brain.js", stream: false }),
-          });
-          const data = await resp.json().catch(() => ({ ok: false, error: "تعذر قراءة رد السيرفر" }));
+        const audit = data.audit || {};
+        const storedContent = String(audit.cleanContent || eqText).slice(0, 360);
+        addTrainingNote(storedContent);
+        if (inp) inp.value = "";
+        renderMeetingTab(currentTabName);
 
-          if (!resp.ok || !data.ok) {
-            if (statusEl) statusEl.innerHTML = `<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">❌ ${String(data.error || "تعذر الحفظ").replace(/</g, "&lt;")}${data.rolledBack ? " (تم الاسترجاع التلقائي Auto-Rollback)" : ""}</div>`;
-            speakSingleEgyptianVoice(data.rolledBack ? "لقيت خطأ أثناء فحص الكود ورجعت تلقائياً للنسخة السليمة." : "مقدرتش أحفظ المعادلة دي، راجعها وجرب تاني يا هندسة.");
-            return;
-          }
-
-          // حفظ دائم في قواعد العقل لتعمل فوراً في كل سؤال واجتماع
-          addTrainingNote(eqText.slice(0, 360));
-          inp.value = "";
-          renderMeetingTab(currentTabName);
-
-          const freshStatus = document.getElementById("jokerMeetEqStatus");
-          if (freshStatus) {
+        const freshStatus = document.getElementById("jokerMeetEqStatus");
+        if (freshStatus) {
+          if (audit.status === "warning" && audit.suggestedFix) {
+            freshStatus.innerHTML = `<div style="padding:11px 13px;border-radius:12px;background:rgba(245,158,11,0.16);border:1.5px solid #f59e0b;color:#fde68a;font-size:0.83rem;display:grid;gap:7px;">
+              <strong>⚠️ مدقق المعادلات الذكي اكتشف ملاحظة في المعادلة!</strong>
+              <div style="color:#fef3c7;">${String(audit.auditNoteAr || "").replace(/</g, "&lt;")}</div>
+              <div style="padding:8px 10px;border-radius:9px;background:rgba(5,11,22,0.85);border:1px solid rgba(34,211,238,0.35);color:#67e8f9;font-size:0.82rem;">
+                <strong>💡 الصيغة الصحيحة المقترحة:</strong><br/>${String(audit.suggestedFix).replace(/</g, "&lt;")}
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" id="jokerApplySuggestedFixBtn" style="padding:7px 14px;border-radius:9px;border:none;cursor:pointer;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;font-size:0.8rem;">✅ طبّق التصحيح المقترح واحفظه</button>
+                <span style="font-size:0.74rem;color:#cbd5e1;">المخزن: ${data.storedIn === "supabase_table" ? "Supabase Table (joker_rules)" : data.storedIn === "supabase_user_metadata" ? "Supabase Cloud" : "ذاكرة العقل الفورية"}</span>
+              </div>
+            </div>`;
+            const applyBtn = document.getElementById("jokerApplySuggestedFixBtn");
+            if (applyBtn) {
+              applyBtn.onclick = () => {
+                // استبدل المعادلة القديمة بالتصحيح المقترح
+                const list = getTrainingNotes().filter((x) => x !== storedContent);
+                try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list)); } catch (_) {}
+                executeSaveRule(audit.suggestedFix);
+              };
+            }
+          } else {
+            const storeLabel =
+              data.storedIn === "supabase_table"
+                ? "Supabase (joker_rules)"
+                : data.storedIn === "supabase_user_metadata"
+                ? "Supabase Cloud"
+                : "ذاكرة العقل الفورية";
             freshStatus.innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:rgba(34,197,94,0.16);border:1px solid #22c55e;color:#bbf7d0;font-size:0.83rem;">
-              <strong>✅ تم حفظ المعادلات وتعديل عقل مستر جوكر بنجاح!</strong><br/>
-              <span style="font-size:0.78rem;color:#a5f3fc;">${String(data.summaryAr || "").replace(/</g, "&lt;")}${data.backupPath ? ` • نسخة أمان: <code>${data.backupPath}</code>` : ""}</span>
+              <strong>✅ تم التدقيق وحفظ المعادلة في عقل مستر جوكر بنجاح!</strong><br/>
+              <span style="font-size:0.78rem;color:#a5f3fc;">${String(audit.auditNoteAr || data.summaryAr || "").replace(/</g, "&lt;")} • التخزين: <strong>${storeLabel}</strong></span>
             </div>`;
           }
-          await speakSingleEgyptianVoice("تم يا بشمهندس محمود! حفظت المعادلات في عقلي وعدّلت نفسي وبقيت شغال بيها فوراً في كل حساباتنا واجتماعاتنا.");
-        } catch (err) {
-          if (statusEl) statusEl.innerHTML = `<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">❌ ${String(err?.message || "خطأ في الاتصال").replace(/</g, "&lt;")}</div>`;
-        } finally {
-          const freshBtn = document.getElementById("jokerMeetEqSaveBtn");
-          if (freshBtn) { freshBtn.disabled = false; freshBtn.textContent = "💾 احفظ المعادلات وعدّل نفسك الآن"; }
         }
-      };
+
+        if (audit.status === "warning" && audit.suggestedFix) {
+          await speakSingleEgyptianVoice(`حفظتها يا هندسة، بس مدقق المعادلات لاحظ عيب صغير واقترحلك التصحيح قدامك على الشاشة — اضغط تطبيق التصحيح لو موافق.`);
+        } else {
+          await speakSingleEgyptianVoice("تم يا بشمهندس محمود! مدقق المعادلات راجعها وطلعها سليمة مية في المية، حفظتها وبقيت شغال بيها فوراً في كل الحسابات والمشاريع.");
+        }
+      } catch (err) {
+        const stCatch = document.getElementById("jokerMeetEqStatus");
+        if (stCatch) stCatch.innerHTML = `<div style="padding:8px 11px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.82rem;">❌ ${String(err?.message || "خطأ في الاتصال").replace(/</g, "&lt;")}</div>`;
+      } finally {
+        const freshBtn = document.getElementById("jokerMeetEqSaveBtn");
+        if (freshBtn) { freshBtn.disabled = false; freshBtn.textContent = "💾 احفظ المعادلات وعدّل نفسك الآن"; }
+      }
+    };
+
+    if (saveBtn && inp) {
+      saveBtn.onclick = () => executeSaveRule(inp.value);
     }
   }
 
@@ -4431,7 +4547,7 @@ create table if not exists public.projects (
     try {
       const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getSessionAuthHeaders(),
         body: JSON.stringify({ prompt, targetFile, stream: true }),
       });
 
@@ -4590,8 +4706,8 @@ create table if not exists public.projects (
     try {
       const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, targetFile: "api/joker-brain.js", stream: true }),
+        headers: getSessionAuthHeaders(),
+        body: JSON.stringify({ prompt, mode: "save_rule", targetFile: "api/joker-brain.js", stream: true }),
       });
 
       if (!resp.ok && !resp.headers.get("content-type")?.includes("ndjson")) {
@@ -4634,17 +4750,30 @@ create table if not exists public.projects (
       }
 
       // احفظ المعادلات / التوجيه في قواعد عقل مستر جوكر الدائمة فوراً عشان يشتغل بيها في كل رد (محلياً وسحابياً)
-      addTrainingNote(prompt.slice(0, 320));
+      const modalAudit = finalData.audit || {};
+      addTrainingNote(String(modalAudit.cleanContent || prompt).slice(0, 360));
 
-      if (badge) badge.textContent = finalData.applied ? "✅ تم التعديل والفحص والدمج في العقل" : "✅ تم الحفظ والدمج في قواعد العقل بنجاح";
+      if (badge) badge.textContent = modalAudit.status === "warning" ? "⚠️ تم الحفظ مع ملاحظة من المدقق الذكي" : "✅ تم التدقيق والحفظ والدمج في العقل";
       if (out) {
-        out.innerHTML = `<div style="padding:11px 13px;border-radius:12px;background:rgba(34,197,94,0.14);border:1px solid #22c55e;color:#bbf7d0;font-size:0.84rem;">
-          <strong>✅ ${String(finalData.summaryAr || "تم دمج المعادلات والتعديل في عقل مستر جوكر بنجاح!").replace(/</g, "&lt;")}</strong>
-          <div style="margin-top:4px;font-size:0.78rem;color:#a5f3fc;">الملف: <code>${finalData.targetFile}</code>${finalData.backupPath ? ` • النسخة الاحتياطية: <code>${finalData.backupPath}</code>` : ""} • تم الحفظ في القواعد الدائمة وبقيت شغال بيها فوراً.</div>
-        </div>`;
+        if (modalAudit.status === "warning" && modalAudit.suggestedFix) {
+          out.innerHTML = `<div style="padding:11px 13px;border-radius:12px;background:rgba(245,158,11,0.16);border:1.5px solid #f59e0b;color:#fde68a;font-size:0.84rem;display:grid;gap:6px;">
+            <strong>⚠️ مدقق المعادلات الذكي اكتشف عيباً واقترح تصحيحه:</strong>
+            <div style="color:#fef3c7;">${String(modalAudit.auditNoteAr || "").replace(/</g, "&lt;")}</div>
+            <div style="padding:8px;border-radius:8px;background:rgba(5,11,22,0.85);color:#67e8f9;font-size:0.81rem;">💡 الصيغة الصحيحة: ${String(modalAudit.suggestedFix).replace(/</g, "&lt;")}</div>
+          </div>`;
+        } else {
+          out.innerHTML = `<div style="padding:11px 13px;border-radius:12px;background:rgba(34,197,94,0.14);border:1px solid #22c55e;color:#bbf7d0;font-size:0.84rem;">
+            <strong>✅ ${String(finalData.summaryAr || "تم دمج المعادلات والتعديل في عقل مستر جوكر بنجاح!").replace(/</g, "&lt;")}</strong>
+            <div style="margin-top:4px;font-size:0.78rem;color:#a5f3fc;">${modalAudit.auditNoteAr ? `${String(modalAudit.auditNoteAr).replace(/</g, "&lt;")} • ` : ""}تم الحفظ في القواعد الدائمة (Supabase Cloud) وبقيت شغال بيها فوراً.</div>
+          </div>`;
+        }
       }
 
-      await speakSingleEgyptianVoice(`تم يا بشمهندس محمود! حفظت المعادلات والتعديل في عقلي وفحصت الكود وبقيت شغال بيه من دلوقتي.`);
+      await speakSingleEgyptianVoice(
+        modalAudit.status === "warning" && modalAudit.suggestedFix
+          ? "حفظتها يا هندسة، بس مدقق المعادلات لاحظ عيب صغير وكتبلك التصحيح قدامك."
+          : "تم يا بشمهندس محمود! راجعت المعادلات بالمدقق الذكي وحفظتها في عقلي وبقيت شغال بيها فوراً."
+      );
       if (finalData.reloadRecommended) {
         setTimeout(() => location.reload(), 3200);
       }

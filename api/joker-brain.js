@@ -408,10 +408,52 @@ function localSmartFallback(message, screenContext) {
   };
 }
 
+const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+const DEFAULT_SB_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+async function loadCloudJokerRules(authHeader) {
+  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2200);
+  try {
+    // 1) Try dedicated public.joker_rules table
+    const r1 = await fetch(`${DEFAULT_SB_URL}/rest/v1/joker_rules?select=title,content,suggested_fix&is_active=eq.true&order=created_at.desc&limit=20`, {
+      headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token || DEFAULT_SB_KEY}` },
+      signal: controller.signal,
+    });
+    if (r1.ok) {
+      const rows = await r1.json();
+      if (Array.isArray(rows) && rows.length) {
+        clearTimeout(timer);
+        return rows.map((r) => String(r?.content || "").trim()).filter(Boolean);
+      }
+    }
+    // 2) Fallback: Supabase Auth user_metadata.joker_rules
+    if (token && token !== DEFAULT_SB_KEY) {
+      const r2 = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
+        headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      if (r2.ok) {
+        const u = await r2.json();
+        const list = Array.isArray(u?.user_metadata?.joker_rules) ? u.user_metadata.joker_rules : [];
+        clearTimeout(timer);
+        return list.map((r) => String(r?.content || r || "").trim()).filter(Boolean);
+      }
+    }
+  } catch (_) {
+    // non-blocking
+  }
+  clearTimeout(timer);
+  return [];
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method === "GET") {
@@ -466,8 +508,13 @@ export default async function handler(req, res) {
       }
     }
 
-    const customRulesBlock = trainingNotes.length
-      ? `\n\n## قواعد التطوير الذاتي المحفوظة من المهندس محمود (التزم بها حرفياً):\n${trainingNotes.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
+    const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
+    const mergedRules = Array.from(
+      new Set([...cloudRules, ...trainingNotes.map((r) => String(r || "").trim())].filter(Boolean))
+    ).slice(0, 24);
+
+    const customRulesBlock = mergedRules.length
+      ? `\n\n## المعادلات وقواعد التطوير الذاتي المحفوظة من المهندس محمود (التزم بها حرفياً في كل حساباتك وقراراتك):\n${mergedRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
       : "";
 
     const audienceHint =
