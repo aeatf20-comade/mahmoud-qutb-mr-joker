@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, shell, session, nativeImage } = require("electron");
+const { app, BrowserWindow, Menu, shell, session } = require("electron");
 const path = require("node:path");
 const http = require("node:http");
 const https = require("node:https");
@@ -11,8 +11,6 @@ const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
 const LOCAL_ORIGIN = "http://127.0.0.1:3000";
 
 let mainWindow = null;
-let tray = null;
-let isQuitting = false;
 
 function checkUrlReachable(urlStr, timeoutMs = 4500) {
   return new Promise((resolve) => {
@@ -56,9 +54,15 @@ function isInternalAppUrl(urlStr) {
 
 async function loadAppRoute(route = "/crm") {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  // مسح الكاش القديم وServiceWorker مع الإبقاء على localStorage (تسجيل الدخول) لضمان تحميل أحدث نسخة دائماً!
+  try {
+    await session.defaultSession.clearCache();
+    await session.defaultSession.clearStorageData({ storages: ["serviceworkers", "cachestorage"] });
+  } catch (_) {}
   const target = await resolveTargetUrl(route);
   if (target) {
-    mainWindow.loadURL(target);
+    const sep = target.includes("?") ? "&" : "?";
+    mainWindow.loadURL(`${target}${sep}desktop_fresh=${Date.now()}`);
   } else {
     mainWindow.loadFile(path.join(__dirname, "offline.html"));
   }
@@ -76,7 +80,7 @@ function buildAppMenu() {
         { label: "💻 الوضع المحلي (localhost:3000)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/crm`) },
         { label: "🔄 تحديث وجلب آخر نسخة", accelerator: "F5", click: () => mainWindow?.webContents.reloadIgnoringCache() },
         { type: "separator" },
-        { label: "🚪 خروج نهائي", accelerator: "Alt+F4", click: () => { isQuitting = true; app.quit(); } },
+        { label: "🚪 خروج نهائي", accelerator: "Alt+F4", click: () => app.quit() },
       ],
     },
     {
@@ -104,26 +108,6 @@ function buildAppMenu() {
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-}
-
-function createTray() {
-  const iconPath = path.join(__dirname, "icon.png");
-  const img = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
-  tray = new Tray(img);
-  tray.setToolTip("Mr. Joker AI — Mahmoud Qutb CRM");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "فتح Mr. Joker CRM", click: () => { mainWindow?.show(); mainWindow?.focus(); } },
-      { label: "تحديث آخر نسخة من السيرفر", click: () => loadAppRoute("/crm") },
-      { type: "separator" },
-      { label: "خروج نهائي", click: () => { isQuitting = true; app.quit(); } },
-    ])
-  );
-  tray.on("click", () => {
-    if (!mainWindow) return;
-    if (mainWindow.isVisible()) mainWindow.focus();
-    else mainWindow.show();
-  });
 }
 
 function createWindow() {
@@ -178,11 +162,10 @@ function createWindow() {
     }
   });
 
-  mainWindow.on("close", (e) => {
-    if (!isQuitting && tray) {
-      e.preventDefault();
-      mainWindow.hide();
-    }
+  // إغلاق النافذة (X) يقفل البرنامج بالكامل فوراً بدون البقاء في الخلفية أو System Tray
+  mainWindow.on("close", () => {
+    mainWindow = null;
+    app.quit();
   });
 
   loadAppRoute("/crm");
@@ -203,14 +186,9 @@ if (!gotLock) {
   app.whenReady().then(() => {
     buildAppMenu();
     createWindow();
-    createTray();
-  });
-
-  app.on("before-quit", () => {
-    isQuitting = true;
   });
 
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
+    app.quit();
   });
 }

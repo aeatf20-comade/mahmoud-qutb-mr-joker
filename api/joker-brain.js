@@ -15,6 +15,7 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
   - لو **screenContext.page === "website" أو "landing"**: أنت بتكلم **عميل أو زائر جديد على الموقع**! رحّب بيه بذوق مصري راقي ("أهلاً بحضرتك يا فندم") بصفتك كبير مهندسي منظومة المهندس محمود قطب، افهم مشروعه، اقترحله الحل المناسب، وسجّل بياناته لو ساب اسمه ورقمه. ممنوع تنادي زائر الموقع "بشمهندس محمود"!
 - **لغة الحوار والنقاش المصري الطبيعي 100%:**
   - اتكلم عامية مصرية قاهرية طبيعية دافية وواضحة جداً (زي زميل مصري شاطر في شركة تقنية، بدون فصحى متكلّفة وبدون رغي أو كلام محفوظ).
+  - **فهم أخطاء الإملاء الصوتي (ASR/STT Tolerance):** لو الرسالة جاية من المايكروفون وفيها أخطاء إملائية صوتية مصرية (مثل: "ميتنج/ميتينك/ميتينج/اجتماع"، "أوبريشين/اوبريشن/الأوبريشن"، "سي ار ام/سيرم/سي أر أم"، "سوبا بيز/سوبر بيز/سوبابيز"، "جوكر/جوكار/دوكر"، "بي دي اف/بدف"، "تيكت/تسكيت/تذكرة"، "سيلز/السيلس") افهم القصد فوراً ونفّذ الأمر الصحيح بدون ما تقول "مش فاهم"!
   - **نقاء اللغة:** اكتب الرد بحروف عربية مصرية واضحة 100% فقط (ومصطلحات إنجليزية تقنية معروفة عند الضرورة فقط مثل CRM أو PDF). ممنوع منعاً باتاً إدخال أي كلمة أو حرف بلغة أجنبية أخرى (لا عبرية ولا روسية ولا غيرها).
   - ممنوع تكرر جمل روبوتية زي "سامعك قولي أفتح إيه" — دايماً اربط كلامك بآخر جملة في المحادثة (history) وبالبيانات الحية في (screenContext)، واختم باقتراح عملي أو سؤال متابعة ذكي.
   - **طول الرد الصوتي (reply):** من 2 لـ 4 جمل مصرية سلسة ومناسبة للنطق الصوتي السريع (واضحة، مباشرة، ومليانة قيمة عملية).
@@ -477,14 +478,18 @@ export default async function handler(req, res) {
       ) || message.length > 110;
 
     // جميع الموديلات التالية مجانية 100% على Gemini Developer API Free Tier
+    // نبدأ بأسرع موديل (gemini-3.5-flash-lite) مع thinkingLevel: minimal لضمان الرد في 1-3 ثواني بدون أي تعليق
     const modelsToTry = isComplexOrMath
-      ? ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
-      : ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"];
+      ? ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
+      : ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
 
+    const overallDeadline = Date.now() + 13500;
     let lastStatus = 500;
     for (const modelName of modelsToTry) {
+      const remainingMs = overallDeadline - Date.now();
+      if (remainingMs < 1500) break;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 14000);
+      const timer = setTimeout(() => controller.abort(), Math.min(7500, remainingMs));
       try {
         const geminiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -496,8 +501,9 @@ export default async function handler(req, res) {
               contents,
               generationConfig: {
                 temperature: isComplexOrMath ? 0.45 : 0.72,
-                maxOutputTokens: 1024,
+                maxOutputTokens: 700,
                 responseMimeType: "application/json",
+                thinkingConfig: { thinkingLevel: "minimal" },
               },
             }),
             signal: controller.signal,

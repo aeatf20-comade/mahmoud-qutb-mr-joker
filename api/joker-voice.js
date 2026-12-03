@@ -399,7 +399,7 @@ export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeu
       try { ws.close(); } catch (_) {}
       if (audioChunks.length > 0) resolve(Buffer.concat(audioChunks));
       else reject(new Error("Egyptian TTS synthesis timed out"));
-    }, 8500);
+    }, 5000);
 
     ws.on("open", () => {
       const configMsg =
@@ -500,12 +500,15 @@ async function synthesizeGeminiStudioVoice(text, voiceKey = "executive", styleKe
   const styleMod = GEMINI_STYLE_MODIFIERS[styleKey] || GEMINI_STYLE_MODIFIERS.warm;
   const combinedStyle = `${presetDir}; ${styleMod}`;
 
-  // 100% Free Tier Gemini 3.8 TTS models (low-latency lite primary, studio flash secondary)
+  // 100% Free Tier Gemini 3.8 TTS models (low-latency lite primary, studio flash secondary) مع مهلة صارمة 11 ثانية
   const freeTtsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+  const ttsDeadline = Date.now() + 11000;
 
   for (const modelName of freeTtsModels) {
+    const remainingMs = ttsDeadline - Date.now();
+    if (remainingMs < 1500) break;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
+    const timer = setTimeout(() => controller.abort(), Math.min(6500, remainingMs));
     try {
       const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
@@ -602,11 +605,10 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2) Free Egyptian Edge Neural fallback: إعادة محاولة مضمونة على ar-EG-ShakirNeural مرتين أولاً عشان يفضل مصري 100%
+    // 2) Free Egyptian Edge Neural fallback: إعادة محاولة سريعة ومضمونة على ar-EG-ShakirNeural
     const edgeAttempts = [
       { voice: "ar-EG-ShakirNeural", delay: 0 },
-      { voice: "ar-EG-ShakirNeural", delay: 220 },
-      { voice: "ar-EG-ShakirNeural", delay: 450 },
+      { voice: "ar-EG-ShakirNeural", delay: 180 },
       { voice: "ar-SA-HamedNeural", delay: 0 },
     ];
 

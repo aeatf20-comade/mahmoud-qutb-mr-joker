@@ -43,6 +43,16 @@
     return /^https?:\/\//i.test(s) ? s : "#";
   }
 
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // يظهر مستر جوكر تلقائياً على الـ CRM وعلى الويب سايت بالكامل (ولا يختفي إلا إذا أخفاه المهندس محمود صراحةً)
   function isAllowedOnCurrentPage(forceMount = false) {
     if (forceMount || isCrmPage) return true;
@@ -500,7 +510,13 @@
     isJokerSpeaking = true;
     updateCharacterVisualState();
 
-    // أوقف المايك أثناء التحدث لمنع الصدى
+    // أوقف المايك (سواء Web Speech أو MediaRecorder) أثناء التحدث لمنع الصدى نهائياً
+    if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+      try {
+        activeMediaRecorder.__cancelSilent && activeMediaRecorder.__cancelSilent();
+        activeMediaRecorder.stop();
+      } catch (_) { }
+    }
     if (speechRec && isMicListening) {
       isMicListening = false;
       try { speechRec.stop(); } catch (_) { }
@@ -523,7 +539,7 @@
         if (activeAudioResolve === resolve) activeAudioResolve = null;
         if (myTurnId === speechTurnCounter) {
           isJokerSpeaking = false;
-          voiceState = "IDLE";
+          if (voiceState === "SPEAKING") voiceState = "IDLE";
           updateCharacterVisualState();
           if (isLiveConversation && !isVoiceMuted && !isProcessingTurn) {
             scheduleMicRestart(420);
@@ -532,22 +548,27 @@
         resolve();
       };
 
-      // مهلة أمان حتى لا يعلق الصوت أبداً
-      const safetyTimer = setTimeout(done, 32000);
+      // مهلة أمان صارمة حتى لا يعلق الصوت أبداً
+      const safetyTimer = setTimeout(done, 25000);
 
       try {
-        // استدعاء POST /api/joker-voice لتفادي حدود طول الرابط وضمان صوت مصري نقي 100% ومجاني
-        const voiceRes = await fetch(`${API_BASE}/api/joker-voice`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: clean,
-            preset: getVoicePreset(),
-            style: getVoiceStyle(),
-          }),
-        });
+        // استدعاء POST /api/joker-voice بمهلة صارمة 12 ثانية (AbortController) — لو فشل الصوت يكمل النص والتنفيذ طبيعي
+        const voiceRes = await fetchWithTimeout(
+          `${API_BASE}/api/joker-voice`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: clean,
+              preset: getVoicePreset(),
+              style: getVoiceStyle(),
+            }),
+          },
+          12000
+        );
         if (!voiceRes.ok || myTurnId !== speechTurnCounter) {
           clearTimeout(safetyTimer);
+          setStatusPill(`💬 ${clean.slice(0, 52)}`, "idle");
           done();
           return;
         }
@@ -555,6 +576,7 @@
         const audioBlob = await voiceRes.blob();
         if (!audioBlob || audioBlob.size < 200 || myTurnId !== speechTurnCounter) {
           clearTimeout(safetyTimer);
+          setStatusPill(`💬 ${clean.slice(0, 52)}`, "idle");
           done();
           return;
         }
@@ -1143,193 +1165,203 @@ create table if not exists public.projects (
     const stageEl = document.getElementById("mrJokerHumanStage");
     const stageW = stageEl?.offsetWidth || 244;
     const maxL = Math.max(24, window.innerWidth - sidebarGuard - stageW);
-    if (type === "move_joker") {
-      const positions = [
-        [20, 18],
-        [Math.max(24, Math.floor(maxL * 0.5)), 22],
-        [maxL, 22],
-        [20, Math.max(40, window.innerHeight - 260)],
-      ];
-      const pick = target === "left" ? positions[0] : target === "right" ? positions[2] : positions[Math.floor(Math.random() * positions.length)];
-      moveJokerToPosition(pick[0], pick[1]);
-      await speakSingleEgyptianVoice(fallbackReply);
-      return true;
-    }
-    if (type === "switch_tab") {
-      if (isCrmPage && typeof window.switchTab === "function") {
-        const tab = target || "overview";
-        if (document.getElementById(`tab-${tab}`)) {
-          window.switchTab(tab);
-          if (tab === "intelligence") window.MrJokerLiveEngine?.renderMarketIntelligence?.();
-          await speakSingleEgyptianVoice(fallbackReply || explainTabInDetail(tab));
+      // تشغيل الصوت المصري بالتوازي (غير معطّل) حتى يظهر النص ويتنفذ الأمر فوراً بدون انتظار الصوت
+      const speakAsync = (msg) => {
+        if (!msg) return;
+        speakSingleEgyptianVoice(msg).catch(() => {});
+      };
+      if (fallbackReply) {
+        pushJokerChat("model", fallbackReply);
+        setStatusPill(`💬 ${String(fallbackReply).slice(0, 54)}`, "idle");
+      }
+
+      if (type === "move_joker") {
+        const positions = [
+          [20, 18],
+          [Math.max(24, Math.floor(maxL * 0.5)), 22],
+          [maxL, 22],
+          [20, Math.max(40, window.innerHeight - 260)],
+        ];
+        const pick = target === "left" ? positions[0] : target === "right" ? positions[2] : positions[Math.floor(Math.random() * positions.length)];
+        moveJokerToPosition(pick[0], pick[1]);
+        speakAsync(fallbackReply);
+        return true;
+      }
+      if (type === "switch_tab") {
+        if (isCrmPage && typeof window.switchTab === "function") {
+          const tab = target || "overview";
+          if (document.getElementById(`tab-${tab}`)) {
+            window.switchTab(tab);
+            if (tab === "intelligence") window.MrJokerLiveEngine?.renderMarketIntelligence?.();
+            speakAsync(fallbackReply || explainTabInDetail(tab));
+            return true;
+          }
+        } else {
+          speakAsync("الأقسام دي موجودة داخل لوحة تحكم الـ سي آر إم، افتح صفحة الـ سي آر إم وهنقلّك ليها فوراً!");
           return true;
         }
-      } else {
-        await speakSingleEgyptianVoice("الأقسام دي موجودة داخل لوحة تحكم الـ سي آر إم، افتح صفحة الـ سي آر إم وهنقلّك ليها فوراً!");
+      }
+      if (type === "click_button") {
+        const map = {
+          add_lead: "[onclick*='openAddLeadModal']",
+          add_project: "[onclick*='openAddProjectModal']",
+          add_ticket: "[onclick*='openAddTicketModal']",
+          refresh: "[onclick*='refreshAll']",
+          add_member: "[onclick*='openAddMemberModal']",
+        };
+        const sel = map[target];
+        const btn = sel ? document.querySelector(sel) : null;
+        if (btn) {
+          highlightAndFocusElement(btn);
+          setTimeout(() => btn.click(), 350);
+          speakAsync(fallbackReply);
+          return true;
+        }
+      }
+      if (type === "inspect_url") {
+        const rawU = target || String(action?.prompt || "").trim();
+        const u = rawU.startsWith("/") ? `${SITE_ORIGIN}${rawU}` : rawU || `${SITE_ORIGIN}/`;
+        inspectExternalLandingPage(u).catch(() => {});
         return true;
       }
-    }
-    if (type === "click_button") {
-      const map = {
-        add_lead: "[onclick*='openAddLeadModal']",
-        add_project: "[onclick*='openAddProjectModal']",
-        add_ticket: "[onclick*='openAddTicketModal']",
-        refresh: "[onclick*='refreshAll']",
-        add_member: "[onclick*='openAddMemberModal']",
-      };
-      const sel = map[target];
-      const btn = sel ? document.querySelector(sel) : null;
-      if (btn) {
-        highlightAndFocusElement(btn);
-        setTimeout(() => btn.click(), 450);
-        await speakSingleEgyptianVoice(fallbackReply);
+      if (type === "build_project") {
+        if (fallbackReply) speakAsync(fallbackReply);
+        runLiveEngineerBuild(action.prompt || target || "موقع ونظام CRM متكامل", undefined, {
+          industry: action.industry || "",
+          clientName: action.clientName || "",
+        }).catch(() => {});
         return true;
       }
-    }
-    if (type === "inspect_url") {
-      const rawU = target || String(action?.prompt || "").trim();
-      const u = rawU.startsWith("/") ? `${SITE_ORIGIN}${rawU}` : rawU || `${SITE_ORIGIN}/`;
-      await inspectExternalLandingPage(u);
-      return true;
-    }
-    if (type === "build_project") {
-      await runLiveEngineerBuild(action.prompt || target || "موقع ونظام CRM متكامل", undefined, {
-        industry: action.industry || "",
-        clientName: action.clientName || "",
-      });
-      return true;
-    }
-    if (type === "run_monitor") {
-      await runLiveSystemMonitor();
-      return true;
-    }
-    if (type === "create_meeting") {
-      await startInteractiveMeetingSession();
-      return true;
-    }
-    if (type === "show_board") {
-      const overlay = ensureMeetingOverlayDOM();
-      overlay.classList.add("open");
-      const extLink = document.getElementById("jokerMeetExternalLink");
-      if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
-        extLink.href = `https://meet.jit.si/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-      }
-      const targetTab = ["errors", "formulas", "projects", "design"].includes(target) ? target : "formulas";
-      overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
-      await loadMeetingDashboardData();
-      renderMeetingTab(targetTab);
-      await speakSingleEgyptianVoice(fallbackReply || "عرضتها لك قدامك على الداشبورد التفاعلي حالاً يا بشمهندس محمود، إيه رأيك فيها؟");
-      return true;
-    }
-    if (type === "generate_pdf") {
-      await generatePdfReport();
-      return true;
-    }
-    if (type === "explain_dashboard") {
-      await explainMyDashboard();
-      return true;
-    }
-    if (type === "save_memory") {
-      const rule = action.prompt || target || "";
-      if (rule) addTrainingNote(rule);
-      await speakSingleEgyptianVoice(fallbackReply || `حفظت التوجيه ده في ذاكرتي يا هندسة وهلتزم بيه دايماً.`);
-      return true;
-    }
-    if (type === "change_voice") {
-      const preset = ["executive", "advisor", "friendly", "senior", "fast"].includes(target) ? target : "executive";
-      setVoiceSettings(preset, null);
-      await speakSingleEgyptianVoice(fallbackReply || `غيرت نبرة صوتي المصري دلوقتي يا هندسة، إيه رأيك في النبرة الجديدة دي؟`);
-      return true;
-    }
-    if (type === "toggle_public_client") {
-      setPublicClientAccess(target !== "hide");
-      return true;
-    }
-    if (type === "send_whatsapp") {
-      const rawPhone = String(action.phone || target || action.prompt || "");
-      const m = rawPhone.match(/(01[0125]\d{8}|\+?\d{10,14})/);
-      if (m) {
-        let digits = m[1].replace(/[^\d]/g, "");
-        if (digits.startsWith("01") && digits.length === 11) digits = "2" + digits;
-        const waMsg = action.prompt && action.prompt.length > 8
-          ? action.prompt
-          : "أهلاً بحضرتك يا فندم! معاك منظومة المهندس محمود قطب، جاهزين نبدأ تنفيذ مشروعك فوراً.";
-        window.open(`https://wa.me/${digits}?text=${encodeURIComponent(waMsg)}`, "_blank", "noopener");
-        await speakSingleEgyptianVoice(fallbackReply || "فتحتلك محادثة الواتساب مع العميل حالاً يا هندسة!");
+      if (type === "run_monitor") {
+        runLiveSystemMonitor().catch(() => {});
         return true;
       }
-    }
-    if (type === "create_ticket") {
-      const prompt = String(action.prompt || target || "");
-      const phoneM = String(action.phone || prompt).match(/(01[0125]\d{8}|\+?\d{10,14})/);
-      const clientName = String(action.clientName || "").trim() || "عميل دعم فني";
-      const subject = String(action.projectName || prompt || "طلب دعم فني جديد").slice(0, 120);
-      const tRes = await crmRestCall("support_tickets", "POST", {
-        client_name: clientName,
-        client_whatsapp: phoneM ? phoneM[1] : "",
-        subject,
-        priority: "high",
-        status: "open",
-        assigned_to: "مستر جوكر",
-        notes: prompt,
-      });
-      if (tRes.ok) {
-        if (typeof window.refreshAll === "function") await window.refreshAll();
-        if (isCrmPage && typeof window.switchTab === "function") window.switchTab("support");
-        await speakSingleEgyptianVoice(fallbackReply || `فتحت تذكرة دعم للعميل ${clientName} وسجلتها في قسم خدمة العملاء يا هندسة!`);
-      } else {
-        await speakSingleEgyptianVoice("حصلت مشكلة في تسجيل التذكرة في قاعدة البيانات — اتأكد إنك مسجّل دخول في الـ سي آر إم يا هندسة.");
+      if (type === "create_meeting") {
+        startInteractiveMeetingSession().catch(() => {});
+        return true;
       }
-      return true;
-    }
-    if (type === "create_client" || type === "create_project") {
-      const prompt = String(action.prompt || target || "");
-      const phoneM = String(action.phone || prompt).match(/(01[0125]\d{8}|\+?\d{10,14})/);
-      const nameMatch = prompt.match(/العميل\s+([^\s]+(?:\s+[^\s]+)?)/i) || prompt.match(/([^\s]+(?:\s+[^\s]+)?)\s+عايز/i);
-      const projectMatch = prompt.match(/مشروع\s+([^\n]+)/i) || prompt.match(/يبدأ\s+([^\n]+)/i);
-      const clientName = String(action.clientName || "").trim() || (nameMatch ? nameMatch[1].replace(/(عايز|يبدأ|في|مشروع)/gi, "").trim() || "عميل جديد" : "عميل جديد");
-      const projectName = String(action.projectName || "").trim() || (projectMatch ? projectMatch[1].trim() : (prompt.slice(0, 70) || "مشروع جديد"));
-      const phone = phoneM ? phoneM[1] : "غير محدد";
-      try {
-        const lRes = await crmRestCall("leads", "POST", {
-          full_name: clientName,
-          whatsapp_number: phone,
-          service_type: String(action.industry || "مشروع مخصص"),
-          project_description: projectName,
-          مشروع_وصف: projectName,
-          deal_value: Number(action.dealValue || 0) || 0,
-          assigned_to: "مستر جوكر",
-          status: type === "create_project" ? "won" : "new",
-          source: "voice_command",
-        });
-        const pRes = await crmRestCall("projects", "POST", {
-          project_name: projectName.slice(0, 80),
+      if (type === "show_board") {
+        const overlay = ensureMeetingOverlayDOM();
+        overlay.classList.add("open");
+        const extLink = document.getElementById("jokerMeetExternalLink");
+        if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
+          extLink.href = `https://meet.jit.si/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+        }
+        const targetTab = ["errors", "formulas", "projects", "design"].includes(target) ? target : "formulas";
+        overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
+        loadMeetingDashboardData().then(() => renderMeetingTab(targetTab)).catch(() => {});
+        speakAsync(fallbackReply || "عرضتها لك قدامك على الداشبورد التفاعلي حالاً يا بشمهندس محمود، إيه رأيك فيها؟");
+        return true;
+      }
+      if (type === "generate_pdf") {
+        generatePdfReport().catch(() => {});
+        return true;
+      }
+      if (type === "explain_dashboard") {
+        explainMyDashboard().catch(() => {});
+        return true;
+      }
+      if (type === "save_memory") {
+        const rule = action.prompt || target || "";
+        if (rule) addTrainingNote(rule);
+        speakAsync(fallbackReply || `حفظت التوجيه ده في ذاكرتي يا هندسة وهلتزم بيه دايماً.`);
+        return true;
+      }
+      if (type === "change_voice") {
+        const preset = ["executive", "advisor", "friendly", "senior", "fast"].includes(target) ? target : "executive";
+        setVoiceSettings(preset, null);
+        speakAsync(fallbackReply || `غيرت نبرة صوتي المصري دلوقتي يا هندسة، إيه رأيك في النبرة الجديدة دي؟`);
+        return true;
+      }
+      if (type === "toggle_public_client") {
+        setPublicClientAccess(target !== "hide");
+        return true;
+      }
+      if (type === "send_whatsapp") {
+        const rawPhone = String(action.phone || target || action.prompt || "");
+        const m = rawPhone.match(/(01[0125]\d{8}|\+?\d{10,14})/);
+        if (m) {
+          let digits = m[1].replace(/[^\d]/g, "");
+          if (digits.startsWith("01") && digits.length === 11) digits = "2" + digits;
+          const waMsg = action.prompt && action.prompt.length > 8
+            ? action.prompt
+            : "أهلاً بحضرتك يا فندم! معاك منظومة المهندس محمود قطب، جاهزين نبدأ تنفيذ مشروعك فوراً.";
+          window.open(`https://wa.me/${digits}?text=${encodeURIComponent(waMsg)}`, "_blank", "noopener");
+          speakAsync(fallbackReply || "فتحتلك محادثة الواتساب مع العميل حالاً يا هندسة!");
+          return true;
+        }
+      }
+      if (type === "create_ticket") {
+        const prompt = String(action.prompt || target || "");
+        const phoneM = String(action.phone || prompt).match(/(01[0125]\d{8}|\+?\d{10,14})/);
+        const clientName = String(action.clientName || "").trim() || "عميل دعم فني";
+        const subject = String(action.projectName || prompt || "طلب دعم فني جديد").slice(0, 120);
+        const tRes = await crmRestCall("support_tickets", "POST", {
           client_name: clientName,
           client_whatsapp: phoneM ? phoneM[1] : "",
-          service_type: String(action.industry || "مشروع مخصص"),
+          subject,
+          priority: "high",
+          status: "open",
           assigned_to: "مستر جوكر",
-          stage: "in_progress",
-          progress: 15,
           notes: prompt,
         });
-        if (lRes.ok || pRes.ok) {
-          if (typeof window.refreshAll === "function") await window.refreshAll();
-          if (isCrmPage && typeof window.switchTab === "function") window.switchTab(type === "create_project" ? "operations" : "sales");
-          await speakSingleEgyptianVoice(fallbackReply || `سجلت العميل ${clientName} وفتحت له مشروع ${projectName} وظهرت البيانات قدامك يا هندسة!`);
+        if (tRes.ok) {
+          if (typeof window.refreshAll === "function") window.refreshAll().catch(() => {});
+          if (isCrmPage && typeof window.switchTab === "function") window.switchTab("support");
+          speakAsync(fallbackReply || `فتحت تذكرة دعم للعميل ${clientName} وسجلتها في قسم خدمة العملاء يا هندسة!`);
         } else {
-          await speakSingleEgyptianVoice("تعذر الحفظ في قاعدة البيانات حالياً — اتأكد إنك مسجّل دخول في لوحة الـ سي آر إم وجرب تاني.");
+          speakAsync("حصلت مشكلة في تسجيل التذكرة في قاعدة البيانات — اتأكد إنك مسجّل دخول في الـ سي آر إم يا هندسة.");
         }
-      } catch (_) {
-        await speakSingleEgyptianVoice(`فاهم يا هندسة: العميل ${clientName} بمشروع ${projectName}، لكن حصل خطأ اتصال وأنا بسجّل في القاعدة.`);
+        return true;
       }
-      return true;
+      if (type === "create_client" || type === "create_project") {
+        const prompt = String(action.prompt || target || "");
+        const phoneM = String(action.phone || prompt).match(/(01[0125]\d{8}|\+?\d{10,14})/);
+        const nameMatch = prompt.match(/العميل\s+([^\s]+(?:\s+[^\s]+)?)/i) || prompt.match(/([^\s]+(?:\s+[^\s]+)?)\s+عايز/i);
+        const projectMatch = prompt.match(/مشروع\s+([^\n]+)/i) || prompt.match(/يبدأ\s+([^\n]+)/i);
+        const clientName = String(action.clientName || "").trim() || (nameMatch ? nameMatch[1].replace(/(عايز|يبدأ|في|مشروع)/gi, "").trim() || "عميل جديد" : "عميل جديد");
+        const projectName = String(action.projectName || "").trim() || (projectMatch ? projectMatch[1].trim() : (prompt.slice(0, 70) || "مشروع جديد"));
+        const phone = phoneM ? phoneM[1] : "غير محدد";
+        try {
+          const lRes = await crmRestCall("leads", "POST", {
+            full_name: clientName,
+            whatsapp_number: phone,
+            service_type: String(action.industry || "مشروع مخصص"),
+            project_description: projectName,
+            مشروع_وصف: projectName,
+            deal_value: Number(action.dealValue || 0) || 0,
+            assigned_to: "مستر جوكر",
+            status: type === "create_project" ? "won" : "new",
+            source: "voice_command",
+          });
+          const pRes = await crmRestCall("projects", "POST", {
+            project_name: projectName.slice(0, 80),
+            client_name: clientName,
+            client_whatsapp: phoneM ? phoneM[1] : "",
+            service_type: String(action.industry || "مشروع مخصص"),
+            assigned_to: "مستر جوكر",
+            stage: "in_progress",
+            progress: 15,
+            notes: prompt,
+          });
+          if (lRes.ok || pRes.ok) {
+            if (typeof window.refreshAll === "function") window.refreshAll().catch(() => {});
+            if (isCrmPage && typeof window.switchTab === "function") window.switchTab(type === "create_project" ? "operations" : "sales");
+            speakAsync(fallbackReply || `سجلت العميل ${clientName} وفتحت له مشروع ${projectName} وظهرت البيانات قدامك يا هندسة!`);
+          } else {
+            speakAsync("تعذر الحفظ في قاعدة البيانات حالياً — اتأكد إنك مسجّل دخول في لوحة الـ سي آر إم وجرب تاني.");
+          }
+        } catch (_) {
+          speakAsync(`فاهم يا هندسة: العميل ${clientName} بمشروع ${projectName}، لكن حصل خطأ اتصال وأنا بسجّل في القاعدة.`);
+        }
+        return true;
+      }
+      if (fallbackReply) {
+        speakAsync(fallbackReply);
+        return true;
+      }
+      return false;
     }
-    if (fallbackReply) {
-      await speakSingleEgyptianVoice(fallbackReply);
-      return true;
-    }
-    return false;
-  }
 
   async function handleBrainTurn(userText) {
     const t = String(userText || "").trim();
@@ -1338,6 +1370,12 @@ create table if not exists public.projects (
     isProcessingTurn = true;
     voiceState = "THINKING";
     clearTimeout(micRestartTimer);
+    if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+      try {
+        activeMediaRecorder.__cancelSilent && activeMediaRecorder.__cancelSilent();
+        activeMediaRecorder.stop();
+      } catch (_) { }
+    }
     if (speechRec && isMicListening) {
       isMicListening = false;
       try { speechRec.stop(); } catch (_) { }
@@ -1345,12 +1383,26 @@ create table if not exists public.projects (
     setStatusPill(`👂 سمعتك: ${t.slice(0, 44)}`, "thinking");
     updateCharacterVisualState();
 
+    // حارس مهلة صارمة 13 ثانية يضمن استحالة تعليق حالة "بيفكر وبجهز الرد..." أبداً
+    const thinkingWatchdog = setTimeout(() => {
+      if (isProcessingTurn) {
+        isProcessingTurn = false;
+        if (!isJokerSpeaking) {
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          setStatusPill("🎙️ جاهز معاك — اتكلم تاني يا هندسة", "idle");
+          scheduleMicRestart(450);
+        }
+      }
+    }, 13000);
+
     const finishTurn = () => {
+      clearTimeout(thinkingWatchdog);
       isProcessingTurn = false;
       if (!isJokerSpeaking) {
         voiceState = "IDLE";
         updateCharacterVisualState();
-        scheduleMicRestart(380);
+        scheduleMicRestart(420);
       }
     };
 
@@ -1363,25 +1415,37 @@ create table if not exists public.projects (
       // لو المهندس محمود بعت لينك Zoom / Google Meet / Jitsi مباشر ندخل معاه فوراً
       const directMeetMatch = t.match(/https?:\/\/(?:[\w-]+\.)?(?:zoom\.us|meet\.google\.com|meet\.jit\.si|teams\.microsoft\.com)[^\s]*/i);
       if (directMeetMatch) {
-        await startInteractiveMeetingSession(directMeetMatch[0]);
+        isProcessingTurn = false;
+        startInteractiveMeetingSession(directMeetMatch[0]).catch(() => {});
         return;
       }
 
-      // 0.0) سؤال العقل المركزي (100% Free Tier Gemini 3.8 Flash + 3.5 Flash-Lite + ذاكرة التطوير الذاتي)
+      // 0.0) سؤال العقل المركزي بمهلة صارمة 12 ثانية (AbortController) + تنفيذ فوري بدون انتظار تحميل الصوت
       try {
-        const brainRes = await fetch(`${API_BASE}/api/joker-brain`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: t,
-            screenContext: screen,
-            history: priorHistory,
-            trainingNotes: getTrainingNotes(),
-          }),
-        });
+        const brainRes = await fetchWithTimeout(
+          `${API_BASE}/api/joker-brain`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: t,
+              screenContext: screen,
+              history: priorHistory,
+              trainingNotes: getTrainingNotes(),
+            }),
+          },
+          12000
+        );
         if (brainRes.ok) {
           const brainData = await brainRes.json();
           if (brainData.ok && brainData.reply) {
+            // إنهاء حالة التفكير فوراً بمجرد وصول رد العقل قبل تشغيل الصوت!
+            clearTimeout(thinkingWatchdog);
+            isProcessingTurn = false;
+            if (!isJokerSpeaking) {
+              voiceState = "IDLE";
+              updateCharacterVisualState();
+            }
             const handled = await executeBrainAction(brainData.action, brainData.reply);
             if (handled) return;
           }
@@ -2505,26 +2569,34 @@ create table if not exists public.projects (
 
         try {
           const audioBase64 = await blobToBase64(blob);
-          const sttRes = await fetch(`${API_BASE}/api/joker-stt`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ audioBase64, mimeType: finalMime }),
-          });
+          const sttRes = await fetchWithTimeout(
+            `${API_BASE}/api/joker-stt`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ audioBase64, mimeType: finalMime }),
+            },
+            12000
+          );
           const sttData = await sttRes.json().catch(() => ({}));
           const transcript = String(sttData?.text || "").trim();
           isProcessingTurn = false;
           if (transcript) {
+            setStatusPill(`👂 سمعتك: ${transcript.slice(0, 48)}`, "thinking");
             await handleBrainTurn(transcript);
           } else {
             voiceState = "IDLE";
+            updateCharacterVisualState();
             setStatusPill("🎙️ سامعك — اتكلم في أي وقت", "idle");
             if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(650);
           }
         } catch (_) {
-          isProcessingTurn = false;
           voiceState = "IDLE";
+          updateCharacterVisualState();
           setStatusPill("🎙️ تعذر قراءة الصوت — جاري إعادة الاستماع", "idle");
           if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(1200);
+        } finally {
+          isProcessingTurn = false;
         }
       };
 
@@ -2547,17 +2619,17 @@ create table if not exists public.projects (
               sumSq += v * v;
             }
             const rms = Math.sqrt(sumSq / td.length);
-            if (rms > 0.018) {
+            if (rms > 0.016) {
               heardSpeech = true;
               silenceMs = 0;
-              setStatusPill("🎙️ سامعك بتتكلم... (كمل كلامك)", "listening");
+              setStatusPill("🎙️ سامعك بتتكلم... (800ms صمت للإرسال)", "listening");
             } else if (heardSpeech) {
-              silenceMs += 150;
-              if (silenceMs >= 1450) {
+              silenceMs += 100;
+              if (silenceMs >= 800) {
                 try { activeMediaRecorder.stop(); } catch (_) { }
               }
             }
-          }, 150);
+          }, 100);
         }
       } catch (_) { }
 
