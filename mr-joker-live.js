@@ -2375,7 +2375,183 @@ create table if not exists public.projects (
     await presentMeetingReportAloud();
   }
 
+  // محرك استماع شامل: في Electron أو عند فشل Web Speech يستخدم MediaRecorder + /api/joker-stt (Gemini Free Tier)
+  let useGeminiSttMic = Boolean(window.MR_JOKER_DESKTOP?.isDesktop) || /Electron/i.test(navigator.userAgent || "");
+  let activeMediaRecorder = null;
+  let activeMicStream = null;
+  let activeVadTimer = null;
+  let activeMaxRecTimer = null;
+  let activeVadAudioCtx = null;
+
+  function cleanupMediaRecorderResources() {
+    clearInterval(activeVadTimer);
+    clearTimeout(activeMaxRecTimer);
+    activeVadTimer = null;
+    activeMaxRecTimer = null;
+    if (activeVadAudioCtx) {
+      try { activeVadAudioCtx.close(); } catch (_) { }
+      activeVadAudioCtx = null;
+    }
+    if (activeMicStream) {
+      try { activeMicStream.getTracks().forEach((tr) => tr.stop()); } catch (_) { }
+      activeMicStream = null;
+    }
+    activeMediaRecorder = null;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || "");
+        const idx = res.indexOf(",");
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function startGeminiSttRecording(keepLive = false) {
+    if (keepLive) isLiveConversation = true;
+    clearTimeout(micRestartTimer);
+    if (isJokerSpeaking) stopAllJokerAudio();
+    if (isProcessingTurn || isMicListening) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      const drawer = document.getElementById("jokerCommDrawer");
+      if (drawer) {
+        drawer.classList.add("open");
+        renderCommDrawer();
+        document.getElementById("jokerCommInput")?.focus();
+      }
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      activeMicStream = stream;
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      activeMediaRecorder = recorder;
+
+      const chunks = [];
+      let heardSpeech = false;
+      let silenceMs = 0;
+      let stoppedByCancel = false;
+      recorder.__cancelSilent = () => { stoppedByCancel = true; };
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        const finalMime = recorder.mimeType || mimeType || "audio/webm";
+        cleanupMediaRecorderResources();
+        isMicListening = false;
+        if (stoppedByCancel) {
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          return;
+        }
+        const blob = new Blob(chunks, { type: finalMime });
+        if (blob.size < 900) {
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(700);
+          return;
+        }
+
+        isProcessingTurn = true;
+        voiceState = "THINKING";
+        setStatusPill("🎧 جاري فهم كلامك...", "thinking");
+        updateCharacterVisualState();
+
+        try {
+          const audioBase64 = await blobToBase64(blob);
+          const sttRes = await fetch(`${API_BASE}/api/joker-stt`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ audioBase64, mimeType: finalMime }),
+          });
+          const sttData = await sttRes.json().catch(() => ({}));
+          const transcript = String(sttData?.text || "").trim();
+          isProcessingTurn = false;
+          if (transcript) {
+            await handleBrainTurn(transcript);
+          } else {
+            voiceState = "IDLE";
+            setStatusPill("🎙️ لم أسمع كلاماً — اضغط وتحدث", "idle");
+            if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(900);
+          }
+        } catch (_) {
+          isProcessingTurn = false;
+          voiceState = "IDLE";
+          setStatusPill("🎙️ تعذر قراءة الصوت — جرّب تاني", "idle");
+        }
+      };
+
+      // كشف ذكي للصوت والصمت (VAD) لإرسال كلامك تلقائياً بعد 1.5 ثانية صمت
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          activeVadAudioCtx = new AC();
+          const src = activeVadAudioCtx.createMediaStreamSource(stream);
+          const vadAnalyser = activeVadAudioCtx.createAnalyser();
+          vadAnalyser.fftSize = 512;
+          src.connect(vadAnalyser);
+          const td = new Uint8Array(vadAnalyser.fftSize);
+          activeVadTimer = setInterval(() => {
+            if (!activeMediaRecorder || activeMediaRecorder.state !== "recording") return;
+            vadAnalyser.getByteTimeDomainData(td);
+            let sumSq = 0;
+            for (let i = 0; i < td.length; i++) {
+              const v = (td[i] - 128) / 128;
+              sumSq += v * v;
+            }
+            const rms = Math.sqrt(sumSq / td.length);
+            if (rms > 0.018) {
+              heardSpeech = true;
+              silenceMs = 0;
+              setStatusPill("🎙️ سامعك بتتكلم... (كمل كلامك)", "listening");
+            } else if (heardSpeech) {
+              silenceMs += 150;
+              if (silenceMs >= 1450) {
+                try { activeMediaRecorder.stop(); } catch (_) { }
+              }
+            }
+          }, 150);
+        }
+      } catch (_) { }
+
+      recorder.start(250);
+      isMicListening = true;
+      voiceState = "LISTENING";
+      updateCharacterVisualState();
+      setStatusPill("🎙️ بسمعك دلوقتي... اتكلم (اضغط تاني للإرسال)", "listening");
+
+      activeMaxRecTimer = setTimeout(() => {
+        if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+          try { activeMediaRecorder.stop(); } catch (_) { }
+        }
+      }, 12000);
+    } catch (_) {
+      cleanupMediaRecorderResources();
+      isMicListening = false;
+      isLiveConversation = false;
+      voiceState = "IDLE";
+      updateCharacterVisualState();
+      setStatusPill("⚠️ اسمح للمايكروفون من إعدادات ويندوز", "idle");
+      speakSingleEgyptianVoice("اتأكد إن المايكروفون متوصل ومسموح له في ويندوز يا هندسة عشان أسمعك فوراً.");
+    }
+  }
+
   function ensureSpeechRecognition() {
+    if (useGeminiSttMic) return null;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return null;
     if (speechRec) return speechRec;
@@ -2412,7 +2588,14 @@ create table if not exists public.projects (
     rec.onerror = (ev) => {
       isMicListening = false;
       const errCode = ev?.error || "";
-      if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+      // لو المتصفح أو Electron رفض Web Speech بخطأ network نتحول تلقائياً لمحرك Gemini STT المجاني!
+      if (errCode === "network" || errCode === "service-not-allowed") {
+        useGeminiSttMic = true;
+        speechRec = null;
+        startGeminiSttRecording(isLiveConversation);
+        return;
+      }
+      if (errCode === "not-allowed") {
         isLiveConversation = false;
         voiceState = "IDLE";
         updateCharacterVisualState();
@@ -2423,7 +2606,7 @@ create table if not exists public.projects (
         voiceState = "IDLE";
         updateCharacterVisualState();
         if (isLiveConversation && !isVoiceMuted) {
-          scheduleMicRestart(errCode === "network" ? 1200 : 420);
+          scheduleMicRestart(450);
         }
       }
     };
@@ -2446,10 +2629,14 @@ create table if not exists public.projects (
   function startVoiceListening(keepLive = false) {
     if (keepLive) isLiveConversation = true;
     clearTimeout(micRestartTimer);
+    if (useGeminiSttMic) {
+      startGeminiSttRecording(keepLive);
+      return;
+    }
     const rec = ensureSpeechRecognition();
     if (!rec) {
-      const typed = window.prompt("المتصفح لا يدعم المايك، اكتب أمرك لمستر جوكر:");
-      if (typed && typed.trim()) handleBrainTurn(typed.trim());
+      useGeminiSttMic = true;
+      startGeminiSttRecording(keepLive);
       return;
     }
     if (isJokerSpeaking) stopAllJokerAudio();
@@ -2460,7 +2647,6 @@ create table if not exists public.projects (
       voiceState = "LISTENING";
       updateCharacterVisualState();
     } catch (_) {
-      // لو الـ rec كان في حالة إنهاء سابقة، نحاول إعادة تشغيله بعد 350ms
       isMicListening = false;
       if (isLiveConversation && !isVoiceMuted) {
         scheduleMicRestart(450);
@@ -2468,11 +2654,27 @@ create table if not exists public.projects (
     }
   }
 
+  function finishOrStopMicClick() {
+    // لو بيسجل عبر MediaRecorder (Electron) وضغط المستخدم تاني -> أرسل التسجيل فوراً بدل إلغائه!
+    if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+      try { activeMediaRecorder.stop(); } catch (_) { }
+      return;
+    }
+    stopVoiceListening();
+  }
+
   function stopVoiceListening() {
     clearTimeout(micRestartTimer);
     isMicListening = false;
     isLiveConversation = false;
     if (!isJokerSpeaking && !isProcessingTurn) voiceState = "IDLE";
+    if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+      try {
+        activeMediaRecorder.__cancelSilent && activeMediaRecorder.__cancelSilent();
+        activeMediaRecorder.stop();
+      } catch (_) { }
+    }
+    cleanupMediaRecorderResources();
     if (speechRec) {
       try { speechRec.stop(); } catch (_) { }
     }
@@ -2550,7 +2752,7 @@ create table if not exists public.projects (
         try { wrap.releasePointerCapture(e.pointerId); } catch (_) { }
         if (!moved) {
           if (isMicListening || isLiveConversation) {
-            stopVoiceListening();
+            finishOrStopMicClick();
           } else {
             isVoiceMuted = false;
             startVoiceListening(true);
@@ -2564,7 +2766,7 @@ create table if not exists public.projects (
     if (micBtn) {
       micBtn.addEventListener("click", () => {
         if (isMicListening || isLiveConversation) {
-          stopVoiceListening();
+          finishOrStopMicClick();
         } else {
           isVoiceMuted = false;
           startVoiceListening(true);
@@ -2755,6 +2957,8 @@ create table if not exists public.projects (
     stage.className = "joker-human-stage";
 
     stage.innerHTML = `
+      <div class="joker-live-pill" id="jokerLivePill" style="margin-top:0;margin-bottom:8px;"></div>
+
       <div class="joker-character-wrap" id="jokerCharacterWrap" title="اضغط للتحدث أو اسحب للتحريك">
         <div class="joker-spin-ring"></div>
         <div class="joker-status-badge" id="jokerStatusBadge"></div>
@@ -2788,8 +2992,6 @@ create table if not exists public.projects (
         <button type="button" class="joker-icon-btn" id="jokerWalkBtn" title="تحرك على الشاشة">🚶</button>
         <button type="button" class="joker-icon-btn" id="jokerMuteBtn" title="تشغيل / كتم الصوت">🔊</button>
       </div>
-
-      <div class="joker-live-pill" id="jokerLivePill"></div>
 
       <div class="joker-blueprint-toast" id="jokerBlueprintToast" style="display:none;">
         <button type="button" class="joker-bp-btn" id="jokerDlHtmlBtn" title="تحميل التصميم">⬇️ HTML</button>
