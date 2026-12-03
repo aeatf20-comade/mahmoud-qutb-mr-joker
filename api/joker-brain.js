@@ -376,7 +376,7 @@ function localSmartFallback(message, screenContext) {
   if (/(اشرح|ملخص|وريني|حالة|overview).*(داشبورد|لوحة|النظام|اليوم|الكل)/i.test(t)) {
     return { reply: `بشرحلك حالة الشغل والداشبورد حالاً ${honorific}.`, action: { type: "explain_dashboard", target: "" } };
   }
-  if (/(ميتينج|اجتماع|meeting|زوم|zoom|جلسة)/i.test(t)) {
+  if (/(ميتينج|ميتنج|ميتينك|اجتماع|meeting|زوم|zoom|جلسة)/i.test(t)) {
     return { reply: `بفتحلك قاعة الاجتماع التفاعلية دلوقتي وهعرضلك التقرير الكامل قدامك ${honorific}.`, action: { type: "create_meeting", target: "" } };
   }
   if (/(فحص|check|راقب|apis|اعطال|أعطال|عطل|health|monitor|اختبر النظام|فحص النظام|فحص السيستم)/i.test(t)) {
@@ -478,18 +478,18 @@ export default async function handler(req, res) {
       ) || message.length > 110;
 
     // جميع الموديلات التالية مجانية 100% على Gemini Developer API Free Tier
-    // نبدأ بأسرع موديل (gemini-3.5-flash-lite) مع thinkingLevel: minimal لضمان الرد في 1-3 ثواني بدون أي تعليق
+    // نبدأ بأسرع موديل (gemini-3.5-flash-lite) بمهلة صارمة 11 ثانية لضمان الرد الفوري بدون تعليق
     const modelsToTry = isComplexOrMath
       ? ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
       : ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
 
-    const overallDeadline = Date.now() + 13500;
+    const overallDeadline = Date.now() + 11500;
     let lastStatus = 500;
     for (const modelName of modelsToTry) {
       const remainingMs = overallDeadline - Date.now();
       if (remainingMs < 1500) break;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.min(7500, remainingMs));
+      const timer = setTimeout(() => controller.abort(), Math.min(7000, remainingMs));
       try {
         const geminiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -503,7 +503,6 @@ export default async function handler(req, res) {
                 temperature: isComplexOrMath ? 0.45 : 0.72,
                 maxOutputTokens: 700,
                 responseMimeType: "application/json",
-                thinkingConfig: { thinkingLevel: "minimal" },
               },
             }),
             signal: controller.signal,

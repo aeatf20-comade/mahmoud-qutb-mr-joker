@@ -552,7 +552,7 @@
       const safetyTimer = setTimeout(done, 25000);
 
       try {
-        // استدعاء POST /api/joker-voice بمهلة صارمة 12 ثانية (AbortController) — لو فشل الصوت يكمل النص والتنفيذ طبيعي
+        // استدعاء POST /api/joker-voice بمهلة 16 ثانية بالتوازي (غير معطّل للشاشة)
         const voiceRes = await fetchWithTimeout(
           `${API_BASE}/api/joker-voice`,
           {
@@ -564,7 +564,7 @@
               style: getVoiceStyle(),
             }),
           },
-          12000
+          16000
         );
         if (!voiceRes.ok || myTurnId !== speechTurnCounter) {
           clearTimeout(safetyTimer);
