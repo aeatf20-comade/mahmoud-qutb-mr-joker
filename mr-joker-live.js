@@ -1217,6 +1217,11 @@ create table if not exists public.projects (
         speakAsync(fallbackReply);
         return true;
       }
+      if (type === "open_self_patch") {
+        openSelfPatchModal();
+        await speakSingleEgyptianVoice(fallbackReply || "فتحتلك نافذة إضافة المعادلات والتعديل الذاتي قدامك يا هندسة، اكتب أو الصق اللي عايزه واضغط نفّذ وعدّل نفسك.");
+        return true;
+      }
       if (type === "switch_tab") {
         if (isCrmPage && typeof window.switchTab === "function") {
           const tab = target || "overview";
@@ -1417,6 +1422,10 @@ create table if not exists public.projects (
     }
     if (/(نزّل التقرير|نزل التقرير|تقرير pdf|تقرير بي دي اف)/i.test(clean)) {
       await executeBrainAction({ type: "generate_pdf", target: "" }, "بجهّزلك التقرير التنفيذي وهنزله فوراً يا هندسة.");
+      return true;
+    }
+    if (/(افتح محادثة التعديل|محادثة التعديل|عايز أضيف معادلات|عايز اضيف معادلات|أضف معادلات|اضف معادلات|تعديل ذاتي)/i.test(clean)) {
+      await executeBrainAction({ type: "open_self_patch", target: "" }, "فتحتلك نافذة إضافة المعادلات والتعديل الذاتي قدامك يا هندسة، اكتب أو الصق معادلاتك واضغط نفّذ وعدّل نفسك.");
       return true;
     }
     if (/(وريني المعادلات|اعرض المعادلات|حاسبة roi)/i.test(clean)) {
@@ -4130,6 +4139,7 @@ create table if not exists public.projects (
         <button type="button" class="joker-quick-chip" data-joker-chip="اعمل ميتينج واعرض التقرير">🎥 اجتماع لايف</button>
         <button type="button" class="joker-quick-chip" data-joker-chip="وريني المعادلات والحاسبة">📐 حاسبة ROI</button>
         <button type="button" class="joker-quick-chip" data-joker-chip="نزّل التقرير PDF">📄 تقرير PDF</button>
+        <button type="button" class="joker-quick-chip" id="jokerOpenSelfPatchBtn" style="border-color:#22c55e;color:#86efac;background:rgba(34,197,94,0.16);font-weight:900;">🧬 إضافة معادلات / تعديل ذاتي</button>
       </div>
       <div class="joker-comm-messages" id="jokerCommMessages"></div>
       <form class="joker-comm-row" id="jokerCommForm">
@@ -4148,6 +4158,8 @@ create table if not exists public.projects (
 
     document.body.appendChild(stage);
     document.body.appendChild(drawer);
+    const openSpBtn = document.getElementById("jokerOpenSelfPatchBtn");
+    if (openSpBtn) openSpBtn.addEventListener("click", () => openSelfPatchModal());
     bindHumanCharacterEvents();
     renderCommDrawer();
     startHumanAnimationLoop();
@@ -4381,6 +4393,159 @@ create table if not exists public.projects (
     }
   }
 
+  function ensureSelfPatchModalDOM() {
+    let modal = document.getElementById("jokerSelfPatchModal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "jokerSelfPatchModal";
+    modal.style.cssText = "position:fixed;inset:0;z-index:10010;background:rgba(2,6,23,0.86);backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center;padding:18px;direction:rtl;font-family:'Cairo',sans-serif;";
+    modal.innerHTML = `
+      <div style="width:100%;max-width:660px;max-height:92vh;overflow-y:auto;background:linear-gradient(145deg,#091428,#0c1e3a);border:1.5px solid rgba(34,197,94,0.55);border-radius:22px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,0.8),0 0 36px rgba(34,211,238,0.18);color:#f1f5f9;display:grid;gap:13px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:10px;">
+          <div>
+            <strong style="font-size:1.06rem;color:#86efac;display:block;">🧬 إضافة معادلات / تعديل ذاتي — Mr. Joker Brain</strong>
+            <span style="font-size:0.76rem;color:#94a3b8;">🔒 محمي 100%: يعدّل عقل ومعادلات مستر جوكر فقط (ممنوع لمس joker-voice.js أو المايك)</span>
+          </div>
+          <button type="button" id="jokerSelfPatchCloseBtn" style="background:rgba(148,163,184,0.14);border:1px solid rgba(148,163,184,0.3);color:#fff;width:34px;height:34px;border-radius:999px;cursor:pointer;font-size:1rem;font-weight:900;">✕</button>
+        </div>
+
+        <label for="jokerSelfPatchInput" style="font-size:0.86rem;font-weight:800;color:#67e8f9;">✍️ اكتب أو الصق أي معادلات أو برومبت تطوير كتابي لعقل مستر جوكر:</label>
+        <textarea id="jokerSelfPatchInput" rows="6" style="width:100%;padding:12px 14px;border-radius:12px;background:#050b16;color:#f8fafc;border:1px solid rgba(34,211,238,0.38);font-family:inherit;font-size:0.9rem;line-height:1.65;outline:none;resize:vertical;" placeholder="مثال:\nأضف معادلة حساب صافي الربح بعد الإعلانات:\nNet Ad Profit = (Orders × AOV × GrossMargin) - AdSpend\nأو أي قاعدة تطوير لعقل مستر جوكر..."></textarea>
+
+        <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+          <span id="jokerSelfPatchStatusBadge" style="font-size:0.78rem;color:#22d3ee;font-weight:800;">جاهز لتلقي المعادلات أو التعديل</span>
+          <button type="button" id="jokerSelfPatchRunBtn" style="padding:10px 22px;border-radius:12px;border:none;cursor:pointer;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;font-size:0.94rem;box-shadow:0 6px 22px rgba(34,197,94,0.35);">🚀 نفّذ وعدّل نفسك</button>
+        </div>
+
+        <div id="jokerSelfPatchSteps" style="display:grid;gap:7px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.18);font-size:0.8rem;"><span>1. أخذ نسخة احتياطية أمان (.bak + git commit)</span><strong style="color:#fbbf24;">⏳ انتظار</strong></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.18);font-size:0.8rem;"><span>2. دمج المعادلات / التعديل في api/joker-brain.js وقواعده</span><strong style="color:#fbbf24;">⏳ انتظار</strong></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.18);font-size:0.8rem;"><span>3. فحص الكود آلياً (node --check) + Auto-Rollback</span><strong style="color:#fbbf24;">⏳ انتظار</strong></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 11px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.18);font-size:0.8rem;"><span>4. تحديث النفس وحفظ المعادلات والإبلاغ بالصوت المصري</span><strong style="color:#fbbf24;">⏳ انتظار</strong></div>
+        </div>
+
+        <div id="jokerSelfPatchOutput"></div>
+      </div>
+    `;
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.style.display = "none"; });
+    document.body.appendChild(modal);
+
+    document.getElementById("jokerSelfPatchCloseBtn").onclick = () => { modal.style.display = "none"; };
+    document.getElementById("jokerSelfPatchRunBtn").onclick = () => runBrainSelfPatch();
+    return modal;
+  }
+
+  function openSelfPatchModal() {
+    const modal = ensureSelfPatchModalDOM();
+    modal.style.display = "flex";
+    setTimeout(() => document.getElementById("jokerSelfPatchInput")?.focus(), 60);
+  }
+
+  function renderSelfPatchStepsInModal(steps) {
+    const box = document.getElementById("jokerSelfPatchSteps");
+    if (!box || !Array.isArray(steps)) return;
+    const stMap = {
+      pending: { color: "#fbbf24", label: "⏳ انتظار" },
+      in_progress: { color: "#22d3ee", label: "🔄 جاري..." },
+      done: { color: "#4ade80", label: "✅ تم" },
+      failed: { color: "#f87171", label: "❌ فشل / Rollback" },
+      skipped: { color: "#94a3b8", label: "⏭️ تخطي" },
+    };
+    box.innerHTML = steps.map((s) => {
+      const m = stMap[s.status] || stMap.pending;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 11px;border-radius:10px;background:rgba(15,23,42,0.9);border:1px solid ${s.status === "done" ? "rgba(34,197,94,0.45)" : s.status === "failed" ? "rgba(239,68,68,0.55)" : "rgba(148,163,184,0.2)"};font-size:0.8rem;">
+        <div><strong style="display:block;color:#f8fafc;">${s.id}. ${String(s.title || "").replace(/</g, "&lt;")}</strong><span style="font-size:0.74rem;color:#94a3b8;">${String(s.detail || "").replace(/</g, "&lt;")}</span></div>
+        <strong style="color:${m.color};white-space:nowrap;">${m.label}</strong>
+      </div>`;
+    }).join("");
+  }
+
+  async function runBrainSelfPatch(explicitPrompt) {
+    const inp = document.getElementById("jokerSelfPatchInput");
+    const btn = document.getElementById("jokerSelfPatchRunBtn");
+    const out = document.getElementById("jokerSelfPatchOutput");
+    const badge = document.getElementById("jokerSelfPatchStatusBadge");
+    const prompt = String(explicitPrompt || inp?.value || "").trim();
+    if (!prompt) {
+      if (out) out.innerHTML = '<div style="padding:10px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.84rem;">✍️ اكتب أو الصق المعادلات أو التعديل المطلوب الأول يا هندسة.</div>';
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري النسخ الاحتياطي وتعديل العقل..."; }
+    if (out) out.innerHTML = "";
+    if (badge) badge.textContent = "🔄 جاري التنفيذ عبر محرك Self-Patch...";
+
+    try {
+      const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, targetFile: "api/joker-brain.js", stream: true }),
+      });
+
+      if (!resp.ok && !resp.headers.get("content-type")?.includes("ndjson")) {
+        const errJ = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
+        throw new Error(errJ.error || `HTTP ${resp.status}`);
+      }
+
+      let finalData = null;
+      if (resp.body && resp.headers.get("content-type")?.includes("ndjson")) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const ev = JSON.parse(trimmed);
+              if (ev.steps) renderSelfPatchStepsInModal(ev.steps);
+              if (ev.type === "done") finalData = ev;
+            } catch (_) {}
+          }
+        }
+      } else {
+        finalData = await resp.json();
+        if (finalData?.steps) renderSelfPatchStepsInModal(finalData.steps);
+      }
+
+      if (!finalData || !finalData.ok) {
+        const msg = finalData?.error || "تعذر تنفيذ التعديل الذاتي.";
+        if (out) out.innerHTML = `<div style="padding:10px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.84rem;">❌ ${msg}${finalData?.rolledBack ? "<br/>↩️ <strong>تم الرجوع تلقائياً للنسخة السليمة (Auto-Rollback).</strong>" : ""}</div>`;
+        if (badge) badge.textContent = finalData?.rolledBack ? "↩️ تم الاسترجاع التلقائي" : "❌ فشل التنفيذ";
+        speakSingleEgyptianVoice(finalData?.rolledBack ? "حصل خطأ في الفحص، ورجعت أوتوماتيك للنسخة السليمة عشان كل حاجة تفضل شغالة." : `مقدرتش أطبّق التعديل ده: ${msg}`);
+        return;
+      }
+
+      // احفظ المعادلات / التوجيه في قواعد عقل مستر جوكر الدائمة فوراً عشان يشتغل بيها في كل رد (محلياً وسحابياً)
+      addTrainingNote(prompt.slice(0, 320));
+
+      if (badge) badge.textContent = finalData.applied ? "✅ تم التعديل والفحص والدمج في العقل" : "✅ تم الحفظ والدمج في قواعد العقل بنجاح";
+      if (out) {
+        out.innerHTML = `<div style="padding:11px 13px;border-radius:12px;background:rgba(34,197,94,0.14);border:1px solid #22c55e;color:#bbf7d0;font-size:0.84rem;">
+          <strong>✅ ${String(finalData.summaryAr || "تم دمج المعادلات والتعديل في عقل مستر جوكر بنجاح!").replace(/</g, "&lt;")}</strong>
+          <div style="margin-top:4px;font-size:0.78rem;color:#a5f3fc;">الملف: <code>${finalData.targetFile}</code>${finalData.backupPath ? ` • النسخة الاحتياطية: <code>${finalData.backupPath}</code>` : ""} • تم الحفظ في القواعد الدائمة وبقيت شغال بيها فوراً.</div>
+        </div>`;
+      }
+
+      await speakSingleEgyptianVoice(`تم يا بشمهندس محمود! حفظت المعادلات والتعديل في عقلي وفحصت الكود وبقيت شغال بيه من دلوقتي.`);
+      if (finalData.reloadRecommended) {
+        setTimeout(() => location.reload(), 3200);
+      }
+    } catch (err) {
+      if (out) out.innerHTML = `<div style="padding:10px;border-radius:10px;background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca;font-size:0.84rem;">❌ ${String(err?.message || "خطأ في التنفيذ").replace(/</g, "&lt;")}</div>`;
+      if (badge) badge.textContent = "❌ خطأ";
+      speakSingleEgyptianVoice("حصل خطأ بسيط وأنا بدمج التعديل، جرب تاني يا هندسة.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "🚀 نفّذ وعدّل نفسك"; }
+    }
+  }
+
   window.MrJokerLiveEngine = {
     openStudio: (mode, tab) => {
       buildLivingHumanDOM(true);
@@ -4427,6 +4592,8 @@ create table if not exists public.projects (
     buildProject: runLiveEngineerBuild,
     runMonitor: runLiveSystemMonitor,
     runSelfEvolution,
+    openSelfPatch: openSelfPatchModal,
+    runBrainSelfPatch,
     openMeetingBoard: startInteractiveMeetingSession,
     generatePdfReport,
     explainMyDashboard,
