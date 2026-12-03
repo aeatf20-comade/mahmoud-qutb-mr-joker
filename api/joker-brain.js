@@ -539,12 +539,12 @@ export default async function handler(req, res) {
     };
 
     let lastStatus = 500;
-    // الجولة 1 (متوازي): سباق بين gemini-3.5-flash-lite و gemini-3.8-flash و gemini-3.6-flash (كلها 100% Free Tier)
+    // الجولة 1 (متوازي سريع 5.5 ثانية): سباق بين gemini-3.5-flash-lite و gemini-3.8-flash و gemini-3.6-flash (100% Free Tier)
     try {
       const winner = await Promise.any([
-        tryOneGeminiModel("gemini-3.5-flash-lite", 6500),
-        tryOneGeminiModel("gemini-3.8-flash", 7500),
-        tryOneGeminiModel("gemini-3.6-flash", 7500),
+        tryOneGeminiModel("gemini-3.5-flash-lite", 5500),
+        tryOneGeminiModel("gemini-3.8-flash", 5500),
+        tryOneGeminiModel("gemini-3.6-flash", 5500),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner });
     } catch (aggErr) {
@@ -553,11 +553,11 @@ export default async function handler(req, res) {
       if (st) lastStatus = st;
     }
 
-    // الجولة 2 (احتياطي سريع متوازي): gemini-3.1-flash-lite + gemini-2.5-flash-lite
+    // الجولة 2 (احتياطي سريع 3 ثواني): gemini-3.1-flash-lite + gemini-2.5-flash-lite
     try {
       const winner2 = await Promise.any([
-        tryOneGeminiModel("gemini-3.1-flash-lite", 4000),
-        tryOneGeminiModel("gemini-2.5-flash-lite", 4000),
+        tryOneGeminiModel("gemini-3.1-flash-lite", 3000),
+        tryOneGeminiModel("gemini-2.5-flash-lite", 3000),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner2 });
     } catch (aggErr2) {
