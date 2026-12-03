@@ -26,8 +26,6 @@
   const CLIENT_ENABLED_KEY = "mq_joker_enabled_for_public_clients";
   const TRAINING_NOTES_KEY = "mq_joker_training_notes";
   const CHAT_HISTORY_KEY = "mq_joker_chat_history";
-  const VOICE_PRESET_KEY = "mq_joker_voice_preset";
-  const VOICE_STYLE_KEY = "mq_joker_voice_style";
 
   function escapeHtml(val) {
     return String(val ?? "")
@@ -89,20 +87,6 @@
     const list = getTrainingNotes();
     list.splice(idx, 1);
     try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list)); } catch (_) {}
-    renderCommDrawer();
-  }
-
-  function getVoicePreset() {
-    try { return localStorage.getItem(VOICE_PRESET_KEY) || "executive"; } catch (_) { return "executive"; }
-  }
-  function getVoiceStyle() {
-    try { return localStorage.getItem(VOICE_STYLE_KEY) || "warm"; } catch (_) { return "warm"; }
-  }
-  function setVoiceSettings(preset, style) {
-    try {
-      if (preset) localStorage.setItem(VOICE_PRESET_KEY, preset);
-      if (style) localStorage.setItem(VOICE_STYLE_KEY, style);
-    } catch (_) {}
     renderCommDrawer();
   }
 
@@ -272,8 +256,10 @@
   let micRestartTimer = null;
   let speechRec = null;
   let lastBlueprint = null;
-  let isLiveConversation = isCrmPage; // وضع Hands-Free تلقائي داخل الـ CRM
-  let handsFreeMode = isCrmPage; // يبدأ التحية ويفتح المايك تلقائياً عند فتح /crm بدون ضغطات
+  let isLiveConversation = isCrmPage; // استماع مباشر مستمر تلقائياً داخل الـ CRM بدون زر LIVE
+  let handsFreeMode = isCrmPage;
+  let jokerSpokeAt = 0;
+  let echoGuardUntil = 0;
   let isAutoRoaming = false; // لا تجوال تلقائي إلا بزرار 🚶
   let isDraggingJoker = false;
   let pointerPos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -301,7 +287,6 @@
     const stage = document.getElementById("mrJokerHumanStage");
     const wrap = document.getElementById("jokerCharacterWrap");
     const micBtn = document.getElementById("jokerMicBtn");
-    const liveBtn = document.getElementById("jokerLiveBtn");
     const muteBtn = document.getElementById("jokerMuteBtn");
     if (wrap) {
       wrap.classList.toggle("speaking", isJokerSpeaking || voiceState === "SPEAKING");
@@ -314,20 +299,17 @@
     if (micBtn) {
       micBtn.classList.toggle("active-mic", isMicListening || isLiveConversation);
     }
-    if (liveBtn) {
-      liveBtn.classList.toggle("live-active", isLiveConversation);
-    }
     if (muteBtn) {
       muteBtn.textContent = isVoiceMuted ? "🔇" : "🔊";
     }
     if (isVoiceMuted) {
       setStatusPill("🔇 مكتوم", "muted");
     } else if (isJokerSpeaking || voiceState === "SPEAKING") {
-      setStatusPill("🗣️ مستر جوكر بيتكلم...", "speaking");
+      setStatusPill("🗣️ مستر جوكر بيتكلم (اتكلم لمقاطعته فوراً)", "speaking");
     } else if (isProcessingTurn || voiceState === "THINKING") {
       setStatusPill("🧠 بفكر وبجهز الرد...", "thinking");
     } else if (isMicListening || isLiveConversation) {
-      setStatusPill("🎙️ بسمعك دلوقتي...", "listening");
+      setStatusPill("🎙️ بسمعك مباشرة...", "listening");
     } else {
       setStatusPill("", "idle");
     }
@@ -510,8 +492,6 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: chunkText,
-          preset: getVoicePreset(),
-          style: getVoiceStyle(),
         }),
       },
       15000
@@ -549,6 +529,7 @@
           return;
         }
         isJokerSpeaking = true;
+        jokerSpokeAt = Date.now();
         voiceState = "SPEAKING";
         updateCharacterVisualState();
       };
@@ -604,15 +585,11 @@
     const myTurnId = ++speechTurnCounter;
     voiceState = "SPEAKING";
     isJokerSpeaking = true;
+    jokerSpokeAt = Date.now();
     updateCharacterVisualState();
 
-    // أوقف المايك (سواء Web Speech أو MediaRecorder) أثناء التحدث لمنع الصدى نهائياً
-    if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
-      try {
-        activeMediaRecorder.__cancelSilent && activeMediaRecorder.__cancelSilent();
-        activeMediaRecorder.stop();
-      } catch (_) { }
-    }
+    // أوقف تسجيل المقطع الحالي فوراً (مع إبقاء مراقب المقاطعة Barge-in نشطاً) حتى لا يُسجَّل صوت السماعة أبداً
+    cancelActiveSegmentRecorder();
     if (speechRec && isMicListening) {
       isMicListening = false;
       try { speechRec.stop(); } catch (_) { }
@@ -635,10 +612,11 @@
         if (activeAudioResolve === resolve) activeAudioResolve = null;
         if (myTurnId === speechTurnCounter) {
           isJokerSpeaking = false;
+          echoGuardUntil = Date.now() + 280;
           if (voiceState === "SPEAKING") voiceState = "IDLE";
           updateCharacterVisualState();
           if (isLiveConversation && !isVoiceMuted && !isProcessingTurn) {
-            scheduleMicRestart(380);
+            scheduleMicRestart(300);
           }
         }
         resolve();
@@ -1200,10 +1178,6 @@ create table if not exists public.projects (
         b.onclick = () => removeTrainingNote(Number(b.getAttribute("data-del-rule")));
       });
     }
-    const vSel = document.getElementById("jokerVoicePresetSel");
-    if (vSel) vSel.value = getVoicePreset();
-    const sSel = document.getElementById("jokerVoiceStyleSel");
-    if (sSel) sSel.value = getVoiceStyle();
   }
 
   async function executeBrainAction(action, fallbackReply) {
@@ -1315,12 +1289,6 @@ create table if not exists public.projects (
         speakAsync(fallbackReply || `حفظت التوجيه ده في ذاكرتي يا هندسة وهلتزم بيه دايماً.`);
         return true;
       }
-      if (type === "change_voice") {
-        const preset = ["executive", "advisor", "friendly", "senior", "fast"].includes(target) ? target : "executive";
-        setVoiceSettings(preset, null);
-        speakAsync(fallbackReply || `غيرت نبرة صوتي المصري دلوقتي يا هندسة، إيه رأيك في النبرة الجديدة دي؟`);
-        return true;
-      }
       if (type === "toggle_public_client") {
         setPublicClientAccess(target !== "hide");
         return true;
@@ -1424,8 +1392,13 @@ create table if not exists public.projects (
       return true;
     }
     if (/^(ملخص اليوم|اديني ملخص|اديني ملخص الشغل|اشرح الداشبورد|ملخص الداشبورد)/i.test(clean)) {
+      const nL = Number(screen.totalLeads || 0);
+      const nP = Number(screen.activeProjects || 0);
+      const nT = Number(screen.openTickets || 0);
       const msg = isCrmPage
-        ? `ملخص اليوم يا هندسة: ${screen.totalLeads || 0} عميل مبيعات، ${screen.activeProjects || 0} مشاريع أوبريشن، و${screen.openTickets || 0} تذاكر دعم مفتوحة.`
+        ? (nL === 0 && nP === 0 && nT === 0
+            ? "السيستم نظيف وفاضي تماماً دلوقتي يا هندسة (0 عملاء، 0 مشاريع، 0 تذاكر) وجاهز نضيف أول عميل أو نبدأ أول مشروع حقيقي!"
+            : `ملخص اليوم يا هندسة: ${nL} عميل مبيعات، ${nP} مشاريع أوبريشن، و${nT} تذاكر دعم مفتوحة.`)
         : "أنا معاك على الموقع، قولي مجال مشروعك وهساعدك فوراً!";
       await executeBrainAction({ type: "none", target: "" }, msg);
       return true;
@@ -2529,13 +2502,15 @@ create table if not exists public.projects (
       ? `وأهم أولوياتنا النهارده: ${priorities.slice(0, 3).join("، و")}. `
       : "والوضع مستقر تماماً ونقدر نبدأ مشروع جديد دلوقتي. ";
 
-    const reportSpeech =
-      `أهلاً بيك في قاعة الاجتماع يا بشمهندس محمود! ده ملخص الداشبورد الحي قدامك دلوقتي: ` +
-      `أولاً، ${errPart} ` +
-      `ثانياً، في المبيعات عندنا ${cur.leads.length} عميل، منهم ${cur.wonLeads} صفقات مغلقة بإيرادات ${cur.totalRevenue} جنيه ومعدل تحويل ${cur.convRate} في المية. ` +
-      `ثالثاً، في الأوبريشن شغالين على ${cur.projects.length} مشاريع بمتوسط إنجاز ${cur.avgProgress} في المية، وفيه ${cur.openTickets} تذاكر دعم مفتوحة. ` +
-      prioritySpeech +
-      `أنا سامعك هاندز فري دلوقتي — قولي ننفّذ إيه على الداشبورد أو نبدأ نبني أنهي مشروع فوراً؟`;
+    const isSystemEmpty = cur.leads.length === 0 && cur.projects.length === 0 && cur.openTickets === 0;
+    const reportSpeech = isSystemEmpty
+      ? `أهلاً بيك في قاعة الاجتماع يا بشمهندس محمود! ${errPart} السيستم حالياً فاضي ونظيف تماماً (0 عملاء، 0 مشاريع، 0 تذاكر) وجاهز لأول عميل أو مشروع حقيقي. قولي نبدأ بإيه دلوقتي؟`
+      : `أهلاً بيك في قاعة الاجتماع يا بشمهندس محمود! ده ملخص الداشبورد الحي قدامك دلوقتي: ` +
+        `أولاً، ${errPart} ` +
+        `ثانياً، في المبيعات عندنا ${cur.leads.length} عميل، منهم ${cur.wonLeads} صفقات مغلقة بإيرادات ${cur.totalRevenue} جنيه ومعدل تحويل ${cur.convRate} في المية. ` +
+        `ثالثاً، في الأوبريشن شغالين على ${cur.projects.length} مشاريع بمتوسط إنجاز ${cur.avgProgress} في المية، وفيه ${cur.openTickets} تذاكر دعم مفتوحة. ` +
+        prioritySpeech +
+        `أنا سامعك مباشرة دلوقتي — قولي ننفّذ إيه على الداشبورد؟`;
     await speakSingleEgyptianVoice(reportSpeech);
   }
 
@@ -2569,20 +2544,43 @@ create table if not exists public.projects (
     await presentMeetingReportAloud();
   }
 
-  // نعتمد دائماً على MediaRecorder + VAD 700ms -> إرسال الصوت مباشرة في خطوة واحدة إلى Gemini Free Tier
-  // (دقة عالية جداً للعامية المصرية والمصطلحات التقنية CRM / Landing / PDF / Supabase بدون أخطاء webkitSpeechRecognition)
+  // محرك استماع مستمر بعزل الصدى (echoCancellation) + مقاطعة فورية (Barge-in) + كاشف صمت 600ms
+  // إرسال الصوت مباشرة في خطوة واحدة إلى Gemini Free Tier بدون تأليف عند عدم وضوح الصوت
   let useGeminiSttMic = true;
   let activeMediaRecorder = null;
   let activeMicStream = null;
   let activeVadTimer = null;
   let activeMaxRecTimer = null;
   let activeVadAudioCtx = null;
+  let activeVadAnalyser = null;
+  let segmentState = {
+    heardSpeech: false,
+    speechFrames: 0,
+    silenceMs: 0,
+    bargeInFrames: 0,
+  };
+
+  function cancelActiveSegmentRecorder() {
+    clearTimeout(activeMaxRecTimer);
+    activeMaxRecTimer = null;
+    if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+      try {
+        activeMediaRecorder.__cancelSilent && activeMediaRecorder.__cancelSilent();
+        activeMediaRecorder.stop();
+      } catch (_) { }
+    }
+    activeMediaRecorder = null;
+    isMicListening = false;
+    segmentState.heardSpeech = false;
+    segmentState.speechFrames = 0;
+    segmentState.silenceMs = 0;
+  }
 
   function cleanupMediaRecorderResources() {
+    cancelActiveSegmentRecorder();
     clearInterval(activeVadTimer);
-    clearTimeout(activeMaxRecTimer);
     activeVadTimer = null;
-    activeMaxRecTimer = null;
+    activeVadAnalyser = null;
     if (activeVadAudioCtx) {
       try { activeVadAudioCtx.close(); } catch (_) { }
       activeVadAudioCtx = null;
@@ -2591,7 +2589,6 @@ create table if not exists public.projects (
       try { activeMicStream.getTracks().forEach((tr) => tr.stop()); } catch (_) { }
       activeMicStream = null;
     }
-    activeMediaRecorder = null;
   }
 
   function blobToBase64(blob) {
@@ -2607,11 +2604,180 @@ create table if not exists public.projects (
     });
   }
 
+  function startSegmentCapture(preTriggeredSpeech = false) {
+    if (!activeMicStream || isJokerSpeaking || isProcessingTurn || isVoiceMuted) return;
+    if (activeMediaRecorder && activeMediaRecorder.state === "recording") return;
+
+    const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : MediaRecorder.isTypeSupported("audio/webm")
+      ? "audio/webm"
+      : "";
+    let recorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(activeMicStream, { mimeType }) : new MediaRecorder(activeMicStream);
+    } catch (_) {
+      return;
+    }
+    activeMediaRecorder = recorder;
+
+    const chunks = [];
+    let forcedSend = false;
+    let stoppedByCancel = false;
+    segmentState.heardSpeech = Boolean(preTriggeredSpeech);
+    segmentState.speechFrames = preTriggeredSpeech ? 4 : 0;
+    segmentState.silenceMs = 0;
+
+    recorder.__cancelSilent = () => { stoppedByCancel = true; };
+    recorder.__forceSend = () => { forcedSend = true; };
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    recorder.onstop = async () => {
+      const finalMime = recorder.mimeType || mimeType || "audio/webm";
+      const didHear = segmentState.heardSpeech;
+      clearTimeout(activeMaxRecTimer);
+      activeMaxRecTimer = null;
+      if (activeMediaRecorder === recorder) activeMediaRecorder = null;
+      isMicListening = false;
+      segmentState.heardSpeech = false;
+      segmentState.speechFrames = 0;
+      segmentState.silenceMs = 0;
+
+      if (stoppedByCancel) {
+        if (!isJokerSpeaking && !isProcessingTurn) {
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+        }
+        return;
+      }
+
+      // لو لم يُرصد كلام حقيقي مستمر (صمت أو ضوضاء خفيفة) نعيد فتح المقطع فوراً بدون استهلاك API
+      if (!didHear && !forcedSend) {
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn) {
+          scheduleMicRestart(120);
+        }
+        return;
+      }
+
+      const blob = new Blob(chunks, { type: finalMime });
+      if (blob.size < 1400) {
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking) scheduleMicRestart(200);
+        return;
+      }
+
+      isProcessingTurn = true;
+      voiceState = "THINKING";
+      setStatusPill("🎧 بسمع وبفهم كلامك...", "thinking");
+      updateCharacterVisualState();
+
+      const directWatchdog = setTimeout(() => {
+        if (isProcessingTurn) {
+          isProcessingTurn = false;
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          setStatusPill("🎙️ مسمعتكش كويس، قول تاني", "idle");
+          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(250);
+        }
+      }, 12500);
+
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const screen = readLiveScreenSnapshot();
+        const priorHistory = jokerHistory.slice(-8);
+        const brainRes = await fetchWithTimeout(
+          `${API_BASE}/api/joker-brain`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audioBase64,
+              mimeType: finalMime,
+              screenContext: screen,
+              history: priorHistory,
+              trainingNotes: getTrainingNotes(),
+            }),
+          },
+          12000
+        );
+        const brainData = await brainRes.json().catch(() => ({}));
+        clearTimeout(directWatchdog);
+        isProcessingTurn = false;
+
+        const heardText = String(brainData?.heard || "").trim();
+        if (brainData?.silent || (!brainData?.unclear && !heardText && !brainData?.reply)) {
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          setStatusPill("🎙️ بسمعك مباشرة...", "listening");
+          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(180);
+          return;
+        }
+
+        // منع التأليف: لو الصوت غير واضح يقول "مسمعتكش كويس، قول تاني" فقط بدون تنفيذ أي أمر وهمي
+        if (brainData?.unclear || !heardText) {
+          const unclearMsg = "مسمعتكش كويس، قول تاني";
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          setStatusPill(`👂 ${unclearMsg}`, "idle");
+          pushJokerChat("model", unclearMsg);
+          speakSingleEgyptianVoice(unclearMsg, { skipHistory: true }).catch(() => {});
+          return;
+        }
+
+        pushJokerChat("user", heardText);
+        setStatusPill(`👂 سمعتك: ${heardText.slice(0, 48)}`, "idle");
+
+        if (brainData?.ok && brainData?.reply) {
+          if (brainData.details) {
+            pushJokerChat("model", `${brainData.reply}\n${brainData.details}`);
+          }
+          if (!isJokerSpeaking) {
+            voiceState = "IDLE";
+            updateCharacterVisualState();
+          }
+          await executeBrainAction(brainData.action, brainData.reply);
+        } else {
+          await handleBrainTurn(heardText);
+        }
+      } catch (_) {
+        clearTimeout(directWatchdog);
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        setStatusPill("🎙️ مسمعتكش كويس، قول تاني", "idle");
+        if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(450);
+      } finally {
+        clearTimeout(directWatchdog);
+        isProcessingTurn = false;
+      }
+    };
+
+    try {
+      recorder.start(200);
+      isMicListening = true;
+      voiceState = "LISTENING";
+      updateCharacterVisualState();
+      setStatusPill(preTriggeredSpeech ? "🎙️ سامعك بتتكلم..." : "🎙️ بسمعك مباشرة...", "listening");
+      activeMaxRecTimer = setTimeout(() => {
+        if (activeMediaRecorder === recorder && recorder.state === "recording") {
+          try { recorder.stop(); } catch (_) { }
+        }
+      }, 12000);
+    } catch (_) {
+      activeMediaRecorder = null;
+      isMicListening = false;
+    }
+  }
+
   async function startGeminiSttRecording(keepLive = false) {
     if (keepLive) isLiveConversation = true;
     clearTimeout(micRestartTimer);
-    if (isJokerSpeaking) stopAllJokerAudio();
-    if (isProcessingTurn || isMicListening) return;
+    if (isVoiceMuted) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
       const drawer = document.getElementById("jokerCommDrawer");
@@ -2623,176 +2789,96 @@ create table if not exists public.projects (
       return;
     }
 
+    // لو المايك المفتوح بعزل الصدى شغال بالفعل نبدأ مقطع تسجيل جديد فوراً
+    if (activeMicStream && activeMicStream.getTracks().some((t) => t.readyState === "live")) {
+      if (!isJokerSpeaking && !isProcessingTurn && Date.now() >= echoGuardUntil) {
+        startSegmentCapture(false);
+      }
+      return;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // تفعيل عزل الصدى (echoCancellation) ومنع الضوضاء حتى لا يلتقط المايك صوت السماعة أبداً
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
       activeMicStream = stream;
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : MediaRecorder.isTypeSupported("audio/webm")
-        ? "audio/webm"
-        : "";
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      activeMediaRecorder = recorder;
 
-      const chunks = [];
-      let heardSpeech = false;
-      let forcedSend = false;
-      let silenceMs = 0;
-      let stoppedByCancel = false;
-      recorder.__cancelSilent = () => { stoppedByCancel = true; };
-      recorder.__forceSend = () => { forcedSend = true; };
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        activeVadAudioCtx = new AC();
+        const src = activeVadAudioCtx.createMediaStreamSource(stream);
+        activeVadAnalyser = activeVadAudioCtx.createAnalyser();
+        activeVadAnalyser.fftSize = 512;
+        src.connect(activeVadAnalyser);
+        const td = new Uint8Array(activeVadAnalyser.fftSize);
 
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      recorder.onstop = async () => {
-        const finalMime = recorder.mimeType || mimeType || "audio/webm";
-        cleanupMediaRecorderResources();
-        isMicListening = false;
-        if (stoppedByCancel) {
-          voiceState = "IDLE";
-          updateCharacterVisualState();
-          return;
-        }
-        // في وضع Hands-Free المستمر: لو لم يُرصد أي كلام حقيقي (صمت فقط) لا نستهلك API ونعيد فتح الاستماع بسلاسة
-        if (!heardSpeech && !forcedSend) {
-          voiceState = "IDLE";
-          updateCharacterVisualState();
-          if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn) {
-            scheduleMicRestart(350);
+        // مراقب طاقة صوتي كل 50ms: يدعم المقاطعة الفورية (Barge-in) وكاشف الصمت السريع (600ms)
+        clearInterval(activeVadTimer);
+        activeVadTimer = setInterval(() => {
+          if (!activeVadAnalyser || isVoiceMuted) return;
+          activeVadAnalyser.getByteTimeDomainData(td);
+          let sumSq = 0;
+          for (let i = 0; i < td.length; i++) {
+            const v = (td[i] - 128) / 128;
+            sumSq += v * v;
           }
-          return;
-        }
-        const blob = new Blob(chunks, { type: finalMime });
-        if (blob.size < 900) {
-          voiceState = "IDLE";
-          updateCharacterVisualState();
-          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(600);
-          return;
-        }
+          const rms = Math.sqrt(sumSq / td.length);
 
-        isProcessingTurn = true;
-        voiceState = "THINKING";
-        setStatusPill("🎧 بسمع وبفهم كلامك...", "thinking");
-        updateCharacterVisualState();
-
-        // خطوة واحدة فائقة السرعة: إرسال الصوت مباشرة إلى /api/joker-brain (Gemini Multimodal Free Tier)
-        const directWatchdog = setTimeout(() => {
-          if (isProcessingTurn) {
-            isProcessingTurn = false;
-            voiceState = "IDLE";
-            updateCharacterVisualState();
-            setStatusPill("🎙️ سامعك — اتكلم تاني يا هندسة", "idle");
-            if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(450);
-          }
-        }, 12500);
-
-        try {
-          const audioBase64 = await blobToBase64(blob);
-          const screen = readLiveScreenSnapshot();
-          const priorHistory = jokerHistory.slice(-8);
-          const brainRes = await fetchWithTimeout(
-            `${API_BASE}/api/joker-brain`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                audioBase64,
-                mimeType: finalMime,
-                screenContext: screen,
-                history: priorHistory,
-                trainingNotes: getTrainingNotes(),
-              }),
-            },
-            12000
-          );
-          const brainData = await brainRes.json().catch(() => ({}));
-          clearTimeout(directWatchdog);
-          isProcessingTurn = false;
-
-          const heardText = String(brainData?.heard || "").trim();
-          if (brainData?.silent || (!heardText && !brainData?.reply)) {
-            voiceState = "IDLE";
-            updateCharacterVisualState();
-            setStatusPill("🎙️ سامعك — اتكلم في أي وقت", "idle");
-            if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(500);
+          // 1) أثناء كلام مستر جوكر: لا نسجل صوت السماعة نهائياً، فقط نراقب لو المستخدم بدأ يتكلم بوضوح لمقاطعته فوراً (Barge-in)
+          if (isJokerSpeaking) {
+            if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+              cancelActiveSegmentRecorder();
+            }
+            if (Date.now() - jokerSpokeAt > 350 && rms > 0.055) {
+              segmentState.bargeInFrames++;
+              if (segmentState.bargeInFrames >= 4) {
+                segmentState.bargeInFrames = 0;
+                stopAllJokerAudio();
+                echoGuardUntil = 0;
+                startSegmentCapture(true);
+              }
+            } else {
+              segmentState.bargeInFrames = 0;
+            }
             return;
           }
 
-          if (heardText) {
-            pushJokerChat("user", heardText);
-            setStatusPill(`👂 سمعتك: ${heardText.slice(0, 48)}`, "idle");
+          segmentState.bargeInFrames = 0;
+          if (isProcessingTurn || Date.now() < echoGuardUntil) return;
+
+          // 2) أثناء الاستماع المباشر: ابدأ المقطع إذا لم يكن شغالاً ثم أوقف بعد 600ms صمت فور انتهاء الكلام
+          if (!activeMediaRecorder || activeMediaRecorder.state !== "recording") {
+            if (isLiveConversation) startSegmentCapture(false);
+            return;
           }
 
-          if (brainData?.ok && brainData?.reply) {
-            if (brainData.details) {
-              pushJokerChat("model", `${brainData.reply}\n${brainData.details}`);
-            }
-            if (!isJokerSpeaking) {
-              voiceState = "IDLE";
-              updateCharacterVisualState();
-            }
-            await executeBrainAction(brainData.action, brainData.reply);
-          } else if (heardText) {
-            await handleBrainTurn(heardText);
-          }
-        } catch (_) {
-          clearTimeout(directWatchdog);
-          voiceState = "IDLE";
-          updateCharacterVisualState();
-          setStatusPill("🎙️ تعذر فهم الصوت — جاري إعادة الاستماع", "idle");
-          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(900);
-        } finally {
-          clearTimeout(directWatchdog);
-          isProcessingTurn = false;
-        }
-      };
-
-      // كشف ذكي سريع للصوت والصمت (VAD 700ms) لإرسال كلامك فور التوقف مباشرة بدون تأخير
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) {
-          activeVadAudioCtx = new AC();
-          const src = activeVadAudioCtx.createMediaStreamSource(stream);
-          const vadAnalyser = activeVadAudioCtx.createAnalyser();
-          vadAnalyser.fftSize = 512;
-          src.connect(vadAnalyser);
-          const td = new Uint8Array(vadAnalyser.fftSize);
-          activeVadTimer = setInterval(() => {
-            if (!activeMediaRecorder || activeMediaRecorder.state !== "recording") return;
-            vadAnalyser.getByteTimeDomainData(td);
-            let sumSq = 0;
-            for (let i = 0; i < td.length; i++) {
-              const v = (td[i] - 128) / 128;
-              sumSq += v * v;
-            }
-            const rms = Math.sqrt(sumSq / td.length);
-            if (rms > 0.016) {
-              heardSpeech = true;
-              silenceMs = 0;
+          if (rms > 0.022) {
+            segmentState.speechFrames++;
+            segmentState.silenceMs = 0;
+            if (segmentState.speechFrames >= 3) {
+              segmentState.heardSpeech = true;
               setStatusPill("🎙️ سامعك بتتكلم...", "listening");
-            } else if (heardSpeech) {
-              silenceMs += 100;
-              if (silenceMs >= 700) {
-                try { activeMediaRecorder.stop(); } catch (_) { }
-              }
             }
-          }, 100);
-        }
-      } catch (_) { }
+          } else if (segmentState.heardSpeech) {
+            segmentState.silenceMs += 50;
+            if (segmentState.silenceMs >= 600) {
+              try { activeMediaRecorder.stop(); } catch (_) { }
+            }
+          } else {
+            segmentState.speechFrames = 0;
+          }
+        }, 50);
+      }
 
-      recorder.start(250);
-      isMicListening = true;
-      voiceState = "LISTENING";
-      updateCharacterVisualState();
-      setStatusPill("🎙️ بسمعك دلوقتي... اتكلم (اضغط تاني للإرسال)", "listening");
-
-      activeMaxRecTimer = setTimeout(() => {
-        if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
-          try { activeMediaRecorder.stop(); } catch (_) { }
-        }
-      }, 12000);
+      if (!isJokerSpeaking && !isProcessingTurn) {
+        startSegmentCapture(false);
+      }
     } catch (_) {
       cleanupMediaRecorderResources();
       isMicListening = false;
@@ -2800,7 +2886,6 @@ create table if not exists public.projects (
       voiceState = "IDLE";
       updateCharacterVisualState();
       setStatusPill("⚠️ اسمح للمايكروفون من إعدادات ويندوز", "idle");
-      speakSingleEgyptianVoice("اتأكد إن المايكروفون متوصل ومسموح له في ويندوز يا هندسة عشان أسمعك فوراً.");
     }
   }
 
@@ -2949,7 +3034,6 @@ create table if not exists public.projects (
     const stage = document.getElementById("mrJokerHumanStage");
     const wrap = document.getElementById("jokerCharacterWrap");
     const micBtn = document.getElementById("jokerMicBtn");
-    const liveBtn = document.getElementById("jokerLiveBtn");
     const linkBtn = document.getElementById("jokerLinkBtn");
     const walkBtn = document.getElementById("jokerWalkBtn");
     const muteBtn = document.getElementById("jokerMuteBtn");
@@ -2958,9 +3042,6 @@ create table if not exists public.projects (
     const commCloseBtn = document.getElementById("jokerCommCloseBtn");
     const commForm = document.getElementById("jokerCommForm");
     const commInput = document.getElementById("jokerCommInput");
-    const voicePresetSel = document.getElementById("jokerVoicePresetSel");
-    const voiceStyleSel = document.getElementById("jokerVoiceStyleSel");
-    const testVoiceBtn = document.getElementById("jokerTestVoiceBtn");
     const addRuleForm = document.getElementById("jokerAddRuleForm");
     const addRuleInput = document.getElementById("jokerAddRuleInput");
     const dlHtmlBtn = document.getElementById("jokerDlHtmlBtn");
@@ -3022,25 +3103,15 @@ create table if not exists public.projects (
 
     if (micBtn) {
       micBtn.addEventListener("click", () => {
-        if (isMicListening || isLiveConversation) {
+        if (isJokerSpeaking) {
+          stopAllJokerAudio();
+          isVoiceMuted = false;
+          startVoiceListening(true);
+        } else if (isMicListening) {
           finishOrStopMicClick();
         } else {
           isVoiceMuted = false;
           startVoiceListening(true);
-        }
-      });
-    }
-
-    if (liveBtn) {
-      liveBtn.addEventListener("click", () => {
-        if (isLiveConversation) {
-          stopVoiceListening();
-          speakSingleEgyptianVoice("وقفت الوضع المباشر مؤقتاً، اضغط عليا في أي وقت وأنا معاك.");
-        } else {
-          isVoiceMuted = false;
-          isLiveConversation = true;
-          updateCharacterVisualState();
-          speakSingleEgyptianVoice("أنا معاك لايف دلوقتي يا هندسة! اتكلم وأنا سامعك وبنفذ فوراً.");
         }
       });
     }
@@ -3097,19 +3168,6 @@ create table if not exists public.projects (
         if (!txt) return;
         commInput.value = "";
         handleBrainTurn(txt);
-      });
-    }
-    if (voicePresetSel) {
-      voicePresetSel.addEventListener("change", () => setVoiceSettings(voicePresetSel.value, null));
-    }
-    if (voiceStyleSel) {
-      voiceStyleSel.addEventListener("change", () => setVoiceSettings(null, voiceStyleSel.value));
-    }
-    if (testVoiceBtn) {
-      testVoiceBtn.addEventListener("click", () => {
-        isVoiceMuted = false;
-        updateCharacterVisualState();
-        speakSingleEgyptianVoice("أهلاً يا بشمهندس محمود، دي نبرة صوتي الجديدة بذكاء جيميني، إيه رأيك فيها دلوقتي؟");
       });
     }
     if (addRuleForm && addRuleInput) {
@@ -3239,12 +3297,8 @@ create table if not exists public.projects (
       </div>
 
       <div class="joker-orb-dock">
-        <button type="button" class="joker-icon-btn" id="jokerMicBtn" title="تحدث مع مستر جوكر">🎙️</button>
-        <button type="button" class="joker-icon-btn" id="jokerCommBtn" title="التواصل، نبرة الصوت، والتطوير الذاتي">💬</button>
-        <button type="button" class="joker-icon-btn gemini-live-btn" id="jokerLiveBtn" title="Gemini Live — محادثة لايف مباشرة">
-          ✨
-          <span class="joker-live-indicator">LIVE</span>
-        </button>
+        <button type="button" class="joker-icon-btn" id="jokerMicBtn" title="تحدث مع مستر جوكر (الاستماع المباشر نشط)">🎙️</button>
+        <button type="button" class="joker-icon-btn" id="jokerCommBtn" title="صندوق المحادثة والتطوير الذاتي">💬</button>
         <button type="button" class="joker-icon-btn" id="jokerLinkBtn" title="اجتماع مباشر مع مستر جوكر">🔗</button>
         <button type="button" class="joker-icon-btn" id="jokerWalkBtn" title="تحرك على الشاشة">🚶</button>
         <button type="button" class="joker-icon-btn" id="jokerMuteBtn" title="تشغيل / كتم الصوت">🔊</button>
@@ -3280,29 +3334,9 @@ create table if not exists public.projects (
       </div>
       <div class="joker-comm-messages" id="jokerCommMessages"></div>
       <form class="joker-comm-row" id="jokerCommForm">
-        <input type="text" class="joker-comm-input" id="jokerCommInput" placeholder="اكتب أمرك أو اتكلم مع مستر جوكر..." />
+        <input type="text" class="joker-comm-input" id="jokerCommInput" placeholder="اكتب أمرك أو اتكلم مباشرة مع مستر جوكر..." />
         <button type="submit" class="joker-comm-send">إرسال</button>
       </form>
-      <div class="joker-comm-section">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:0.78rem;color:#a5f3fc;">🎙️ نبرة الصوت المصري 100% (مجاني)</strong>
-          <button type="button" id="jokerTestVoiceBtn" style="padding:3px 9px;border-radius:8px;border:1px solid #22d3ee;background:rgba(34,211,238,0.14);color:#67e8f9;font-size:0.72rem;cursor:pointer;font-family:inherit;font-weight:800;">جرّب الصوت ▶</button>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <select id="jokerVoicePresetSel" title="اختر الصوت المصري">
-            <option value="executive">مصري تنفيذي واثق (Studio)</option>
-            <option value="advisor">مصري مستشار خبير (Studio)</option>
-            <option value="friendly">مصري زميل ودود (Studio)</option>
-            <option value="senior">مصري مهندس عميق (Studio)</option>
-            <option value="fast">مصري سريع فوري (Shakir)</option>
-          </select>
-          <select id="jokerVoiceStyleSel" title="اختر الأسلوب">
-            <option value="warm">دافي وطبيعي</option>
-            <option value="calm">هادئ وعميق</option>
-            <option value="energetic">حماسي وسريع</option>
-          </select>
-        </div>
-      </div>
       <div class="joker-comm-section">
         <strong style="font-size:0.78rem;color:#c084fc;">🧠 قواعد التطوير الذاتي (تُحفظ للأبد)</strong>
         <div id="jokerRulesList" style="display:grid;gap:4px;max-height:84px;overflow-y:auto;"></div>
@@ -3320,23 +3354,17 @@ create table if not exists public.projects (
     startHumanAnimationLoop();
     startAutonomousScreenObserver();
 
-    // تفعيل وضع Hands-Free التلقائي الكامل داخل الـ CRM (تحية مصرية قصيرة ثم فتح المايك تلقائياً للاستماع المستمر)
+    // استماع مباشر فوري تلقائي داخل الـ CRM بدون زر LIVE وبدون ضغطات + فتح صندوق الشات تلقائياً
     if (handsFreeMode && isCrmPage) {
       isLiveConversation = true;
       isVoiceMuted = false;
+      drawer.classList.add("open");
+      renderCommDrawer();
       updateCharacterVisualState();
-      setStatusPill("🎙️ وضع Hands-Free نشط — جاري الترحيب...", "speaking");
-      setTimeout(async () => {
-        if (!handsFreeMode || isVoiceMuted) return;
-        await speakSingleEgyptianVoice(
-          "أهلاً يا بشمهندس محمود! أنا مستر جوكر معاك هاندز فري دلوقتي، اتكلم في أي وقت وأنا سامعك وبنفّذ فوراً!",
-          { skipHistory: true }
-        );
-        // بعد انتهاء التحية يفتح المايك تلقائياً للاستماع المستمر
-        if (handsFreeMode && isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn) {
-          startVoiceListening(true);
-        }
-      }, 1200);
+      setStatusPill("🎙️ بسمعك مباشرة...", "listening");
+      setTimeout(() => {
+        if (!isVoiceMuted) startVoiceListening(true);
+      }, 350);
     } else {
       setStatusPill("🎙️ اسأل مستر جوكر عن مشروعك", "idle");
     }

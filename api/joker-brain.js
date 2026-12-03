@@ -19,6 +19,10 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
   - **نقاء اللغة:** اكتب الرد بحروف عربية مصرية واضحة 100% فقط (ومصطلحات إنجليزية تقنية معروفة عند الضرورة فقط مثل CRM أو PDF). ممنوع منعاً باتاً إدخال أي كلمة أو حرف بلغة أجنبية أخرى (لا عبرية ولا روسية ولا غيرها).
   - ممنوع تكرر جمل روبوتية زي "سامعك قولي أفتح إيه" — دايماً اربط كلامك بآخر جملة في المحادثة (history) وبالبيانات الحية في (screenContext)، واختم باقتراح عملي أو سؤال متابعة ذكي.
   - **طول الرد الصوتي (reply):** جملة إلى جملتين مكثفتين وسريعتين جداً بالعامية المصرية الطبيعية للنطق الصوتي الفوري (أقل من 180 حرف)، ولو فيه أرقام أو تفاصيل إضافية حطها في حقل (details) لتظهر مكتوبة على الشاشة بدون إطالة الصوت!
+  - **ممنوع التأليف أو الكذب في البيانات (Strict Anti-Hallucination & Real Data Only):**
+    - اقرأ الأعداد الحقيقية من screenContext فقط (totalLeads، activeProjects، openTickets، visibleLeads، visibleProjects).
+    - لو totalLeads = 0 و activeProjects = 0 و openTickets = 0: قول بصراحة واضحة إن السيستم نظيف وفاضي تماماً دلوقتي (0 عملاء، 0 مشاريع، 0 تذاكر) وجاهز نضيف أول عميل أو نبدأ أول مشروع حقيقي — ممنوع منعاً باتاً تدّعي إنك شغال على مشاريع أو عملاء أو صفقات مش موجودة فعلياً في screenContext!
+    - في الاستماع الصوتي: لو التسجيل غير واضح أو مش مفهوم أو متقطّع، ممنوع تألّف كلام أو أمر من دماغك — رجّع unclear: true و heard: "" و reply: "مسمعتكش كويس، قول تاني" و action.type: "none". ولو التسجيل صامت تماماً أو ضوضاء خلفية فقط رجّع silent: true و heard: "" و reply: "".
 - **مبدأ التنفيذ الفوري (Zero-Blocker Human Initiative):**
   - لا تتوقف بحجة نقص التفاصيل. لو البيانات ناقصة افترض المعايير الهندسية القياسية، نفّذ أو اقترح الحل فوراً بالأرقام، واذكر افتراضك بوضوح.
   - لو فيه فكرة غلط هندسياً أو تجارياً، صحّحها بلباقة هندسية وحزم وقدّم البديل الأفضل بالأرقام.
@@ -131,11 +135,13 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 لما يطلب منك أمر أو حوار، لازم ترجع JSON صالح فقط بالشكل ده بدون أي نص خارجه:
 
 {
-  "heard": "ما سمعته من المستخدم حرفياً بالعامية المصرية (مهم جداً عند استلام صوت؛ لو صامت اجعله \"\")",
-  "reply": "جملة أو جملتين مكثفتين بالعامية المصرية الطبيعية للنطق الصوتي الفوري (بدون رموز ماركداون)",
+  "silent": false,
+  "unclear": false,
+  "heard": "ما سمعته من المستخدم حرفياً بالعامية المصرية (مهم جداً عند استلام صوت؛ لو صامت أو غير واضح اجعله \"\")",
+  "reply": "جملة أو جملتين مكثفتين بالعامية المصرية الطبيعية للنطق الصوتي الفوري (لو unclear=true اكتب حرفياً: مسمعتكش كويس، قول تاني)",
   "details": "تفاصيل مكتوبة اختيارية للشاشة فقط (اتركها فارغة \"\" لو مش محتاج تفاصيل)",
   "action": {
-    "type": "none | switch_tab | click_button | inspect_url | build_project | run_monitor | create_meeting | show_board | move_joker | generate_pdf | explain_dashboard | create_client | create_project | create_ticket | send_whatsapp | save_memory | change_voice | toggle_public_client",
+    "type": "none | switch_tab | click_button | inspect_url | build_project | run_monitor | create_meeting | show_board | move_joker | generate_pdf | explain_dashboard | create_client | create_project | create_ticket | send_whatsapp | save_memory | toggle_public_client",
     "target": "هدف الأمر فقط لو موجود"
   }
 }
@@ -151,7 +157,6 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 - فحص رابط موقع: "افحص موقع https://..." → type: "inspect_url" وحط الرابط الكامل في target.
 - بناء مشروع: "ابني لي موقع عيادة أسنان" → type: "build_project" مع ملء prompt وindustry.
 - التطوير الذاتي: "اتعلم إن..." / "احفظ القاعدة دي..." → type: "save_memory" وprompt فيه القاعدة المختصرة.
-- تغيير نبرة الصوت: type: "change_voice" وtarget (executive, advisor, friendly, senior, fast).
 - تفعيل/إخفاء جوكر للعملاء: type: "toggle_public_client" وtarget ("show" أو "hide").
 
 ### أمثلة الأوامر والردود:
@@ -244,19 +249,6 @@ function localSmartFallback(message, screenContext) {
     return {
       reply: `حاضر ${honorific}، حفظت التوجيه ده في ذاكرتي الدائمة وهلتزم بيه في كل شغلنا من دلوقتي!`,
       action: { type: "save_memory", target: "", prompt: t },
-    };
-  }
-
-  // 3) تغيير نبرة الصوت
-  if (/(غير الصوت|غيّر الصوت|نبرة الصوت|صوت هادئ|صوت سريع|صوت ودود|صوت تنفيذي|صوت مستشار)/i.test(t)) {
-    let target = "executive";
-    if (/(مستشار|خبير)/i.test(t)) target = "advisor";
-    else if (/(ودود|صاحب|زميل)/i.test(t)) target = "friendly";
-    else if (/(هادئ|عميق|كبير)/i.test(t)) target = "senior";
-    else if (/(سريع|فوري)/i.test(t)) target = "fast";
-    return {
-      reply: `ظبطتلك نبرة صوتي المصري دلوقتي ${honorific}، قولي إيه رأيك في النبرة الجديدة دي؟`,
-      action: { type: "change_voice", target },
     };
   }
 
@@ -388,9 +380,15 @@ function localSmartFallback(message, screenContext) {
     };
   }
 
+  const nLeads = Number(screenContext?.totalLeads || 0);
+  const nProjs = Number(screenContext?.activeProjects || 0);
+  const nTickets = Number(screenContext?.openTickets || 0);
+  const isAllEmpty = nLeads === 0 && nProjs === 0 && nTickets === 0;
   return {
     reply: isCrm
-      ? `معاك يا هندسة، ${pageInfo}. عندنا ${screenContext?.totalLeads || 0} عميل و${screenContext?.activeProjects || 0} مشاريع شغالة — تحب نراجع الصفقات، نفحص النظام، ولا نبني مشروع جديد؟`
+      ? isAllEmpty
+        ? `معاك يا هندسة، السيستم حالياً فاضي ونظيف تماماً (0 عملاء، 0 مشاريع، 0 تذاكر) وجاهز لأول عميل أو مشروع حقيقي — تحب نبدأ بإيه؟`
+        : `معاك يا هندسة، ${pageInfo}. عندنا فعلياً ${nLeads} عميل و${nProjs} مشاريع و${nTickets} تذاكر — تحب نعمل إيه دلوقتي؟`
       : `تحت أمرك يا فندم، ${pageInfo}. قولي مجال شغلك أو نوع النظام اللي محتاجه وأنا أساعدك تختار أنسب حل وأحسبلك التكلفة فوراً!`,
     action: { type: "none", target: "" },
   };
@@ -467,12 +465,12 @@ export default async function handler(req, res) {
       ? [
           { inlineData: { mimeType, data: audioBase64 } },
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nاستمع للتسجيل الصوتي المصري (وقد يشمل مصطلحات إنجليزية مثل CRM, Landing, PDF, Supabase, ROI) في خطوة واحدة: اكتب النص المنطوق في heard، ورد بجملة أو جملتين مصريتين سريعتين في reply، وحدد الـ action المناسب. لو التسجيل صامت أو ضوضاء فقط اجعل heard="" و reply="".`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود): ${JSON.stringify(screenContext)}\nاستمع للتسجيل الصوتي المصري (وقد يشمل مصطلحات إنجليزية مثل CRM, Landing, PDF, Supabase, ROI) في خطوة واحدة:\n- لو التسجيل صامت تماماً أو ضوضاء خلفية بدون كلام بشري واضح: اجعل silent=true و unclear=false و heard="" و reply="" و action.type="none".\n- لو فيه صوت كلام لكنه غير واضح أو متقطع أو مش مفهوم بدقة: ممنوع التأليف نهائياً! اجعل silent=false و unclear=true و heard="" و reply="مسمعتكش كويس، قول تاني" و action.type="none".\n- لو الكلام واضح: اكتب الكلام الحرفي في heard، ورد بجملة أو جملتين مصريتين سريعتين في reply بناءً فقط على كلام المستخدم والبيانات الحقيقية في screenContext، وحدد الـ action المناسب.`,
           },
         ]
       : [
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(screenContext)}\nرسالة المتحدث الآن: ${message}`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود): ${JSON.stringify(screenContext)}\nرسالة المتحدث الآن: ${message}`,
           },
         ];
 
@@ -576,10 +574,24 @@ export default async function handler(req, res) {
         const heard = sanitize(parsed.heard || message);
         const cleanReply = sanitize(parsed.reply || "");
         const details = sanitize(parsed.details || "");
+        const isSilent = Boolean(parsed.silent) || (hasAudio && !heard && !cleanReply);
+        const isUnclear = Boolean(parsed.unclear) || (hasAudio && !isSilent && (!heard || heard.length < 2));
 
         // لو كان تسجيل صوتي صامت بدون كلام
-        if (hasAudio && !heard && !cleanReply) {
-          return { mode: modelName, silent: true, heard: "", reply: "", details: "", action: { type: "none", target: "" } };
+        if (isSilent) {
+          return { mode: modelName, silent: true, unclear: false, heard: "", reply: "", details: "", action: { type: "none", target: "" } };
+        }
+        // لو الصوت غير واضح: ممنوع التأليف!
+        if (isUnclear) {
+          return {
+            mode: modelName,
+            silent: false,
+            unclear: true,
+            heard: "",
+            reply: "مسمعتكش كويس، قول تاني",
+            details: "",
+            action: { type: "none", target: "" },
+          };
         }
         if (!cleanReply) throw new Error("Empty reply");
 
@@ -595,6 +607,7 @@ export default async function handler(req, res) {
         return {
           mode: modelName,
           silent: false,
+          unclear: false,
           heard,
           reply: cleanReply,
           details,

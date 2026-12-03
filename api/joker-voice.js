@@ -356,19 +356,15 @@ function normalizeEgyptianArabicForSpeech(rawText) {
   return text.slice(0, 620);
 }
 
-const EDGE_PROSODY = {
-  executive: { rate: "+2%", pitch: "-2Hz" },
-  advisor: { rate: "-2%", pitch: "-3Hz" },
-  friendly: { rate: "+4%", pitch: "+1Hz" },
-  senior: { rate: "-4%", pitch: "-5Hz" },
-  fast: { rate: "+6%", pitch: "-1Hz" },
-};
+const SINGLE_EDGE_EGYPTIAN_VOICE = "ar-EG-ShakirNeural";
+const SINGLE_EDGE_PROSODY = { rate: "+2%", pitch: "-2Hz" };
 
-export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeural", preset = "executive") {
+export async function synthesizeEgyptianMaleVoice(text) {
   const cleanText = normalizeEgyptianArabicForSpeech(text);
   if (!cleanText) return Buffer.alloc(0);
 
-  const prosody = EDGE_PROSODY[preset] || EDGE_PROSODY.executive;
+  const voice = SINGLE_EDGE_EGYPTIAN_VOICE;
+  const prosody = SINGLE_EDGE_PROSODY;
   const unixSeconds = Math.floor(Date.now() / 1000);
   const secMsGec = generateSecMsGecV2(unixSeconds);
   const connId = crypto.randomUUID().replace(/-/g, "");
@@ -471,24 +467,12 @@ export async function synthesizeEgyptianMaleVoice(text, voice = "ar-EG-ShakirNeu
   });
 }
 
-// كل النبرات تستخدم الصوت المصري الرجالي الرسمي المُتحقق منه (ar-eg-concierge-6) على Gemini 3.8 Free Tier
-// مع توجيه أداء بشري مصري قاهري طبيعي 100% لكل نبرة بدون سقوط لأي لهجة غير مصرية!
+// صوت مصري رجالي واحد ثابت فقط (ar-eg-concierge-6) على Gemini 3.8 Free Tier بدون أي تعدد أصوات أو نبرات
 const GEMINI_EGYPTIAN_VOICE_ID = "ar-eg-concierge-6";
+const SINGLE_EGYPTIAN_VOICE_STYLE =
+  "natural authentic Cairene Egyptian male voice, confident senior software engineer talking to his partner, warm genuine human intonation, smooth conversational rhythm, zero robotic cadence";
 
-const GEMINI_PRESET_DIRECTIONS = {
-  executive: "natural authentic Cairene Egyptian male voice, confident senior software engineer talking to his partner, warm human intonation, smooth conversational rhythm",
-  advisor: "authentic Egyptian Arabic male voice, wise and calm technical consultant, clear articulation, reassuring human conversational tone",
-  friendly: "natural friendly Egyptian male colleague voice, upbeat, warm, approachable everyday Cairo accent, lively natural pacing",
-  senior: "deep composed authentic Egyptian male principal architect voice, steady unhurried cadence, mature human warmth",
-};
-
-const GEMINI_STYLE_MODIFIERS = {
-  warm: "warm, genuine, natural human pauses, zero robotic cadence",
-  calm: "calm, relaxed, deep, steady conversational flow",
-  energetic: "energetic, enthusiastic, crisp and brisk natural Egyptian delivery",
-};
-
-async function synthesizeGeminiStudioVoice(text, voiceKey = "executive", styleKey = "warm") {
+async function synthesizeGeminiStudioVoice(text) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
@@ -496,9 +480,7 @@ async function synthesizeGeminiStudioVoice(text, voiceKey = "executive", styleKe
   if (!cleanText) return null;
 
   const voiceId = GEMINI_EGYPTIAN_VOICE_ID;
-  const presetDir = GEMINI_PRESET_DIRECTIONS[voiceKey] || GEMINI_PRESET_DIRECTIONS.executive;
-  const styleMod = GEMINI_STYLE_MODIFIERS[styleKey] || GEMINI_STYLE_MODIFIERS.warm;
-  const combinedStyle = `${presetDir}; ${styleMod}`;
+  const combinedStyle = SINGLE_EGYPTIAN_VOICE_STYLE;
 
   // 100% Free Tier Gemini 3.8 TTS models (low-latency lite primary, studio flash secondary)
   const freeTtsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
@@ -581,51 +563,43 @@ export default async function handler(req, res) {
       return res.status(200).json({
         ok: true,
         tier: "100% Free Tier",
+        singleVoiceOnly: true,
         primaryModel: "gemini-3.8-flash-lite-tts",
         secondaryModel: "gemini-3.8-flash-tts",
         egyptianVoice: GEMINI_EGYPTIAN_VOICE_ID,
-        edgeFallback: "ar-EG-ShakirNeural",
+        edgeFallback: SINGLE_EDGE_EGYPTIAN_VOICE,
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       });
     }
 
     const text = String(body.text || "أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك وجاهز للتنفيذ").trim();
-    const voicePreset = String(body.preset || body.voice || "executive").trim();
-    const stylePreset = String(body.style || "warm").trim();
 
-    // 1) Primary (Free Tier): Gemini 3.8 Studio Egyptian Male Voice (100% طبيعي مصري)
-    if (voicePreset !== "fast") {
-      const studio = await synthesizeGeminiStudioVoice(text, voicePreset, stylePreset);
-      if (studio?.buffer) {
-        res.setHeader("Content-Type", studio.mime);
-        res.setHeader("Cache-Control", "public, max-age=3600");
-        res.setHeader("X-Voice-Model", `${studio.modelName}/${studio.voiceId}`);
-        res.setHeader("X-Voice-Tier", "free");
-        return res.status(200).send(studio.buffer);
-      }
+    // 1) Primary (Free Tier): صوت مصري رجالي واحد ثابت (Gemini 3.8 Studio ar-eg-concierge-6)
+    const studio = await synthesizeGeminiStudioVoice(text);
+    if (studio?.buffer) {
+      res.setHeader("Content-Type", studio.mime);
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      res.setHeader("X-Voice-Model", `${studio.modelName}/${studio.voiceId}`);
+      res.setHeader("X-Voice-Tier", "free");
+      return res.status(200).send(studio.buffer);
     }
 
-    // 2) Free Egyptian Edge Neural fallback: إعادة محاولة سريعة ومضمونة على ar-EG-ShakirNeural
-    const edgeAttempts = [
-      { voice: "ar-EG-ShakirNeural", delay: 0 },
-      { voice: "ar-EG-ShakirNeural", delay: 180 },
-      { voice: "ar-SA-HamedNeural", delay: 0 },
-    ];
-
-    for (const attempt of edgeAttempts) {
+    // 2) Sole Egyptian Male Fallback: ar-EG-ShakirNeural فقط (ممنوع أي صوت غير مصري!)
+    const edgeDelays = [0, 220];
+    for (const delay of edgeDelays) {
       try {
-        if (attempt.delay) await new Promise((r) => setTimeout(r, attempt.delay));
-        const mp3Buffer = await synthesizeEgyptianMaleVoice(text, attempt.voice, voicePreset);
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        const mp3Buffer = await synthesizeEgyptianMaleVoice(text);
         if (mp3Buffer && mp3Buffer.length > 200) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "public, max-age=3600");
-          res.setHeader("X-Voice-Model", attempt.voice);
+          res.setHeader("X-Voice-Model", SINGLE_EDGE_EGYPTIAN_VOICE);
           res.setHeader("X-Voice-Tier", "free");
           return res.status(200).send(mp3Buffer);
         }
       } catch (_) {}
     }
-    throw new Error("Empty audio buffer across Egyptian male voices");
+    throw new Error("Empty audio buffer across single Egyptian male voice");
   } catch (err) {
     // Graceful free Arabic MP3 fallback when datacenter IPs are blocked from Bing Edge TTS WebSocket
     try {
