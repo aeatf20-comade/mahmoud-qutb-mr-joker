@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام إدارة الأعمال المتكامل — Mahmoud Qutb CRM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050b16;
+      --bg-sidebar: #071022;
+      --bg-card: #0c172a;
+      --bg-card-2: #10203b;
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --purple: #a78bfa;
+      --red: #ef4444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(34, 211, 238, 0.2);
+      --glow: 0 0 28px rgba(34, 211, 238, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', 'Inter', sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(34, 211, 238, 0.13), transparent 34%),
+        radial-gradient(circle at 88% 15%, rgba(59, 130, 246, 0.13), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+    .hidden { display: none !important; }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 10px 18px; border-radius: 11px; font-weight: 800; font-size: 0.9rem;
+      cursor: pointer; border: none; font-family: inherit; transition: 0.2s;
+      text-decoration: none; white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #04101f; box-shadow: var(--glow);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-outline {
+      background: rgba(12, 23, 42, 0.92); color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+    .btn-wa {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      color: #fff; padding: 6px 12px; font-size: 0.82rem; border-radius: 9px;
+    }
+    .btn-wa:hover { filter: brightness(1.08); }
+    .btn-ops {
+      background: rgba(167, 139, 250, 0.16); color: #ddd6fe;
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      padding: 6px 11px; font-size: 0.81rem; border-radius: 9px;
+    }
+    .btn-ops:hover { background: rgba(167, 139, 250, 0.28); }
+    .btn-sm { padding: 7px 12px; font-size: 0.83rem; border-radius: 9px; }
+
+    input, select, textarea {
+      width: 100%; padding: 10px 13px; border-radius: 10px;
+      background: rgba(5, 11, 22, 0.94); color: var(--text);
+      border: 1px solid var(--border); font-family: inherit; font-size: 0.91rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+
+    /* Auth Screen */
+    .auth-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .auth-card {
+      width: 100%; max-width: 470px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 30px 26px; box-shadow: var(--glow);
+    }
+    .auth-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+    .auth-brand img {
+      width: 56px; height: 56px; border-radius: 50%;
+      border: 2px solid var(--cyan); box-shadow: var(--glow); object-fit: cover;
+    }
+    .auth-brand h1 { font-size: 1.24rem; font-weight: 900; }
+    .auth-brand p { font-size: 0.84rem; color: var(--cyan); font-weight: 700; }
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: rgba(5, 11, 22, 0.72); padding: 6px; border-radius: 13px;
+      border: 1px solid var(--border); margin-bottom: 20px;
+    }
+    .tab-btn {
+      padding: 9px 10px; border-radius: 9px; border: none; background: transparent;
+      color: var(--muted); font-family: inherit; font-weight: 800; font-size: 0.88rem; cursor: pointer;
+    }
+    .tab-btn.active { background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #04101f; }
+    .form-grid { display: grid; gap: 13px; }
+    .field label { display: block; font-size: 0.84rem; color: #cbd5e1; font-weight: 700; margin-bottom: 5px; }
+    .link-btn {
+      background: none; border: none; color: var(--cyan); font-family: inherit;
+      font-size: 0.84rem; font-weight: 700; cursor: pointer; text-align: right; padding: 2px 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .alert {
+      margin-top: 14px; padding: 11px 14px; border-radius: 12px; font-size: 0.86rem; font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .alert-info { background: rgba(34, 211, 238, 0.1); border-color: rgba(34, 211, 238, 0.35); color: #a5f3fc; }
+    .alert-err { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+    .alert-ok { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
+
+    /* App Layout: Sidebar + Main */
+    .app-shell {
+      display: grid; grid-template-columns: 260px 1fr; min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--bg-sidebar); border-left: 1px solid var(--border);
+      padding: 16px 14px; display: flex; flex-direction: column; justify-content: space-between;
+      position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 50;
+    }
+    .sb-brand {
+      display: flex; align-items: center; gap: 11px; padding-bottom: 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14); margin-bottom: 12px;
+    }
+    .sb-brand img {
+      width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--cyan); object-fit: cover;
+    }
+    .sb-brand strong { display: block; font-size: 0.96rem; font-weight: 900; }
+    .sb-brand span { font-size: 0.75rem; color: var(--cyan); font-weight: 700; }
+
+    .nav-menu { display: grid; gap: 5px; }
+    .nav-item {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 11px; border-radius: 11px; border: 1px solid transparent;
+      background: transparent; color: #cbd5e1; font-family: inherit; font-weight: 800;
+      font-size: 0.86rem; cursor: pointer; transition: 0.18s; text-align: right;
+    }
+    .nav-item:hover { background: rgba(34, 211, 238, 0.08); color: #fff; }
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(59, 130, 246, 0.18));
+      border-color: var(--cyan); color: #fff; box-shadow: var(--glow);
+    }
+    .nav-count {
+      font-size: 0.76rem; padding: 2px 8px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16); color: var(--cyan); font-weight: 800;
+    }
+
+    .sb-footer {
+      border-top: 1px solid rgba(148, 163, 184, 0.14); padding-top: 14px;
+      display: grid; gap: 8px;
+    }
+    .user-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px;
+    }
+    .user-box .u-email { font-size: 0.8rem; color: var(--muted); word-break: break-all; display: block; margin-bottom: 5px; }
+
+    .role-badge {
+      display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 800;
+    }
+    .badge-owner { background: rgba(34, 211, 238, 0.18); color: var(--cyan); }
+    .badge-sales-mgr { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
+    .badge-sales { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .badge-ops-mgr { background: rgba(167, 139, 250, 0.24); color: #ddd6fe; }
+    .badge-ops { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge-support { background: rgba(244, 114, 182, 0.2); color: #f9a8d4; }
+
+    /* Main workspace */
+    .workspace { display: flex; flex-direction: column; min-width: 0; overflow-x: hidden; }
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(5, 11, 22, 0.92); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 11px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; }
+    .menu-toggle { display: none; }
+    .topbar h2 { font-size: 1.06rem; font-weight: 900; }
+    .topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .topbar-actions .btn-sm { padding: 6px 10px; font-size: 0.79rem; border-radius: 9px; }
+
+    .content { padding: 20px; max-width: 1280px; width: 100%; margin: 0 auto; }
+
+    /* KPI Cards */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 22px;
+    }
+    .kpi-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px 20px;
+    }
+    .kpi-card span { display: block; font-size: 0.85rem; color: var(--muted); font-weight: 700; }
+    .kpi-card strong { display: block; font-size: 1.85rem; font-weight: 900; margin-top: 4px; color: var(--cyan); }
+    .kpi-green strong { color: var(--green); }
+    .kpi-amber strong { color: var(--amber); }
+    .kpi-purple strong { color: var(--purple); }
+
+    /* Panels & Filters */
+    .panel {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 20px; margin-bottom: 22px;
+    }
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .panel-head h3 { font-size: 1.08rem; font-weight: 900; }
+    .filters {
+      display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 10px; align-items: center; margin-bottom: 16px;
+    }
+    .quick-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+    .overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px; }
+    .mini-list { display: grid; gap: 10px; }
+    .mini-item {
+      background: var(--bg-card-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .mini-item strong { display: block; font-size: 0.92rem; }
+    .mini-item span { font-size: 0.8rem; color: var(--muted); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 980px; }
+    th, td {
+      padding: 12px 10px; text-align: right; border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      vertical-align: top; font-size: 0.88rem;
+    }
+    th { color: var(--cyan); font-weight: 800; font-size: 0.84rem; white-space: nowrap; }
+    tr:hover td { background: rgba(17, 34, 61, 0.45); }
+    .lead-name { font-weight: 800; color: #fff; display: block; }
+    .lead-date { font-size: 0.76rem; color: var(--muted); }
+    .desc-cell { max-width: 220px; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
+    .inline-select { min-width: 132px; padding: 7px 9px; font-weight: 700; font-size: 0.83rem; }
+    .inline-input { min-width: 110px; padding: 7px 9px; font-size: 0.83rem; }
+    .inline-pair { display: flex; gap: 6px; align-items: center; }
+
+    /* Progress bar + range */
+    .prog-wrap { min-width: 145px; }
+    .prog-bar {
+      height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.18);
+      overflow: hidden; margin-bottom: 5px;
+    }
+    .prog-fill {
+      height: 100%; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width 0.2s;
+    }
+    .prog-wrap input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--cyan); }
+
+    /* Team cards */
+    .team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .team-card {
+      background: var(--bg-card-2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; display: grid; gap: 10px;
+    }
+    .team-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .team-top strong { display: block; font-size: 0.96rem; }
+    .team-top span.email { font-size: 0.8rem; color: var(--muted); word-break: break-all; }
+
+    /* Priority badges */
+    .prio { padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; display: inline-block; }
+    .prio-high { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .prio-medium { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .prio-low { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+
+    /* Modals & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal {
+      width: 100%; max-width: 500px; max-height: 92vh; overflow-y: auto;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 24px; box-shadow: var(--glow);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .toast {
+      position: fixed; bottom: 20px; left: 20px; z-index: 95;
+      padding: 12px 18px; border-radius: 12px; font-weight: 800; font-size: 0.88rem;
+      background: var(--bg-card-2); border: 1px solid var(--cyan); color: #fff; box-shadow: var(--glow);
+    }
+    .empty-state { text-align: center; padding: 34px 16px; color: var(--muted); font-weight: 700; }
+
+    @media (max-width: 960px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar {
+        position: fixed; right: -290px; top: 0; bottom: 0; width: 275px;
+        transition: right 0.25s ease;
+      }
+      .sidebar.open { right: 0; box-shadow: -10px 0 40px rgba(0, 0, 0, 0.7); }
+      .menu-toggle { display: inline-flex; }
+      .filters { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- AUTH SCREEN -->
+  <section id="authScreen" class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="assets/logo.png" alt="MQ Logo" onerror="this.style.display='none'" />
+        <div>
+          <h1>Mahmoud Qutb CRM</h1>
+          <p>نظام إدارة المبيعات والأوبريشن وخدمة العملاء</p>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tabLogin" onclick="switchAuthTab('login')">تسجيل الدخول</button>
+        <button type="button" class="tab-btn" id="tabSignup" onclick="switchAuthTab('signup')">إنشاء حساب جديد</button>
+      </div>
+
+      <form id="loginForm" class="form-grid" onsubmit="handleLogin(event)">
+        <div class="field">
+          <label>البريد الإلكتروني</label>
+          <input type="email" id="loginEmail" required placeholder="aeatf20@gmail.com" />
+        </div>
+        <div class="field">
+          <label>كلمة المرور</label>
+          <input type="password" id="loginPassword" required placeholder="••••••••" />
+        </div>
+        <button type="button" class="link-btn" onclick="handleForgotPassword()">نسيت كلمة المرور؟ أرسل رابط تعيين جديد</button>
+        <button type="submit" class="btn btn-primary" id="loginBtn">دخول إلى لوحة الـ CRM</button>
+      </form>
+
+      <form id="signupForm" class="form-grid hidden" onsubmit="handleSignup(event)">
+        <div class="field">
+          <label>الاسم بالكامل</label>
+          <input type="text" id="signupName" required placeholder="مثال: محمود قطب" />
+        </div>
+        <div class="field">
+          <label>البريد الإلكتروني</label>
+          <input type="email" id="signupEmail" required placeholder="name@example.com" />
+        </div>
+        <div class="field">
+          <label>كلمة المرور (6 أحرف على الأقل)</label>
+          <input type="password" id="signupPassword" required minlength="6" placeholder="••••••••" />
+        </div>
+        <div class="field">
+          <label>الدور / الصلاحية</label>
+          <select id="signupRole">
+            <option value="owner">المالك — صلاحية كاملة</option>
+            <option value="sales_manager">مدير السيلز (Sales Manager)</option>
+            <option value="sales">موظف سيلز (مبيعات)</option>
+            <option value="operations_manager">مدير الأوبريشن (Operations Manager)</option>
+            <option value="operations">فريق الأوبريشن / مطور (مثل مستر جوكر)</option>
+            <option value="support">خدمة العملاء والتواصل</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" id="signupBtn">إنشاء الحساب الآن</button>
+      </form>
+
+      <div id="authMessage" class="alert hidden"></div>
+    </div>
+  </section>
+
+  <!-- MAIN MULTI-DEPARTMENT CRM WORKSPACE -->
+  <div id="appScreen" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <div class="sb-brand">
+          <img src="assets/logo.png" alt="MQ Logo" onerror="this.style.display='none'" />
+          <div>
+            <strong>MAHMOUD QUTB</strong>
+            <span>CRM • Sales • Operations</span>
+          </div>
+        </div>
+
+        <nav class="nav-menu">
+          <button type="button" class="nav-item active" data-tab="overview" onclick="switchTab('overview')">
+            <span>📊 لوحة القيادة</span>
+            <span class="nav-count" id="cntOverview">•</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="sales" onclick="switchTab('sales')">
+            <span>💼 قسم المبيعات (السيلز)</span>
+            <span class="nav-count" id="cntSales">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="operations" onclick="switchTab('operations')">
+            <span>⚙️ الأوبريشن والمشاريع</span>
+            <span class="nav-count" id="cntOps">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="support" onclick="switchTab('support')">
+            <span>🎧 خدمة العملاء والتواصل</span>
+            <span class="nav-count" id="cntSupport">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="team" onclick="switchTab('team')">
+            <span>👥 الفريق والصلاحيات</span>
+            <span class="nav-count" id="cntTeam">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="intelligence" style="border-color:rgba(34,211,238,0.45);background:linear-gradient(135deg,rgba(34,211,238,0.14),rgba(168,85,247,0.18));margin-top:6px;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">
+            <span>🃏 Mr. Joker — الأسعار والبحث</span>
+            <span class="nav-count" style="background:rgba(34,197,94,0.22);color:#86efac;">PRO</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="engineer" style="border-color:rgba(168,85,247,0.5);background:linear-gradient(135deg,rgba(168,85,247,0.18),rgba(34,211,238,0.14));margin-top:6px;" onclick="switchTab('engineer')">
+            <span>⚙️ مهندس البرمجيات والمراقبة</span>
+            <span class="nav-count" style="background:rgba(34,211,238,0.25);color:#67e8f9;">AI</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sb-footer">
+        <div class="user-box">
+          <strong id="userNameLabel" style="font-size:0.9rem; display:block;">—</strong>
+          <span id="userEmailLabel" class="u-email">—</span>
+          <span class="role-badge badge-owner" id="userRoleBadge">المالك</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="openPasswordModal()">🔐 تغيير كلمة المرور</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="logout()">🚪 تسجيل خروج</button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-outline btn-sm menu-toggle" onclick="toggleSidebar()">☰ الأقسام</button>
+          <h2 id="pageTitle">📊 لوحة القيادة العامة</h2>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">📈 أسعار المنافسين والبحث (Mr. Joker)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="border-color:#a855f7;color:#e9d5ff;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openStudio('commander','engineer')">🎨 تصميم لاندينج وسيستم</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="refreshAll()">تحديث 🔄</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openAddLeadModal()">+ عميل مبيعات</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openAddProjectModal()">+ مشروع أوبريشن</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openAddTicketModal()">+ تذكرة دعم</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- TAB 1: OVERVIEW -->
+        <section id="tab-overview">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span>إجمالي عملاء المبيعات (Leads)</span>
+              <strong id="ovTotalLeads">0</strong>
+            </div>
+            <div class="kpi-card kpi-green">
+              <span>إجمالي قيمة الصفقات (ج.م)</span>
+              <strong id="ovDealValue">0</strong>
+            </div>
+            <div class="kpi-card kpi-purple">
+              <span>المشاريع النشطة (الأوبريشن)</span>
+              <strong id="ovActiveProjects">0</strong>
+            </div>
+            <div class="kpi-card kpi-amber">
+              <span>تذاكر خدمة العملاء المفتوحة</span>
+              <strong id="ovOpenTickets">0</strong>
+            </div>
+          </div>
+
+          <div class="quick-actions">
+            <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">📈 تحليل أسعار السوق والمنافسين والويب سايت (Mr. Joker)</button>
+            <button type="button" class="btn btn-outline" style="border-color:#22d3ee;color:#a5f3fc;" onclick="switchTab('intelligence'); document.getElementById('jokerInspectUrlInput')?.focus();">🔍 فحص أي لاندينج بيج أو موقع منافس</button>
+            <button type="button" class="btn btn-outline" style="border-color:#a855f7;color:#e9d5ff;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openStudio('commander','engineer')">🎨 تصميم لاندينج بيج ونظام CRM كامل</button>
+            <button type="button" class="btn btn-primary" onclick="openAddLeadModal()">+ إضافة عميل جديد (سيلز)</button>
+            <button type="button" class="btn btn-outline" onclick="openAddProjectModal()">+ إضافة مشروع (Mr. Joker / أوبريشن)</button>
+            <button type="button" class="btn btn-outline" onclick="openAddTicketModal()">+ فتح طلب خدمة عملاء</button>
+            <button type="button" class="btn btn-outline" onclick="switchTab('team'); openAddMemberModal();">+ إضافة مدير سيلز / أوبريشن</button>
+          </div>
+
+          <div class="overview-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>💼 أحدث عملاء المبيعات</h3>
+                <button type="button" class="btn btn-outline btn-sm" onclick="switchTab('sales')">عرض القسم</button>
+              </div>
+              <div id="ovLatestLeads" class="mini-list"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <h3>⚙️ أحدث مشاريع الأوبريشن</h3>
+                <button type="button" class="btn btn-outline btn-sm" onclick="switchTab('operations')">عرض القسم</button>
+              </div>
+              <div id="ovLatestProjects" class="mini-list"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <h3>🎧 أحدث طلبات خدمة العملاء</h3>
+                <button type="button" class="btn btn-outline btn-sm" onclick="switchTab('support')">عرض القسم</button>
+              </div>
+              <div id="ovLatestTickets" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: SALES -->
+        <section id="tab-sales" class="hidden">
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>عملاء جدد</span><strong id="sKpiNew">0</strong></div>
+            <div class="kpi-card kpi-amber"><span>قيد المتابعة / عرض سعر</span><strong id="sKpiActive">0</strong></div>
+            <div class="kpi-card kpi-green"><span>تم التعاقد (Won)</span><strong id="sKpiWon">0</strong></div>
+            <div class="kpi-card"><span>إجمالي الصفقات المغلقة (ج.م)</span><strong id="sKpiRevenue">0</strong></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>💼 عملاء قسم المبيعات (Leads)</h3>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openAddLeadModal()">+ عميل جديد</button>
+            </div>
+            <div class="filters">
+              <input type="text" id="leadSearch" oninput="renderLeads()" placeholder="ابحث بالاسم، رقم الواتساب، المسؤول، أو الوصف..." />
+              <select id="leadStatusFilter" onchange="renderLeads()">
+                <option value="all">كل الحالات</option>
+                <option value="new">جديد (New)</option>
+                <option value="contacted">تم التواصل</option>
+                <option value="proposal">عرض سعر</option>
+                <option value="won">تم التعاقد</option>
+                <option value="lost">ملغي / مرفوض</option>
+              </select>
+              <select id="leadServiceFilter" onchange="renderLeads()">
+                <option value="all">كل الخدمات</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" onclick="clearLeadFilters()">مسح</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>العميل والتاريخ</th>
+                    <th>الواتساب</th>
+                    <th>الخدمة والوصف</th>
+                    <th>المسؤول (السيلز)</th>
+                    <th>القيمة (ج.م)</th>
+                    <th>الحالة</th>
+                    <th>ملاحظات</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="leadsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: OPERATIONS & PROJECTS -->
+        <section id="tab-operations" class="hidden">
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>إجمالي المشاريع</span><strong id="oKpiTotal">0</strong></div>
+            <div class="kpi-card kpi-purple"><span>جاري التطوير</span><strong id="oKpiProgress">0</strong></div>
+            <div class="kpi-card kpi-amber"><span>مراجعة العميل</span><strong id="oKpiReview">0</strong></div>
+            <div class="kpi-card kpi-green"><span>تم التسليم</span><strong id="oKpiDelivered">0</strong></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>⚙️ قسم الأوبريشن وتنفيذ المشاريع (مستر جوكر والفريق)</h3>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openAddProjectModal()">+ مشروع جديد</button>
+            </div>
+            <div class="filters" style="grid-template-columns: 2fr 1fr auto;">
+              <input type="text" id="projSearch" oninput="renderProjects()" placeholder="ابحث باسم المشروع، العميل، أو المنفّذ (مثل مستر جوكر)..." />
+              <select id="projStageFilter" onchange="renderProjects()">
+                <option value="all">كل المراحل</option>
+                <option value="planning">تخطيط وتحليل</option>
+                <option value="in_progress">جاري التطوير</option>
+                <option value="review">مراجعة العميل</option>
+                <option value="delivered">تم التسليم</option>
+                <option value="on_hold">متوقف مؤقتاً</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('projSearch').value='';document.getElementById('projStageFilter').value='all';renderProjects()">مسح</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>المشروع والعميل</th>
+                    <th>الواتساب</th>
+                    <th>المسؤول عن التنفيذ</th>
+                    <th>المرحلة</th>
+                    <th>نسبة الإنجاز</th>
+                    <th>موعد التسليم</th>
+                    <th>ملاحظات التنفيذ</th>
+                  </tr>
+                </thead>
+                <tbody id="projectsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: CUSTOMER SUPPORT -->
+        <section id="tab-support" class="hidden">
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>إجمالي الطلبات</span><strong id="supKpiTotal">0</strong></div>
+            <div class="kpi-card kpi-amber"><span>تذاكر مفتوحة</span><strong id="supKpiOpen">0</strong></div>
+            <div class="kpi-card kpi-purple"><span>جاري الحل</span><strong id="supKpiWorking">0</strong></div>
+            <div class="kpi-card kpi-green"><span>تم الحل</span><strong id="supKpiDone">0</strong></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>🎧 قسم خدمة العملاء والتواصل</h3>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openAddTicketModal()">+ تذكرة / تواصل جديد</button>
+            </div>
+            <div class="filters">
+              <input type="text" id="supSearch" oninput="renderTickets()" placeholder="ابحث باسم العميل، رقم الواتساب، أو الموضوع..." />
+              <select id="supStatusFilter" onchange="renderTickets()">
+                <option value="all">كل الحالات</option>
+                <option value="open">مفتوحة</option>
+                <option value="in_progress">جاري الحل</option>
+                <option value="resolved">تم الحل</option>
+              </select>
+              <select id="supPrioFilter" onchange="renderTickets()">
+                <option value="all">كل الأولويات</option>
+                <option value="high">عاجل</option>
+                <option value="medium">متوسط</option>
+                <option value="low">عادي</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('supSearch').value='';document.getElementById('supStatusFilter').value='all';document.getElementById('supPrioFilter').value='all';renderTickets()">مسح</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>العميل والتاريخ</th>
+                    <th>الواتساب</th>
+                    <th>الموضوع / الطلب</th>
+                    <th>الأولوية</th>
+                    <th>المسؤول</th>
+                    <th>الحالة</th>
+                    <th>ملاحظات المتابعة</th>
+                  </tr>
+                </thead>
+                <tbody id="ticketsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: TEAM & ROLES -->
+        <section id="tab-team" class="hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>👥 إدارة الفريق والصلاحيات</h3>
+                <p style="font-size:0.84rem; color:var(--muted);">أضف حسابات مباشرة لمدير السيلز، فريق المبيعات، مدير الأوبريشن، Mr. Joker، وخدمة العملاء بدون الخروج من حسابك</p>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="openAddMemberModal()">+ إضافة مدير / عضو فريق جديد</button>
+            </div>
+            <div id="teamGrid" class="team-grid"></div>
+          </div>
+        </section>
+
+        <!-- TAB 6: MR. JOKER — MARKET INTELLIGENCE, LANDING PAGE SCANNER & CLIENT CONTROL -->
+        <section id="tab-intelligence" class="hidden">
+          <!-- 1) فاحص اللاندينج بيج ومواقع المنافسين الحية + التحكم في إضافته للعملاء -->
+          <div class="overview-grid" style="margin-bottom:20px;">
+            <div class="panel" style="margin-bottom:0;">
+              <div class="panel-head">
+                <div>
+                  <h3>🔍 فحص أي لاندينج بيج أو موقع منافس (Live Landing Page Scanner)</h3>
+                  <p style="font-size:0.82rem;color:var(--muted);">يدخل Mr. Joker على الرابط فوراً، يستخرج العناوين والعروض والأسعار والثغرات، ويقرأ لك التقرير بالصوت</p>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;margin-bottom:12px;">
+                <input type="text" id="jokerInspectUrlInput" placeholder="ضع رابط أي لاندينج بيج أو موقع منافس (مثال: https://mahmoud-qutb-systems.vercel.app)..." />
+                <button type="button" class="btn btn-primary" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.inspectUrl(document.getElementById('jokerInspectUrlInput').value)">🔍 افحص الموقع الآن</button>
+              </div>
+              <div id="jokerLandingAuditOutput"></div>
+            </div>
+
+            <div class="panel" style="margin-bottom:0;">
+              <div class="panel-head">
+                <div>
+                  <h3>🎛️ تحكم المهندس محمود قطب في إضافة وتفعيل Mr. Joker للعملاء</h3>
+                  <p style="font-size:0.82rem;color:var(--muted);">أنت فقط من يحدد متى يظهر Mr. Joker على صفحة الهبوط للعميل أو لأي مشروع تضيفه</p>
+                </div>
+              </div>
+              <div style="display:grid;gap:10px;">
+                <input type="text" id="jokerAssignClientName" placeholder="اسم العميل أو المشروع المراد تفعيل Mr. Joker له (اختياري)..." />
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.setPublicClientAccess(true, document.getElementById('jokerAssignClientName').value)">✅ تفعيل وإضافة Mr. Joker للعميل</button>
+                  <button type="button" class="btn btn-outline" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.setPublicClientAccess(false)">🔒 إخفاء عن صفحات العملاء (خاص بي فقط)</button>
+                </div>
+                <div id="jokerClientAssignOutput"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2) جدول تحليل بيانات الأسعار للمنافسين والمواقع لكل تخصص -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>📈 تحليل بيانات أسعار السوق، المنافسين، والمواقع الإلكترونية لكل تخصص</h3>
+                <p style="font-size:0.83rem;color:var(--muted);">اضغط على أي تخصص في الجدول ليقوم Mr. Joker بقراءة تحليله الصوتي وتفاصيل المنافسين، أو اضغط «صمم لاندينج وسيستم» لبناء المشروع فوراً</p>
+              </div>
+            </div>
+            <div class="filters" style="grid-template-columns: 1fr auto;">
+              <input type="text" id="marketSpecSearch" oninput="window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence(this.value)" placeholder="ابحث بالتخصص (عقارات، عيادات، موبايل، كاشير، لاندينج بيج، شحن، متاجر، CRM) أو اسم المنافس..." />
+              <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('marketSpecSearch').value=''; window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence('');">عرض الكل</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>التخصص / المجال</th>
+                    <th>المنافسون والويب سايت (Websites)</th>
+                    <th>أسعار السوق عند المنافسين بالخارج</th>
+                    <th>سعرنا التنافسي المقترح (ملكية كاملة)</th>
+                    <th>نقطة القوة والإقناع لإغلاق الصفقة</th>
+                    <th>تصميم وتنفيذ فوري</th>
+                  </tr>
+                </thead>
+                <tbody id="marketCompetitorsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        <!-- TAB 7: MR. JOKER — AUTONOMOUS SOFTWARE ENGINEER & SYSTEM MONITOR -->
+        <section id="tab-engineer" class="hidden">
+          <div class="overview-grid" style="margin-bottom:20px;">
+            <div class="panel" style="margin-bottom:0;">
+              <div class="panel-head">
+                <div>
+                  <h3>⚙️ غرفة عمليات مهندس البرمجيات والإلكترونيات (Mr. Joker)</h3>
+                  <p style="font-size:0.82rem;color:var(--muted);">اكتب أمر بناء موقع، تطبيق موبايل، نظام CRM، أو حل عطل — وسينفّذ Mr. Joker الكود والمعاينة وملفات التحميل فوراً</p>
+                </div>
+              </div>
+              <div style="display:grid;gap:10px;">
+                <textarea id="jokerEngPromptInput" rows="3" placeholder="مثال: ابنِ موقع متكامل لشركة عقارات مربوط بالـ CRM والواتساب... أو تطبيق موبايل لعيادة طبية..."></textarea>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <select id="jokerEngTypeSelect" style="max-width:220px;">
+                    <option value="">تحديد تلقائي حسب الأمر</option>
+                    <option value="website">موقع / لاندينج بيج (Web)</option>
+                    <option value="mobile_app">تطبيق موبايل (React Native)</option>
+                    <option value="crm">نظام CRM متكامل + Supabase</option>
+                  </select>
+                  <button type="button" class="btn btn-primary" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.buildProject(document.getElementById('jokerEngPromptInput').value || 'موقع ونظام CRM لشركة عقارات', document.getElementById('jokerEngTypeSelect').value)">⚡ نفّذ وابنِ المشروع الآن</button>
+                  <button type="button" class="btn btn-outline" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.handleCommand('اعمل ميتينج زوم')">🎥 دخول اجتماع مع مستر جوكر</button>
+                  <button type="button" class="btn btn-outline" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.generatePdfReport()">📄 تحميل تقرير PDF</button>
+                  <button type="button" class="btn btn-outline" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.explainMyDashboard()">🗣️ اشرح اللوحة وخد رأيي</button>
+                </div>
+                <div id="jokerEngSummaryBox"></div>
+                <div id="jokerEngFilesList" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-bottom:0;">
+              <div class="panel-head">
+                <div>
+                  <h3>🛡️ المراقبة الذاتية وفحص الأعطال والألارم (24/7 Monitor)</h3>
+                  <p style="font-size:0.82rem;color:var(--muted);">يفحص كل السيرفرات والـ APIs ويكتشف الأعطال ويجهز تقرير الحل والواتساب تلقائياً</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.runMonitor()">🛡️ فحص النظام الآن</button>
+              </div>
+              <div id="jokerMonitorLiveOutput" style="font-size:0.86rem;color:var(--muted);">اضغط «فحص النظام الآن» أو قل لمستر جوكر «افحص النظام» لعرض حالة جميع الـ APIs والألارم.</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>🖥️ المعاينة الحية للمشروع المبني (Live Preview)</h3>
+            </div>
+            <iframe id="jokerEngPreviewFrame" title="Mr. Joker Live Project Preview" style="width:100%;height:460px;border:1px solid rgba(34,211,238,0.3);border-radius:14px;background:#050b16;"></iframe>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- DATALIST FOR TEAM ASSIGNMENT -->
+  <datalist id="teamDatalist">
+    <option value="محمود قطب"></option>
+    <option value="مستر جوكر"></option>
+  </datalist>
+
+  <!-- MODAL: ADD LEAD -->
+  <div id="addLeadModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('addLeadModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>+ إضافة عميل جديد (السيلز)</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('addLeadModal')">إغلاق ✕</button>
+      </div>
+      <form class="form-grid" onsubmit="handleAddLead(event)">
+        <div class="field"><label>اسم العميل</label><input type="text" id="newLeadName" required placeholder="الاسم بالكامل" /></div>
+        <div class="field"><label>رقم الواتساب</label><input type="tel" id="newLeadWa" required placeholder="011xxxxxxxx" /></div>
+        <div class="field">
+          <label>الخدمة المطلوبة</label>
+          <select id="newLeadService">
+            <option value="نظام CRM">نظام إدارة عملاء (CRM)</option>
+            <option value="تطبيق موبايل أو ديسكتوب">تطبيق موبايل أو ديسكتوب (Application)</option>
+            <option value="نظام إدارة مخصص">نظام إدارة مخصص لمشروع / شركة</option>
+            <option value="موقع أو منصة إلكترونية">موقع أو منصة إلكترونية</option>
+            <option value="حلول وفيديوهات AI">حلول وفيديوهات بالذكاء الاصطناعي (AI)</option>
+          </select>
+        </div>
+        <div class="field"><label>القيمة المتوقعة (ج.م)</label><input type="number" id="newLeadVal" min="0" value="0" /></div>
+        <div class="field"><label>المسؤول من السيلز</label><input type="text" id="newLeadAssignee" list="teamDatalist" placeholder="اسم موظف/مدير السيلز" /></div>
+        <div class="field"><label>وصف المشروع</label><textarea id="newLeadDesc" rows="3" placeholder="تفاصيل طلب العميل..."></textarea></div>
+        <button type="submit" class="btn btn-primary" id="saveLeadBtn">حفظ العميل</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD PROJECT (OPERATIONS) -->
+  <div id="addProjectModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('addProjectModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>+ إضافة مشروع للأوبريشن</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('addProjectModal')">إغلاق ✕</button>
+      </div>
+      <form class="form-grid" onsubmit="handleAddProject(event)">
+        <input type="hidden" id="newProjLeadId" value="" />
+        <div class="field"><label>اسم المشروع</label><input type="text" id="newProjName" required placeholder="مثال: نظام CRM + موقع لشركة..." /></div>
+        <div class="field"><label>اسم العميل</label><input type="text" id="newProjClient" required placeholder="اسم العميل" /></div>
+        <div class="field"><label>واتساب العميل</label><input type="tel" id="newProjWa" placeholder="011xxxxxxxx" /></div>
+        <div class="field"><label>نوع الخدمة</label><input type="text" id="newProjService" placeholder="نظام CRM / تطبيق / موقع..." /></div>
+        <div class="field"><label>المسؤول عن التنفيذ</label><input type="text" id="newProjAssignee" list="teamDatalist" value="مستر جوكر" placeholder="مستر جوكر أو اسم المطور" /></div>
+        <div class="field"><label>تاريخ التسليم المتوقع</label><input type="date" id="newProjDue" /></div>
+        <div class="field"><label>ملاحظات التنفيذ</label><textarea id="newProjNotes" rows="3" placeholder="المتطلبات الفنية والخطوات..."></textarea></div>
+        <button type="submit" class="btn btn-primary" id="saveProjBtn">حفظ في قسم الأوبريشن</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD SUPPORT TICKET -->
+  <div id="addTicketModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('addTicketModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>+ تذكرة / طلب خدمة عملاء</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('addTicketModal')">إغلاق ✕</button>
+      </div>
+      <form class="form-grid" onsubmit="handleAddTicket(event)">
+        <div class="field"><label>اسم العميل</label><input type="text" id="newTicClient" required placeholder="اسم العميل" /></div>
+        <div class="field"><label>رقم الواتساب</label><input type="tel" id="newTicWa" required placeholder="011xxxxxxxx" /></div>
+        <div class="field"><label>موضوع التواصل / المشكلة</label><input type="text" id="newTicSubj" required placeholder="استفسار، تعديل، دعم فني..." /></div>
+        <div class="field">
+          <label>الأولوية</label>
+          <select id="newTicPrio">
+            <option value="high">عاجل (High)</option>
+            <option value="medium" selected>متوسط (Medium)</option>
+            <option value="low">عادي (Low)</option>
+          </select>
+        </div>
+        <div class="field"><label>المسؤول عن المتابعة</label><input type="text" id="newTicAssignee" list="teamDatalist" placeholder="اسم مسؤول خدمة العملاء" /></div>
+        <div class="field"><label>التفاصيل والملاحظات</label><textarea id="newTicNotes" rows="3" placeholder="تفاصيل التواصل..."></textarea></div>
+        <button type="submit" class="btn btn-primary" id="saveTicBtn">فتح التذكرة</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD TEAM MEMBER (IN-APP) -->
+  <div id="addMemberModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('addMemberModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>+ إضافة مدير / عضو فريق جديد</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('addMemberModal')">إغلاق ✕</button>
+      </div>
+      <form class="form-grid" onsubmit="handleAddMember(event)">
+        <div class="field"><label>الاسم</label><input type="text" id="memName" required placeholder="مثال: مستر جوكر / أحمد (مدير السيلز)" /></div>
+        <div class="field"><label>البريد الإلكتروني</label><input type="email" id="memEmail" required placeholder="member@example.com" /></div>
+        <div class="field"><label>كلمة المرور المؤقتة (6 أحرف+)</label><input type="password" id="memPass" required minlength="6" placeholder="••••••••" /></div>
+        <div class="field">
+          <label>الدور والقسم</label>
+          <select id="memRole">
+            <option value="sales_manager">مدير السيلز (Sales Manager)</option>
+            <option value="sales">موظف سيلز (مبيعات)</option>
+            <option value="operations_manager">مدير الأوبريشن (Operations Manager)</option>
+            <option value="operations">فريق الأوبريشن / مطور (مثل مستر جوكر)</option>
+            <option value="support">خدمة العملاء والتواصل</option>
+            <option value="owner">المالك (صلاحية كاملة)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" id="saveMemBtn">إنشاء حساب العضو وإضافته للفريق</button>
+      </form>
+      <div id="memStatus" class="alert hidden"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHANGE PASSWORD -->
+  <div id="passwordModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('passwordModal')">
+    <div class="modal">
+      <div class="modal-head">
+        <strong>🔐 تغيير كلمة المرور لحسابك</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('passwordModal')">إغلاق ✕</button>
+      </div>
+      <form class="form-grid" onsubmit="handleChangePassword(event)">
+        <div class="field">
+          <label>كلمة المرور الجديدة (6 أحرف على الأقل)</label>
+          <input type="password" id="newOwnPass" required minlength="6" placeholder="اكتب كلمة المرور الجديدة" />
+        </div>
+        <div class="field">
+          <label>تأكيد كلمة المرور الجديدة</label>
+          <input type="password" id="newOwnPass2" required minlength="6" placeholder="أعد كتابتها للتأكيد" />
+        </div>
+        <button type="submit" class="btn btn-primary" id="savePassBtn">تحديث كلمة المرور الآن</button>
+      </form>
+      <div id="passStatus" class="alert hidden"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="config.js"></script>
+  <script>
+    const FALLBACK_URL = "https://cdtmqkaxjoslteoodoou.supabase.co";
+    const FALLBACK_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+    const CFG = window.SITE_CONFIG || {};
+    const SUPABASE_URL = (CFG.SUPABASE_URL || FALLBACK_URL).replace(/\/$/, "");
+    const SUPABASE_KEY = CFG.SUPABASE_ANON_KEY || FALLBACK_KEY;
+    const SESSION_KEY = "mq_crm_session";
+
+    const ROLE_MAP = {
+      owner: { dbRole: "admin", label: "المالك (صلاحية كاملة)", badgeClass: "badge-owner" },
+      sales_manager: { dbRole: "sales", label: "مدير السيلز", badgeClass: "badge-sales-mgr" },
+      sales: { dbRole: "sales", label: "موظف سيلز", badgeClass: "badge-sales" },
+      operations_manager: { dbRole: "operations", label: "مدير الأوبريشن", badgeClass: "badge-ops-mgr" },
+      operations: { dbRole: "operations", label: "فريق الأوبريشن / مطور", badgeClass: "badge-ops" },
+      support: { dbRole: "operations", label: "خدمة العملاء", badgeClass: "badge-support" },
+    };
+
+    const LEAD_STATUSES = [
+      { value: "new", label: "جديد (New)" },
+      { value: "contacted", label: "تم التواصل" },
+      { value: "proposal", label: "عرض سعر" },
+      { value: "won", label: "تم التعاقد ✓" },
+      { value: "lost", label: "ملغي / مرفوض" },
+    ];
+
+    const PROJECT_STAGES = [
+      { value: "planning", label: "تخطيط وتحليل" },
+      { value: "in_progress", label: "جاري التطوير" },
+      { value: "review", label: "مراجعة العميل" },
+      { value: "delivered", label: "تم التسليم ✓" },
+      { value: "on_hold", label: "متوقف مؤقتاً" },
+    ];
+
+    const TICKET_STATUSES = [
+      { value: "open", label: "مفتوحة" },
+      { value: "in_progress", label: "جاري الحل" },
+      { value: "resolved", label: "تم الحل ✓" },
+    ];
+
+    const TAB_TITLES = {
+      overview: "📊 لوحة القيادة العامة",
+      sales: "💼 قسم المبيعات (السيلز)",
+      operations: "⚙️ قسم الأوبريشن والمشاريع (Mr. Joker والفريق)",
+      support: "🎧 قسم خدمة العملاء والتواصل",
+      team: "👥 إدارة الفريق والصلاحيات",
+      intelligence: "🃏 Mr. Joker — تحليل أسعار المنافسين، فحص اللاندينج بيج، والتصميم",
+      engineer: "⚙️ مهندس البرمجيات والمراقبة — Mr. Joker AI",
+    };
+
+    let session = null;
+    let currentTab = "overview";
+    let allLeads = [];
+    let allProjects = [];
+    let allTickets = [];
+    let teamUsers = [];
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function roleMeta(deptRole, fallbackRole) {
+      if (deptRole && ROLE_MAP[deptRole]) return ROLE_MAP[deptRole];
+      if (fallbackRole === "admin") return ROLE_MAP.owner;
+      if (fallbackRole === "operations") return ROLE_MAP.operations;
+      return ROLE_MAP.sales;
+    }
+
+    function showToast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.classList.remove("hidden");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 3400);
+    }
+
+    function showAlert(id, text, type) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = "alert " + (type === "err" ? "alert-err" : type === "ok" ? "alert-ok" : "alert-info");
+      el.classList.remove("hidden");
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
+    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+    function toggleSidebar() { document.getElementById("sidebar").classList.toggle("open"); }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".nav-item").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-tab") === tab);
+      });
+      ["overview", "sales", "operations", "support", "team", "intelligence", "engineer"].forEach((t) => {
+        const el = document.getElementById(`tab-${t}`);
+        if (el) el.classList.toggle("hidden", t !== tab);
+      });
+      if (tab === "intelligence" && window.MrJokerLiveEngine) {
+        window.MrJokerLiveEngine.renderMarketIntelligence();
+      }
+      document.getElementById("pageTitle").textContent = TAB_TITLES[tab] || "";
+      document.getElementById("sidebar").classList.remove("open");
+    }
+
+    function switchAuthTab(tab) {
+      document.getElementById("authMessage").classList.add("hidden");
+      const isLogin = tab === "login";
+      document.getElementById("tabLogin").classList.toggle("active", isLogin);
+      document.getElementById("tabSignup").classList.toggle("active", !isLogin);
+      document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
+      document.getElementById("signupForm").classList.toggle("hidden", isLogin);
+    }
+
+    function saveSession(s) {
+      session = s;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    }
+    function clearSession() {
+      session = null;
+      localStorage.removeItem(SESSION_KEY);
+    }
+
+    async function sbFetch(path, options = {}, useUserToken = true) {
+      const headers = {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_KEY,
+        ...(options.headers || {}),
+      };
+      if (useUserToken && session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      } else if (!headers.Authorization) {
+        headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+      }
+      const res = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+      if (res.status === 401 && useUserToken && session?.refresh_token) {
+        const ok = await refreshSession();
+        if (ok) {
+          headers.Authorization = `Bearer ${session.access_token}`;
+          return fetch(`${SUPABASE_URL}${path}`, { ...options, headers });
+        }
+      }
+      return res;
+    }
+
+    async function refreshSession() {
+      if (!session?.refresh_token) return false;
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+          body: JSON.stringify({ refresh_token: session.refresh_token }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (data?.access_token) {
+          saveSession({
+            access_token: data.access_token,
+            refresh_token: data.refresh_token || session.refresh_token,
+            user: data.user || session.user,
+          });
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    async function ensureCrmUserRow(user, overrideName, overrideDeptRole) {
+      if (!user?.id || !session?.access_token) return;
+      const deptRole = overrideDeptRole || user.user_metadata?.department_role || (user.email === "aeatf20@gmail.com" ? "owner" : "sales");
+      const meta = roleMeta(deptRole, user.user_metadata?.role);
+      const full_name = overrideName || user.user_metadata?.full_name || user.email;
+      try {
+        await sbFetch("/rest/v1/crm_users", {
+          method: "POST",
+          headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+          body: JSON.stringify({
+            id: user.id,
+            email: user.email,
+            full_name,
+            role: meta.dbRole,
+            department_role: deptRole in ROLE_MAP ? deptRole : "sales",
+          }),
+        });
+      } catch (_) {}
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById("loginBtn");
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      btn.disabled = true;
+      showAlert("authMessage", "جاري تسجيل الدخول...", "info");
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.access_token) {
+          showAlert("authMessage", data.error_description || data.msg || data.message || "بيانات الدخول غير صحيحة أو الحساب غير مؤكد.", "err");
+          return;
+        }
+        saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user });
+        await ensureCrmUserRow(data.user);
+        enterWorkspace();
+      } catch (err) {
+        showAlert("authMessage", "تعذر الاتصال بـ Supabase: " + (err?.message || ""), "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleForgotPassword() {
+      const email = document.getElementById("loginEmail").value.trim();
+      if (!email) {
+        showAlert("authMessage", "اكتب بريدك الإلكتروني أولاً في الخانة فوق، وبعدها اضغط «نسيت كلمة المرور؟».", "info");
+        return;
+      }
+      const redirectTarget = location.protocol.startsWith("http")
+        ? `${location.origin}/crm`
+        : "https://mahmoud-qutb-systems.vercel.app/crm";
+      showAlert("authMessage", "جاري إرسال رابط إعادة التعيين...", "info");
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTarget)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+          body: JSON.stringify({ email, redirect_to: redirectTarget }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showAlert("authMessage", err.msg || err.message || "تعذر إرسال رابط التعيين حالياً.", "err");
+          return;
+        }
+        showAlert("authMessage", `تم إرسال رابط إعادة تعيين كلمة المرور إلى ${email}. افتح إيميلك واضغط الرابط ليفتح لك إدخال كلمة المرور الجديدة مباشرة.`, "ok");
+      } catch (_) {
+        showAlert("authMessage", "تعذر الاتصال بالخادم.", "err");
+      }
+    }
+
+    async function handleSignup(e) {
+      e.preventDefault();
+      const btn = document.getElementById("signupBtn");
+      const full_name = document.getElementById("signupName").value.trim();
+      const email = document.getElementById("signupEmail").value.trim();
+      const password = document.getElementById("signupPassword").value;
+      const deptRole = document.getElementById("signupRole").value;
+      const meta = roleMeta(deptRole);
+      btn.disabled = true;
+      showAlert("authMessage", "جاري إنشاء الحساب...", "info");
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+          body: JSON.stringify({
+            email,
+            password,
+            data: { full_name, role: meta.dbRole, department_role: deptRole },
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert("authMessage", data.msg || data.message || data.error_description || "تعذر إنشاء الحساب.", "err");
+          return;
+        }
+        const token = data.access_token || data.session?.access_token;
+        const user = data.user || (data.id ? data : null);
+        if (token && user) {
+          saveSession({ access_token: token, refresh_token: data.refresh_token || data.session?.refresh_token, user });
+          await ensureCrmUserRow(user, full_name, deptRole);
+          enterWorkspace();
+        } else {
+          showAlert("authMessage", "تم إنشاء الحساب! افتح إيميلك لتأكيده ثم سجّل الدخول.", "ok");
+          switchAuthTab("login");
+          document.getElementById("authMessage").classList.remove("hidden");
+          document.getElementById("loginEmail").value = email;
+        }
+      } catch (err) {
+        showAlert("authMessage", "تعذر الاتصال: " + (err?.message || ""), "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function logout() {
+      clearSession();
+      document.getElementById("appScreen").classList.add("hidden");
+      document.getElementById("authScreen").classList.remove("hidden");
+    }
+
+    function enterWorkspace() {
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appScreen").classList.remove("hidden");
+      const user = session?.user || {};
+      const deptRole = user.user_metadata?.department_role || (user.email === "aeatf20@gmail.com" ? "owner" : "sales");
+      const meta = roleMeta(deptRole, user.user_metadata?.role);
+      document.getElementById("userNameLabel").textContent = user.user_metadata?.full_name || "محمود قطب";
+      document.getElementById("userEmailLabel").textContent = user.email || "—";
+      const badge = document.getElementById("userRoleBadge");
+      badge.textContent = meta.label;
+      badge.className = "role-badge " + meta.badgeClass;
+      switchTab("overview");
+      refreshAll();
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadLeads(), loadProjects(), loadTickets(), loadTeam()]);
+      renderOverview();
+    }
+
+    /* ================= LEADS (SALES) ================= */
+    async function loadLeads() {
+      const res = await sbFetch("/rest/v1/leads?select=*&order=created_at.desc");
+      if (res.status === 401) { logout(); showAlert("authMessage", "انتهت الجلسة، سجّل الدخول مجدداً.", "err"); return; }
+      if (!res.ok) return;
+      allLeads = await res.json();
+      document.getElementById("cntSales").textContent = allLeads.length;
+      document.getElementById("sKpiNew").textContent = allLeads.filter((l) => l.status === "new").length;
+      document.getElementById("sKpiActive").textContent = allLeads.filter((l) => l.status === "contacted" || l.status === "proposal").length;
+      document.getElementById("sKpiWon").textContent = allLeads.filter((l) => l.status === "won").length;
+      const rev = allLeads.filter((l) => l.status === "won").reduce((a, b) => a + Number(b.deal_value || 0), 0);
+      document.getElementById("sKpiRevenue").textContent = rev.toLocaleString("en-US");
+      populateServiceFilter();
+      renderLeads();
+    }
+
+    function populateServiceFilter() {
+      const sel = document.getElementById("leadServiceFilter");
+      const cur = sel.value;
+      const defaults = [
+        "نظام CRM",
+        "تطبيق موبايل أو ديسكتوب",
+        "نظام إدارة مخصص",
+        "موقع أو منصة إلكترونية",
+        "حلول وفيديوهات AI",
+      ];
+      const services = [...new Set([...defaults, ...allLeads.map((l) => l.service_type).filter(Boolean)])];
+      sel.innerHTML = '<option value="all">كل الخدمات</option>' +
+        services.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+    }
+
+    function clearLeadFilters() {
+      document.getElementById("leadSearch").value = "";
+      document.getElementById("leadStatusFilter").value = "all";
+      document.getElementById("leadServiceFilter").value = "all";
+      renderLeads();
+    }
+
+    function renderLeads() {
+      const q = document.getElementById("leadSearch").value.trim().toLowerCase();
+      const st = document.getElementById("leadStatusFilter").value;
+      const sv = document.getElementById("leadServiceFilter").value;
+      const filtered = allLeads.filter((r) => {
+        if (st !== "all" && r.status !== st) return false;
+        if (sv !== "all" && r.service_type !== sv) return false;
+        if (q) {
+          const hay = [r.full_name, r.whatsapp_number, r.service_type, r.project_description, r["مشروع_وصف"], r.assigned_to, r.notes].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const tbody = document.getElementById("leadsTbody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">لا توجد بيانات مطابقة في المبيعات — اضغط "+ عميل جديد" لإضافة عميل.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.map((r) => {
+        const desc = r.project_description || r["مشروع_وصف"] || "—";
+        const waDigits = formatWaNumber(r.whatsapp_number);
+        const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(`أهلاً أ/ ${r.full_name}، معاك فريق م. محمود قطب بخصوص طلبك (${r.service_type}).`)}` : "#";
+        const opts = LEAD_STATUSES.map((o) => `<option value="${o.value}" ${r.status === o.value ? "selected" : ""}>${o.label}</option>`).join("");
+        return `
+          <tr>
+            <td><span class="lead-name">${escapeHtml(r.full_name)}</span><span class="lead-date">${escapeHtml(formatDateAr(r.created_at))}</span></td>
+            <td><div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start;"><span dir="ltr" style="font-weight:700;">${escapeHtml(r.whatsapp_number)}</span>${waDigits ? `<a class="btn btn-wa" href="${waUrl}" target="_blank" rel="noopener">واتساب 💬</a>` : ""}</div></td>
+            <td><strong>${escapeHtml(r.service_type)}</strong><div class="desc-cell">${escapeHtml(desc)}</div></td>
+            <td><input class="inline-input" list="teamDatalist" value="${escapeHtml(r.assigned_to || "")}" placeholder="مسؤول السيلز" onchange="patchRow('leads','${r.id}',{assigned_to:this.value.trim()},'تم تعيين المسؤول ✅')" /></td>
+            <td><input class="inline-input" style="max-width:95px;" type="number" min="0" value="${Number(r.deal_value || 0)}" onchange="patchRow('leads','${r.id}',{deal_value:Number(this.value||0)},'تم حفظ قيمة الصفقة ✅',loadLeads)" /></td>
+            <td><select class="inline-select" onchange="patchRow('leads','${r.id}',{status:this.value},'تم تحديث حالة العميل ✅',loadLeads)">${opts}</select></td>
+            <td><div class="inline-pair"><input class="inline-input" id="ln-${r.id}" value="${escapeHtml(r.notes || "")}" placeholder="ملاحظة..." /><button type="button" class="btn btn-outline btn-sm" onclick="patchRow('leads','${r.id}',{notes:document.getElementById('ln-${r.id}').value.trim()},'تم حفظ الملاحظة ✅')">حفظ</button></div></td>
+            <td><button type="button" class="btn btn-ops" onclick="convertLeadToProject('${r.id}')">تحويل للأوبريشن 🚀</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function convertLeadToProject(leadId) {
+      const lead = allLeads.find((l) => l.id === leadId);
+      if (!lead) return;
+      document.getElementById("newProjLeadId").value = lead.id;
+      document.getElementById("newProjName").value = `${lead.service_type} — ${lead.full_name}`;
+      document.getElementById("newProjClient").value = lead.full_name;
+      document.getElementById("newProjWa").value = lead.whatsapp_number;
+      document.getElementById("newProjService").value = lead.service_type;
+      document.getElementById("newProjAssignee").value = "مستر جوكر";
+      document.getElementById("newProjNotes").value = lead.project_description || lead["مشروع_وصف"] || "";
+      openModal("addProjectModal");
+    }
+
+    /* ================= OPERATIONS (PROJECTS) ================= */
+    async function loadProjects() {
+      const res = await sbFetch("/rest/v1/projects?select=*&order=created_at.desc");
+      if (!res.ok) return;
+      allProjects = await res.json();
+      document.getElementById("cntOps").textContent = allProjects.length;
+      document.getElementById("oKpiTotal").textContent = allProjects.length;
+      document.getElementById("oKpiProgress").textContent = allProjects.filter((p) => p.stage === "in_progress" || p.stage === "planning").length;
+      document.getElementById("oKpiReview").textContent = allProjects.filter((p) => p.stage === "review").length;
+      document.getElementById("oKpiDelivered").textContent = allProjects.filter((p) => p.stage === "delivered").length;
+      renderProjects();
+    }
+
+    function renderProjects() {
+      const q = document.getElementById("projSearch").value.trim().toLowerCase();
+      const st = document.getElementById("projStageFilter").value;
+      const filtered = allProjects.filter((p) => {
+        if (st !== "all" && p.stage !== st) return false;
+        if (q) {
+          const hay = [p.project_name, p.client_name, p.service_type, p.assigned_to, p.notes].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const tbody = document.getElementById("projectsTbody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">لا توجد مشاريع في الأوبريشن بعد — اضغط "+ مشروع جديد" أو حوّل عميل من المبيعات!</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.map((p) => {
+        const waDigits = formatWaNumber(p.client_whatsapp);
+        const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(`أهلاً أ/ ${p.client_name}، متابعة بخصوص مشروع (${p.project_name}).`)}` : "#";
+        const opts = PROJECT_STAGES.map((o) => `<option value="${o.value}" ${p.stage === o.value ? "selected" : ""}>${o.label}</option>`).join("");
+        const prog = Number(p.progress || 0);
+        return `
+          <tr>
+            <td><span class="lead-name">${escapeHtml(p.project_name)}</span><span class="lead-date">العميل: ${escapeHtml(p.client_name)} • ${escapeHtml(p.service_type || "")}</span></td>
+            <td><div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start;"><span dir="ltr" style="font-weight:700;">${escapeHtml(p.client_whatsapp || "—")}</span>${waDigits ? `<a class="btn btn-wa" href="${waUrl}" target="_blank" rel="noopener">واتساب 💬</a>` : ""}</div></td>
+            <td><input class="inline-input" list="teamDatalist" value="${escapeHtml(p.assigned_to || "")}" placeholder="مستر جوكر..." onchange="patchRow('projects','${p.id}',{assigned_to:this.value.trim()},'تم تعيين منفّذ المشروع ✅')" /></td>
+            <td><select class="inline-select" onchange="patchRow('projects','${p.id}',{stage:this.value},'تم تحديث مرحلة المشروع ✅',loadProjects)">${opts}</select></td>
+            <td class="prog-wrap">
+              <div class="prog-bar"><div class="prog-fill" id="pf-${p.id}" style="width:${prog}%"></div></div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <input type="range" min="0" max="100" step="5" value="${prog}" oninput="document.getElementById('pf-${p.id}').style.width=this.value+'%';document.getElementById('pv-${p.id}').textContent=this.value+'%'" onchange="patchRow('projects','${p.id}',{progress:Number(this.value)},'تم تحديث نسبة الإنجاز ✅')" />
+                <strong id="pv-${p.id}" style="font-size:0.8rem;color:var(--cyan);min-width:36px;">${prog}%</strong>
+              </div>
+            </td>
+            <td><input class="inline-input" type="date" value="${escapeHtml(p.due_date || "")}" onchange="patchRow('projects','${p.id}',{due_date:this.value||null},'تم حفظ موعد التسليم ✅')" /></td>
+            <td><div class="inline-pair"><input class="inline-input" id="pn-${p.id}" value="${escapeHtml(p.notes || "")}" placeholder="ملاحظات..." /><button type="button" class="btn btn-outline btn-sm" onclick="patchRow('projects','${p.id}',{notes:document.getElementById('pn-${p.id}').value.trim()},'تم حفظ ملاحظة المشروع ✅')">حفظ</button></div></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    /* ================= CUSTOMER SUPPORT (TICKETS) ================= */
+    async function loadTickets() {
+      const res = await sbFetch("/rest/v1/support_tickets?select=*&order=created_at.desc");
+      if (!res.ok) return;
+      allTickets = await res.json();
+      document.getElementById("cntSupport").textContent = allTickets.length;
+      document.getElementById("supKpiTotal").textContent = allTickets.length;
+      document.getElementById("supKpiOpen").textContent = allTickets.filter((t) => t.status === "open").length;
+      document.getElementById("supKpiWorking").textContent = allTickets.filter((t) => t.status === "in_progress").length;
+      document.getElementById("supKpiDone").textContent = allTickets.filter((t) => t.status === "resolved").length;
+      renderTickets();
+    }
+
+    function renderTickets() {
+      const q = document.getElementById("supSearch").value.trim().toLowerCase();
+      const st = document.getElementById("supStatusFilter").value;
+      const pr = document.getElementById("supPrioFilter").value;
+      const filtered = allTickets.filter((t) => {
+        if (st !== "all" && t.status !== st) return false;
+        if (pr !== "all" && t.priority !== pr) return false;
+        if (q) {
+          const hay = [t.client_name, t.client_whatsapp, t.subject, t.assigned_to, t.notes].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const tbody = document.getElementById("ticketsTbody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">لا توجد طلبات دعم حالياً — اضغط "+ تذكرة / تواصل جديد".</td></tr>';
+        return;
+      }
+      const prioMap = { high: ["عاجل", "prio-high"], medium: ["متوسط", "prio-medium"], low: ["عادي", "prio-low"] };
+      tbody.innerHTML = filtered.map((t) => {
+        const waDigits = formatWaNumber(t.client_whatsapp);
+        const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(`أهلاً أ/ ${t.client_name}، معاك قسم خدمة العملاء بمكتب م. محمود قطب بخصوص (${t.subject}).`)}` : "#";
+        const [pLabel, pCls] = prioMap[t.priority] || prioMap.medium;
+        const opts = TICKET_STATUSES.map((o) => `<option value="${o.value}" ${t.status === o.value ? "selected" : ""}>${o.label}</option>`).join("");
+        return `
+          <tr>
+            <td><span class="lead-name">${escapeHtml(t.client_name)}</span><span class="lead-date">${escapeHtml(formatDateAr(t.created_at))}</span></td>
+            <td><div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start;"><span dir="ltr" style="font-weight:700;">${escapeHtml(t.client_whatsapp)}</span>${waDigits ? `<a class="btn btn-wa" href="${waUrl}" target="_blank" rel="noopener">واتساب 💬</a>` : ""}</div></td>
+            <td><strong>${escapeHtml(t.subject)}</strong></td>
+            <td><span class="prio ${pCls}">${pLabel}</span></td>
+            <td><input class="inline-input" list="teamDatalist" value="${escapeHtml(t.assigned_to || "")}" placeholder="مسؤول الدعم" onchange="patchRow('support_tickets','${t.id}',{assigned_to:this.value.trim()},'تم تعيين المسؤول ✅')" /></td>
+            <td><select class="inline-select" onchange="patchRow('support_tickets','${t.id}',{status:this.value},'تم تحديث حالة التذكرة ✅',loadTickets)">${opts}</select></td>
+            <td><div class="inline-pair"><input class="inline-input" id="tn-${t.id}" value="${escapeHtml(t.notes || "")}" placeholder="ملاحظة..." /><button type="button" class="btn btn-outline btn-sm" onclick="patchRow('support_tickets','${t.id}',{notes:document.getElementById('tn-${t.id}').value.trim()},'تم حفظ الملاحظة ✅')">حفظ</button></div></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    /* ================= TEAM & ROLES ================= */
+    async function loadTeam() {
+      const res = await sbFetch("/rest/v1/crm_users?select=*&order=created_at.desc");
+      if (!res.ok) return;
+      teamUsers = await res.json();
+      document.getElementById("cntTeam").textContent = teamUsers.length;
+
+      // Update current user badge from DB
+      const me = teamUsers.find((u) => u.id === session?.user?.id);
+      if (me) {
+        const meta = roleMeta(me.department_role, me.role);
+        document.getElementById("userNameLabel").textContent = me.full_name || me.email;
+        const badge = document.getElementById("userRoleBadge");
+        badge.textContent = meta.label;
+        badge.className = "role-badge " + meta.badgeClass;
+      }
+
+      // Populate team datalist
+      const dl = document.getElementById("teamDatalist");
+      const names = new Set(["محمود قطب", "مستر جوكر", ...teamUsers.map((u) => u.full_name || u.email).filter(Boolean)]);
+      dl.innerHTML = [...names].map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+
+      const grid = document.getElementById("teamGrid");
+      if (!teamUsers.length) {
+        grid.innerHTML = '<div class="empty-state">لا يوجد أعضاء فريق مسجلون بعد.</div>';
+        return;
+      }
+      grid.innerHTML = teamUsers.map((u) => {
+        const currentDept = u.department_role || (u.role === "admin" ? "owner" : u.role === "operations" ? "operations" : "sales");
+        const meta = roleMeta(currentDept, u.role);
+        const roleOpts = Object.entries(ROLE_MAP).map(([k, v]) =>
+          `<option value="${k}" ${currentDept === k ? "selected" : ""}>${v.label}</option>`
+        ).join("");
+        return `
+          <div class="team-card">
+            <div class="team-top">
+              <div>
+                <strong>${escapeHtml(u.full_name || "عضو فريق")}</strong>
+                <span class="email">${escapeHtml(u.email)}</span>
+              </div>
+              <span class="role-badge ${meta.badgeClass}">${escapeHtml(meta.label)}</span>
+            </div>
+            <div class="field">
+              <label style="font-size:0.78rem;">تعديل الدور / الصلاحية</label>
+              <select class="inline-select" onchange="updateMemberRole('${u.id}', this.value)">${roleOpts}</select>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function updateMemberRole(uid, deptRole) {
+      const meta = roleMeta(deptRole);
+      await patchRow("crm_users", uid, { role: meta.dbRole, department_role: deptRole }, "تم تحديث صلاحية العضو ✅", loadTeam);
+    }
+
+    /* ================= OVERVIEW RENDER ================= */
+    function renderOverview() {
+      document.getElementById("ovTotalLeads").textContent = allLeads.length;
+      const totalDealVal = allLeads.reduce((a, b) => a + Number(b.deal_value || 0), 0);
+      document.getElementById("ovDealValue").textContent = totalDealVal.toLocaleString("en-US");
+      document.getElementById("ovActiveProjects").textContent = allProjects.filter((p) => p.stage !== "delivered").length;
+      document.getElementById("ovOpenTickets").textContent = allTickets.filter((t) => t.status !== "resolved").length;
+
+      const lEl = document.getElementById("ovLatestLeads");
+      lEl.innerHTML = allLeads.slice(0, 4).map((l) => `
+        <div class="mini-item">
+          <div><strong>${escapeHtml(l.full_name)}</strong><span>${escapeHtml(l.service_type)} • ${escapeHtml(l.whatsapp_number)}</span></div>
+          <span class="role-badge badge-sales">${escapeHtml((LEAD_STATUSES.find((s) => s.value === l.status) || {}).label || l.status)}</span>
+        </div>
+      `).join("") || '<div class="empty-state">لا يوجد عملاء مبيعات بعد.</div>';
+
+      const pEl = document.getElementById("ovLatestProjects");
+      pEl.innerHTML = allProjects.slice(0, 4).map((p) => `
+        <div class="mini-item">
+          <div><strong>${escapeHtml(p.project_name)}</strong><span>المسؤول: ${escapeHtml(p.assigned_to || "—")} • ${p.progress || 0}%</span></div>
+          <span class="role-badge badge-ops-mgr">${escapeHtml((PROJECT_STAGES.find((s) => s.value === p.stage) || {}).label || p.stage)}</span>
+        </div>
+      `).join("") || '<div class="empty-state">لا توجد مشاريع أوبريشن بعد.</div>';
+
+      const tEl = document.getElementById("ovLatestTickets");
+      tEl.innerHTML = allTickets.slice(0, 4).map((t) => `
+        <div class="mini-item">
+          <div><strong>${escapeHtml(t.subject)}</strong><span>${escapeHtml(t.client_name)} • ${escapeHtml(t.client_whatsapp)}</span></div>
+          <span class="role-badge badge-support">${escapeHtml((TICKET_STATUSES.find((s) => s.value === t.status) || {}).label || t.status)}</span>
+        </div>
+      `).join("") || '<div class="empty-state">لا توجد تذاكر دعم حالياً.</div>';
+    }
+
+    /* ================= GENERIC PATCH & MODAL HANDLERS ================= */
+    async function patchRow(table, id, payload, okMsg, afterFn) {
+      const res = await sbFetch(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        showToast("تعذر الحفظ ❌ — تأكد من الصلاحية");
+        return;
+      }
+      showToast(okMsg || "تم الحفظ ✅");
+      if (afterFn) {
+        await afterFn();
+        renderOverview();
+      }
+    }
+
+    function openAddLeadModal() { openModal("addLeadModal"); }
+    function openAddProjectModal() {
+      document.getElementById("newProjLeadId").value = "";
+      openModal("addProjectModal");
+    }
+    function openAddTicketModal() { openModal("addTicketModal"); }
+    function openAddMemberModal() {
+      document.getElementById("memStatus").classList.add("hidden");
+      openModal("addMemberModal");
+    }
+    function openPasswordModal() {
+      document.getElementById("passStatus").classList.add("hidden");
+      openModal("passwordModal");
+    }
+
+    async function handleAddLead(e) {
+      e.preventDefault();
+      const btn = document.getElementById("saveLeadBtn");
+      const desc = document.getElementById("newLeadDesc").value.trim() || "طلب تنفيذ مشروع جديد";
+      btn.disabled = true;
+      try {
+        const res = await sbFetch("/rest/v1/leads", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            full_name: document.getElementById("newLeadName").value.trim(),
+            whatsapp_number: document.getElementById("newLeadWa").value.trim(),
+            service_type: document.getElementById("newLeadService").value,
+            deal_value: Number(document.getElementById("newLeadVal").value || 0),
+            assigned_to: document.getElementById("newLeadAssignee").value.trim() || null,
+            project_description: desc,
+            "مشروع_وصف": desc,
+            source: "crm_manual",
+          }),
+        });
+        if (!res.ok) { showToast("فشل إضافة العميل ❌"); return; }
+        e.target.reset();
+        closeModal("addLeadModal");
+        showToast("تم إضافة العميل في المبيعات ✅");
+        await loadLeads();
+        renderOverview();
+      } finally { btn.disabled = false; }
+    }
+
+    async function handleAddProject(e) {
+      e.preventDefault();
+      const btn = document.getElementById("saveProjBtn");
+      const leadId = document.getElementById("newProjLeadId").value.trim() || null;
+      btn.disabled = true;
+      try {
+        const res = await sbFetch("/rest/v1/projects", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            lead_id: leadId,
+            project_name: document.getElementById("newProjName").value.trim(),
+            client_name: document.getElementById("newProjClient").value.trim(),
+            client_whatsapp: document.getElementById("newProjWa").value.trim() || null,
+            service_type: document.getElementById("newProjService").value.trim() || null,
+            assigned_to: document.getElementById("newProjAssignee").value.trim() || "مستر جوكر",
+            due_date: document.getElementById("newProjDue").value || null,
+            notes: document.getElementById("newProjNotes").value.trim() || null,
+          }),
+        });
+        if (!res.ok) { showToast("فشل إضافة المشروع ❌"); return; }
+        e.target.reset();
+        document.getElementById("newProjAssignee").value = "مستر جوكر";
+        closeModal("addProjectModal");
+        showToast("تم إضافة المشروع في قسم الأوبريشن ✅");
+        await loadProjects();
+        renderOverview();
+        switchTab("operations");
+      } finally { btn.disabled = false; }
+    }
+
+    async function handleAddTicket(e) {
+      e.preventDefault();
+      const btn = document.getElementById("saveTicBtn");
+      btn.disabled = true;
+      try {
+        const res = await sbFetch("/rest/v1/support_tickets", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            client_name: document.getElementById("newTicClient").value.trim(),
+            client_whatsapp: document.getElementById("newTicWa").value.trim(),
+            subject: document.getElementById("newTicSubj").value.trim(),
+            priority: document.getElementById("newTicPrio").value,
+            assigned_to: document.getElementById("newTicAssignee").value.trim() || null,
+            notes: document.getElementById("newTicNotes").value.trim() || null,
+          }),
+        });
+        if (!res.ok) { showToast("فشل فتح التذكرة ❌"); return; }
+        e.target.reset();
+        closeModal("addTicketModal");
+        showToast("تم فتح تذكرة خدمة العملاء ✅");
+        await loadTickets();
+        renderOverview();
+        switchTab("support");
+      } finally { btn.disabled = false; }
+    }
+
+    async function handleAddMember(e) {
+      e.preventDefault();
+      const btn = document.getElementById("saveMemBtn");
+      const full_name = document.getElementById("memName").value.trim();
+      const email = document.getElementById("memEmail").value.trim();
+      const password = document.getElementById("memPass").value;
+      const deptRole = document.getElementById("memRole").value;
+      const meta = roleMeta(deptRole);
+      btn.disabled = true;
+      showAlert("memStatus", "جاري إنشاء حساب العضو...", "info");
+      try {
+        // Call signup WITHOUT changing current Owner's localStorage session
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+          body: JSON.stringify({
+            email,
+            password,
+            data: { full_name, role: meta.dbRole, department_role: deptRole },
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data.msg || data.message || data.error_description || "تعذر إنشاء الحساب.";
+          if (msg.toLowerCase().includes("already registered")) {
+            showAlert("memStatus", "هذا البريد الإلكتروني مسجل بالفعل — يمكنك تعديل صلاحيته من قائمة الفريق أدناه أو دعوته لتسجيل الدخول.", "err");
+          } else {
+            showAlert("memStatus", msg, "err");
+          }
+          return;
+        }
+        const newUserId = data.user?.id || data.id;
+        if (newUserId) {
+          await sbFetch("/rest/v1/crm_users", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({
+              id: newUserId,
+              email,
+              full_name,
+              role: meta.dbRole,
+              department_role: deptRole,
+            }),
+          });
+        }
+        e.target.reset();
+        showAlert("memStatus", `تمت إضافة (${full_name}) بصلاحية ${meta.label}! يضغط العضو على رابط التأكيد في إيميله (${email}) أو فعّله من Supabase للدخول.`, "ok");
+        await loadTeam();
+      } catch (err) {
+        showAlert("memStatus", "تعذر الاتصال: " + (err?.message || ""), "err");
+      } finally { btn.disabled = false; }
+    }
+
+    async function handleChangePassword(e) {
+      e.preventDefault();
+      const p1 = document.getElementById("newOwnPass").value;
+      const p2 = document.getElementById("newOwnPass2").value;
+      if (p1 !== p2) {
+        showAlert("passStatus", "كلمتا المرور غير متطابقتين.", "err");
+        return;
+      }
+      const btn = document.getElementById("savePassBtn");
+      btn.disabled = true;
+      showAlert("passStatus", "جاري تحديث كلمة المرور...", "info");
+      try {
+        const res = await sbFetch("/auth/v1/user", {
+          method: "PUT",
+          body: JSON.stringify({ password: p1 }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert("passStatus", data.msg || data.message || "تعذر تغيير كلمة المرور.", "err");
+          return;
+        }
+        e.target.reset();
+        showAlert("passStatus", "تم تغيير كلمة المرور بنجاح! استخدم الجديدة في المرة القادمة.", "ok");
+        showToast("تم تغيير كلمة المرور ✅");
+      } finally { btn.disabled = false; }
+    }
+
+    function formatWaNumber(raw) {
+      let digits = String(raw || "").replace(/[^\d]/g, "");
+      if (digits.startsWith("00")) digits = digits.slice(2);
+      if (digits.startsWith("01") && digits.length === 11) digits = "2" + digits;
+      return digits;
+    }
+
+    function formatDateAr(iso) {
+      if (!iso) return "—";
+      try {
+        return new Date(iso).toLocaleString("ar-EG", {
+          year: "numeric", month: "short", day: "numeric",
+          hour: "2-digit", minute: "2-digit",
+        });
+      } catch (_) { return iso; }
+    }
+
+    (async function init() {
+      try {
+        const hashParams = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+        const searchParams = new URLSearchParams(location.search || "");
+
+        const errDesc = hashParams.get("error_description") || searchParams.get("error_description");
+        if (errDesc) {
+          showAlert("authMessage", "رابط الاستعادة غير صالح أو منتهي الصلاحية: " + errDesc, "err");
+          history.replaceState(null, "", location.pathname);
+          return;
+        }
+
+        const hashToken = hashParams.get("access_token");
+        const hashType = hashParams.get("type");
+        if (hashToken && (hashType === "recovery" || hashType === "magiclink" || hashType === "invite")) {
+          const uRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+            headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${hashToken}` },
+          });
+          if (uRes.ok) {
+            const user = await uRes.json();
+            saveSession({ access_token: hashToken, refresh_token: hashParams.get("refresh_token") || "", user });
+            history.replaceState(null, "", location.pathname);
+            await ensureCrmUserRow(user);
+            enterWorkspace();
+            openPasswordModal();
+            showAlert("passStatus", "اكتب كلمة المرور الجديدة واضغط «تحديث كلمة المرور الآن» لحفظها.", "info");
+            return;
+          }
+        }
+
+        const tokenHash = searchParams.get("token_hash");
+        const searchType = searchParams.get("type");
+        if (tokenHash && searchType === "recovery") {
+          const vRes = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+            body: JSON.stringify({ token_hash: tokenHash, type: "recovery" }),
+          });
+          const vData = await vRes.json().catch(() => ({}));
+          if (vRes.ok && vData.access_token && vData.user) {
+            saveSession({ access_token: vData.access_token, refresh_token: vData.refresh_token || "", user: vData.user });
+            history.replaceState(null, "", location.pathname);
+            await ensureCrmUserRow(vData.user);
+            enterWorkspace();
+            openPasswordModal();
+            showAlert("passStatus", "اكتب كلمة المرور الجديدة واضغط «تحديث كلمة المرور الآن» لحفظها.", "info");
+            return;
+          }
+        }
+
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.access_token && parsed?.user) {
+            session = parsed;
+            enterWorkspace();
+            return;
+          }
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="mr-joker-live.js?v=20261203_v8_clean"></script>
+</body>
+</html>

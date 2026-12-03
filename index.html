@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mahmoud Qutb — Systems Developer | مطور أنظمة وتطبيقات وذكاء اصطناعي</title>
+  <meta name="description" content="Mahmoud Qutb — Systems Developer. تطوير أنظمة CRM مخصصة، تطبيقات موبايل وديسكتوب، منصات إلكترونية، وحلول الذكاء الاصطناعي للشركات." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://mahmoud-qutb-systems.vercel.app" />
+  <meta property="og:title" content="Mahmoud Qutb — Systems Developer" />
+  <meta property="og:description" content="أنظمة CRM مخصصة • تطبيقات موبايل وديسكتوب • مواقع ومنصات • حلول الذكاء الاصطناعي للشركات" />
+  <meta property="og:image" content="https://mahmoud-qutb-systems.vercel.app/assets/logo.png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Mahmoud Qutb — Systems Developer" />
+  <meta name="twitter:image" content="https://mahmoud-qutb-systems.vercel.app/assets/logo.png" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050b16;
+      --bg-card: #0c172a;
+      --bg-card-hover: #11223d;
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --purple: #818cf8;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(34, 211, 238, 0.2);
+      --glow: 0 0 36px rgba(34, 211, 238, 0.22);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Cairo', 'Inter', sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(34, 211, 238, 0.18), transparent 34%),
+        radial-gradient(circle at 88% 15%, rgba(168, 85, 247, 0.16), transparent 38%),
+        radial-gradient(circle at 50% 75%, rgba(59, 130, 246, 0.12), transparent 46%),
+        linear-gradient(rgba(34, 211, 238, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34, 211, 238, 0.03) 1px, transparent 1px),
+        var(--bg);
+      background-size: auto, auto, auto, 48px 48px, 48px 48px, auto;
+      color: var(--text);
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+    body[dir="ltr"] { font-family: 'Inter', 'Cairo', sans-serif; }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 22px; }
+
+    /* Navbar */
+    nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(16px);
+      background: rgba(5, 11, 22, 0.86);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 0; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img {
+      width: 46px; height: 46px; border-radius: 50%;
+      border: 2px solid var(--cyan); box-shadow: var(--glow); object-fit: cover;
+    }
+    .brand-text strong { display: block; font-size: 1.05rem; letter-spacing: 0.5px; }
+    .brand-text span { font-size: 0.78rem; color: var(--cyan); font-weight: 700; }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-weight: 700; font-size: 0.94rem; color: #cbd5e1; }
+    .nav-links a:hover { color: var(--cyan); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .lang-btn {
+      background: transparent; color: var(--cyan);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 7px 14px; cursor: pointer; font-weight: 700; font-family: inherit; transition: 0.2s;
+    }
+    .lang-btn:hover { background: rgba(34, 211, 238, 0.12); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 24px; border-radius: 12px; font-weight: 800; font-size: 0.96rem;
+      cursor: pointer; border: none; font-family: inherit; transition: 0.22s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #04101f; box-shadow: var(--glow);
+    }
+    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.08); }
+    .btn-outline {
+      background: rgba(12, 23, 42, 0.85); color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    /* Hero */
+    .hero { padding: 66px 0 54px; }
+    .hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 36px; align-items: center; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 15px; border-radius: 999px;
+      background: rgba(34, 211, 238, 0.11); border: 1px solid var(--border);
+      color: var(--cyan); font-size: 0.86rem; font-weight: 700; margin-bottom: 18px;
+    }
+    .hero h1 { font-size: clamp(2rem, 4.1vw, 3.1rem); line-height: 1.24; font-weight: 900; margin-bottom: 16px; }
+    .hero h1 .accent {
+      background: linear-gradient(90deg, var(--cyan), #60a5fa, #a5b4fc);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p { color: var(--muted); font-size: 1.07rem; margin-bottom: 26px; max-width: 590px; }
+    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
+    .hero-stats { display: flex; flex-wrap: wrap; gap: 26px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .stat strong { display: block; font-size: 1.32rem; color: var(--cyan); }
+    .stat span { font-size: 0.84rem; color: var(--muted); }
+    .hero-visual {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 22px; overflow: hidden; box-shadow: var(--glow);
+    }
+    .hero-visual img { width: 100%; display: block; object-fit: cover; }
+    .hero-visual-bar {
+      padding: 15px 20px; display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid var(--border); font-size: 0.9rem; color: var(--muted);
+    }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; margin-inline-end: 6px; }
+
+    /* Sections */
+    section { padding: 60px 0; }
+    .section-head { text-align: center; max-width: 700px; margin: 0 auto 40px; }
+    .section-head .kicker {
+      color: var(--cyan); font-weight: 800; font-size: 0.86rem; letter-spacing: 1px;
+      text-transform: uppercase; margin-bottom: 6px; display: block;
+    }
+    .section-head h2 { font-size: clamp(1.65rem, 3vw, 2.25rem); margin-bottom: 10px; font-weight: 900; }
+    .section-head p { color: var(--muted); }
+
+    .grid-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 22px; }
+    .card {
+      background: linear-gradient(155deg, rgba(13, 24, 46, 0.92), rgba(7, 15, 31, 0.96));
+      border: 1px solid var(--border);
+      border-radius: 20px; padding: 28px 24px; transition: 0.28s cubic-bezier(0.22,1,0.36,1);
+      display: flex; flex-direction: column;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .card:hover { transform: translateY(-6px); background: var(--bg-card-hover); border-color: rgba(34,211,238,0.65); box-shadow: 0 20px 44px rgba(0,0,0,0.5), var(--glow); }
+    .icon {
+      width: 50px; height: 50px; border-radius: 14px;
+      display: grid; place-items: center; font-size: 1.5rem;
+      background: rgba(34, 211, 238, 0.12); border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .card h3 { font-size: 1.16rem; margin-bottom: 8px; font-weight: 800; }
+    .card p { color: var(--muted); font-size: 0.94rem; }
+
+    /* Portfolio cards */
+    .project-card {
+      background: linear-gradient(160deg, rgba(12,23,42,0.96), rgba(8,22,44,0.92));
+      border: 1px solid var(--border); border-radius: 20px; padding: 26px;
+      display: flex; flex-direction: column; gap: 14px; transition: 0.25s;
+    }
+    .project-card:hover { border-color: var(--cyan); transform: translateY(-4px); box-shadow: var(--glow); }
+    .project-tag {
+      align-self: flex-start; padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 800;
+      background: rgba(34, 211, 238, 0.14); color: var(--cyan); border: 1px solid var(--border);
+    }
+    .project-list { list-style: none; display: grid; gap: 6px; color: #cbd5e1; font-size: 0.92rem; }
+    .project-list li::before { content: "✓ "; color: var(--cyan); font-weight: 900; }
+    .project-video {
+      width: 100%; border-radius: 14px; border: 1px solid var(--border);
+      background: #020617; max-height: 240px; object-fit: cover;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Packages */
+    .pkg-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 30px 24px; display: flex; flex-direction: column; gap: 16px;
+      position: relative; transition: 0.25s;
+    }
+    .pkg-card.featured {
+      border: 2px solid var(--cyan);
+      background: linear-gradient(165deg, rgba(14, 30, 56, 0.98), rgba(9, 20, 40, 0.96));
+      box-shadow: var(--glow);
+    }
+    .pkg-ribbon {
+      position: absolute; top: -13px; inset-inline-end: 20px;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #04101f; font-size: 0.78rem; font-weight: 900;
+      padding: 4px 14px; border-radius: 999px;
+    }
+    .pkg-card ul { list-style: none; display: grid; gap: 9px; color: #cbd5e1; font-size: 0.93rem; flex: 1; }
+    .pkg-card ul li::before { content: "⚡ "; }
+
+    /* FAQ */
+    .faq-list { max-width: 820px; margin: 0 auto; display: grid; gap: 14px; }
+    details.faq-item {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px 22px; transition: 0.2s;
+    }
+    details.faq-item[open] { border-color: var(--cyan); }
+    details.faq-item summary {
+      cursor: pointer; font-weight: 800; font-size: 1.03rem; list-style: none;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    details.faq-item summary::after { content: "+"; color: var(--cyan); font-size: 1.35rem; font-weight: 900; }
+    details.faq-item[open] summary::after { content: "−"; }
+    details.faq-item p { margin-top: 12px; color: var(--muted); font-size: 0.95rem; }
+
+    /* Contact / Consultation Box */
+    .cta-box {
+      background: linear-gradient(145deg, rgba(12, 23, 42, 0.97), rgba(10, 32, 58, 0.92));
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      border-radius: 24px; padding: 36px 28px; box-shadow: var(--glow);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center;
+    }
+    form { display: grid; gap: 13px; }
+    input, select, textarea {
+      width: 100%; padding: 13px 15px; border-radius: 12px;
+      background: rgba(5, 11, 22, 0.88); color: var(--text);
+      border: 1px solid var(--border); font-family: inherit; font-size: 0.96rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+    .form-note { font-size: 0.84rem; color: var(--muted); }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 28px 0;
+      text-align: center; color: var(--muted); font-size: 0.9rem;
+    }
+    .wa-float {
+      position: fixed; bottom: 22px; right: 22px; left: auto; z-index: 60;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 20px; border-radius: 999px;
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      color: #ffffff; font-weight: 800; font-size: 0.95rem;
+      box-shadow: 0 8px 28px rgba(37, 211, 102, 0.4); transition: 0.2s;
+    }
+    .wa-float:hover { transform: translateY(-3px); filter: brightness(1.06); }
+
+    /* Tips gallery */
+    .tips-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px;
+    }
+    .tip-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 18px; overflow: hidden; transition: 0.25s;
+      display: flex; flex-direction: column; cursor: pointer; position: relative;
+    }
+    .tip-card::after {
+      content: "🔍 عرض";
+      position: absolute; top: 12px; left: 12px;
+      background: rgba(5, 11, 22, 0.85); color: var(--cyan);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      font-size: 0.76rem; font-weight: 800; padding: 4px 10px;
+      border-radius: 999px; opacity: 0.9; transition: 0.2s; pointer-events: none;
+    }
+    .tip-card:hover { transform: translateY(-4px); border-color: var(--cyan); box-shadow: var(--glow); }
+    .tip-card:hover::after { opacity: 1; background: var(--cyan); color: #04101f; }
+    .tip-card img { width: 100%; display: block; aspect-ratio: 1 / 1; object-fit: cover; }
+    .tip-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .tip-card-body strong { font-size: 0.96rem; color: #fff; }
+    .tip-card-body span { font-size: 0.82rem; color: var(--cyan); font-weight: 700; }
+
+    /* Lightbox Modal */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(3, 8, 18, 0.92); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-box {
+      position: relative; max-width: 720px; width: 100%;
+      background: #0b1528; border: 1px solid rgba(34, 211, 238, 0.45);
+      border-radius: 22px; padding: 18px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75);
+      display: flex; flex-direction: column; gap: 14px; text-align: center;
+    }
+    .lightbox-box img {
+      width: 100%; max-height: 70vh; object-fit: contain; border-radius: 14px; background: #050b16;
+    }
+    .lightbox-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .lightbox-title { font-weight: 800; font-size: 1.05rem; color: #fff; }
+    .lightbox-close {
+      background: rgba(148, 163, 184, 0.16); color: #fff; border: 1px solid var(--border);
+      width: 38px; height: 38px; border-radius: 999px; cursor: pointer; font-size: 1.2rem; font-weight: 900;
+    }
+    .lightbox-close:hover { background: var(--cyan); color: #04101f; }
+    .lightbox-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .lightbox-nav { display: flex; gap: 8px; }
+    .lightbox-btn {
+      background: rgba(34, 211, 238, 0.12); color: var(--cyan); border: 1px solid var(--border);
+      padding: 8px 16px; border-radius: 999px; font-family: inherit; font-weight: 800; cursor: pointer;
+    }
+    .lightbox-btn:hover { background: var(--cyan); color: #04101f; }
+
+    @media (max-width: 900px) {
+      .nav-links { display: none; }
+      .hero-grid, .cta-box, .joker-showcase-grid { grid-template-columns: 1fr !important; }
+    }
+
+    /* Modern Tech Strip & AI Joker Showcase */
+    @keyframes pulseLive {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+      50% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+    }
+    .dot { animation: pulseLive 2s infinite; }
+    .tech-strip {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+      padding: 20px 0 8px;
+    }
+    .tech-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 16px; border-radius: 999px;
+      background: rgba(12, 23, 42, 0.85); border: 1px solid var(--border);
+      font-size: 0.85rem; font-weight: 700; color: #e2e8f0;
+      backdrop-filter: blur(8px); transition: 0.2s;
+    }
+    .tech-pill:hover { border-color: var(--cyan); color: var(--cyan); transform: translateY(-2px); }
+    .joker-showcase {
+      background: linear-gradient(145deg, rgba(12, 23, 42, 0.96), rgba(8, 28, 54, 0.92));
+      border: 1.5px solid rgba(34, 211, 238, 0.35);
+      border-radius: 26px; padding: 34px 28px; box-shadow: var(--glow);
+      position: relative; overflow: hidden;
+    }
+    .joker-showcase-grid {
+      display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 30px; align-items: center;
+    }
+    .joker-live-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #4ade80; font-size: 0.82rem; font-weight: 800; margin-bottom: 14px;
+    }
+    .joker-feature-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 20px 0 24px;
+    }
+    .joker-feat {
+      background: rgba(5, 11, 22, 0.72); border: 1px solid var(--border);
+      border-radius: 14px; padding: 13px 15px; font-size: 0.9rem;
+    }
+    .joker-feat strong { display: block; color: var(--cyan); margin-bottom: 3px; font-size: 0.93rem; }
+    .joker-media-card {
+      background: rgba(5, 11, 22, 0.9); border: 1px solid rgba(34, 211, 238, 0.35);
+      border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .joker-media-header {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .joker-media-header img {
+      width: 52px; height: 52px; border-radius: 50%; object-fit: cover;
+      border: 2px solid var(--cyan); box-shadow: var(--glow);
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="assets/logo.png" alt="Mahmoud Qutb Logo" />
+        <div class="brand-text">
+          <strong>MAHMOUD QUTB</strong>
+          <span data-ar="مطور أنظمة وتطبيقات وذكاء اصطناعي" data-en="Systems, Apps & AI Developer">مطور أنظمة وتطبيقات وذكاء اصطناعي</span>
+        </div>
+      </a>
+      <div class="nav-links">
+        <a href="#ai-joker" data-ar="مستر جوكر AI" data-en="Mr. Joker AI">مستر جوكر AI</a>
+        <a href="#services" data-ar="الخدمات" data-en="Services">الخدمات</a>
+        <a href="#portfolio" data-ar="الأعمال" data-en="Portfolio">الأعمال</a>
+        <a href="#packages" data-ar="الباقات" data-en="Packages">الباقات</a>
+        <a href="#tips" data-ar="نصائح تقنية" data-en="Tech Tips">نصائح تقنية</a>
+        <a href="#faq" data-ar="الأسئلة الشائعة" data-en="FAQ">الأسئلة الشائعة</a>
+      </div>
+      <div class="nav-actions">
+        <button class="lang-btn" id="langToggle" onclick="toggleLang()">EN</button>
+        <a class="btn btn-outline" href="/crm" data-ar="دخول CRM" data-en="CRM">دخول CRM</a>
+        <a class="btn btn-primary" href="#contact" data-ar="اطلب نظامك الآن" data-en="Request System">اطلب نظامك الآن</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="badge" data-ar="⚡ منظومة 2026 المتكاملة • Gemini 3.8 AI + CRM + Apps + IoT" data-en="⚡ 2026 All-in-One Ecosystem • Gemini 3.8 AI + CRM + Apps + IoT">⚡ منظومة 2026 المتكاملة • Gemini 3.8 AI + CRM + Apps + IoT</div>
+        <h1 data-ar='حوّل فكرة مشروعك لـ <span class="accent">نظام وتطبيق وذكاء اصطناعي</span> يدير شغلك لايف' data-en='Turn Your Idea Into a <span class="accent">Smart System, App & Live AI</span> Built to Scale'>حوّل فكرة مشروعك لـ <span class="accent">نظام وتطبيق وذكاء اصطناعي</span> يدير شغلك لايف</h1>
+        <p data-ar="أنا محمود قطب — مطور أنظمة وتطبيقات وهندسة برمجيات وذكاء اصطناعي. نبني لشركتك أنظمة CRM مخصصة، تطبيقات موبايل وديسكتوب، مواقع حديثة، أنظمة إلكترونيات وIoT، ومساعدين صوتيين أذكياء زي مستر جوكر." data-en="I'm Mahmoud Qutb — Systems, Apps & AI Developer. We engineer custom CRM platforms, mobile & desktop apps, modern websites, IoT/electronics systems, and live voice AI engineers like Mr. Joker.">أنا محمود قطب — مطور أنظمة وتطبيقات وهندسة برمجيات وذكاء اصطناعي. نبني لشركتك أنظمة CRM مخصصة، تطبيقات موبايل وديسكتوب، مواقع حديثة، أنظمة إلكترونيات وIoT، ومساعدين صوتيين أذكياء زي مستر جوكر.</p>
+        <div class="hero-cta">
+          <button type="button" class="btn btn-primary" onclick="launchMrJokerHere()" data-ar="🎙️ اتكلم مع مستر جوكر الآن" data-en="🎙️ Talk to Mr. Joker Live">🎙️ اتكلم مع مستر جوكر الآن</button>
+          <a class="btn btn-outline" href="/crm" style="border-color:#a855f7;color:#e9d5ff;" data-ar="📊 دخول منظومة الـ CRM ↗" data-en="📊 Open CRM Dashboard ↗">📊 دخول منظومة الـ CRM ↗</a>
+          <a class="btn btn-outline" href="#contact" data-ar="ابدأ مشروعك عبر واتساب 💬" data-en="Start on WhatsApp 💬">ابدأ مشروعك عبر واتساب 💬</a>
+        </div>
+        <div class="hero-stats">
+          <div class="stat">
+            <strong>Gemini 3.8 AI</strong>
+            <span data-ar="ذكاء وصوت مصري استوديو طبيعي" data-en="Studio Egyptian Voice & AI">ذكاء وصوت مصري استوديو طبيعي</span>
+          </div>
+          <div class="stat">
+            <strong>CRM + PDF + Meet</strong>
+            <span data-ar="إدارة وتقارير واجتماعات لحظية" data-en="Live Operations, PDF & Meet">إدارة وتقارير واجتماعات لحظية</span>
+          </div>
+          <div class="stat">
+            <strong>Apps & Electronics</strong>
+            <span data-ar="موبايل، ويب، ديسكتوب، وIoT" data-en="Mobile, Web, Desktop & IoT">موبايل، ويب، ديسكتوب، وIoT</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <img src="assets/cover.png" alt="Mahmoud Qutb Systems & AI Developer" />
+        <div class="hero-visual-bar">
+          <span><span class="dot"></span><span data-ar="متاح لمشاريع جديدة • Gemini 3.8 Live Active" data-en="Available Now • Gemini 3.8 Live Active">متاح لمشاريع جديدة • Gemini 3.8 Live Active</span></span>
+          <strong>Egypt & MENA • 24/7</strong>
+        </div>
+      </div>
+    </div>
+    <div class="container">
+      <div class="tech-strip">
+        <span class="tech-pill">🧠 Gemini 3.8 AI & Master KB</span>
+        <span class="tech-pill">🎙️ Studio Egyptian Voice (5 نبرات)</span>
+        <span class="tech-pill">🧬 ذاكرة تعلم ذاتي مستمرة</span>
+        <span class="tech-pill">📊 Custom CRM, ERP & PDF Reports</span>
+        <span class="tech-pill">📱 Android / iOS / Desktop</span>
+        <span class="tech-pill">🔌 Electronics & IoT Systems</span>
+        <span class="tech-pill">⚡ Vercel Edge & Supabase</span>
+      </div>
+    </div>
+  </header>
+
+  <section id="ai-joker">
+    <div class="container">
+      <div class="joker-showcase">
+        <div class="joker-showcase-grid">
+          <div>
+            <div class="joker-live-badge"><span class="dot"></span><span data-ar="الإصدار الجديد 2026 • Gemini 3.8 Studio Voice + ذاكرة تطوير ذاتي" data-en="2026 Upgrade • Gemini 3.8 Studio Voice + Self-Learning">الإصدار الجديد 2026 • Gemini 3.8 Studio Voice + ذاكرة تطوير ذاتي</span></div>
+            <h2 style="font-size:clamp(1.6rem,3vw,2.25rem); font-weight:900; margin-bottom:12px;" data-ar="مستر جوكر — مهندس البرمجيات والإلكترونيات الحي 🤖" data-en="Mr. Joker — Live AI Software & Electronics Engineer 🤖">مستر جوكر — مهندس البرمجيات والإلكترونيات الحي 🤖</h2>
+            <p style="color:var(--muted); font-size:1.02rem;" data-ar="أول مهندس ذكاء اصطناعي تفاعلي بصوت مصري طبيعي بجودة استوديو (Gemini 3.8)، موجود معاك على الويب سايت وجوه الـ CRM — يسمعك، يتطور بتوجيهاتك، يطلعلك تقارير PDF، يدخل معاك اجتماعات لايف، ويبني مشاريع كاملة." data-en="An interactive Studio-Voice Egyptian AI engineer powered by Gemini 3.8 — live on both the website and CRM. Listens, self-improves from your feedback, exports PDF reports, joins live meetings, and architects full systems.">أول مهندس ذكاء اصطناعي تفاعلي بصوت مصري طبيعي بجودة استوديو (Gemini 3.8)، موجود معاك على الويب سايت وجوه الـ CRM — يسمعك، يتطور بتوجيهاتك، يطلعلك تقارير PDF، يدخل معاك اجتماعات لايف، ويبني مشاريع كاملة.</p>
+            <div class="joker-feature-grid">
+              <div class="joker-feat">
+                <strong data-ar="🎙️ صوت مصري استوديو (5 نبرات)" data-en="🎙️ Studio Egyptian Voice">🎙️ صوت مصري استوديو (5 نبرات)</strong>
+                <span style="color:var(--muted);" data-ar="اختر نبرته المفضلة (تنفيذي، مستشار، ودود، هادئ) بحوار طبيعي دافي." data-en="Switch between 5 authentic Egyptian male studio voices anytime.">اختر نبرته المفضلة (تنفيذي، مستشار، ودود، هادئ) بحوار طبيعي دافي.</span>
+              </div>
+              <div class="joker-feat">
+                <strong data-ar="🧬 تعلم ذاتي وتواصل مستمر" data-en="🧬 Self-Learning Memory">🧬 تعلم ذاتي وتواصل مستمر</strong>
+                <span style="color:var(--muted);" data-ar="علّمه قواعدك وأسلوبك المفضل في الشغل وهيحفظها ويطور نفسه معاك دايماً." data-en="Teach him your rules and style — he remembers and improves continuously.">علّمه قواعدك وأسلوبك المفضل في الشغل وهيحفظها ويطور نفسه معاك دايماً.</span>
+              </div>
+              <div class="joker-feat">
+                <strong data-ar="📄 تقارير PDF + اجتماعات لايف" data-en="📄 PDF Reports & Live Meet">📄 تقارير PDF + اجتماعات لايف</strong>
+                <span style="color:var(--muted);" data-ar="يجهزلك التقرير التنفيذي PDF بضغطة ويدخل معاك غرفة اجتماع يشرح النقط." data-en="Generates executive PDF reports and opens interactive live meeting rooms.">يجهزلك التقرير التنفيذي PDF بضغطة ويدخل معاك غرفة اجتماع يشرح النقط.</span>
+              </div>
+              <div class="joker-feat">
+                <strong data-ar="🔌 برمجيات، معادلات، وإلكترونيات" data-en="🔌 Software, Formulas & IoT">🔌 برمجيات، معادلات، وإلكترونيات</strong>
+                <span style="color:var(--muted);" data-ar="قاعدة معرفة شاملة لـ CRM/ERP، المعادلات المالية، ESP32، والـ IoT." data-en="Master KB for CRM/ERP, ROI formulas, web/mobile builds & embedded IoT.">قاعدة معرفة شاملة لـ CRM/ERP، المعادلات المالية، ESP32، والـ IoT.</span>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <button type="button" class="btn btn-primary" onclick="launchMrJokerHere()" data-ar="🎙️ تحدث مع مستر جوكر الآن" data-en="🎙️ Talk to Mr. Joker">🎙️ تحدث مع مستر جوكر الآن</button>
+              <button type="button" class="btn btn-outline" style="border-color:#22d3ee;color:#a5f3fc;" onclick="openJokerChatHub()" data-ar="💬 غرفة التواصل ونبرة الصوت" data-en="💬 Chat & Voice Settings">💬 غرفة التواصل ونبرة الصوت</button>
+              <a class="btn btn-outline" href="/crm" data-ar="افتح منظومة الـ CRM الكاملة ↗" data-en="Open Full CRM System ↗">افتح منظومة الـ CRM الكاملة ↗</a>
+            </div>
+          </div>
+
+          <div class="joker-media-card">
+            <div class="joker-media-header">
+              <img src="assets/mr_joker_avatar.jpg" alt="Mr. Joker AI Engineer" />
+              <div>
+                <strong style="display:block; font-size:1.05rem;">MR. JOKER — AI ENGINEER</strong>
+                <span style="font-size:0.82rem; color:var(--cyan); font-weight:700;" data-ar="مهندس برمجيات وإلكترونيات • صوت حي" data-en="Software & Electronics AI • Live Voice">مهندس برمجيات وإلكترونيات • صوت حي</span>
+              </div>
+            </div>
+            <video class="project-video" style="max-height:280px;" controls playsinline preload="metadata" poster="assets/mr_joker_avatar.jpg">
+              <source src="assets/mr_joker_promo.mp4" type="video/mp4" />
+            </video>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="services">
+    <div class="container">
+      <div class="section-head">
+        <span class="kicker" data-ar="SERVICES • الخدمات" data-en="SERVICES">SERVICES • الخدمات</span>
+        <h2 data-ar="كل الحلول البرمجية لمشروعك في مكان واحد" data-en="Complete Software Solutions Under One Roof">كل الحلول البرمجية لمشروعك في مكان واحد</h2>
+        <p data-ar="بنبني كل نظام أو تطبيق على مقاس طبيعة شغلك، بواجهة سهلة وسرعة عالية ودعم فني مستمر." data-en="Every system and app is engineered around your exact workflow — fast, intuitive, and supported online.">بنبني كل نظام أو تطبيق على مقاس طبيعة شغلك، بواجهة سهلة وسرعة عالية ودعم فني مستمر.</p>
+      </div>
+      <div class="grid-services">
+        <div class="card">
+          <div class="icon">📊</div>
+          <h3 data-ar="أنظمة إدارة العملاء (CRM)" data-en="Custom CRM Systems">أنظمة إدارة العملاء (CRM)</h3>
+          <p data-ar="تابع كل عميل ومكالمة ومبيعة من لوحة تحكم واحدة مع تقارير لحظية وتنبيهات متابعة تلقائية." data-en="Track every lead, call, and deal in one dashboard with automated reminders and live reports.">تابع كل عميل ومكالمة ومبيعة من لوحة تحكم واحدة مع تقارير لحظية وتنبيهات متابعة تلقائية.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📱</div>
+          <h3 data-ar="تطوير التطبيقات (Mobile & Desktop)" data-en="Mobile & Desktop Applications">تطوير التطبيقات (Mobile & Desktop)</h3>
+          <p data-ar="تصميم وبرمجة تطبيقات موبايل (Android / iOS) وتطبيقات كمبيوتر مخصصة للشركات والخدمات والمتاجر." data-en="Custom Android, iOS, and Windows desktop applications tailored for your customers and internal teams.">تصميم وبرمجة تطبيقات موبايل (Android / iOS) وتطبيقات كمبيوتر مخصصة للشركات والخدمات والمتاجر.</p>
+        </div>
+        <div class="card">
+          <div class="icon">⚙️</div>
+          <h3 data-ar="أنظمة إدارة مخصصة" data-en="Custom Business Systems">أنظمة إدارة مخصصة</h3>
+          <p data-ar="وداعاً للورق وملفات الإكسيل — نظام متكامل لإدارة المخزون، الحسابات، الموظفين، والطلاب." data-en="Replace scattered spreadsheets with a unified system for inventory, billing, staff, and students.">وداعاً للورق وملفات الإكسيل — نظام متكامل لإدارة المخزون، الحسابات، الموظفين، والطلاب.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🌐</div>
+          <h3 data-ar="مواقع ومنصات إلكترونية" data-en="Websites & Platforms">مواقع ومنصات إلكترونية</h3>
+          <p data-ar="مواقع شركات، منصات تعليمية، وصفحات هبوط سريعة مصممة لتحويل الزوار لعملاء حقيقيين." data-en="High-converting company websites, e-learning platforms, and lightning-fast landing pages.">مواقع شركات، منصات تعليمية، وصفحات هبوط سريعة مصممة لتحويل الزوار لعملاء حقيقيين.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🤖</div>
+          <h3 data-ar="حلول وفيديوهات الذكاء الاصطناعي (AI)" data-en="AI Solutions & AI Videos">حلول وفيديوهات الذكاء الاصطناعي (AI)</h3>
+          <p data-ar="إنتاج فيديوهات تسويقية بالذكاء الاصطناعي + أتمتة الشغل ودمج مساعدين أذكياء لتوفير الوقت." data-en="AI-powered marketing & educational videos plus smart workflow automation and AI assistants.">إنتاج فيديوهات تسويقية بالذكاء الاصطناعي + أتمتة الشغل ودمج مساعدين أذكياء لتوفير الوقت.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🔌</div>
+          <h3 data-ar="أنظمة الإلكترونيات والـ IoT والتحكم الذكي" data-en="Electronics, IoT & Smart Control">أنظمة الإلكترونيات والـ IoT والتحكم الذكي</h3>
+          <p data-ar="تصميم وبرمجة حلول الهاردوير، الحساسات، والأجهزة المتصلة بالإنترنت (IoT) وربطها بلوحة تحكم سحابية." data-en="Hardware integration, smart sensors, ESP32/embedded systems, and real-time cloud dashboards.">تصميم وبرمجة حلول الهاردوير، الحساسات، والأجهزة المتصلة بالإنترنت (IoT) وربطها بلوحة تحكم سحابية.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="portfolio">
+    <div class="container">
+      <div class="section-head">
+        <span class="kicker" data-ar="PORTFOLIO • سابقة الأعمال" data-en="PORTFOLIO">PORTFOLIO • سابقة الأعمال</span>
+        <h2 data-ar="نماذج من المشاريع والأنظمة" data-en="Featured Projects & Solutions">نماذج من المشاريع والأنظمة</h2>
+        <p data-ar="أمثلة حقيقية لأنظمة ومنصات ومحتوى ذكاء اصطناعي تم تنفيذها لرفع كفاءة التشغيل والتسويق." data-en="Real-world systems, platforms, and AI video productions crafted to accelerate operations and growth.">أمثلة حقيقية لأنظمة ومنصات ومحتوى ذكاء اصطناعي تم تنفيذها لرفع كفاءة التشغيل والتسويق.</p>
+      </div>
+      <div class="grid-3">
+        <div class="project-card">
+          <span class="project-tag">EdTech Platform • منصة تعليمية</span>
+          <h3 data-ar="مشروع Mr. Speak" data-en="Mr. Speak Education System">مشروع Mr. Speak</h3>
+          <img class="project-video" src="assets/cover.png" alt="Mr. Speak Education System" loading="lazy" />
+          <p data-ar="منصة ونظام إدارة تعليمي متكامل لتنظيم الكورسات والمجموعات والطلاب وتسهيل التواصل والمتابعة." data-en="Complete educational platform and management system for organizing courses, groups, students, and follow-ups.">منصة ونظام إدارة تعليمي متكامل لتنظيم الكورسات والمجموعات والطلاب وتسهيل التواصل والمتابعة.</p>
+          <ul class="project-list">
+            <li data-ar="إدارة الطلاب والمجموعات والمواعيد" data-en="Student, group & schedule management">إدارة الطلاب والمجموعات والمواعيد</li>
+            <li data-ar="تقارير متابعة وأداء واضحة" data-en="Clear tracking & performance sheets">تقارير متابعة وأداء واضحة</li>
+            <li data-ar="واجهة سهلة وسريعة للاستخدام اليومي" data-en="Clean, fast daily workflow interface">واجهة سهلة وسريعة للاستخدام اليومي</li>
+          </ul>
+        </div>
+
+        <div class="project-card">
+          <span class="project-tag">AI Production • فيديوهات AI</span>
+          <h3 data-ar="مستر جوكر وفيديوهات الذكاء الاصطناعي" data-en="Mr. Joker & AI Video Production">مستر جوكر وفيديوهات الذكاء الاصطناعي</h3>
+          <video class="project-video" controls playsinline preload="metadata" poster="assets/mr_joker_avatar.jpg">
+            <source src="assets/mr_joker_promo.mp4" type="video/mp4" />
+          </video>
+          <p data-ar="إنتاج فيديوهات دعائية وتعليمية احترافية باستخدام أحدث تقنيات الذكاء الاصطناعي لرفع التفاعل والمبيعات." data-en="High-impact promotional and educational videos powered by modern generative AI workflows.">إنتاج فيديوهات دعائية وتعليمية احترافية باستخدام أحدث تقنيات الذكاء الاصطناعي لرفع التفاعل والمبيعات.</p>
+          <ul class="project-list">
+            <li data-ar="سكريبتات إعلانية جذابة بالعامية والفصحى" data-en="High-converting ad scripts (AR & EN)">سكريبتات إعلانية جذابة بالعامية والفصحى</li>
+            <li data-ar="إخراج بصري وصوتي متناسق مع الهوية" data-en="Brand-consistent visuals & voiceovers">إخراج بصري وصوتي متناسق مع الهوية</li>
+            <li data-ar="مناسب لإعلانات Reels وTikTok وFacebook" data-en="Optimized for Reels, TikTok & Meta Ads">مناسب لإعلانات Reels وTikTok وFacebook</li>
+          </ul>
+        </div>
+
+        <div class="project-card">
+          <span class="project-tag">CRM & Apps • أنظمة وتطبيقات</span>
+          <h3 data-ar="أنظمة CRM وتطبيقات الشركات" data-en="Custom CRM & Business Apps">أنظمة CRM وتطبيقات الشركات</h3>
+          <p data-ar="بناء أنظمة إدارة عملاء ومبيعات وتطبيقات موبايل وديسكتوب تربط فريقك وعملاءك في منظومة واحدة." data-en="End-to-end CRM dashboards and mobile/desktop apps connecting sales teams and customers seamlessly.">بناء أنظمة إدارة عملاء ومبيعات وتطبيقات موبايل وديسكتوب تربط فريقك وعملاءك في منظومة واحدة.</p>
+          <ul class="project-list">
+            <li data-ar="صلاحيات مخصصة للمديرين والموظفين" data-en="Role-based access for admins & staff">صلاحيات مخصصة للمديرين والموظفين</li>
+            <li data-ar="ربط مباشر مع واتساب وصفحات الهبوط" data-en="Direct WhatsApp & landing page integration">ربط مباشر مع واتساب وصفحات الهبوط</li>
+            <li data-ar="قابل للتطوير وإضافة مميزات بأي وقت" data-en="Scalable architecture ready to grow">قابل للتطوير وإضافة مميزات بأي وقت</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="packages">
+    <div class="container">
+      <div class="section-head">
+        <span class="kicker" data-ar="PACKAGES • باقات العمل" data-en="PACKAGES">PACKAGES • باقات العمل</span>
+        <h2 data-ar="اختار الباقة المناسبة لحجم مشروعك" data-en="Choose the Right Package for Your Business">اختار الباقة المناسبة لحجم مشروعك</h2>
+        <p data-ar="كل باقة بتتفصّل حسب متطلبات مشروعك — اضغط على أي باقة لطلب عرض سعر فوري على واتساب." data-en="Every package is customized to your scope — tap any plan for an instant quote on WhatsApp.">كل باقة بتتفصّل حسب متطلبات مشروعك — اضغط على أي باقة لطلب عرض سعر فوري على واتساب.</p>
+      </div>
+      <div class="grid-3">
+        <div class="pkg-card">
+          <h3 data-ar="باقة البداية (Starter)" data-en="Starter Package">باقة البداية (Starter)</h3>
+          <p style="color:var(--muted)" data-ar="مثالية للبدايات السريعة والحملات الإعلانية الممولة." data-en="Ideal for fast launches and paid ad campaigns.">مثالية للبدايات السريعة والحملات الإعلانية الممولة.</p>
+          <ul>
+            <li data-ar="صفحة هبوط (Landing Page) أو موقع تعريفي" data-en="High-converting Landing Page or Business Site">صفحة هبوط (Landing Page) أو موقع تعريفي</li>
+            <li data-ar="تصميم متجاوب 100% للموبايل والكمبيوتر" data-en="100% Mobile & Desktop responsive">تصميم متجاوب 100% للموبايل والكمبيوتر</li>
+            <li data-ar="ربط مباشر بواتساب وصفحة فيسبوك" data-en="Direct WhatsApp & Facebook integration">ربط مباشر بواتساب وصفحة فيسبوك</li>
+            <li data-ar="دعم اللغتين العربية والإنجليزية" data-en="Bilingual Arabic & English support">دعم اللغتين العربية والإنجليزية</li>
+          </ul>
+          <button class="btn btn-outline" onclick="askPackage('باقة البداية (Starter)')" data-ar="اطلب عرض سعر عبر واتساب" data-en="Request Quote on WhatsApp">اطلب عرض سعر عبر واتساب</button>
+        </div>
+
+        <div class="pkg-card featured">
+          <span class="pkg-ribbon" data-ar="الأكثر طلباً" data-en="Most Popular">الأكثر طلباً</span>
+          <h3 data-ar="باقة النمو (Growth)" data-en="Growth Package">باقة النمو (Growth)</h3>
+          <p style="color:var(--muted)" data-ar="للمشاريع والشركات اللي عايزة نظام أو تطبيق متكامل." data-en="For growing businesses ready for a custom system or app.">للمشاريع والشركات اللي عايزة نظام أو تطبيق متكامل.</p>
+          <ul>
+            <li data-ar="نظام CRM أو نظام إدارة مخصص بالكامل" data-en="Full Custom CRM or Management System">نظام CRM أو نظام إدارة مخصص بالكامل</li>
+            <li data-ar="أو تطبيق موبايل / ديسكتوب لمشروعك" data-en="Or Custom Mobile / Desktop App">أو تطبيق موبايل / ديسكتوب لمشروعك</li>
+            <li data-ar="لوحة تحكم وتقارير وصلاحيات مستخدمين" data-en="Admin dashboard, reports & user roles">لوحة تحكم وتقارير وصلاحيات مستخدمين</li>
+            <li data-ar="تدريب كامل ودعم فني بعد التسليم" data-en="Full onboarding & post-launch support">تدريب كامل ودعم فني بعد التسليم</li>
+          </ul>
+          <button class="btn btn-primary" onclick="askPackage('باقة النمو (Growth)')" data-ar="اطلب باقة النمو على واتساب 💬" data-en="Get Growth Package on WhatsApp 💬">اطلب باقة النمو على واتساب 💬</button>
+        </div>
+
+        <div class="pkg-card">
+          <h3 data-ar="باقة الشركات + AI (Enterprise)" data-en="Enterprise + AI Package">باقة الشركات + AI (Enterprise)</h3>
+          <p style="color:var(--muted)" data-ar="تحول رقمي شامل: نظام + تطبيق + ذكاء اصطناعي." data-en="Complete digital transformation: System + App + AI.">تحول رقمي شامل: نظام + تطبيق + ذكاء اصطناعي.</p>
+          <ul>
+            <li data-ar="نظام إدارة متكامل + تطبيق موبايل/ويب" data-en="End-to-end System + Mobile/Web App">نظام إدارة متكامل + تطبيق موبايل/ويب</li>
+            <li data-ar="دمج أدوات وأتمتة الذكاء الاصطناعي (AI)" data-en="AI agents & workflow automation">دمج أدوات وأتمتة الذكاء الاصطناعي (AI)</li>
+            <li data-ar="حزمة فيديوهات تسويقية بالذكاء الاصطناعي" data-en="AI promotional video package">حزمة فيديوهات تسويقية بالذكاء الاصطناعي</li>
+            <li data-ar="أولوية في الدعم الفني والتطوير المستمر" data-en="Priority support & continuous scaling">أولوية في الدعم الفني والتطوير المستمر</li>
+          </ul>
+          <button class="btn btn-outline" onclick="askPackage('باقة الشركات + AI (Enterprise)')" data-ar="اطلب عرض سعر عبر واتساب" data-en="Request Quote on WhatsApp">اطلب عرض سعر عبر واتساب</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tips">
+    <div class="container">
+      <div class="section-head">
+        <span class="kicker" data-ar="TECH &amp; BUSINESS TIPS • نصائح لأصحاب المشاريع" data-en="TECH &amp; BUSINESS TIPS">TECH &amp; BUSINESS TIPS • نصائح لأصحاب المشاريع</span>
+        <h2 data-ar="أفكار ونصائح عملية لتطوير مشروعك" data-en="Practical Tips to Scale Your Business">أفكار ونصائح عملية لتطوير مشروعك</h2>
+        <p data-ar="ملخصات سريعة تساعدك تاخد القرار الصح في بناء نظامك، موقعك، وأتمتة شغلك بالذكاء الاصطناعي." data-en="Quick visual guides on CRM systems, custom apps, websites, and AI automation.">ملخصات سريعة تساعدك تاخد القرار الصح في بناء نظامك، موقعك، وأتمتة شغلك بالذكاء الاصطناعي.</p>
+      </div>
+      <div class="tips-grid">
+        <div class="tip-card">
+          <img src="assets/tips/tip_1.png" alt="إزاي نظام CRM يزود مبيعاتك" loading="lazy" />
+          <div class="tip-card-body">
+            <strong data-ar="إزاي الـ CRM بيزوّد مبيعاتك؟" data-en="How CRM Boosts Sales">إزاي الـ CRM بيزوّد مبيعاتك؟</strong>
+            <span data-ar="إدارة العملاء والمبيعات" data-en="CRM &amp; Lead Tracking">إدارة العملاء والمبيعات</span>
+          </div>
+        </div>
+        <div class="tip-card">
+          <img src="assets/tips/tip_2.png" alt="ليه نظام مخصص بدل الإكسيل" loading="lazy" />
+          <div class="tip-card-body">
+            <strong data-ar="ليه نظام مخصص بدل الإكسيل؟" data-en="Custom Systems vs Spreadsheets">ليه نظام مخصص بدل الإكسيل؟</strong>
+            <span data-ar="تنظيم التشغيل والعمليات" data-en="Operations Control">تنظيم التشغيل والعمليات</span>
+          </div>
+        </div>
+        <div class="tip-card">
+          <img src="assets/tips/tip_3.png" alt="الذكاء الاصطناعي للمشاريع" loading="lazy" />
+          <div class="tip-card-body">
+            <strong data-ar="إزاي الـ AI بيفيد شركتك؟" data-en="AI for Growing Businesses">إزاي الـ AI بيفيد شركتك؟</strong>
+            <span data-ar="أتمتة ومساعدين أذكياء" data-en="AI Automation">أتمتة ومساعدين أذكياء</span>
+          </div>
+        </div>
+        <div class="tip-card">
+          <img src="assets/tips/tip_4.png" alt="أهمية الموقع وصفحة الهبوط" loading="lazy" />
+          <div class="tip-card-body">
+            <strong data-ar="أهمية الموقع جنب الفيسبوك" data-en="Why a Website Matters">أهمية الموقع جنب الفيسبوك</strong>
+            <span data-ar="مضاعفة التحويل والثقة" data-en="Higher Ad Conversion">مضاعفة التحويل والثقة</span>
+          </div>
+        </div>
+        <div class="tip-card">
+          <img src="assets/tips/tip_5.png" alt="خطوات بدء مشروعك الرقمي" loading="lazy" />
+          <div class="tip-card-body">
+            <strong data-ar="أبدأ مشروعي الرقمي إزاي؟" data-en="How to Start Your Project">أبدأ مشروعي الرقمي إزاي؟</strong>
+            <span data-ar="3 خطوات بسيطة للتنفيذ" data-en="3-Step Launch Plan">3 خطوات بسيطة للتنفيذ</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="container">
+      <div class="section-head">
+        <span class="kicker" data-ar="FAQ • الأسئلة الشائعة" data-en="FAQ">FAQ • الأسئلة الشائعة</span>
+        <h2 data-ar="إجابات سريعة على أهم أسئلتك" data-en="Frequently Asked Questions">إجابات سريعة على أهم أسئلتك</h2>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary data-ar="هل الشغل بيتم أونلاين بالكامل لأي مكان في مصر أو بره مصر؟" data-en="Do you work 100% online for clients in Egypt and abroad?">هل الشغل بيتم أونلاين بالكامل لأي مكان في مصر أو بره مصر؟</summary>
+          <p data-ar="أيوة، كل خطوات التحليل والمتابعة والتسليم والتدريب بتتم أونلاين بمرونة كاملة، سواء مشروعك في مصر أو الخليج أو أي دولة تانية." data-en="Yes! Discovery, milestone demos, delivery, and training are handled 100% online for clients across Egypt, MENA, and worldwide.">أيوة، كل خطوات التحليل والمتابعة والتسليم والتدريب بتتم أونلاين بمرونة كاملة، سواء مشروعك في مصر أو الخليج أو أي دولة تانية.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-ar="هل بتطوّر تطبيقات موبايل وكمبيوتر مش مواقع بس؟" data-en="Do you build mobile & desktop apps, not just websites?">هل بتطوّر تطبيقات موبايل وكمبيوتر مش مواقع بس؟</summary>
+          <p data-ar="بالتأكيد! بنطوّر تطبيقات موبايل (Android / iOS)، تطبيقات ديسكتوب لويندوز، مواقع ومنصات ويب، وأنظمة CRM كاملة حسب احتياج مشروعك." data-en="Absolutely — we build Android/iOS mobile apps, Windows desktop software, web platforms, and full CRM systems tailored to your needs.">بالتأكيد! بنطوّر تطبيقات موبايل (Android / iOS)، تطبيقات ديسكتوب لويندوز، مواقع ومنصات ويب، وأنظمة CRM كاملة حسب احتياج مشروعك.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-ar="النظام بياخد وقت قد إيه للتسليم؟" data-en="How long does it take to deliver a project?">النظام بياخد وقت قد إيه للتسليم؟</summary>
+          <p data-ar="صفحات الهبوط والمواقع التعريفية بتخلص خلال أيام قليلة، أما الأنظمة المخصصة والتطبيقات فبتتحدد مدتها بالظبط في جلسة التحليل المبدئية مع متابعة أسبوعية." data-en="Landing pages and company websites take a few days, while custom CRM systems and apps have a clear milestone schedule agreed upfront.">صفحات الهبوط والمواقع التعريفية بتخلص خلال أيام قليلة، أما الأنظمة المخصصة والتطبيقات فبتتحدد مدتها بالظبط في جلسة التحليل المبدئية مع متابعة أسبوعية.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-ar="هل فيه دعم فني وتعديل بعد استلام المشروع؟" data-en="Is post-launch technical support and future expansion available?">هل فيه دعم فني وتعديل بعد استلام المشروع؟</summary>
+          <p data-ar="طبعاً، بنسلمك المشروع مع تدريب واضح لفريقك ودعم فني مستمر وإمكانية إضافة أي مميزات جديدة كل ما مشروعك يكبر." data-en="Yes! Every delivery includes team onboarding, ongoing technical support, and clean architecture ready for new features anytime.">طبعاً، بنسلمك المشروع مع تدريب واضح لفريقك ودعم فني مستمر وإمكانية إضافة أي مميزات جديدة كل ما مشروعك يكبر.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact">
+    <div class="container">
+      <div class="cta-box">
+        <div>
+          <div class="badge" data-ar="📩 ابدأ تنفيذ مشروعك الآن" data-en="📩 Start Your Custom Project">📩 ابدأ تنفيذ مشروعك الآن</div>
+          <h2 style="font-size:1.95rem; margin-bottom:12px;" data-ar="جاهز تبدأ مشروعك وتطور شغلك؟" data-en="Ready to Launch Your System or App?">جاهز تبدأ مشروعك وتطور شغلك؟</h2>
+          <p style="color:var(--muted); margin-bottom:22px;" data-ar="اكتب تفاصيل مشروعك في الفورم وهيتبعت مباشرة على واتساب عشان نبدأ خطة التنفيذ، أو تواصل معايا على صفحتنا الرسمية." data-en="Fill out your project brief below to send it directly to WhatsApp and start building your custom solution, or reach out on Facebook.">اكتب تفاصيل مشروعك في الفورم وهيتبعت مباشرة على واتساب عشان نبدأ خطة التنفيذ، أو تواصل معايا على صفحتنا الرسمية.</p>
+          <a class="btn btn-outline" href="https://www.facebook.com/profile.php?id=61596682871837" target="_blank" rel="noopener" data-ar="صفحة الفيسبوك الرسمية ↗" data-en="Official Facebook Page ↗">صفحة الفيسبوك الرسمية ↗</a>
+        </div>
+
+        <form id="leadForm" onsubmit="handleSubmit(event)">
+          <input type="text" id="name" required placeholder="الاسم بالكامل / Full Name" />
+          <input type="tel" id="phone" required placeholder="رقم الواتساب / WhatsApp Number" />
+          <select id="service">
+            <option value="نظام CRM">نظام إدارة عملاء (CRM)</option>
+            <option value="تطبيق موبايل أو ديسكتوب">تطبيق موبايل أو ديسكتوب (Application)</option>
+            <option value="نظام إدارة مخصص">نظام إدارة مخصص لمشروع / شركة</option>
+            <option value="موقع أو منصة إلكترونية">موقع أو منصة إلكترونية</option>
+            <option value="حلول وفيديوهات AI">حلول وفيديوهات بالذكاء الاصطناعي (AI)</option>
+          </select>
+          <textarea id="details" rows="3" placeholder="احكيلي باختصار عن فكرة مشروعك... / Briefly describe your project..."></textarea>
+          <button type="submit" class="btn btn-primary" data-ar="إرسال الطلب عبر واتساب 💬" data-en="Send Request via WhatsApp 💬">إرسال الطلب عبر واتساب 💬</button>
+          <p class="form-note" id="formStatus"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <a class="wa-float" id="waFloatBtn" href="#contact" target="_blank" rel="noopener">
+    <span>💬</span>
+    <span data-ar="تواصل واتساب" data-en="WhatsApp">تواصل واتساب</span>
+  </a>
+
+  <div class="lightbox" id="imgLightbox" role="dialog" aria-modal="true" onclick="if(event.target===this) closeLightbox()">
+    <div class="lightbox-box">
+      <div class="lightbox-top">
+        <span class="lightbox-title" id="lightboxTitle"></span>
+        <button type="button" class="lightbox-close" onclick="closeLightbox()" aria-label="إغلاق">×</button>
+      </div>
+      <img id="lightboxImg" src="" alt="" />
+      <div class="lightbox-actions">
+        <div class="lightbox-nav">
+          <button type="button" class="lightbox-btn" onclick="stepLightbox(-1)">السابق</button>
+          <button type="button" class="lightbox-btn" onclick="stepLightbox(1)">التالي</button>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="askLightboxService()">استفسر على واتساب 💬</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="container">
+      <p>© 2026 <strong>Mahmoud Qutb — Systems, Apps & AI Developer</strong>. All rights reserved. • <a href="landing.html" style="color:var(--cyan);">صفحة الحجز السريع</a> • <a href="crm.html" style="color:var(--cyan);">دخول الـ CRM</a></p>
+    </div>
+  </footer>
+
+  <script src="config.js?v=20261128_01146132295"></script>
+  <script>
+    const CFG = window.SITE_CONFIG || { WHATSAPP_NUMBER: '201146132295', FACEBOOK_URL: 'https://www.facebook.com/profile.php?id=61596682871837' };
+    const cleanWa = '201146132295';
+    const waFloatBtn = document.getElementById('waFloatBtn');
+    const BRAND_URL = 'https://mahmoud-qutb-systems.vercel.app';
+    if (cleanWa) {
+      const floatMsg = `${BRAND_URL}\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود، أريد طلب تنفيذ نظام / تطبيق / موقع لمشروعي.`;
+      waFloatBtn.href = `https://wa.me/${cleanWa}?text=${encodeURIComponent(floatMsg)}`;
+    } else {
+      waFloatBtn.href = CFG.FACEBOOK_URL;
+    }
+
+    const tipCards = Array.from(document.querySelectorAll('.tip-card'));
+    let activeTipIdx = 0;
+    function openLightbox(idx) {
+      activeTipIdx = (idx + tipCards.length) % tipCards.length;
+      const card = tipCards[activeTipIdx];
+      const img = card.querySelector('img');
+      const titleEl = card.querySelector('strong');
+      document.getElementById('lightboxImg').src = img.src;
+      document.getElementById('lightboxImg').alt = img.alt;
+      document.getElementById('lightboxTitle').textContent = titleEl ? titleEl.textContent : img.alt;
+      document.getElementById('imgLightbox').classList.add('open');
+    }
+    function closeLightbox() {
+      document.getElementById('imgLightbox').classList.remove('open');
+    }
+    function stepLightbox(delta) {
+      openLightbox(activeTipIdx + delta);
+    }
+    function askLightboxService() {
+      const title = document.getElementById('lightboxTitle').textContent || 'تطوير نظام';
+      askPackage(title);
+    }
+    tipCards.forEach((card, idx) => {
+      card.addEventListener('click', () => openLightbox(idx));
+    });
+    document.addEventListener('keydown', (e) => {
+      const lb = document.getElementById('imgLightbox');
+      if (!lb.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowRight') stepLightbox(-1);
+      if (e.key === 'ArrowLeft') stepLightbox(1);
+    });
+
+    function askPackage(pkgName) {
+      const msg = `${BRAND_URL}\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود، مهتم بـ ${pkgName} وأريد تفاصيل وعرض سعر لمشروعي.`;
+      if (cleanWa) {
+        window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank');
+      } else {
+        window.open(CFG.FACEBOOK_URL, '_blank');
+      }
+    }
+
+    let currentLang = 'ar';
+    function toggleLang() {
+      currentLang = currentLang === 'ar' ? 'en' : 'ar';
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+      document.body.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+      document.getElementById('langToggle').textContent = currentLang === 'ar' ? 'EN' : 'عربي';
+      document.querySelectorAll('[data-ar]').forEach(el => {
+        el.innerHTML = el.getAttribute('data-' + currentLang);
+      });
+    }
+
+    async function handleSubmit(e) {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      const statusEl = document.getElementById('formStatus');
+      const name = document.getElementById('name').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const service = document.getElementById('service').value;
+      const details = document.getElementById('details').value.trim();
+      const msg = `${BRAND_URL}\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود،\nالاسم: ${name}\nرقم التواصل: ${phone}\nالخدمة المطلوبة: ${service}\nالتفاصيل: ${details || 'طلب تنفيذ مشروع جديد'}`;
+
+      if (btn) btn.disabled = true;
+      statusEl.textContent = currentLang === 'ar'
+        ? 'جاري تسجيل طلبك في النظام...'
+        : 'Saving your request...';
+
+      // حفظ العميل تلقائياً في Supabase CRM عبر مسار /api/leads (مع ربط مباشر احتياطي بـ Supabase REST)
+      const payload = {
+        full_name: name,
+        whatsapp_number: phone,
+        service_type: service,
+        project_description: details || 'طلب تنفيذ مشروع جديد',
+        'مشروع_وصف': details || 'طلب تنفيذ مشروع جديد',
+        source: 'website',
+      };
+      try {
+        const apiRes = await fetch('/api/leads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!apiRes.ok && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
+          await fetch(`${CFG.SUPABASE_URL}/rest/v1/leads`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: CFG.SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
+              Prefer: 'return=minimal',
+            },
+            body: JSON.stringify(payload),
+          });
+        }
+      } catch (_) {
+        if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
+          try {
+            await fetch(`${CFG.SUPABASE_URL}/rest/v1/leads`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: CFG.SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${CFG.SUPABASE_ANON_KEY}`,
+                Prefer: 'return=minimal',
+              },
+              body: JSON.stringify(payload),
+            });
+          } catch (_) {}
+        }
+      }
+
+      if (btn) btn.disabled = false;
+
+      if (cleanWa) {
+        statusEl.textContent =
+          currentLang === 'ar'
+            ? 'تم تسجيل طلبك بنجاح! جاري فتح واتساب للتواصل المباشر...'
+            : 'Request saved! Opening WhatsApp...';
+        window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank');
+      } else {
+        if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
+        statusEl.textContent =
+          currentLang === 'ar'
+            ? 'تم حفظ طلبك! جاري فتح صفحتنا على فيسبوك...'
+            : 'Request saved! Opening Facebook Page...';
+        window.open(CFG.FACEBOOK_URL, '_blank');
+      }
+      e.target.reset();
+    }
+
+    function launchMrJokerHere() {
+      try { localStorage.setItem('mq_joker_enabled_for_public_clients', 'true'); } catch (_) {}
+      if (window.MrJokerLiveEngine && typeof window.MrJokerLiveEngine.startListening === 'function') {
+        window.MrJokerLiveEngine.startListening();
+        window.MrJokerLiveEngine.speak('أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك لايف على الموقع، قولي نبدأ بإيه؟');
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'mr-joker-live.js?v=20261203_v5_studio_' + Date.now();
+      document.body.appendChild(s);
+    }
+
+    function openJokerChatHub() {
+      try { localStorage.setItem('mq_joker_enabled_for_public_clients', 'true'); } catch (_) {}
+      if (window.MrJokerLiveEngine && typeof window.MrJokerLiveEngine.openChat === 'function') {
+        window.MrJokerLiveEngine.openChat();
+      } else {
+        launchMrJokerHere();
+      }
+    }
+  </script>
+  <script src="mr-joker-live.js?v=20261203_v8_clean"></script>
+</body>
+</html>

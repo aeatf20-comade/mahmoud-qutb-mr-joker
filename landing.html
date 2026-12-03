@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>اطلب نظامك المخصص الآن | Mahmoud Qutb — Systems Developer</title>
+  <meta name="description" content="Mahmoud Qutb — Systems Developer. حوّل فكرة مشروعك لنظام CRM، تطبيق موبايل أو ديسكتوب، موقع احترافي، أو أتمتة بالذكاء الاصطناعي." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://mahmoud-qutb-systems.vercel.app/landing" />
+  <meta property="og:title" content="Mahmoud Qutb — Systems Developer" />
+  <meta property="og:description" content="أنظمة CRM مخصصة • تطبيقات موبايل وديسكتوب • مواقع ومنصات • حلول الذكاء الاصطناعي للشركات" />
+  <meta property="og:image" content="https://mahmoud-qutb-systems.vercel.app/assets/logo.png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050b16;
+      --bg-card: #0c172a;
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(34, 211, 238, 0.24);
+      --glow: 0 0 36px rgba(34, 211, 238, 0.22);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', 'Inter', sans-serif;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(34, 211, 238, 0.16), transparent 36%),
+        radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.15), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.7;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+    header.nav {
+      border-bottom: 1px solid var(--border);
+      background: rgba(5, 11, 22, 0.86);
+      backdrop-filter: blur(14px);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 0; gap: 14px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 2px solid var(--cyan); box-shadow: var(--glow); object-fit: cover;
+    }
+    .brand strong { display: block; font-size: 1rem; }
+    .brand span { font-size: 0.78rem; color: var(--cyan); font-weight: 700; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 22px; border-radius: 12px; font-weight: 800; font-size: 0.95rem;
+      cursor: pointer; border: none; font-family: inherit; transition: 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      color: #04101f; box-shadow: var(--glow);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.08); }
+    .btn-outline {
+      background: rgba(12, 23, 42, 0.9); color: var(--text);
+      border: 1px solid var(--border); padding: 9px 16px; font-size: 0.88rem;
+    }
+    .btn-outline:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    .hero { padding: 48px 0 64px; }
+    .grid {
+      display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 36px; align-items: start;
+    }
+    @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(34, 211, 238, 0.12); border: 1px solid var(--border);
+      color: var(--cyan); font-size: 0.85rem; font-weight: 800; margin-bottom: 16px;
+    }
+    h1 { font-size: clamp(1.9rem, 4vw, 2.85rem); line-height: 1.28; font-weight: 900; margin-bottom: 14px; }
+    h1 .accent {
+      background: linear-gradient(90deg, var(--cyan), #60a5fa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .lead { color: var(--muted); font-size: 1.04rem; margin-bottom: 24px; }
+
+    .benefits { list-style: none; display: grid; gap: 12px; margin-bottom: 28px; }
+    .benefits li {
+      background: rgba(12, 23, 42, 0.72); border: 1px solid var(--border);
+      border-radius: 14px; padding: 13px 16px; font-weight: 700; font-size: 0.95rem;
+    }
+    .benefits li strong { color: var(--cyan); }
+
+    .form-card {
+      background: var(--bg-card); border: 1.5px solid rgba(34, 211, 238, 0.45);
+      border-radius: 22px; padding: 28px 24px; box-shadow: var(--glow);
+    }
+    .form-card h2 { font-size: 1.38rem; font-weight: 900; margin-bottom: 6px; }
+    .form-card p.sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    form { display: grid; gap: 13px; }
+    .field label { display: block; font-size: 0.84rem; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 12px 14px; border-radius: 11px;
+      background: rgba(5, 11, 22, 0.92); color: var(--text);
+      border: 1px solid var(--border); font-family: inherit; font-size: 0.94rem; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+    .status { font-size: 0.88rem; font-weight: 700; color: var(--cyan); min-height: 22px; }
+
+    .wa-float {
+      position: fixed; bottom: 20px; left: 20px; z-index: 60;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 20px; border-radius: 999px;
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      color: #fff; font-weight: 800; font-size: 0.94rem;
+      box-shadow: 0 8px 28px rgba(37, 211, 102, 0.38);
+    }
+    footer {
+      border-top: 1px solid var(--border); padding: 22px 0;
+      text-align: center; color: var(--muted); font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="MQ Logo" />
+        <div>
+          <strong>MAHMOUD QUTB</strong>
+          <span>Systems, Apps &amp; AI Developer</span>
+        </div>
+      </a>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn btn-outline" href="index.html">تصفح الموقع الكامل ↗</a>
+        <a class="btn btn-outline" href="crm.html">دخول الـ CRM</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="hero">
+    <div class="container grid">
+      <div>
+        <div class="badge">🚀 حلول تقنية وأنظمة مخصصة لمشروعك</div>
+        <h1>ابني <span class="accent">نظام CRM أو تطبيق أو موقع</span> يدير مشروعك أوتوماتيك</h1>
+        <p class="lead">سواء عندك شركة، سنتر تعليمي، عيادة، أو متجر إلكتروني — بنصمم ونبرمج لك الحل الرقمي المناسب 100% لشغلك، وبنربطه بالذكاء الاصطناعي وواتساب عشان ما تضيعش ولا عميل.</p>
+
+        <ul class="benefits">
+          <li><strong>✅ أنظمة CRM مخصصة:</strong> متابعة كل عميل ومكالمة وصفقة في شاشة واحدة.</li>
+          <li><strong>✅ تطبيقات موبايل وديسكتوب:</strong> Android / iOS / Windows على مقاس مشروعك.</li>
+          <li><strong>✅ مواقع ومنصات سريعة:</strong> مصممة لتحويل زوار الإعلانات لعملاء حقيقيين.</li>
+          <li><strong>✅ حلول وفيديوهات AI:</strong> أتمتة المهام وإنتاج محتوى إعلاني احترافي.</li>
+        </ul>
+      </div>
+
+      <div class="form-card">
+        <h2>اطلب نظامك أو تطبيقك الآن 👇</h2>
+        <p class="sub">سجّل بياناتك وهيتحفظ طلبك فوراً في نظامنا ويتفتح لك واتساب مباشر للتنسيق.</p>
+        <form id="lpForm" onsubmit="submitLandingLead(event)">
+          <div class="field">
+            <label>الاسم بالكامل</label>
+            <input type="text" id="lpName" required placeholder="مثال: أحمد محمد" />
+          </div>
+          <div class="field">
+            <label>رقم الواتساب</label>
+            <input type="tel" id="lpPhone" required placeholder="011xxxxxxxx" />
+          </div>
+          <div class="field">
+            <label>المشروع أو الخدمة المطلوبة</label>
+            <select id="lpService">
+              <option value="نظام CRM">نظام إدارة عملاء (CRM)</option>
+              <option value="تطبيق موبايل أو ديسكتوب">تطبيق موبايل أو ديسكتوب (Application)</option>
+              <option value="نظام إدارة مخصص">نظام إدارة مخصص لمشروع / شركة</option>
+              <option value="موقع أو منصة إلكترونية">موقع أو منصة إلكترونية</option>
+              <option value="حلول وفيديوهات AI">حلول وفيديوهات بالذكاء الاصطناعي (AI)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>وصف مختصر للمشروع</label>
+            <textarea id="lpDetails" rows="3" placeholder="احكيلي باختصار محتاج النظام يعمل إيه..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary" id="lpSubmitBtn">سجّل طلبك وتواصل واتساب الآن 💬</button>
+          <p class="status" id="lpStatus"></p>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <a class="wa-float" id="waFloat" href="#" target="_blank" rel="noopener">💬 تواصل واتساب</a>
+
+  <footer>
+    <div class="container">
+      <p>© 2026 <strong>Mahmoud Qutb — Systems, Apps &amp; AI Developer</strong> • <a href="index.html" style="color:var(--cyan);">الموقع الكامل</a> • <a href="crm.html" style="color:var(--cyan);">لوحة الـ CRM</a></p>
+    </div>
+  </footer>
+
+  <script src="config.js?v=20261128_01146132295"></script>
+  <script>
+    const FALLBACK_URL = "https://cdtmqkaxjoslteoodoou.supabase.co";
+    const FALLBACK_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+    const CFG = window.SITE_CONFIG || {};
+    const SB_URL = (CFG.SUPABASE_URL || FALLBACK_URL).replace(/\/$/, "");
+    const SB_KEY = CFG.SUPABASE_ANON_KEY || FALLBACK_KEY;
+    const cleanWa = "201146132295";
+
+    const BRAND_URL = "https://mahmoud-qutb-systems.vercel.app";
+    document.getElementById("waFloat").href = `https://wa.me/${cleanWa}?text=${encodeURIComponent(BRAND_URL + "\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود، جاي من صفحة الهبوط وأريد طلب تنفيذ نظام لمشروعي.")}`;
+
+    async function submitLandingLead(e) {
+      e.preventDefault();
+      const btn = document.getElementById("lpSubmitBtn");
+      const status = document.getElementById("lpStatus");
+      const full_name = document.getElementById("lpName").value.trim();
+      const whatsapp_number = document.getElementById("lpPhone").value.trim();
+      const service_type = document.getElementById("lpService").value;
+      const desc = document.getElementById("lpDetails").value.trim() || "طلب مشروع جديد من صفحة الهبوط";
+
+      btn.disabled = true;
+      status.textContent = "جاري حفظ طلبك في الـ CRM...";
+
+      const payload = {
+        full_name,
+        whatsapp_number,
+        service_type,
+        project_description: desc,
+        "مشروع_وصف": desc,
+        source: "landing_page",
+      };
+
+      let saved = false;
+      try {
+        const apiRes = await fetch("/api/leads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        saved = apiRes.ok;
+      } catch (_) {}
+
+      if (!saved) {
+        try {
+          const sbRes = await fetch(`${SB_URL}/rest/v1/leads`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              apikey: SB_KEY,
+              Authorization: `Bearer ${SB_KEY}`,
+              Prefer: "return=minimal",
+            },
+            body: JSON.stringify(payload),
+          });
+          saved = sbRes.ok;
+        } catch (_) {}
+      }
+
+      btn.disabled = false;
+      status.textContent = saved
+        ? "تم تسجيل طلبك في الـ CRM بنجاح ✅ جاري فتح واتساب..."
+        : "جاري فتح واتساب للتواصل المباشر...";
+
+      const msg = `${BRAND_URL}\n*Mahmoud Qutb — Systems Developer*\nمرحباً مهندس محمود،\nالاسم: ${full_name}\nرقم الواتساب: ${whatsapp_number}\nالخدمة: ${service_type}\nالتفاصيل: ${desc}`;
+      window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, "_blank");
+      e.target.reset();
+    }
+  </script>
+  <script src="mr-joker-live.js?v=20261203_v8_clean"></script>
+</body>
+</html>

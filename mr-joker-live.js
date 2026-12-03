@@ -1,0 +1,2775 @@
+﻿/**
+ * ============================================================================
+ * 🃏 MR. JOKER — Autonomous Human Executive, Market Analyst & Systems Architect
+ * منظومة المهندس محمود قطب (Mahmoud Qutb — Systems Developer)
+ * ----------------------------------------------------------------------------
+ * - عامل بشري حي متحرك على الشاشة (يرمش، يتتبع الماوس، ويحرك الفم مع الصوت)
+ * - نبرة صوت مصرية موحدة 100% بدون أي تداخل
+ * - يقرأ الشاشة تلقائياً، يحلل أسعار المنافسين ومواقعهم لكل تخصص، يفحص أي لاندينج بيج، ويصمم الأنظمة
+ * - تحكم كامل للمهندس محمود قطب في تفعيله أو إضافته لأي عميل
+ * ============================================================================
+ */
+(function () {
+  if (window.MrJokerLiveEngine) return;
+
+  const CFG = window.SITE_CONFIG || {};
+  const DEFAULT_SB_URL = (CFG.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+  const DEFAULT_SB_KEY =
+    CFG.SUPABASE_ANON_KEY ||
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+  const isCrmPage = /crm\.html|\/crm/i.test(location.pathname);
+  const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
+  const API_BASE = location.protocol === "file:" ? CLOUD_ORIGIN : "";
+  const SITE_ORIGIN = location.protocol === "file:" ? CLOUD_ORIGIN : location.origin;
+  const CLIENT_ENABLED_KEY = "mq_joker_enabled_for_public_clients";
+  const TRAINING_NOTES_KEY = "mq_joker_training_notes";
+  const CHAT_HISTORY_KEY = "mq_joker_chat_history";
+  const VOICE_PRESET_KEY = "mq_joker_voice_preset";
+  const VOICE_STYLE_KEY = "mq_joker_voice_style";
+
+  // يظهر مستر جوكر تلقائياً على الـ CRM وعلى الويب سايت بالكامل (ولا يختفي إلا إذا أخفاه المهندس محمود صراحةً)
+  function isAllowedOnCurrentPage() {
+    if (isCrmPage) return true;
+    const params = new URLSearchParams(location.search || "");
+    if (params.get("joker") === "0") return false;
+    if (params.get("joker") === "1") return true;
+    try {
+      return localStorage.getItem(CLIENT_ENABLED_KEY) !== "false";
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function getTrainingNotes() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(TRAINING_NOTES_KEY) || "[]");
+      return Array.isArray(arr) ? arr.filter(Boolean) : [];
+    } catch (_) { return []; }
+  }
+
+  function addTrainingNote(ruleText) {
+    const clean = String(ruleText || "").trim();
+    if (!clean) return getTrainingNotes();
+    const list = getTrainingNotes();
+    if (!list.includes(clean)) {
+      list.push(clean);
+      try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list.slice(-20))); } catch (_) {}
+    }
+    renderCommDrawer();
+    return list;
+  }
+
+  function removeTrainingNote(idx) {
+    const list = getTrainingNotes();
+    list.splice(idx, 1);
+    try { localStorage.setItem(TRAINING_NOTES_KEY, JSON.stringify(list)); } catch (_) {}
+    renderCommDrawer();
+  }
+
+  function getVoicePreset() {
+    try { return localStorage.getItem(VOICE_PRESET_KEY) || "executive"; } catch (_) { return "executive"; }
+  }
+  function getVoiceStyle() {
+    try { return localStorage.getItem(VOICE_STYLE_KEY) || "warm"; } catch (_) { return "warm"; }
+  }
+  function setVoiceSettings(preset, style) {
+    try {
+      if (preset) localStorage.setItem(VOICE_PRESET_KEY, preset);
+      if (style) localStorage.setItem(VOICE_STYLE_KEY, style);
+    } catch (_) {}
+    renderCommDrawer();
+  }
+
+  // ==========================================================================
+  // 1. قاعدة بيانات تحليل السوق والمنافسين والأسعار لكل تخصص (Market Intelligence DB)
+  // ==========================================================================
+  const MARKET_COMPETITORS_DB = [
+    {
+      id: "custom_crm",
+      specialty: "أنظمة CRM وإدارة المبيعات والأوبريشن",
+      keywords: ["crm", "سي ار ام", "مبيعات", "عملاء", "سيلز", "أوبريشن"],
+      competitors: [
+        { name: "Odoo CRM", url: "https://www.odoo.com" },
+        { name: "HubSpot CRM", url: "https://www.hubspot.com" },
+        { name: "Zoho CRM", url: "https://www.zoho.com/crm" },
+        { name: "Engaz CRM (مصر)", url: "https://engazcrm.com" },
+      ],
+      marketPriceOutside: "من 25,000 إلى 85,000 ج.م سنوياً (اشتراكات شهرية بالدولار لكل موظف: 20$ - 90$ شهرياً)",
+      ourRecommendedPrice: "من 12,000 إلى 28,000 ج.م (دفعة ملكية كاملة مدى الحياة بدون اشتراك لكل موظف)",
+      winningPitch: "المنافسين بياخدوا اشتراك شهري بالدولار على كل يوزر، لكن إحنا بنسلم العميل نظام سي آر إم ملكه 100% بعدد مستخدمين مفتوح ومربوط بواتساب.",
+    },
+    {
+      id: "real_estate",
+      specialty: "أنظمة شركات العقارات والتطوير العقاري",
+      keywords: ["عقارات", "عقاري", "تسويق عقاري", "بروكر", "وحدات"],
+      competitors: [
+        { name: "PropSpace", url: "https://www.propspace.com" },
+        { name: "Masterkey", url: "https://www.gomasterkey.com" },
+        { name: "Engaz Real Estate", url: "https://engazcrm.com" },
+        { name: "Propertybase", url: "https://www.propertybase.com" },
+      ],
+      marketPriceOutside: "من 35,000 إلى 120,000 ج.م سنوياً + رسوم تأسيس عالية",
+      ourRecommendedPrice: "من 15,000 إلى 35,000 ج.م (شامل إدارة السيلز، الوحدات، الكوميشن، ولاندينج بيج عقارية)",
+      winningPitch: "الأنظمة العقارية الجاهزة بتقيد الشركة بعدد السيلز، بينما نظامنا بيدير السيلز والمخزون العقاري وحملات الفيسبوك والواتساب بتكلفة مرة واحدة.",
+    },
+    {
+      id: "medical_clinic",
+      specialty: "أنظمة العيادات والمراكز الطبية والمستشفيات",
+      keywords: ["عيادة", "عيادات", "طبي", "طبية", "دكتور", "مستشفى", "حجز"],
+      competitors: [
+        { name: "Vezeeta Practice", url: "https://www.vezeeta.com" },
+        { name: "Aura Clinics", url: "https://auraclinics.com" },
+        { name: "Clinics ERP", url: "https://www.odoo.com" },
+        { name: "Medica Cloud", url: "https://medicacloud.com" },
+      ],
+      marketPriceOutside: "من 18,000 إلى 60,000 ج.م سنوياً",
+      ourRecommendedPrice: "من 10,000 إلى 24,000 ج.م (شامل الحجوزات، ملف المريض، الروشتة الإلكترونية، والحسابات)",
+      winningPitch: "تسليم نظام عيادة متكامل يحفظ تاريخ المرضى ويبعت تذكير بموعد الكشف على واتساب أوتوماتيك بدون رسوم تجديد مبالغ فيها.",
+    },
+    {
+      id: "mobile_apps",
+      specialty: "تطبيقات الموبايل (Android & iOS)",
+      keywords: ["موبايل", "تطبيق", "ابلكيشن", "أندرويد", "ايفون", "app", "flutter"],
+      competitors: [
+        { name: "AppsSquare (مصر)", url: "https://appssquare.com" },
+        { name: "Intcore", url: "https://intcore.com" },
+        { name: "Technomasr", url: "https://technomasr.com" },
+        { name: "NileCode", url: "https://nilecode.com" },
+      ],
+      marketPriceOutside: "من 65,000 إلى 250,000 ج.م للتطبيقين (Android + iOS) مع لوحة التحكم",
+      ourRecommendedPrice: "من 25,000 إلى 65,000 ج.م (تطبيق Android وiOS سريع + لوحة تحكم وربط سي آر إم)",
+      winningPitch: "شركات البرمجة الكبيرة بتطلب فوق 100 ألف جنيه و3 شهور انتظار؛ إحنا بننفذ بأحدث تقنيات وبنصف التكلفة وفي وقت قياسي.",
+    },
+    {
+      id: "desktop_pos",
+      specialty: "برامج الديسكتوب والمحاسبة والكاشير والمخازن",
+      keywords: ["ديسكتوب", "كمبيوتر", "كاشير", "محاسبة", "مخازن", "فواتير", "pos"],
+      competitors: [
+        { name: "Daftra (دفترة)", url: "https://www.daftra.com" },
+        { name: "Qoyod (قيود)", url: "https://www.qoyod.com" },
+        { name: "Badr Smart POS", url: "https://badrsales.com" },
+        { name: "Dexef ERP", url: "https://dexef.com" },
+      ],
+      marketPriceOutside: "من 12,000 إلى 45,000 ج.م سنوياً (أو رخصة لجهاز واحد فقط)",
+      ourRecommendedPrice: "من 8,000 إلى 20,000 ج.م (يعمل أونلاين وأوفلاين على أكتر من جهاز بدون قيد)",
+      winningPitch: "البرامج الجاهزة بتربط العميل برخصة جهاز واحد وتجديد سنوي، لكن نظامنا بيشتغل على كل أجهزته ومربوط بالموبايل.",
+    },
+    {
+      id: "landing_pages",
+      specialty: "صفحات الهبوط البيعية (Landing Pages) والمواقع التعريفية",
+      keywords: ["لاندينج", "هبوط", "landing", "موقع", "ويب سايت", "website"],
+      competitors: [
+        { name: "Wuilt (ويلت)", url: "https://www.wuilt.com" },
+        { name: "Unbounce", url: "https://unbounce.com" },
+        { name: "ClickFunnels", url: "https://www.clickfunnels.com" },
+        { name: "Digital Bond (مصر)", url: "https://digitalbondmena.com" },
+      ],
+      marketPriceOutside: "من 8,000 إلى 30,000 ج.م (أو اشتراك شهري 4,000 - 7,000 ج.م)",
+      ourRecommendedPrice: "من 3,500 إلى 9,500 ج.م (شامل لاندينج بيج فائقة السرعة + فورم مربوط بجدول سي آر إم وواتساب)",
+      winningPitch: "بدل ما العميل يدفع اشتراك شهري في ويلت أو كليك فانلز، بياخد لاندينج بيج خاصة بيه مربوطة بسيستم مبيعات كامل.",
+    },
+    {
+      id: "ecommerce",
+      specialty: "المتاجر الإلكترونية ومنصات البيع أونلاين",
+      keywords: ["متجر", "تجارة الكترونية", "اي كوميرس", "ecommerce", "سلة", "زد", "منتجات"],
+      competitors: [
+        { name: "Salla (سلة)", url: "https://salla.sa" },
+        { name: "Zid (زد)", url: "https://zid.sa" },
+        { name: "ExpandCart (مصر)", url: "https://www.expandcart.com" },
+        { name: "Shopify", url: "https://www.shopify.com" },
+      ],
+      marketPriceOutside: "من 15,000 إلى 55,000 ج.م سنوياً + عمولة على المبيعات وبوابات الدفع",
+      ourRecommendedPrice: "من 12,000 إلى 28,000 ج.م (متجر كامل بملكية خاصة بدون عمولة على مبيعاتك + سي آر إم)",
+      winningPitch: "المنصات الجاهزة بتاخد اشتراك شهري وعمولة على كل أوردر؛ متجرنا ملك للعميل مدى الحياة بدون أي عمولات.",
+    },
+    {
+      id: "logistics_shipping",
+      specialty: "أنظمة شركات الشحن والتوصيل واللوجستيات",
+      keywords: ["شحن", "توصيل", "مناديب", "بوالص", "لوجستيات", "دليفري"],
+      competitors: [
+        { name: "Bosta Tech", url: "https://bosta.co" },
+        { name: "ShipBlu", url: "https://shipblu.com" },
+        { name: "Onfleet", url: "https://onfleet.com" },
+        { name: "Tookan", url: "https://jungleworks.com/tookan" },
+      ],
+      marketPriceOutside: "من 40,000 إلى 140,000 ج.م سنوياً",
+      ourRecommendedPrice: "من 18,000 إلى 42,000 ج.م (شامل لوحة التجار، المناديب، البوالص، وتحصيل الكاش)",
+      winningPitch: "نظام شحن مفصّل على دورة عمل الشركة في مصر، يربط التاجر والمندوب والعميل بلحظة واحدة على الواتساب.",
+    },
+    {
+      id: "edtech_academy",
+      specialty: "منصات الأكاديميات ومراكز التدريب والمدرسين (LMS)",
+      keywords: ["أكاديمية", "اكاديمية", "كورسات", "تعليم", "مدرسين", "تدريب", "طلاب"],
+      competitors: [
+        { name: "Teachable", url: "https://teachable.com" },
+        { name: "Thinkific", url: "https://www.thinkific.com" },
+        { name: "Classera", url: "https://classera.com" },
+        { name: "Vclasses (مصر)", url: "https://vclasses.net" },
+      ],
+      marketPriceOutside: "من 25,000 إلى 80,000 ج.م سنوياً",
+      ourRecommendedPrice: "من 12,000 إلى 30,000 ج.م (منصة كورسات محمية + سي آر إم متابعة الطلاب والمدفوعات)",
+      winningPitch: "حماية كاملة للفيديوهات مع نظام متابعة مبيعات وحجوزات الطلاب بدون تقاسم أرباح الكورسات.",
+    },
+    {
+      id: "ai_automation",
+      specialty: "حلول الذكاء الاصطناعي وأتمتة الواتساب والفيديوهات التسويقية",
+      keywords: ["ذكاء اصطناعي", "أتمتة", "اتمتة", "بوت", "فيديو", "ai", "automation"],
+      competitors: [
+        { name: "Respond.io", url: "https://respond.io" },
+        { name: "Wati.io", url: "https://www.wati.io" },
+        { name: "ManyChat", url: "https://manychat.com" },
+        { name: "HeyGen Video", url: "https://www.heygen.com" },
+      ],
+      marketPriceOutside: "من 4,500 إلى 18,000 ج.م شهرياً (50,000+ ج.م سنوياً)",
+      ourRecommendedPrice: "من 5,000 إلى 18,000 ج.م (إعداد منظومة أتمتة ذكية أو إنتاج حملة فيديوهات احترافية)",
+      winningPitch: "دمج المساعد البشري الذكي (مثل مستر جوكر) مع الـ CRM والواتساب بلهجة مصرية تبيع وترد على العملاء 24 ساعة.",
+    },
+  ];
+
+  // ==========================================================================
+  // 2. محرك الصوت المصري الموحد (Single-Channel Egyptian Male Voice + Lip-Sync)
+  // مستحيل يتداخل صوتين مع بعض أبداً — قناة صوتية واحدة فقط
+  // ==========================================================================
+  let speechTurnCounter = 0;
+  let activeAudioElement = null;
+  let activeAudioResolve = null;
+  let audioCtx = null;
+  let analyser = null;
+  let freqData = null;
+  let isJokerSpeaking = false;
+  let isVoiceMuted = false;
+  let isMicListening = false;
+  let isProcessingTurn = false;
+  let voiceState = "IDLE"; // IDLE | LISTENING | THINKING | SPEAKING
+  let micRestartTimer = null;
+  let speechRec = null;
+  let lastBlueprint = null;
+  let isLiveConversation = false; // يُفعَّل بضغطة الأفاتار أو المايك أو LIVE
+  let isAutoRoaming = false; // لا تجوال تلقائي إلا بزرار 🚶
+  let isDraggingJoker = false;
+  let pointerPos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+
+  function setStatusPill(text, mode = "") {
+    const pill = document.getElementById("jokerLivePill");
+    if (!pill) return;
+    if (!text) {
+      pill.style.display = "none";
+      return;
+    }
+    pill.textContent = String(text).slice(0, 62);
+    pill.setAttribute("data-mode", mode || voiceState.toLowerCase());
+    pill.style.display = "block";
+  }
+
+  function setBubbleText(text) {
+    const wrap = document.getElementById("jokerCharacterWrap");
+    if (wrap && text) {
+      wrap.setAttribute("title", String(text).slice(0, 180));
+    }
+  }
+
+  function updateCharacterVisualState() {
+    const stage = document.getElementById("mrJokerHumanStage");
+    const wrap = document.getElementById("jokerCharacterWrap");
+    const micBtn = document.getElementById("jokerMicBtn");
+    const liveBtn = document.getElementById("jokerLiveBtn");
+    const muteBtn = document.getElementById("jokerMuteBtn");
+    if (wrap) {
+      wrap.classList.toggle("speaking", isJokerSpeaking || voiceState === "SPEAKING");
+      wrap.classList.toggle("listening", isMicListening && !isJokerSpeaking && !isProcessingTurn);
+      wrap.classList.toggle("thinking", isProcessingTurn && !isJokerSpeaking);
+    }
+    if (stage) {
+      stage.classList.toggle("speaking-stage", isJokerSpeaking || voiceState === "SPEAKING");
+    }
+    if (micBtn) {
+      micBtn.classList.toggle("active-mic", isMicListening || isLiveConversation);
+    }
+    if (liveBtn) {
+      liveBtn.classList.toggle("live-active", isLiveConversation);
+    }
+    if (muteBtn) {
+      muteBtn.textContent = isVoiceMuted ? "🔇" : "🔊";
+    }
+    if (isVoiceMuted) {
+      setStatusPill("🔇 مكتوم", "muted");
+    } else if (isJokerSpeaking || voiceState === "SPEAKING") {
+      setStatusPill("🗣️ مستر جوكر بيتكلم...", "speaking");
+    } else if (isProcessingTurn || voiceState === "THINKING") {
+      setStatusPill("🧠 بفكر وبجهز الرد...", "thinking");
+    } else if (isMicListening || isLiveConversation) {
+      setStatusPill("🎙️ بسمعك دلوقتي...", "listening");
+    } else {
+      setStatusPill("", "idle");
+    }
+  }
+
+  function showBlueprintCard(bp) {
+    lastBlueprint = bp || lastBlueprint;
+    const toast = document.getElementById("jokerBlueprintToast");
+    if (toast) toast.style.display = "flex";
+  }
+
+  function downloadTextFile(filename, content, mime = "text/plain;charset=utf-8") {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  async function generatePdfReport() {
+    setBubbleText("📄 جاري تجهيز تقرير الـ PDF الشامل وتنزيله...");
+    try {
+      const [lRes, pRes, tRes] = await Promise.all([
+        crmRestCall("leads", "GET", null, "?select=*&order=created_at.desc&limit=50"),
+        crmRestCall("projects", "GET", null, "?select=*&order=created_at.desc&limit=50"),
+        crmRestCall("support_tickets", "GET", null, "?select=*&order=created_at.desc&limit=50"),
+      ]);
+      const leads = Array.isArray(lRes.data) ? lRes.data : [];
+      const projects = Array.isArray(pRes.data) ? pRes.data : [];
+      const tickets = Array.isArray(tRes.data) ? tRes.data : [];
+      const won = leads.filter((l) => l.status === "won").length;
+      const rev = leads.reduce((s, l) => s + Number(l.deal_value || 0), 0);
+      const dateStr = new Date().toISOString().slice(0, 10);
+
+      const reportContainer = document.createElement("div");
+      reportContainer.style.cssText = "direction:rtl;font-family:'Cairo',Arial,sans-serif;padding:28px;background:#ffffff;color:#0f172a;width:760px;";
+      reportContainer.innerHTML = `
+        <div style="border-bottom:3px solid #0284c7;padding-bottom:14px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <h1 style="margin:0;font-size:22px;color:#0f172a;">📊 التقرير التنفيذي الشامل — منظومة المهندس محمود قطب</h1>
+            <p style="margin:4px 0 0;color:#475569;font-size:13px;">إعداد: مستر جوكر (مهندس البرمجيات والأنظمة) • التاريخ: ${dateStr}</p>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px;">
+          <div style="background:#f1f5f9;padding:12px;border-radius:10px;text-align:center;">
+            <div style="font-size:12px;color:#475569;">إجمالي العملاء</div>
+            <strong style="font-size:20px;color:#0284c7;">${leads.length}</strong>
+          </div>
+          <div style="background:#f1f5f9;padding:12px;border-radius:10px;text-align:center;">
+            <div style="font-size:12px;color:#475569;">الصفقات المتعاقدة</div>
+            <strong style="font-size:20px;color:#16a34a;">${won} (${rev} ج.م)</strong>
+          </div>
+          <div style="background:#f1f5f9;padding:12px;border-radius:10px;text-align:center;">
+            <div style="font-size:12px;color:#475569;">مشاريع الأوبريشن</div>
+            <strong style="font-size:20px;color:#7c3aed;">${projects.length}</strong>
+          </div>
+          <div style="background:#f1f5f9;padding:12px;border-radius:10px;text-align:center;">
+            <div style="font-size:12px;color:#475569;">تذاكر الدعم</div>
+            <strong style="font-size:20px;color:#ea580c;">${tickets.length}</strong>
+          </div>
+        </div>
+        <h3 style="margin:14px 0 8px;color:#0f172a;font-size:16px;">💼 قائمة العملاء والمبيعات (${leads.length})</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px;">
+          <thead><tr style="background:#0f172a;color:#fff;"><th style="padding:7px;text-align:right;">العميل</th><th style="padding:7px;text-align:right;">الواتساب</th><th style="padding:7px;text-align:right;">الخدمة</th><th style="padding:7px;text-align:right;">الحالة</th></tr></thead>
+          <tbody>${leads.slice(0, 15).map((l) => `<tr style="border-bottom:1px solid #cbd5e1;"><td style="padding:6px;">${l.full_name || "—"}</td><td style="padding:6px;">${l.whatsapp_number || "—"}</td><td style="padding:6px;">${l.service_type || "—"}</td><td style="padding:6px;">${l.status || "new"}</td></tr>`).join("") || '<tr><td colspan="4" style="padding:8px;">لا يوجد عملاء مسجلين بعد</td></tr>'}</tbody>
+        </table>
+        <h3 style="margin:14px 0 8px;color:#0f172a;font-size:16px;">⚙️ مشاريع الأوبريشن (${projects.length})</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr style="background:#0f172a;color:#fff;"><th style="padding:7px;text-align:right;">المشروع</th><th style="padding:7px;text-align:right;">العميل</th><th style="padding:7px;text-align:right;">المرحلة</th><th style="padding:7px;text-align:right;">الإنجاز</th></tr></thead>
+          <tbody>${projects.slice(0, 15).map((p) => `<tr style="border-bottom:1px solid #cbd5e1;"><td style="padding:6px;">${p.project_name || "—"}</td><td style="padding:6px;">${p.client_name || "—"}</td><td style="padding:6px;">${p.stage || "in_progress"}</td><td style="padding:6px;">${p.progress || 0}%</td></tr>`).join("") || '<tr><td colspan="4" style="padding:8px;">لا يوجد مشاريع مسجلة بعد</td></tr>'}</tbody>
+        </table>
+      `;
+
+      if (typeof window.html2pdf === "function") {
+        document.body.appendChild(reportContainer);
+        await window.html2pdf().set({
+          margin: 10,
+          filename: `MrJoker-Report-${dateStr}.pdf`,
+          image: { type: "jpeg", quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        }).from(reportContainer).save();
+        reportContainer.remove();
+      } else {
+        const w = window.open("", "_blank");
+        if (w) {
+          w.document.write(`<html lang="ar" dir="rtl"><head><title>تقرير مستر جوكر ${dateStr}</title></head><body>${reportContainer.outerHTML}<script>setTimeout(()=>window.print(),400);</script></body></html>`);
+          w.document.close();
+        }
+      }
+
+      await speakSingleEgyptianVoice(
+        `جهزت لك التقرير الشامل بصيغة PDF ونزلته على جهازك حالاً يا هندسة! عندنا ${leads.length} عميل في السيلز، و${projects.length} مشاريع شغالة في الأوبريشن، و${tickets.length} تذاكر دعم.`
+      );
+    } catch (_) {
+      await speakSingleEgyptianVoice("حصلت مشكلة وأنا بجهز ملف الـ PDF، جرب تاني يا هندسة.");
+    }
+  }
+
+  async function explainMyDashboard() {
+    if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
+      window.switchTab("engineer");
+      const engPanel = document.querySelector("#tab-engineer .panel");
+      if (engPanel) highlightAndFocusElement(engPanel);
+    }
+    await speakSingleEgyptianVoice(
+      "دي لوحة العمليات الهندسية الخاصة بيا يا بشمهندس محمود! فيها غرفة بناء المشاريع والمواقع والتطبيقات، ومعاها المعاينة الحية وتقرير الـ PDF والمراقبة الذاتية 24 ساعة. إيه رأيك في الترتيب ده يا هندسة؟ تحب نعدل فيه حاجة ولا نبدأ تنفيذ مشروع جديد دلوقتي؟"
+    );
+  }
+
+  function stopAllJokerAudio() {
+    speechTurnCounter++;
+    isJokerSpeaking = false;
+    if (voiceState === "SPEAKING") voiceState = "IDLE";
+    if (activeAudioElement) {
+      try {
+        activeAudioElement.onplay = null;
+        activeAudioElement.onended = null;
+        activeAudioElement.onerror = null;
+        activeAudioElement.pause();
+        activeAudioElement.src = "";
+      } catch (_) { }
+      activeAudioElement = null;
+    }
+    if (activeAudioResolve) {
+      try { activeAudioResolve(); } catch (_) { }
+      activeAudioResolve = null;
+    }
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) { }
+    }
+    updateCharacterVisualState();
+  }
+
+  let pendingBlockedAudioText = "";
+
+  function scheduleMicRestart(delayMs = 380) {
+    clearTimeout(micRestartTimer);
+    if (!isLiveConversation || isVoiceMuted || isJokerSpeaking || isProcessingTurn) return;
+    micRestartTimer = setTimeout(() => {
+      if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn && !isMicListening) {
+        startVoiceListening(true);
+      }
+    }, delayMs);
+  }
+
+  async function speakSingleEgyptianVoice(text, opts = {}) {
+    setBubbleText(text);
+    const clean = String(text || "")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/https?:\/\/\S+/g, " ")
+      .replace(/[*#_`~>-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 520);
+    if (!clean) return;
+
+    // احفظ كل ما يقوله مستر جوكر في ذاكرة المحادثة (لو مش متسجل بالفعل) عشان يقدر يناقش فيه بعد كده
+    if (!opts.skipHistory) {
+      const last = jokerHistory[jokerHistory.length - 1];
+      if (!last || last.role !== "model" || last.text !== clean) {
+        pushJokerChat("model", clean);
+      }
+    }
+
+    if (isVoiceMuted) return;
+
+    stopAllJokerAudio();
+    clearTimeout(micRestartTimer);
+    const myTurnId = ++speechTurnCounter;
+    voiceState = "SPEAKING";
+    isJokerSpeaking = true;
+    updateCharacterVisualState();
+
+    // أوقف المايك أثناء التحدث لمنع الصدى
+    if (speechRec && isMicListening) {
+      isMicListening = false;
+      try { speechRec.stop(); } catch (_) { }
+    }
+
+    return new Promise(async (resolve) => {
+      activeAudioResolve = resolve;
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        if (activeAudioResolve === resolve) activeAudioResolve = null;
+        if (myTurnId === speechTurnCounter) {
+          isJokerSpeaking = false;
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          if (isLiveConversation && !isVoiceMuted && !isProcessingTurn) {
+            scheduleMicRestart(400);
+          }
+        }
+        resolve();
+      };
+
+      // مهلة أمان حتى لا يعلق الصوت أبداً
+      const safetyTimer = setTimeout(done, 28000);
+
+      try {
+        const voiceUrl = `${API_BASE}/api/joker-voice?text=${encodeURIComponent(clean)}&preset=${encodeURIComponent(getVoicePreset())}&style=${encodeURIComponent(getVoiceStyle())}&t=${myTurnId}`;
+        const audio = new Audio();
+        audio.crossOrigin = "anonymous";
+        audio.src = voiceUrl;
+        activeAudioElement = audio;
+
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx && AudioContextClass) {
+            audioCtx = new AudioContextClass();
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 128;
+            freqData = new Uint8Array(analyser.frequencyBinCount);
+          }
+          if (audioCtx && audioCtx.state === "suspended") {
+            await audioCtx.resume();
+          }
+          if (audioCtx && analyser) {
+            const source = audioCtx.createMediaElementSource(audio);
+            source.connect(analyser);
+            analyser.connect(audioCtx.destination);
+          }
+        } catch (_) { }
+
+        audio.onplay = () => {
+          if (myTurnId !== speechTurnCounter) {
+            audio.pause();
+            clearTimeout(safetyTimer);
+            done();
+            return;
+          }
+          pendingBlockedAudioText = "";
+          isJokerSpeaking = true;
+          voiceState = "SPEAKING";
+          updateCharacterVisualState();
+        };
+
+        audio.onended = () => { clearTimeout(safetyTimer); done(); };
+        audio.onerror = () => { clearTimeout(safetyTimer); done(); };
+
+        await audio.play();
+      } catch (_) {
+        clearTimeout(safetyTimer);
+        pendingBlockedAudioText = clean;
+        done();
+      }
+    });
+  }
+
+  // Unlock single male voice on first user interaction if autoplay was blocked
+  document.addEventListener("pointerdown", () => {
+    if (pendingBlockedAudioText && !isVoiceMuted && !isJokerSpeaking) {
+      const txt = pendingBlockedAudioText;
+      pendingBlockedAudioText = "";
+      speakSingleEgyptianVoice(txt);
+    }
+  }, { passive: true });
+
+  // ==========================================================================
+  // 3. قارئ الشاشة الذكي التلقائي (Autonomous Screen & DOM Context Reader)
+  // ==========================================================================
+  function readLiveScreenSnapshot() {
+    if (isCrmPage) {
+      const activeTabBtn = document.querySelector(".nav-item.active");
+      const activeTabName = activeTabBtn ? activeTabBtn.innerText.replace(/\s+/g, " ").trim() : "لوحة القيادة";
+      const totalLeads = document.getElementById("ovTotalLeads")?.innerText || "0";
+      const dealValue = document.getElementById("ovDealValue")?.innerText || "0";
+      const activeProjects = document.getElementById("ovActiveProjects")?.innerText || "0";
+      const openTickets = document.getElementById("ovOpenTickets")?.innerText || "0";
+      const visibleLeads = Array.from(document.querySelectorAll("#leadsTbody tr")).slice(0, 6).map((r) => r.innerText.replace(/\s+/g, " ").trim().slice(0, 90));
+      const visibleProjects = Array.from(document.querySelectorAll("#projectsTbody tr, #ovLatestProjects .mini-item")).slice(0, 6).map((r) => r.innerText.replace(/\s+/g, " ").trim().slice(0, 90));
+      const visibleTickets = Array.from(document.querySelectorAll("#ovLatestTickets .mini-item")).slice(0, 4).map((r) => r.innerText.replace(/\s+/g, " ").trim().slice(0, 80));
+
+      return {
+        page: "crm",
+        activeTabName,
+        totalLeads,
+        dealValue,
+        activeProjects,
+        openTickets,
+        visibleLeads,
+        visibleProjects,
+        visibleTickets,
+      };
+    }
+
+    const sections = [
+      { id: "services", label: "قسم الخدمات والحلول البرمجية" },
+      { id: "portfolio", label: "قسم سابقة الأعمال والمشاريع" },
+      { id: "packages", label: "قسم الباقات والأسعار" },
+      { id: "tips", label: "قسم النصائح التقنية" },
+      { id: "faq", label: "قسم الأسئلة الشائعة" },
+      { id: "contact", label: "نموذج طلب تنفيذ مشروع جديد" },
+    ];
+    let currentSection = "الواجهة الرئيسية للموقع";
+    for (const s of sections) {
+      const el = document.getElementById(s.id);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 0.55 && rect.bottom > 120) {
+          currentSection = s.label;
+          break;
+        }
+      }
+    }
+    return { page: "website", currentSection };
+  }
+
+  // ==========================================================================
+  // 4. وظائف البحث، فحص اللاندينج بيج، تحليل المنافسين، والتصميم، والـ CRM
+  // ==========================================================================
+  async function crmRestCall(table, method, payload, query = "") {
+    let authToken = DEFAULT_SB_KEY;
+    try {
+      const rawSession = localStorage.getItem("mq_crm_session");
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession);
+        if (parsed?.access_token) authToken = parsed.access_token;
+      }
+    } catch (_) { }
+
+    const res = await fetch(`${DEFAULT_SB_URL}/rest/v1/${table}${query}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        apikey: DEFAULT_SB_KEY,
+        Authorization: `Bearer ${authToken}`,
+        Prefer: "return=representation",
+      },
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+    });
+    const data = await res.json().catch(() => []);
+    return { ok: res.ok, data };
+  }
+
+  function findCompetitorSpecialty(queryText) {
+    const q = String(queryText || "").toLowerCase();
+    for (const item of MARKET_COMPETITORS_DB) {
+      if (item.keywords.some((kw) => q.includes(kw.toLowerCase())) || q.includes(item.specialty.toLowerCase())) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  async function inspectExternalLandingPage(urlInput) {
+    let url = String(urlInput || "").trim();
+    if (!url) return;
+    setBubbleText(`🔍 جاري الدخول على (${url}) وفحص التصميم والمحتوى والأسعار...`);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/joker-intel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "inspect_url", url }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        await speakSingleEgyptianVoice(data.error || "تعذر فحص الرابط حالياً.");
+        return data;
+      }
+
+      // إذا كان هناك صندوق عرض نتيجة الفحص في صفحة الـ CRM نحدّثه فوراً
+      const outBox = document.getElementById("jokerLandingAuditOutput");
+      if (outBox) {
+        const a = data.analysis;
+        outBox.innerHTML = `
+          <div style="background:#071022;border:1px solid #22d3ee;border-radius:14px;padding:16px;display:grid;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong style="color:#22d3ee;font-size:1rem;">🔍 نتيجة فحص: ${a.title}</strong>
+              <a href="${a.url}" target="_blank" rel="noopener" style="color:#a855f7;font-weight:800;font-size:0.84rem;">فتح الموقع الأصلي ↗</a>
+            </div>
+            <p style="font-size:0.85rem;color:#cbd5e1;"><strong>الوصف (Meta):</strong> ${a.description}</p>
+            <div style="font-size:0.84rem;color:#e2e8f0;">
+              <strong>العناوين الرئيسية (H1 / H2):</strong> ${[...a.h1s, ...a.h2s].slice(0, 5).join(" • ") || "لا توجد عناوين واضحة"}
+            </div>
+            <div style="font-size:0.84rem;color:#86efac;">
+              <strong>نقاط القوة المرصودة:</strong> ${data.strengths.join(" ، ") || "تصميم أساسي"}
+            </div>
+            <div style="font-size:0.84rem;color:#fca5a5;">
+              <strong>الثغرات ونقاط الضعف اللي نتفوق بيها عليهم:</strong> ${data.gaps.join(" ، ") || "لا توجد"}
+            </div>
+            ${a.detectedPrices.length
+            ? `<div style="font-size:0.84rem;color:#fcd34d;"><strong>الأسعار المرصودة في الصفحة:</strong> ${a.detectedPrices.join(" | ")}</div>`
+            : ""
+          }
+          </div>
+        `;
+      }
+
+      await speakSingleEgyptianVoice(data.jokerRecommendation);
+      return data;
+    } catch (err) {
+      await speakSingleEgyptianVoice("حصلت مشكلة أثناء الدخول على الرابط، اتأكد إن الرابط مكتوب صح يا هندسة.");
+      return null;
+    }
+  }
+
+  function buildLandingOrSystemDesign(industry, designType = "landing_and_crm") {
+    const cleanInd = industry || "شركة عقارات ومبيعات";
+    const matched = findCompetitorSpecialty(cleanInd) || MARKET_COMPETITORS_DB[0];
+    const title =
+      designType === "landing"
+        ? `لاندينج بيج بيعية عالية التحويل — ${cleanInd}`
+        : `منظومة CRM ولاندينج بيج متكاملة — ${cleanInd}`;
+
+    const sql = `-- 🃏 Mahmoud Qutb Systems — Database Schema for ${title}
+create table if not exists public.leads (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  full_name text not null,
+  whatsapp_number text not null,
+  service_type text not null default '${cleanInd}',
+  project_description text,
+  deal_value numeric not null default 0,
+  assigned_to text default 'مستر جوكر',
+  status text not null default 'new'
+);
+
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  project_name text not null,
+  client_name text not null,
+  client_whatsapp text,
+  assigned_to text not null default 'مستر جوكر',
+  stage text not null default 'in_progress',
+  progress integer not null default 25,
+  notes text
+);`;
+
+    const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#050b16; --card:#0c172a; --cyan:#22d3ee; --blue:#3b82f6; --text:#f1f5f9; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Cairo',sans-serif; }
+    body { background:radial-gradient(circle at 15% 10%, rgba(34,211,238,0.16), transparent 35%), var(--bg); color:var(--text); padding:32px 20px; line-height:1.7; }
+    .container { max-width:1100px; margin:0 auto; }
+    .hero { background:var(--card); border:1px solid rgba(34,211,238,0.3); border-radius:24px; padding:42px 32px; display:grid; grid-template-columns:1.2fr 0.8fr; gap:28px; align-items:center; box-shadow:0 0 40px rgba(34,211,238,0.15); }
+    .badge { display:inline-block; padding:5px 14px; border-radius:999px; background:rgba(34,211,238,0.15); color:var(--cyan); font-weight:800; font-size:0.84rem; margin-bottom:14px; }
+    h1 { font-size:2.2rem; font-weight:900; margin-bottom:14px; }
+    p { color:var(--muted); margin-bottom:20px; }
+    form { display:grid; gap:12px; background:rgba(5,11,22,0.85); padding:22px; border-radius:18px; border:1px solid rgba(34,211,238,0.25); }
+    input, textarea { width:100%; padding:12px; border-radius:10px; background:#050b16; border:1px solid rgba(34,211,238,0.3); color:#fff; }
+    button { padding:13px; border-radius:12px; border:none; background:linear-gradient(135deg,var(--cyan),var(--blue)); color:#04101f; font-weight:900; cursor:pointer; }
+    @media(max-width:800px){ .hero { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="hero">
+      <div>
+        <span class="badge">⚡ تصميم وتنفيذ: Mahmoud Qutb Systems</span>
+        <h1>${title}</h1>
+        <p>احجز الآن واستفد من منظومة متكاملة لإدارة وتنمية أعمالك في مجال (${cleanInd}) مع ربط فوري بالواتساب ولوحة التحكم.</p>
+        <p style="color:#22d3ee;font-weight:800;">السعر المقترح في السوق: ${matched.ourRecommendedPrice}</p>
+      </div>
+      <form onsubmit="event.preventDefault(); alert('تم تسجيل طلبك بنجاح!');">
+        <strong>سجل بياناتك للتواصل الفوري</strong>
+        <input type="text" required placeholder="الاسم بالكامل" />
+        <input type="tel" required placeholder="رقم الواتساب" />
+        <textarea rows="3" placeholder="تفاصيل طلبك..."></textarea>
+        <button type="submit">إرسال الطلب الآن 💬</button>
+      </form>
+    </section>
+  </div>
+</body>
+</html>`;
+
+    lastBlueprint = { title, industry: cleanInd, sql, html };
+    showBlueprintCard(lastBlueprint);
+    return lastBlueprint;
+  }
+
+  // ==========================================================================
+  // 4.5. تحريك مستر جوكر على الشاشة وتمييز العناصر والضغط على الأيقونات
+  // ==========================================================================
+  function moveJokerToPosition(leftPx, bottomPx) {
+    const stage = document.getElementById("mrJokerHumanStage");
+    if (!stage) return;
+    stage.style.transition = "left 0.95s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.95s cubic-bezier(0.22, 1, 0.36, 1)";
+    stage.style.right = "auto";
+    stage.style.top = "auto";
+    stage.classList.add("walking");
+    clearTimeout(window.__jokerWalkTimer);
+    window.__jokerWalkTimer = setTimeout(() => stage.classList.remove("walking"), 1000);
+    const sidebarGuard = isCrmPage && window.innerWidth > 960 ? 290 : 18;
+    const maxL = Math.max(18, window.innerWidth - sidebarGuard - 185);
+    const maxB = Math.max(18, window.innerHeight - 230);
+    stage.style.left = `${Math.max(14, Math.min(maxL, leftPx))}px`;
+    stage.style.bottom = `${Math.max(14, Math.min(maxB, bottomPx))}px`;
+  }
+
+  function highlightAndFocusElement(el) {
+    if (!el) return;
+    try {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const prevOutline = el.style.outline;
+      const prevShadow = el.style.boxShadow;
+      el.style.outline = "2.5px solid #22d3ee";
+      el.style.boxShadow = "0 0 28px rgba(34,211,238,0.65)";
+      const rect = el.getBoundingClientRect();
+      const targetLeft = Math.max(16, Math.min(rect.left + 12, window.innerWidth - 480));
+      const targetBottom = Math.max(18, Math.min(window.innerHeight - rect.bottom + 10, 160));
+      moveJokerToPosition(targetLeft, targetBottom);
+      setTimeout(() => {
+        el.style.outline = prevOutline;
+        el.style.boxShadow = prevShadow;
+      }, 3200);
+    } catch (_) { }
+  }
+
+  function explainTabInDetail(tab) {
+    const snap = readLiveScreenSnapshot();
+    const tabSection = document.getElementById(`tab-${tab}`);
+    if (tabSection) highlightAndFocusElement(tabSection.querySelector(".panel, .kpi-grid") || tabSection);
+
+    if (tab === "operations") {
+      const rows = Array.from(document.querySelectorAll("#tab-operations tbody tr"));
+      const names = rows.slice(0, 3).map((r) => r.querySelector("strong, td")?.textContent?.trim()).filter(Boolean);
+      return `دخلت على قسم الأوبريشن والمشاريع يا هندسة! عندنا ${snap.activeProjects} مشاريع مسجلة${names.length ? `، أبرزها: ${names.join("، و")}` : ""}. أقدر أفتح أي مشروع، أعدّل نسبة الإنجاز، أو أبني لاندينج بيج وسيستم لأي عميل متعاقد فوراً!`;
+    }
+    if (tab === "sales") {
+      const rows = Array.from(document.querySelectorAll("#tab-sales tbody tr"));
+      const names = rows.slice(0, 3).map((r) => r.querySelector("strong, .lead-name, td")?.textContent?.trim()).filter(Boolean);
+      return `فتحت لك قسم المبيعات (السيلز) يا بشمهندس! قدامي ${snap.totalLeads} عميل بإجمالي صفقات ${snap.dealValue} جنيه${names.length ? `، ومنهم: ${names.join("، و")}` : ""}. تحب أسعّر لعميل، أضيف عميل جديد، ولا أبعت واتساب؟`;
+    }
+    if (tab === "support") {
+      return `أنا دلوقتي في قسم خدمة العملاء والتواصل! قدامنا ${snap.openTickets} تذاكر دعم فني. قولي اسم التذكرة أو المشكلة وأنا أحلها وأقفلها فوراً!`;
+    }
+    if (tab === "intelligence") {
+      return `دخلت على لوحة استخبارات السوق والمنافسين! الجدول فيه أسعار ومواقع المنافسين لكل تخصص (CRM، عقارات، عيادات، موبايل، كاشير، لاندينج بيج)، ومعانا فاحص اللاندينج بيج المباشر. اضغط على أي تخصص وهشرحه لك فوراً!`;
+    }
+    if (tab === "engineer") {
+      return `أنا دلوقتي في غرفة عمليات مهندس البرمجيات والإلكترونيات! اكتب لي أي موقع، تطبيق موبايل، نظام CRM، دائرة إلكترونية، أو فحص أعطال، وهبنيه وأشغّله قدامك بالمعاينة والملفات!`;
+    }
+    if (tab === "team") {
+      return `دخلت على قسم الفريق والصلاحيات! تقدر تضيف مدير سيلز أو مطور أوبريشن أو موظف دعم فني بصلاحيات محددة لكل قسم.`;
+    }
+    return `إحنا في لوحة القيادة الرئيسية: ${snap.totalLeads} عميل مبيعات، ${snap.dealValue} جنيه صفقات، ${snap.activeProjects} مشاريع أوبريشن، و${snap.openTickets} تذاكر دعم.`;
+  }
+
+  async function runLiveEngineerBuild(promptText, explicitType) {
+    setBubbleText("⚙️ مهندس البرمجيات Mr. Joker يبني المشروع وملفاته الآن...");
+    try {
+      const res = await fetch(`${API_BASE}/api/joker-engineer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "build_project",
+          prompt: promptText,
+          projectType: explicitType || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        await speakSingleEgyptianVoice(data.error || "حصل خطأ أثناء بناء المشروع.");
+        return;
+      }
+
+      // Update Engineer Tab UI if present in CRM
+      const previewFrame = document.getElementById("jokerEngPreviewFrame");
+      const filesBox = document.getElementById("jokerEngFilesList");
+      const summaryBox = document.getElementById("jokerEngSummaryBox");
+      if (summaryBox) {
+        summaryBox.innerHTML = `<div style="padding:12px;border-radius:12px;background:rgba(34,211,238,0.12);border:1px solid #22d3ee;color:#e0f2fe;"><strong>✅ ${data.title}</strong><p style="margin-top:4px;font-size:0.84rem;color:#cbd5e1;">${data.summary}</p></div>`;
+      }
+      if (previewFrame && data.previewHtml) {
+        previewFrame.srcdoc = data.previewHtml;
+      }
+      if (filesBox && Array.isArray(data.files)) {
+        filesBox.innerHTML = data.files
+          .map((f, idx) => `<button type="button" class="btn btn-outline btn-sm" data-eng-file-idx="${idx}">⬇️ تحميل ${f.path}</button>`)
+          .join("");
+        filesBox.querySelectorAll("[data-eng-file-idx]").forEach((btn) => {
+          btn.onclick = () => {
+            const f = data.files[Number(btn.getAttribute("data-eng-file-idx"))];
+            if (f) downloadTextFile(f.path.split("/").pop(), f.content);
+          };
+        });
+      }
+
+      const sqlFile = (data.files || []).find((f) => f.path.endsWith(".sql"));
+      const htmlFile = (data.files || []).find((f) => f.path.endsWith(".html")) || { content: data.previewHtml || "" };
+      lastBlueprint = {
+        title: data.title,
+        industry: data.industry,
+        sql: sqlFile ? sqlFile.content : "-- SQL Schema ready",
+        html: htmlFile.content || data.previewHtml || "",
+      };
+      showBlueprintCard(lastBlueprint);
+
+      if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
+        window.switchTab("engineer");
+      }
+
+      try {
+        await crmRestCall("projects", "POST", {
+          project_name: data.title,
+          client_name: data.industry || "مشروع جديد",
+          service_type: data.projectType === "mobile_app" ? "تطبيق موبايل" : data.projectType === "crm" ? "نظام CRM" : "موقع إلكتروني",
+          assigned_to: "مستر جوكر",
+          stage: "in_progress",
+          progress: 40,
+          notes: data.summary,
+        });
+        if (typeof window.loadProjects === "function") {
+          await window.loadProjects();
+          window.renderOverview && window.renderOverview();
+        }
+      } catch (_) { }
+
+      await speakSingleEgyptianVoice(
+        `تم التنفيذ يا بشمهندس! بنيت لك ${data.title} كامل بالواجهة وقاعدة البيانات والـ API، والمعاينة الحية وملفات التحميل قدامك دلوقتي، وسجلته في الأوبريشن!`
+      );
+    } catch (_) {
+      await speakSingleEgyptianVoice("تعذر الاتصال بمحرك البناء حالياً، تأكد من الشبكة وجرب تاني يا هندسة.");
+    }
+  }
+
+  async function runLiveSystemMonitor() {
+    setBubbleText("🛡️ جاري فحص جميع الأنظمة والـ APIs وحالة السيرفر الآن...");
+    try {
+      const res = await fetch(`${API_BASE}/api/joker-monitor?action=run_health_check`);
+      const data = await res.json();
+      const monBox = document.getElementById("jokerMonitorLiveOutput");
+      if (monBox && Array.isArray(data.checks)) {
+        const isHealthy = String(data.overallHealth || "").toUpperCase().includes("HEALTHY") || (Array.isArray(data.alarms) && data.alarms.length === 0);
+        monBox.innerHTML = `
+          <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="color:${isHealthy ? "#4ade80" : "#fca5a5"};">
+              ${isHealthy ? "✅ جميع الأنظمة تعمل بكفاءة (Healthy)" : `🚨 تم رصد ${data.alarms?.length || 1} تنبيهات!`}
+            </strong>
+            ${data.whatsappAlertUrl ? `<a href="${data.whatsappAlertUrl}" target="_blank" class="btn btn-primary btn-sm">📲 إرسال تقرير التنبيه على واتساب</a>` : ""}
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>الخدمة / الـ API</th><th>الحالة</th><th>زمن الاستجابة</th><th>التفاصيل</th></tr></thead>
+            <tbody>
+              ${data.checks.map((c) => `<tr>
+                <td><strong>${c.name}</strong><div style="font-size:0.74rem;color:#94a3b8;">${c.url}</div></td>
+                <td style="color:${c.ok ? "#4ade80" : "#f87171"};font-weight:800;">${c.ok ? `✅ ${c.status}` : `❌ ${c.status || "ERR"}`}</td>
+                <td>${c.latencyMs ?? c.ms ?? 0} ms</td>
+                <td style="font-size:0.8rem;color:#cbd5e1;">${c.ok ? "يعمل بشكل طبيعي" : (c.diagnosis || "تحتاج فحص")}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>
+        `;
+      }
+      if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-engineer")) {
+        window.switchTab("engineer");
+      }
+      const isHealthyOverall = String(data.overallHealth || "").toUpperCase().includes("HEALTHY") || (Array.isArray(data.alarms) && data.alarms.length === 0);
+      if (isHealthyOverall) {
+        await speakSingleEgyptianVoice(`فحصت كل الأنظمة والسيرفرات والـ APIs يا هندسة! كلها شغالة تمام 100% ومفيش أي ألارم أو أعطال.`);
+      } else {
+        await speakSingleEgyptianVoice(`رصدت ${data.alarms?.length || 1} مشكلة في النظام يا بشمهندس! عرضت لك التشخيص والحل على الشاشة، وجهزت لك رابط إبلاغ واتساب.`);
+      }
+    } catch (_) {
+      await speakSingleEgyptianVoice("حصل خطأ أثناء فحص الأنظمة، جرب تاني يا هندسة.");
+    }
+  }
+
+  let jokerHistory = [];
+  try {
+    const savedHist = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || "[]");
+    if (Array.isArray(savedHist)) jokerHistory = savedHist.slice(-16);
+  } catch (_) {}
+
+  function pushJokerChat(role, text) {
+    if (!text) return;
+    jokerHistory.push({ role, text: String(text).slice(0, 600), at: Date.now() });
+    if (jokerHistory.length > 20) jokerHistory = jokerHistory.slice(-20);
+    try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(jokerHistory)); } catch (_) {}
+    renderCommDrawer();
+  }
+
+  function renderCommDrawer() {
+    const msgBox = document.getElementById("jokerCommMessages");
+    if (msgBox) {
+      if (!jokerHistory.length) {
+        msgBox.innerHTML = '<div style="font-size:0.8rem;color:#94a3b8;text-align:center;padding:12px;">ابدأ الكلام بالصوت أو الكتابة مع مستر جوكر، أو علّمه أي قاعدة جديدة يحفظها للأبد.</div>';
+      } else {
+        msgBox.innerHTML = jokerHistory.slice(-12).map((m) => `
+          <div style="display:flex;justify-content:${m.role === "user" ? "flex-start" : "flex-end"};margin-bottom:7px;">
+            <div style="max-width:86%;padding:7px 11px;border-radius:12px;font-size:0.8rem;line-height:1.5;background:${m.role === "user" ? "rgba(34,211,238,0.16)" : "rgba(15,23,42,0.92)"};border:1px solid ${m.role === "user" ? "rgba(34,211,238,0.4)" : "rgba(168,85,247,0.35)"};color:#f1f5f9;">
+              <strong style="display:block;font-size:0.68rem;color:${m.role === "user" ? "#22d3ee" : "#c084fc"};margin-bottom:2px;">${m.role === "user" ? "م. محمود" : "مستر جوكر"}</strong>
+              ${String(m.text || "").replace(/</g, "&lt;")}
+            </div>
+          </div>
+        `).join("");
+        msgBox.scrollTop = msgBox.scrollHeight;
+      }
+    }
+    const rulesBox = document.getElementById("jokerRulesList");
+    if (rulesBox) {
+      const rules = getTrainingNotes();
+      rulesBox.innerHTML = rules.length
+        ? rules.map((r, i) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:8px;background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.22);font-size:0.75rem;color:#e2e8f0;"><span>• ${String(r).replace(/</g, "&lt;")}</span><button type="button" data-del-rule="${i}" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:900;">✕</button></div>`).join("")
+        : '<div style="font-size:0.74rem;color:#64748b;">لا توجد قواعد تدريب مخصصة بعد — اكتب أو قول "اتعلم إن..."</div>';
+      rulesBox.querySelectorAll("[data-del-rule]").forEach((b) => {
+        b.onclick = () => removeTrainingNote(Number(b.getAttribute("data-del-rule")));
+      });
+    }
+    const vSel = document.getElementById("jokerVoicePresetSel");
+    if (vSel) vSel.value = getVoicePreset();
+    const sSel = document.getElementById("jokerVoiceStyleSel");
+    if (sSel) sSel.value = getVoiceStyle();
+  }
+
+  async function executeBrainAction(action, fallbackReply) {
+    const type = action?.type || "none";
+    const target = action?.target || "";
+    const sidebarGuard = isCrmPage && window.innerWidth > 960 ? 290 : 18;
+    const maxL = Math.max(24, window.innerWidth - sidebarGuard - 185);
+    if (type === "move_joker") {
+      const positions = [
+        [20, 18],
+        [Math.max(24, Math.floor(maxL * 0.5)), 22],
+        [maxL, 22],
+        [20, Math.max(40, window.innerHeight - 260)],
+      ];
+      const pick = target === "left" ? positions[0] : target === "right" ? positions[2] : positions[Math.floor(Math.random() * positions.length)];
+      moveJokerToPosition(pick[0], pick[1]);
+      await speakSingleEgyptianVoice(fallbackReply);
+      return true;
+    }
+    if (type === "switch_tab" && isCrmPage && typeof window.switchTab === "function") {
+      const tab = target || "overview";
+      if (document.getElementById(`tab-${tab}`)) {
+        window.switchTab(tab);
+        if (tab === "intelligence") window.MrJokerLiveEngine?.renderMarketIntelligence?.();
+        await speakSingleEgyptianVoice(fallbackReply || explainTabInDetail(tab));
+        return true;
+      }
+    }
+    if (type === "click_button") {
+      const map = {
+        add_lead: "[onclick*='openAddLeadModal']",
+        add_project: "[onclick*='openAddProjectModal']",
+        add_ticket: "[onclick*='openAddTicketModal']",
+        refresh: "[onclick*='refreshAll']",
+        add_member: "[onclick*='openAddMemberModal']",
+      };
+      const btn = document.querySelector(map[target] || "");
+      if (btn) {
+        highlightAndFocusElement(btn);
+        setTimeout(() => btn.click(), 450);
+        await speakSingleEgyptianVoice(fallbackReply);
+        return true;
+      }
+    }
+    if (type === "inspect_url") {
+      const u = target.startsWith("/") ? `${SITE_ORIGIN}${target}` : target || `${SITE_ORIGIN}/`;
+      await inspectExternalLandingPage(u);
+      return true;
+    }
+    if (type === "build_project") {
+      await runLiveEngineerBuild(action.prompt || target || "موقع ونظام CRM متكامل");
+      return true;
+    }
+    if (type === "run_monitor") {
+      await runLiveSystemMonitor();
+      return true;
+    }
+    if (type === "create_meeting") {
+      await startInteractiveMeetingSession();
+      return true;
+    }
+    if (type === "show_board") {
+      const overlay = ensureMeetingOverlayDOM();
+      overlay.classList.add("open");
+      const targetTab = ["errors", "formulas", "projects", "design"].includes(target) ? target : "formulas";
+      overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
+      await loadMeetingDashboardData();
+      renderMeetingTab(targetTab);
+      await speakSingleEgyptianVoice(fallbackReply || "عرضتها لك قدامك على الداشبورد التفاعلي حالاً يا بشمهندس محمود، إيه رأيك فيها؟");
+      return true;
+    }
+    if (type === "generate_pdf") {
+      await generatePdfReport();
+      return true;
+    }
+    if (type === "explain_dashboard") {
+      await explainMyDashboard();
+      return true;
+    }
+    if (type === "save_memory") {
+      const rule = action.prompt || target || "";
+      if (rule) addTrainingNote(rule);
+      await speakSingleEgyptianVoice(fallbackReply || `حفظت التوجيه ده في ذاكرتي يا هندسة وهلتزم بيه دايماً.`);
+      return true;
+    }
+    if (type === "change_voice") {
+      const preset = ["executive", "advisor", "friendly", "senior", "fast"].includes(target) ? target : "executive";
+      setVoiceSettings(preset, null);
+      await speakSingleEgyptianVoice(fallbackReply || `غيرت نبرة صوتي دلوقتي يا هندسة، إيه رأيك في النبرة الجديدة دي؟`);
+      return true;
+    }
+    if (type === "create_client" || type === "create_project") {
+      const prompt = action.prompt || target || "";
+      const nameMatch = prompt.match(/العميل\s+([^\s]+(?:\s+[^\s]+)?)/i) || prompt.match(/([^\s]+(?:\s+[^\s]+)?)\s+عايز/i);
+      const projectMatch = prompt.match(/مشروع\s+([^\n]+)/i) || prompt.match(/يبدأ\s+([^\n]+)/i);
+      const clientName = nameMatch ? nameMatch[1].replace(/(عايز|يبدأ|في|مشروع)/gi, "").trim() || "عميل جديد" : "عميل جديد";
+      const projectName = projectMatch ? projectMatch[1].trim() : (prompt.slice(0, 70) || "مشروع جديد");
+      try {
+        await crmRestCall("leads", "POST", {
+          full_name: clientName,
+          whatsapp_number: "01000000000",
+          service_type: "مشروع مخصص",
+          project_description: projectName,
+          مشروع_وصف: projectName,
+          assigned_to: "مستر جوكر",
+          status: "won",
+          source: "voice_command",
+        });
+        await crmRestCall("projects", "POST", {
+          project_name: projectName.slice(0, 80),
+          client_name: clientName,
+          assigned_to: "مستر جوكر",
+          stage: "in_progress",
+          progress: 15,
+          notes: prompt,
+        });
+        if (typeof window.refreshAll === "function") await window.refreshAll();
+        if (isCrmPage && typeof window.switchTab === "function") window.switchTab("operations");
+        await speakSingleEgyptianVoice(fallbackReply || `سجلت العميل ${clientName} وفتحت له مشروع ${projectName} في الأوبريشن وظهرت البيانات قدامك يا هندسة!`);
+      } catch (e) {
+        await speakSingleEgyptianVoice(fallbackReply || `فاهم يا هندسة: العميل ${clientName} بمشروع ${projectName}. حصل خطأ بسيط في الحفظ خليني أراجع.`);
+      }
+      return true;
+    }
+    if (fallbackReply) {
+      await speakSingleEgyptianVoice(fallbackReply);
+      return true;
+    }
+    return false;
+  }
+
+  async function handleBrainTurn(userText) {
+    const t = String(userText || "").trim();
+    if (!t) return;
+
+    isProcessingTurn = true;
+    voiceState = "THINKING";
+    clearTimeout(micRestartTimer);
+    if (speechRec && isMicListening) {
+      isMicListening = false;
+      try { speechRec.stop(); } catch (_) { }
+    }
+    setStatusPill(`👂 سمعتك: ${t.slice(0, 44)}`, "thinking");
+    updateCharacterVisualState();
+
+    const finishTurn = () => {
+      isProcessingTurn = false;
+      if (!isJokerSpeaking) {
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        scheduleMicRestart(380);
+      }
+    };
+
+    try {
+      const screen = readLiveScreenSnapshot();
+      pushJokerChat("user", t);
+
+      // لو المهندس محمود بعت لينك Zoom / Google Meet / Jitsi مباشر ندخل معاه فوراً
+      const directMeetMatch = t.match(/https?:\/\/(?:[\w-]+\.)?(?:zoom\.us|meet\.google\.com|meet\.jit\.si|teams\.microsoft\.com)[^\s]*/i);
+      if (directMeetMatch) {
+        await startInteractiveMeetingSession(directMeetMatch[0]);
+        return;
+      }
+
+      // 0.0) سؤال العقل المركزي (Gemini 3.5/3.1 Flash Lite + ذاكرة التطوير الذاتي + بيانات الشاشة الحية) أولاً
+      try {
+        const brainRes = await fetch(`${API_BASE}/api/joker-brain`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: t,
+            screenContext: screen,
+            history: jokerHistory.slice(-10),
+            trainingNotes: getTrainingNotes(),
+          }),
+        });
+        if (brainRes.ok) {
+          const brainData = await brainRes.json();
+          if (brainData.ok && brainData.reply) {
+            const handled = await executeBrainAction(brainData.action, brainData.reply);
+            if (handled) return;
+          }
+        }
+      } catch (_) { }
+
+    // 0) تحريك مستر جوكر على الشاشة بالأمر
+    if (/(تحرك|اتحرك|تعالى|روح يمين|روح شمال|لف الشاشة|جولة)/i.test(t) && !/(افتح|خش|ادخل|صمم|ابن)/i.test(t)) {
+      const positions = [
+        [24, 14],
+        [Math.max(24, window.innerWidth - 360), 24],
+        [Math.max(24, window.innerWidth - 360), Math.max(40, window.innerHeight - 420)],
+        [24, Math.max(40, window.innerHeight - 420)],
+      ];
+      const pick = /شمال|يسار/i.test(t) ? positions[1] : /فوق/i.test(t) ? positions[3] : positions[Math.floor(Math.random() * positions.length)];
+      moveJokerToPosition(pick[0], pick[1]);
+      await speakSingleEgyptianVoice("اتحركت وجيتلك هنا على الشاشة يا هندسة! قولي تحب أفتحلك إيه أو أشرحلك إيه؟");
+      return;
+    }
+
+    // 0.1) الضغط على الأيقونات والأزرار بالأمر ("دوس على / اضغط على / افتح نموذج ...")
+    if (/(دوس|اضغط|اكبس|افتح أيقونة|افتح زرار|شغل زرار)/i.test(t)) {
+      let targetBtn = null;
+      if (/(عميل|مبيعات|سيلز)/i.test(t)) targetBtn = document.querySelector("[onclick*='openAddLeadModal']");
+      else if (/(مشروع|أوبريشن)/i.test(t)) targetBtn = document.querySelector("[onclick*='openAddProjectModal']");
+      else if (/(تذكرة|دعم)/i.test(t)) targetBtn = document.querySelector("[onclick*='openAddTicketModal']");
+      else if (/(تحديث|ريفرش|refresh)/i.test(t)) targetBtn = document.querySelector("[onclick*='refreshAll']");
+      else if (/(فحص|ألارم|مراقبة)/i.test(t)) { await runLiveSystemMonitor(); return; }
+      else if (/(عضو|فريق|مدير)/i.test(t)) targetBtn = document.querySelector("[onclick*='openAddMemberModal']");
+
+      if (targetBtn) {
+        highlightAndFocusElement(targetBtn);
+        setTimeout(() => targetBtn.click(), 450);
+        await speakSingleEgyptianVoice(`ضغطت لك على (${targetBtn.textContent.trim().slice(0, 35)}) وفتحته قدامك حالاً يا هندسة!`);
+        return;
+      }
+    }
+
+    // 0.2) أوامر الدخول على أقسام الـ CRM، ترتيب العملاء، وإضافة مشاريع العملاء
+    if (isCrmPage && typeof window.switchTab === "function") {
+      // تقرير PDF
+      if (/(pdf|تقرير|ريبورت|report|نزله)/i.test(t) && !/(منافس|أسعار)/i.test(t)) {
+        await generatePdfReport();
+        return;
+      }
+
+      // لوحة تحكم مستر جوكر الخاصة وأخذ رأي المهندس محمود
+      if (/(داشبوردك|لوحتك|داشبورد مستر جوكر|إيه رأيك|رايك في ده|غرفة عملياتك)/i.test(t)) {
+        await explainMyDashboard();
+        return;
+      }
+
+      // إضافة عميل جديد + مشروع جديد ("عايزين العميل فلان عايز يبدأ معانا في مشروع كذا")
+      if (/(العميل|عميل).*(عايز|يبدأ|مشروع|ننفذ|شغل)/i.test(t) && /(مشروع|نظام|موقع|تطبيق|سيستم|لاندينج|عشان|يبدأ)/i.test(t)) {
+        const cleanProj = t.replace(/(عايزين|العميل|يبدأ معانا في|عايز يبدأ|ننفذ|له)/gi, " ").replace(/\s+/g, " ").trim();
+        const clientMatch = t.match(/العميل\s+([^\s]+(?:\s+[^\s]+)?)/i);
+        const clientName = clientMatch ? clientMatch[1].replace(/(عايز|يبدأ|في|مشروع)/gi, "").trim() || "عميل جديد" : "عميل جديد";
+        try {
+          await crmRestCall("leads", "POST", {
+            full_name: clientName,
+            whatsapp_number: "01000000000",
+            service_type: "مشروع مخصص",
+            project_description: cleanProj,
+            مشروع_وصف: cleanProj,
+            assigned_to: "مستر جوكر",
+            status: "won",
+            source: "voice_command",
+          });
+          await crmRestCall("projects", "POST", {
+            project_name: cleanProj.slice(0, 80) || "مشروع جديد",
+            client_name: clientName,
+            assigned_to: "مستر جوكر",
+            stage: "in_progress",
+            progress: 15,
+            notes: t,
+          });
+          if (typeof window.refreshAll === "function") await window.refreshAll();
+        } catch (_) { }
+        window.switchTab("operations");
+        await speakSingleEgyptianVoice(
+          `ماشي يا هندسة، هننفذه! سجلت العميل (${clientName}) وفتحت له المشروع في الأوبريشن، وقولي أفكارك عشان أظبطلك كل حاجة ونبنيه دلوقتي!`
+        );
+        return;
+      }
+
+      // جلب وترتيب العملاء وعددهم
+      if (/(كام عميل|كم عميل|هات العملا|جيب العملا|رتب العملا|رتبهم|دخلهم|عدد العملا)/i.test(t)) {
+        window.switchTab("sales");
+        if (typeof window.loadLeads === "function") await window.loadLeads();
+        const rows = Array.from(document.querySelectorAll("#tab-sales tbody tr"));
+        const names = rows.slice(0, 5).map((r) => r.querySelector("strong, .lead-name, td")?.textContent?.trim()).filter(Boolean);
+        await speakSingleEgyptianVoice(
+          `جبتلك كل العملاء ورتبتهم في قسم المبيعات يا هندسة! معانا حالياً ${rows.length} عميل${names.length ? `، منهم: ${names.join("، و")}` : ""}. تحب نبدأ في مشروع أي عميل فيهم؟`
+        );
+        return;
+      }
+
+      const wantsNav = /(افتح|وريني|ادخل|خش|روح|هات|اشرح|شوف|على|الى|إلى)/i.test(t) || /^(المبيعات|السيلز|الأوبريشن|الاوبريشن|operation|operations|الدعم|الفريق|المهندس|الأسعار|لوحة القيادة)$/i.test(t);
+      if (wantsNav && /(الأوبريشن|الاوبريشن|operation|operations|المشاريع|التنفيذ)/i.test(t)) {
+        window.switchTab("operations");
+        await speakSingleEgyptianVoice(explainTabInDetail("operations"));
+        return;
+      }
+      if (wantsNav && /(المبيعات|السيلز|العملا|sales)/i.test(t)) {
+        window.switchTab("sales");
+        await speakSingleEgyptianVoice(explainTabInDetail("sales"));
+        return;
+      }
+      if (wantsNav && /(الدعم|خدمة العملا|التذاكر|support)/i.test(t)) {
+        window.switchTab("support");
+        await speakSingleEgyptianVoice(explainTabInDetail("support"));
+        return;
+      }
+      if (wantsNav && /(الفريق|الصلاحيات|team)/i.test(t)) {
+        window.switchTab("team");
+        await speakSingleEgyptianVoice(explainTabInDetail("team"));
+        return;
+      }
+      if (wantsNav && /(المهندس|برمجة|إلكترونيات|الكترونيات|المراقبة|مشاريع ذكية|engineer)/i.test(t)) {
+        if (document.getElementById("tab-engineer")) {
+          window.switchTab("engineer");
+          await speakSingleEgyptianVoice(explainTabInDetail("engineer"));
+          return;
+        }
+      }
+      if (wantsNav && /(الأسعار|المنافسين|الاستخبارات|البحث)/i.test(t)) {
+        window.switchTab("intelligence");
+        window.MrJokerLiveEngine?.renderMarketIntelligence?.();
+        await speakSingleEgyptianVoice(explainTabInDetail("intelligence"));
+        return;
+      }
+      if (wantsNav && /(لوحة القيادة|الرئيسية|الداشبورد|overview)/i.test(t)) {
+        window.switchTab("overview");
+        await speakSingleEgyptianVoice(explainTabInDetail("overview"));
+        return;
+      }
+      if (/(فعل|ضيف|أضف|شغل).*(للعميل|للعملا|على اللاندينج)/i.test(t)) {
+        setPublicClientAccess(true);
+        return;
+      }
+      if (/(اخفي|إخفاء|اقفل|وقف).*(عن العميل|عن العملا)/i.test(t)) {
+        setPublicClientAccess(false);
+        return;
+      }
+    }
+
+    // 1) فحص أي رابط أو الدخول على الويب سايت / اللاندينج بيج الخاص بنا وشرحه
+    const urlMatch = t.match(/(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.(?:com|net|org|io|sa|eg|app|co)[^\s]*)/i);
+    if (urlMatch && (/(خش|ادخل|افحص|حلل|لاندينج|موقع|ويب سايت|شوف)/i.test(t) || t.startsWith("http"))) {
+      await inspectExternalLandingPage(urlMatch[1]);
+      return;
+    }
+    if (/(خش|ادخل|افحص|شوف|اشرح).*(الويب سايت|الموقع|اللاندينج|صفحة الهبوط|الدنيا)/i.test(t)) {
+      const targetUrl = /(لاندينج|هبوط)/i.test(t) ? `${SITE_ORIGIN}/landing.html` : `${SITE_ORIGIN}/`;
+      await inspectExternalLandingPage(targetUrl);
+      return;
+    }
+
+    // 1.5) ميتينج زوم / مشاركة لينك اجتماع مباشر والدخول في حوار النقط والحروف
+    if (/(زوم|zoom|ميتينج|اجتماع|لينك.*ندخل|ندخل.*مع بعض)/i.test(t)) {
+      await startInteractiveMeetingSession();
+      return;
+    }
+
+    // 1.8) المراقبة الذاتية وفحص الأعطال والألارم
+    if (/(ألارم|الارم|مشكلة|عطل|عطلان|راقب|فحص النظام|فحص السيستم|health|monitor|تتبع الأخطاء)/i.test(t)) {
+      await runLiveSystemMonitor();
+      return;
+    }
+
+    // 2) لو سأل عن أسعار المنافسين أو السوق أو تخصص معين
+    if (/(منافس|منافسين|أسعار السوق|اسعار السوق|الأسعار بره|الاسعار بره|سعر.*كام|بيبيعوا بكام|ويب سايت المنافسين|تحليل أسعار|تحليل اسعار)/i.test(t)) {
+      if (typeof window.switchTab === "function" && document.getElementById("tab-intelligence")) {
+        window.switchTab("intelligence");
+      }
+      const matched = findCompetitorSpecialty(t);
+      if (matched) {
+        const compNames = matched.competitors.map((c) => c.name).join("، و");
+        const msg = `بص يا هندسة، بالنسبة لتخصص (${matched.specialty}): أبرز المنافسين بره هم ${compNames}. أسعارهم في السوق بتتراوح ${matched.marketPriceOutside}. السعر التنافسي الممتاز لينا هو ${matched.ourRecommendedPrice}. وميزتنا القوية: ${matched.winningPitch}`;
+        await speakSingleEgyptianVoice(msg);
+        return;
+      }
+
+      const msg = `فتحت لك لوحة تحليل أسعار السوق والمنافسين لكل التخصصات قدامك على الشاشة يا هندسة! جمعنا أسعار ومواقع المنافسين في الـ سي آر إم، العقارات، العيادات، تطبيقات الموبايل، الديسكتوب، اللاندينج بيج، والمتاجر. اضغط على أي تخصص قدامك وهقولك تفاصيله فوراً!`;
+      await speakSingleEgyptianVoice(msg);
+      return;
+    }
+
+    // 3) أمر قراءة الشاشة الحالية
+    if (/(شايف ايه|شايف إيه|اقرا الشاشة|اقرأ الشاشة|إيه اللي قدامك|ايه اللي قدامك)/i.test(t)) {
+      if (screen.page === "crm") {
+        const msg = `أنا شايف قدامي دلوقتي على الشاشة يا هندسة إننا في ${screen.activeTabName}. عندنا ${screen.totalLeads} عميل في السيلز بقيمة صفقات ${screen.dealValue} جنيه، وفيه ${screen.activeProjects} مشاريع شغالة في الأوبريشن، و${screen.openTickets} تذاكر في خدمة العملا. تحب أدخل على قسم معين أشرحه، ولا نبني مشروع جديد؟`;
+        await speakSingleEgyptianVoice(msg);
+        return;
+      }
+      const msg = `أنا متابع معاك الشاشة خطوة بخطوة يا فندم، حضرتك دلوقتي في ${screen.currentSection}. قولي مجال شغلك إيه وأنا أفصّل لك السيستم وأسجلك فوراً!`;
+      await speakSingleEgyptianVoice(msg);
+      return;
+    }
+
+    // 4) أمر بناء موقع، تطبيق موبايل، لاندينج بيج أو نظام CRM عبر محرك joker-engineer (صلاحية تنفيذ فوري)
+    if (/(صمم|ابن|ابني|اعمل|انشئ|جهز|طور|برمج|نفذ|عايز|محتاج).*(لاندينج|صفحة هبوط|نظام|سيستم|crm|تطبيق|ابلكيشن|موقع|ويب سايت|مشروع|منصة|داشبورد|متجر|دائرة|إلكترونيات|iot)/i.test(t)) {
+      await speakSingleEgyptianVoice("تمام يا هندسة، بنفذ دلوقتي وهبني لك المشروع كامل بالملفات والمعاينة الحية حالاً!");
+      await runLiveEngineerBuild(t);
+      return;
+    }
+
+    // 5) أمر التقرير اللحظي (PDF + ملخص صوتي)
+    if (/(تقرير|ريبورت|report|pdf|إحصائيات|احصائيات|أخبار السيستم|اخبار السيستم|المبيعات كام)/i.test(t)) {
+      await generatePdfReport();
+      return;
+    }
+
+    // 6) أمر تسجيل عميل أو واتساب
+    const phoneMatch = t.match(/(01[0125]\d{8}|\+?\d{10,14})/);
+    if (phoneMatch && /(ابعت|ارسل|واتساب|كلم العميل|رسالة)/i.test(t)) {
+      let digits = phoneMatch[1].replace(/[^\d]/g, "");
+      if (digits.startsWith("01") && digits.length === 11) digits = "2" + digits;
+      window.open(
+        `https://wa.me/${digits}?text=${encodeURIComponent("أهلاً بحضرتك يا فندم! معاك منظومة المهندس محمود قطب، جاهزين نبدأ تنفيذ مشروعك فوراً.")}`,
+        "_blank"
+      );
+      await speakSingleEgyptianVoice("فتحت لك محادثة الواتساب مع العميل حالاً يا هندسة!");
+      return;
+    }
+
+    if (phoneMatch) {
+      const phone = phoneMatch[1];
+      const namePart =
+        t
+          .replace(phone, "")
+          .replace(/(سجل|ضيف|عميل|جديد|اسمي|رقمي|واتساب|في السيلز|:|-)/gi, "")
+          .trim() || "عميل جديد";
+      try {
+        await crmRestCall("leads", "POST", {
+          full_name: namePart.slice(0, 45),
+          whatsapp_number: phone,
+          service_type: "نظام CRM",
+          project_description: t,
+          مشروع_وصف: t,
+          assigned_to: "مستر جوكر",
+          status: "new",
+          source: "website",
+        });
+        if (typeof window.loadLeads === "function") {
+          await window.loadLeads();
+          window.renderOverview && window.renderOverview();
+        }
+      } catch (_) { }
+      await speakSingleEgyptianVoice(
+        `سجلت العميل ${namePart.slice(0, 30)} برقم ${phone} في المبيعات وظهرت بياناته قدامك على الشاشة!`
+      );
+      return;
+    }
+
+    // 7) ذكاء هندسة الإلكترونيات والبرمجيات (Embedded, PCB, IoT, APIs, Troubleshooting)
+    if (/(إلكترونيات|الكترونيات|دائرة|pcb|esp32|arduino|اردوينو|plc|حساس|سنسور|موتور|ريلاي|فولت|أمبير|باور|ميكروكنترولر|embedded|iot)/i.test(t)) {
+      await speakSingleEgyptianVoice(
+        `كمهندس إلكترونيات وبرمجيات، فهمت طلبك في (${t.slice(0, 60)}). نقدر نصمم الدائرة بالـ ESP32 أو PLC مع عزل كامل للإشارات وحماية باور، ونربطها بلوحة تحكم ويب لحظية عبر MQTT أو WebSocket لمتابعة القراءات والألارم على الموبايل والـ CRM. تحب أطلعلك مخطط التوصيل والكود دلوقتي؟`
+      );
+      return;
+    }
+
+    // 8) رد ذكي عام — تشخيص أو بناء عبر محرك المهندس عند أي سؤال تقني
+    const matchedSpec = findCompetitorSpecialty(t);
+    if (matchedSpec) {
+      const compNames = matchedSpec.competitors.map((c) => c.name).join(" و");
+      await speakSingleEgyptianVoice(
+        `تخصص (${matchedSpec.specialty}): المنافسين بره زي ${compNames} بيبيعوا بـ ${matchedSpec.marketPriceOutside}. سعرنا المقترح ${matchedSpec.ourRecommendedPrice}. تحب أصمم لك لاندينج بيج وسيستم للتخصص ده حالاً؟`
+      );
+      return;
+    }
+
+    await speakSingleEgyptianVoice(
+      `فهمت يا بشمهندس محمود: (${t.slice(0, 50)}). قولي تحب نتناقش فيها إزاي أو أنفذ إيه دلوقتي؟`
+    );
+    } finally {
+      finishTurn();
+    }
+  }
+
+  // ==========================================================================
+  // 5. بناء الشخصية البشرية الحية — Badge جديد 2026 بكل الحديث + Gemini Live
+  // ==========================================================================
+  function injectHumanStageStyles() {
+    if (document.getElementById("mrJokerHumanStageStyles")) return;
+    const style = document.createElement("style");
+    style.id = "mrJokerHumanStageStyles";
+    style.textContent = `
+      /* ===== STAGE ===== */
+      .joker-human-stage {
+        position: fixed;
+        bottom: 14px;
+        left: 16px;
+        right: auto;
+        z-index: 9995;
+        width: 244px;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        user-select: none;
+        transition: left 0.95s cubic-bezier(0.22,1,0.36,1), bottom 0.95s cubic-bezier(0.22,1,0.36,1);
+        filter: drop-shadow(0 16px 32px rgba(0,0,0,0.62));
+      }
+      @media (max-width: 768px) {
+        .joker-human-stage { width: 220px; left: 8px; bottom: 10px; }
+      }
+      /* WALK */
+      .joker-human-stage.walking .joker-avatar-portal {
+        animation: jokerWalkStride 0.38s ease-in-out infinite alternate !important;
+      }
+      @keyframes jokerWalkStride {
+        0%   { transform: translateY(0px)   rotateZ(-2.5deg) scale(1.01); }
+        100% { transform: translateY(-10px) rotateZ(2.5deg)  scale(1.03); }
+      }
+      /* CHARACTER WRAP */
+      .joker-character-wrap {
+        pointer-events: auto;
+        position: relative;
+        width: 132px; height: 132px;
+        display: flex;
+        align-items: center; justify-content: center;
+        cursor: grab;
+        perspective: 1000px;
+      }
+      .joker-character-wrap:active { cursor: grabbing; }
+      /* SPINNING RING */
+      .joker-spin-ring {
+        position: absolute; inset: -4px;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, #22d3ee 0%, #3b82f6 25%, #a855f7 50%, #ec4899 75%, #22d3ee 100%);
+        animation: ringRotate 4.5s linear infinite;
+        opacity: 0.72; z-index: 0;
+      }
+      .joker-human-stage.speaking-stage .joker-spin-ring {
+        opacity: 1; animation-duration: 1.2s;
+      }
+      @keyframes ringRotate { to { transform: rotate(360deg); } }
+      /* AVATAR PORTAL */
+      .joker-avatar-portal {
+        position: relative;
+        width: 124px; height: 124px;
+        border-radius: 50%; z-index: 1;
+        background: #050b16;
+        box-shadow: 0 14px 34px rgba(0,0,0,0.8), 0 0 24px rgba(34,211,238,0.28);
+        transition: box-shadow 0.3s ease;
+        transform-style: preserve-3d;
+      }
+      .joker-character-wrap.speaking .joker-avatar-portal {
+        box-shadow: 0 20px 50px rgba(0,0,0,0.9), 0 0 55px rgba(34,211,238,1), 0 0 85px rgba(168,85,247,0.6);
+      }
+      .joker-character-wrap.listening .joker-avatar-portal {
+        box-shadow: 0 20px 50px rgba(0,0,0,0.9), 0 0 48px rgba(239,68,68,0.9), 0 0 72px rgba(239,68,68,0.4);
+      }
+      /* AVATAR INNER */
+      .joker-avatar-inner {
+        position: relative; width: 100%; height: 100%;
+        border-radius: 50%; overflow: hidden;
+        background: #050b16;
+        border: 3px solid rgba(0,0,0,0.5);
+      }
+      .joker-avatar-img {
+        width: 100%; height: 100%;
+        object-fit: cover; object-position: center 10%;
+        display: block; transform-origin: center 60%;
+        transition: filter 0.25s ease;
+      }
+      /* STATUS DOT */
+      .joker-status-badge {
+        position: absolute; top: 10px; left: 10px;
+        width: 18px; height: 18px;
+        border-radius: 50%; border: 3px solid #0a0f1e;
+        background: #22c55e; z-index: 10;
+        transition: background 0.3s;
+      }
+      .joker-character-wrap.speaking  .joker-status-badge { background: #22d3ee; animation: statusPulse 0.6s infinite alternate; }
+      .joker-character-wrap.listening .joker-status-badge { background: #ef4444; animation: statusPulse 0.5s infinite alternate; }
+      @keyframes statusPulse {
+        from { box-shadow: 0 0 4px 1px rgba(255,255,255,0.4); }
+        to   { box-shadow: 0 0 14px 4px rgba(255,255,255,0.8); }
+      }
+      /* WAVE BARS */
+      .joker-wave-bars {
+        display: flex; gap: 3px;
+        align-items: flex-end; height: 24px;
+        margin-top: 5px; opacity: 0;
+        transition: opacity 0.35s;
+      }
+      .joker-human-stage.speaking-stage .joker-wave-bars { opacity: 1; }
+      .joker-wave-bar {
+        width: 4px; border-radius: 3px;
+        background: linear-gradient(to top, #22d3ee, #a855f7);
+        animation: waveBounce 0.5s ease-in-out infinite alternate;
+      }
+      .joker-wave-bar:nth-child(1) { height: 10px; animation-delay: 0s; }
+      .joker-wave-bar:nth-child(2) { height: 18px; animation-delay: 0.1s; }
+      .joker-wave-bar:nth-child(3) { height: 14px; animation-delay: 0.2s; }
+      .joker-wave-bar:nth-child(4) { height: 22px; animation-delay: 0.3s; }
+      .joker-wave-bar:nth-child(5) { height: 12px; animation-delay: 0.15s; }
+      .joker-wave-bar:nth-child(6) { height: 20px; animation-delay: 0.05s; }
+      .joker-wave-bar:nth-child(7) { height: 8px;  animation-delay: 0.25s; }
+      @keyframes waveBounce {
+        from { transform: scaleY(0.3); }
+        to   { transform: scaleY(1.0); }
+      }
+      /* MOUTH GLOW */
+      .joker-mouth-glow {
+        position: absolute; left: 50%; top: 58%;
+        width: 38px; height: 18px;
+        transform: translate(-50%,-50%) scaleY(0.15);
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(34,211,238,0.6), transparent 70%);
+        opacity: 0; pointer-events: none;
+        transition: opacity 0.08s ease;
+      }
+      .joker-character-wrap.speaking .joker-mouth-glow { opacity: 1; }
+      /* EYE BLINK */
+      .joker-eye-blink {
+        position: absolute; inset: 0;
+        background: radial-gradient(circle at 50% 32%, rgba(5,11,22,0.65) 0%, transparent 24%);
+        opacity: 0; pointer-events: none;
+        animation: jokerNaturalBlink 6s infinite;
+      }
+      @keyframes jokerNaturalBlink {
+        0%,93%,100% { opacity: 0; }
+        95%          { opacity: 0.85; }
+      }
+      /* DOCK BAR */
+      .joker-orb-dock {
+        pointer-events: auto;
+        display: flex; align-items: center; justify-content: center;
+        gap: 5px; margin-top: 6px;
+        padding: 5px 10px; border-radius: 999px;
+        background: rgba(5,10,22,0.92);
+        backdrop-filter: blur(18px);
+        border: 1px solid rgba(34,211,238,0.32);
+        box-shadow: 0 8px 28px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.05);
+      }
+      /* ICON BUTTONS */
+      .joker-icon-btn {
+        width: 32px; height: 32px; border-radius: 50%;
+        border: 1.5px solid rgba(34,211,238,0.3);
+        background: rgba(13,24,48,0.95);
+        color: #e2e8f0; font-size: 0.92rem;
+        cursor: pointer; display: grid;
+        place-items: center; flex-shrink: 0;
+        transition: border-color 0.2s, background 0.2s, transform 0.15s, box-shadow 0.2s;
+        position: relative;
+      }
+      .joker-icon-btn:hover {
+        border-color: #22d3ee;
+        background: rgba(34,211,238,0.2);
+        transform: scale(1.14) translateY(-2px);
+        box-shadow: 0 4px 18px rgba(34,211,238,0.4);
+      }
+      .joker-icon-btn:active { transform: scale(0.95); }
+      /* MIC ACTIVE */
+      .joker-icon-btn.active-mic {
+        background: linear-gradient(135deg, #ef4444, #b91c1c);
+        border-color: #fca5a5;
+        box-shadow: 0 0 0 3px rgba(239,68,68,0.3);
+        animation: micPulse 1s infinite alternate;
+      }
+      @keyframes micPulse {
+        from { box-shadow: 0 0 6px rgba(239,68,68,0.5); }
+        to   { box-shadow: 0 0 24px rgba(239,68,68,1); }
+      }
+      /* GEMINI LIVE BUTTON */
+      .joker-icon-btn.gemini-live-btn {
+        background: linear-gradient(135deg, #1a0a3a, #0f172a);
+        border-color: #a855f7;
+      }
+      .joker-icon-btn.gemini-live-btn:hover {
+        background: rgba(168,85,247,0.25);
+        border-color: #c084fc;
+        box-shadow: 0 4px 20px rgba(168,85,247,0.55);
+      }
+      .joker-icon-btn.gemini-live-btn.live-active {
+        background: linear-gradient(135deg, #7c3aed, #4f46e5);
+        border-color: #c4b5fd;
+        animation: liveGlow 1.1s infinite alternate;
+      }
+      @keyframes liveGlow {
+        from { box-shadow: 0 0 8px rgba(167,139,250,0.6); }
+        to   { box-shadow: 0 0 26px rgba(167,139,250,1), 0 0 42px rgba(99,102,241,0.5); }
+      }
+      .joker-live-indicator {
+        position: absolute; top: -5px; right: -5px;
+        background: linear-gradient(135deg, #7c3aed, #3b82f6);
+        color: #fff; font-size: 0.55rem; font-weight: 900;
+        padding: 2px 5px; border-radius: 6px;
+        border: 1.5px solid #0f172a;
+        display: none; letter-spacing: 0.5px; z-index: 20;
+      }
+      .joker-icon-btn.live-active .joker-live-indicator { display: block; }
+      /* BLUEPRINT TOAST */
+      .joker-blueprint-toast {
+        pointer-events: auto; display: flex; gap: 6px; margin-top: 6px;
+      }
+      .joker-bp-btn {
+        padding: 5px 11px; border-radius: 999px;
+        border: 1px solid rgba(34,211,238,0.5);
+        background: rgba(8,17,34,0.92); color: #67e8f9;
+        font-size: 0.74rem; cursor: pointer; transition: 0.2s;
+      }
+      .joker-bp-btn:hover { background: #22d3ee; color: #04101f; transform: scale(1.05); }
+      /* NAME TAG */
+      .joker-nametag {
+        margin-top: 5px; font-size: 0.62rem; font-weight: 800;
+        color: rgba(34,211,238,0.55); letter-spacing: 2px;
+        text-transform: uppercase; pointer-events: none;
+        font-family: 'Cairo', sans-serif;
+      }
+      /* LIVE STATUS PILL (compact 1-line feedback) */
+      .joker-live-pill {
+        display: none;
+        margin-top: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        font-family: 'Cairo', sans-serif;
+        color: #f8fafc;
+        background: rgba(5, 11, 22, 0.92);
+        border: 1px solid rgba(34, 211, 238, 0.45);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+        max-width: 240px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        direction: rtl;
+        pointer-events: none;
+      }
+      .joker-live-pill[data-mode="listening"] { border-color: #ef4444; color: #fecaca; }
+      .joker-live-pill[data-mode="thinking"]  { border-color: #a855f7; color: #e9d5ff; }
+      .joker-live-pill[data-mode="speaking"]  { border-color: #22d3ee; color: #a5f3fc; }
+      /* EXPRESSIVE HUMAN MOTION */
+      @keyframes jokerHumanBreathe {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50%      { transform: translateY(-4px) scale(1.02); }
+      }
+      @keyframes jokerHumanTalkGesture {
+        0%, 100% { transform: translateY(0px) rotateZ(0deg) scale(1.01); }
+        33%      { transform: translateY(-5px) rotateZ(-2.2deg) scale(1.03); }
+        66%      { transform: translateY(-2px) rotateZ(2.2deg) scale(1.02); }
+      }
+      .joker-avatar-portal { animation: jokerHumanBreathe 3.8s ease-in-out infinite; }
+      .joker-character-wrap.speaking .joker-avatar-portal { animation: jokerHumanTalkGesture 0.85s ease-in-out infinite; }
+      .joker-character-wrap.thinking .joker-spin-ring { opacity: 1; animation-duration: 0.8s; }
+      /* COLLAPSIBLE COMMUNICATION & VOICE/TRAINING HUB */
+      .joker-comm-drawer {
+        pointer-events: auto;
+        position: fixed;
+        bottom: 205px;
+        left: 20px;
+        width: 340px;
+        max-width: calc(100vw - 28px);
+        max-height: 70vh;
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px;
+        border-radius: 20px;
+        background: rgba(6, 13, 28, 0.96);
+        backdrop-filter: blur(22px);
+        border: 1.5px solid rgba(34, 211, 238, 0.42);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 32px rgba(34, 211, 238, 0.16);
+        color: #f1f5f9;
+        font-family: 'Cairo', sans-serif;
+        direction: rtl;
+        z-index: 9996;
+      }
+      .joker-comm-drawer.open { display: flex; }
+      .joker-comm-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding-bottom: 8px; border-bottom: 1px solid rgba(148,163,184,0.16);
+      }
+      .joker-comm-messages {
+        flex: 1; min-height: 120px; max-height: 220px; overflow-y: auto;
+        padding: 4px 2px;
+      }
+      .joker-comm-row {
+        display: flex; gap: 6px; align-items: center;
+      }
+      .joker-comm-input {
+        flex: 1; padding: 8px 11px; border-radius: 10px;
+        background: rgba(15, 23, 42, 0.95); color: #f8fafc;
+        border: 1px solid rgba(34, 211, 238, 0.3); font-family: inherit; font-size: 0.82rem; outline: none;
+      }
+      .joker-comm-input:focus { border-color: #22d3ee; }
+      .joker-comm-send {
+        padding: 8px 13px; border-radius: 10px; border: none; cursor: pointer;
+        background: linear-gradient(135deg, #22d3ee, #3b82f6); color: #04101f;
+        font-weight: 900; font-size: 0.82rem; font-family: inherit;
+      }
+      .joker-comm-section {
+        background: rgba(12, 23, 42, 0.78); border: 1px solid rgba(148,163,184,0.15);
+        border-radius: 12px; padding: 9px 10px; display: grid; gap: 6px;
+      }
+      .joker-comm-section select {
+        padding: 6px 8px; border-radius: 8px; background: #050b16; color: #f8fafc;
+        border: 1px solid rgba(34,211,238,0.3); font-family: inherit; font-size: 0.78rem;
+      }
+      /* EXECUTIVE MEETING PRESENTATION DASHBOARD OVERLAY */
+      .joker-meet-overlay {
+        position: fixed; inset: 0; z-index: 9990;
+        background: rgba(3, 8, 20, 0.94); backdrop-filter: blur(18px);
+        display: none; flex-direction: column; padding: 16px 20px; gap: 12px;
+        color: #f1f5f9; font-family: 'Cairo', sans-serif; direction: rtl; overflow: hidden;
+      }
+      .joker-meet-overlay.open { display: flex; }
+      .joker-meet-top {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+        padding: 12px 16px; border-radius: 16px;
+        background: linear-gradient(135deg, rgba(12,23,42,0.96), rgba(15,32,64,0.92));
+        border: 1px solid rgba(34,211,238,0.38);
+      }
+      .joker-meet-tabs {
+        display: flex; gap: 8px; flex-wrap: wrap;
+      }
+      .joker-meet-tab {
+        padding: 7px 14px; border-radius: 10px; border: 1px solid rgba(34,211,238,0.28);
+        background: rgba(15,23,42,0.9); color: #cbd5e1; font-family: inherit;
+        font-weight: 800; font-size: 0.83rem; cursor: pointer; transition: 0.2s;
+      }
+      .joker-meet-tab.active, .joker-meet-tab:hover {
+        background: linear-gradient(135deg, #22d3ee, #3b82f6); color: #04101f; border-color: transparent;
+      }
+      .joker-meet-body {
+        flex: 1; min-height: 0; overflow-y: auto;
+        display: grid; grid-template-columns: 1fr 330px; gap: 14px;
+      }
+      @media (max-width: 980px) { .joker-meet-body { grid-template-columns: 1fr; } }
+      .joker-meet-main {
+        background: rgba(10,19,36,0.92); border: 1px solid rgba(34,211,238,0.25);
+        border-radius: 18px; padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+      }
+      .joker-meet-side {
+        background: rgba(10,19,36,0.92); border: 1px solid rgba(168,85,247,0.32);
+        border-radius: 18px; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+      }
+      .joker-meet-kpi-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px;
+      }
+      .joker-meet-kpi {
+        background: rgba(15,28,54,0.9); border: 1px solid rgba(34,211,238,0.22);
+        border-radius: 14px; padding: 12px 14px;
+      }
+      .joker-meet-kpi span { display: block; font-size: 0.76rem; color: #94a3b8; font-weight: 700; }
+      .joker-meet-kpi strong { display: block; font-size: 1.35rem; color: #22d3ee; font-weight: 900; margin-top: 2px; }
+      .joker-formula-card {
+        background: rgba(5,11,22,0.88); border: 1px solid rgba(34,211,238,0.26);
+        border-radius: 14px; padding: 13px; display: grid; gap: 6px;
+      }
+      .joker-formula-card code {
+        display: block; padding: 6px 10px; border-radius: 8px; background: rgba(34,211,238,0.1);
+        color: #67e8f9; font-family: monospace; font-size: 0.82rem; direction: ltr; text-align: left;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let lastMeetingReportData = null;
+
+  function ensureMeetingOverlayDOM() {
+    let overlay = document.getElementById("jokerMeetingOverlay");
+    if (overlay) return overlay;
+
+    overlay = document.createElement("div");
+    overlay.id = "jokerMeetingOverlay";
+    overlay.className = "joker-meet-overlay";
+    overlay.innerHTML = `
+      <div class="joker-meet-top">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <strong style="font-size:1.05rem;color:#22d3ee;">🎥 قاعة اجتماع وتقرير مستر جوكر التنفيذي (Live Boardroom)</strong>
+          <a id="jokerMeetExternalLink" href="#" target="_blank" rel="noopener" style="padding:5px 12px;border-radius:999px;background:rgba(34,211,238,0.16);border:1px solid #22d3ee;color:#67e8f9;font-size:0.8rem;font-weight:800;text-decoration:none;">🔗 فتح غرفة Zoom / Meet ↗</a>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="jokerMeetPresentBtn" class="joker-comm-send" style="background:linear-gradient(135deg,#a855f7,#3b82f6);color:#fff;">🗣️ قدّم التقرير بالصوت</button>
+          <button type="button" id="jokerMeetPdfBtn" class="joker-comm-send">📄 تحميل التقرير PDF</button>
+          <button type="button" id="jokerMeetRefreshBtn" class="joker-meet-tab">🔄 تحديث البيانات</button>
+          <button type="button" id="jokerMeetCloseBtn" class="joker-meet-tab" style="border-color:#ef4444;color:#fca5a5;">✕ إغلاق</button>
+        </div>
+      </div>
+
+      <div class="joker-meet-tabs" id="jokerMeetTabsBar">
+        <button type="button" class="joker-meet-tab active" data-mtab="errors">🚨 الأخطاء وفحص النظام</button>
+        <button type="button" class="joker-meet-tab" data-mtab="formulas">📐 المعادلات والحسابات الحية</button>
+        <button type="button" class="joker-meet-tab" data-mtab="projects">⚙️ المشاريع والعملاء</button>
+        <button type="button" class="joker-meet-tab" data-mtab="design">🎨 الشكل والتصميم المقترح</button>
+      </div>
+
+      <div class="joker-meet-body">
+        <div class="joker-meet-main" id="jokerMeetMainPane">
+          <div style="text-align:center;padding:30px;color:#94a3b8;">⏳ جاري جمع الأخطاء، المعادلات، المشاريع، والتصميم...</div>
+        </div>
+
+        <aside class="joker-meet-side">
+          <strong style="color:#c084fc;font-size:0.9rem;">📋 أجندة ونقاط الاجتماع الحية</strong>
+          <div id="jokerMeetAgendaBox" style="display:grid;gap:7px;font-size:0.8rem;color:#cbd5e1;"></div>
+          <strong style="color:#22d3ee;font-size:0.85rem;margin-top:6px;">⚡ أمر سريع لمستر جوكر أثناء الاجتماع</strong>
+          <form id="jokerMeetQuickForm" style="display:flex;gap:6px;">
+            <input type="text" id="jokerMeetQuickInput" class="joker-comm-input" placeholder="مثال: ابني نموذج لمتجر إلكتروني أو احسب ROI..." />
+            <button type="submit" class="joker-comm-send">نفّذ</button>
+          </form>
+          <div id="jokerMeetNotesLog" style="flex:1;overflow-y:auto;display:grid;gap:6px;font-size:0.78rem;color:#94a3b8;"></div>
+        </aside>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    overlay.querySelectorAll("[data-mtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderMeetingTab(btn.getAttribute("data-mtab"));
+      });
+    });
+
+    document.getElementById("jokerMeetCloseBtn").onclick = () => overlay.classList.remove("open");
+    document.getElementById("jokerMeetPdfBtn").onclick = () => generatePdfReport();
+    document.getElementById("jokerMeetRefreshBtn").onclick = () => loadMeetingDashboardData();
+    document.getElementById("jokerMeetPresentBtn").onclick = () => presentMeetingReportAloud();
+    document.getElementById("jokerMeetQuickForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("jokerMeetQuickInput");
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = "";
+      const notesLog = document.getElementById("jokerMeetNotesLog");
+      if (notesLog) {
+        const div = document.createElement("div");
+        div.style.cssText = "padding:6px 9px;border-radius:8px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.25);color:#e2e8f0;";
+        div.textContent = `📌 ${val}`;
+        notesLog.prepend(div);
+      }
+      await handleBrainTurn(val);
+    };
+
+    return overlay;
+  }
+
+  async function loadMeetingDashboardData() {
+    const main = document.getElementById("jokerMeetMainPane");
+    if (main) main.innerHTML = '<div style="text-align:center;padding:30px;color:#22d3ee;">⏳ مستر جوكر بيفحص السيرفرات وبيحسب المعادلات والمشاريع دلوقتي...</div>';
+    try {
+      const [monRes, lRes, pRes, tRes] = await Promise.all([
+        fetch(`${API_BASE}/api/joker-monitor?action=run_health_check`).then((r) => r.json()).catch(() => ({ checks: [], alarms: [], overallHealth: "UNKNOWN" })),
+        crmRestCall("leads", "GET", null, "?select=*&order=created_at.desc&limit=50").catch(() => ({ data: [] })),
+        crmRestCall("projects", "GET", null, "?select=*&order=created_at.desc&limit=50").catch(() => ({ data: [] })),
+        crmRestCall("support_tickets", "GET", null, "?select=*&order=created_at.desc&limit=50").catch(() => ({ data: [] })),
+      ]);
+
+      const leads = Array.isArray(lRes.data) ? lRes.data : [];
+      const projects = Array.isArray(pRes.data) ? pRes.data : [];
+      const tickets = Array.isArray(tRes.data) ? tRes.data : [];
+      const checks = Array.isArray(monRes.checks) ? monRes.checks : [];
+      const failedChecks = checks.filter((c) => !c.ok);
+
+      const wonLeads = leads.filter((l) => l.status === "won").length;
+      const totalRevenue = leads.reduce((s, l) => s + Number(l.deal_value || 0), 0);
+      const convRate = leads.length ? ((wonLeads / leads.length) * 100).toFixed(1) : "0.0";
+      const avgDeal = wonLeads ? Math.round(totalRevenue / wonLeads) : 0;
+      const avgProgress = projects.length ? Math.round(projects.reduce((s, p) => s + Number(p.progress || 0), 0) / projects.length) : 0;
+      const openTickets = tickets.filter((t) => t.status !== "resolved").length;
+
+      lastMeetingReportData = {
+        checks, failedChecks, overallHealth: monRes.overallHealth || (failedChecks.length ? "ALERT" : "HEALTHY"),
+        leads, projects, tickets, wonLeads, totalRevenue, convRate, avgDeal, avgProgress, openTickets,
+      };
+
+      const agenda = document.getElementById("jokerMeetAgendaBox");
+      if (agenda) {
+        agenda.innerHTML = `
+          <div style="padding:8px 10px;border-radius:10px;background:${failedChecks.length ? "rgba(239,68,68,0.16)" : "rgba(34,197,94,0.14)"};border:1px solid ${failedChecks.length ? "#ef4444" : "#22c55e"};">
+            <strong>1. حالة النظام والأخطاء:</strong> ${failedChecks.length ? `🚨 ${failedChecks.length} أخطاء تحتاج إصلاح` : `✅ كل الأنظمة سليمة (${checks.length}/${checks.length})`}
+          </div>
+          <div style="padding:8px 10px;border-radius:10px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.28);">
+            <strong>2. المعادلات والأرقام:</strong> تحويل ${convRate}% • متوسط الصفقة ${avgDeal} ج.م
+          </div>
+          <div style="padding:8px 10px;border-radius:10px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.3);">
+            <strong>3. المشاريع والعملاء:</strong> ${projects.length} مشاريع (إنجاز ${avgProgress}%) • ${leads.length} عميل • ${openTickets} تذاكر مفتوحة
+          </div>
+          <div style="padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);">
+            <strong>4. الشكل والتصميم:</strong> معاينة حية تفاعلية جاهزة للعرض والتعديل
+          </div>
+        `;
+      }
+
+      const activeTabBtn = document.querySelector("#jokerMeetTabsBar .joker-meet-tab.active");
+      renderMeetingTab(activeTabBtn?.getAttribute("data-mtab") || "errors");
+    } catch (_) {
+      if (main) main.innerHTML = '<div style="color:#fca5a5;padding:20px;">تعذر تحميل بعض البيانات — اضغط تحديث للمحاولة تاني.</div>';
+    }
+  }
+
+  function renderMeetingTab(tabName) {
+    const main = document.getElementById("jokerMeetMainPane");
+    const d = lastMeetingReportData;
+    if (!main || !d) return;
+
+    if (tabName === "errors") {
+      main.innerHTML = `
+        <div class="joker-meet-kpi-grid">
+          <div class="joker-meet-kpi"><span>حالة السيرفرات والـ APIs</span><strong style="color:${d.failedChecks.length ? "#f87171" : "#4ade80"};">${d.failedChecks.length ? `${d.failedChecks.length} أعطال` : "100% سليم"}</strong></div>
+          <div class="joker-meet-kpi"><span>إجمالي الفحوصات</span><strong>${d.checks.length}</strong></div>
+          <div class="joker-meet-kpi"><span>تذاكر الأعطال المفتوحة</span><strong style="color:#fbbf24;">${d.openTickets}</strong></div>
+        </div>
+        <h3 style="font-size:0.98rem;color:#22d3ee;">🚨 تقرير الأخطاء والمراقبة اللحظية</h3>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:0.83rem;">
+            <thead><tr style="border-bottom:1px solid rgba(34,211,238,0.28);color:#22d3ee;"><th style="padding:8px;text-align:right;">الخدمة / المسار</th><th style="padding:8px;text-align:right;">الحالة</th><th style="padding:8px;text-align:right;">السرعة</th><th style="padding:8px;text-align:right;">التشخيص والحل</th></tr></thead>
+            <tbody>
+              ${d.checks.map((c) => `<tr style="border-bottom:1px solid rgba(148,163,184,0.14);">
+                <td style="padding:8px;"><strong>${c.name}</strong><div style="font-size:0.72rem;color:#94a3b8;">${c.url}</div></td>
+                <td style="padding:8px;font-weight:800;color:${c.ok ? "#4ade80" : "#f87171"};">${c.ok ? `✅ ${c.status}` : `❌ ${c.status || "ERR"}`}</td>
+                <td style="padding:8px;">${c.latencyMs ?? c.ms ?? 0} ms</td>
+                <td style="padding:8px;color:#cbd5e1;">${c.ok ? "يعمل بكفاءة تامة" : (c.diagnosis || "يحتاج مراجعة وإصلاح فوري")}</td>
+              </tr>`).join("") || '<tr><td colspan="4" style="padding:12px;color:#94a3b8;">لا توجد فحوصات بعد</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    if (tabName === "formulas") {
+      main.innerHTML = `
+        <div class="joker-meet-kpi-grid">
+          <div class="joker-meet-kpi"><span>معدل التحويل (Conversion)</span><strong>${d.convRate}%</strong></div>
+          <div class="joker-meet-kpi"><span>متوسط الصفقة (ADV)</span><strong style="color:#4ade80;">${d.avgDeal} ج.م</strong></div>
+          <div class="joker-meet-kpi"><span>إجمالي الإيرادات</span><strong style="color:#a78bfa;">${d.totalRevenue} ج.م</strong></div>
+          <div class="joker-meet-kpi"><span>متوسط إنجاز المشاريع</span><strong style="color:#fbbf24;">${d.avgProgress}%</strong></div>
+        </div>
+        <h3 style="font-size:0.98rem;color:#22d3ee;">📐 المعادلات الهندسية والمالية الحية (حاسبة تفاعلية أثناء الاجتماع)</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
+          <div class="joker-formula-card">
+            <strong style="color:#67e8f9;">💼 معادلات المبيعات والـ CRM</strong>
+            <code>Conversion = (Won / Total Leads) × 100</code>
+            <code>CLV / CAC Ratio >= 3 : 1</code>
+            <span style="font-size:0.78rem;color:#cbd5e1;">الوضع الحالي: ${d.wonLeads} صفقات مغلقة من أصل ${d.leads.length} عميل = <strong>${d.convRate}%</strong></span>
+          </div>
+          <div class="joker-formula-card">
+            <strong style="color:#86efac;">💰 حاسبة ROI ونقطة التعادل (فورية)</strong>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <input id="calcCost" type="number" class="joker-comm-input" value="25000" placeholder="التكلفة" />
+              <input id="calcRev" type="number" class="joker-comm-input" value="65000" placeholder="العائد المتوقع" />
+            </div>
+            <button type="button" id="calcRoiBtn" class="joker-comm-send" style="margin-top:4px;">احسب العائد ROI والربح الصافي</button>
+            <div id="calcRoiOut" style="font-size:0.82rem;color:#4ade80;font-weight:800;">صافي الربح: 40,000 ج.م • ROI = 160%</div>
+          </div>
+          <div class="joker-formula-card">
+            <strong style="color:#c084fc;">⚡ معادلات الإلكترونيات والـ IoT</strong>
+            <code>V = I × R  |  P = V × I</code>
+            <code>Battery Hours = Capacity(Ah) / Load(A)</code>
+            <span style="font-size:0.78rem;color:#cbd5e1;">مثال: بطارية 10Ah على حمل 0.5A = <strong>20 ساعة تشغيل</strong></span>
+          </div>
+          <div class="joker-formula-card">
+            <strong style="color:#fbbf24;">🚀 معادلة تقدير وقت وتكلفة البرمجة</strong>
+            <code>Time = Features × AvgHours × Complexity(1.3)</code>
+            <code>SaaS ARR = MRR × 12</code>
+            <span style="font-size:0.78rem;color:#cbd5e1;">تقدير فوري لتسعير أي مشروع جديد أمام العميل بدقة هندسية.</span>
+          </div>
+        </div>
+      `;
+      const calcBtn = document.getElementById("calcRoiBtn");
+      if (calcBtn) {
+        calcBtn.onclick = () => {
+          const cost = Number(document.getElementById("calcCost")?.value || 0);
+          const rev = Number(document.getElementById("calcRev")?.value || 0);
+          const profit = rev - cost;
+          const roi = cost > 0 ? ((profit / cost) * 100).toFixed(1) : "0";
+          const out = document.getElementById("calcRoiOut");
+          if (out) out.textContent = `صافي الربح: ${profit.toLocaleString()} ج.م • العائد ROI = ${roi}%`;
+          speakSingleEgyptianVoice(`حسبتها لك يا هندسة: صافي الربح ${profit} جنيه، ومعدل العائد على الاستثمار ${roi} في المية.`);
+        };
+      }
+      return;
+    }
+
+    if (tabName === "projects") {
+      main.innerHTML = `
+        <h3 style="font-size:0.98rem;color:#22d3ee;">⚙️ المشاريع الجارية في الأوبريشن (${d.projects.length})</h3>
+        <div style="display:grid;gap:8px;">
+          ${d.projects.slice(0, 10).map((p) => `
+            <div style="padding:11px 14px;border-radius:12px;background:rgba(15,28,54,0.9);border:1px solid rgba(34,211,238,0.22);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div>
+                <strong style="color:#fff;font-size:0.9rem;">${p.project_name || "مشروع"}</strong>
+                <div style="font-size:0.76rem;color:#94a3b8;">العميل: ${p.client_name || "—"} • المنفذ: ${p.assigned_to || "مستر جوكر"} • المرحلة: ${p.stage || "in_progress"}</div>
+              </div>
+              <div style="min-width:130px;text-align:left;">
+                <strong style="color:#22d3ee;font-size:0.86rem;">${p.progress || 0}%</strong>
+                <div style="height:7px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;margin-top:4px;">
+                  <div style="height:100%;width:${Math.min(100, Number(p.progress || 0))}%;background:linear-gradient(90deg,#22d3ee,#22c55e);"></div>
+                </div>
+              </div>
+            </div>
+          `).join("") || '<div style="color:#94a3b8;">لا توجد مشاريع مسجلة بعد.</div>'}
+        </div>
+        <h3 style="font-size:0.98rem;color:#a78bfa;margin-top:6px;">💼 أحدث عملاء المبيعات (${d.leads.length})</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+          ${d.leads.slice(0, 8).map((l) => `
+            <div style="padding:10px 12px;border-radius:11px;background:rgba(5,11,22,0.85);border:1px solid rgba(168,85,247,0.25);font-size:0.8rem;">
+              <strong style="color:#fff;display:block;">${l.full_name || "عميل"}</strong>
+              <span style="color:#94a3b8;">${l.service_type || "—"} • ${l.status || "new"}</span>
+            </div>
+          `).join("") || '<div style="color:#94a3b8;">لا يوجد عملاء مسجلين بعد.</div>'}
+        </div>
+      `;
+      return;
+    }
+
+    if (tabName === "design") {
+      const previewHtml = lastBlueprint?.html || `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>body{margin:0;font-family:Cairo,sans-serif;background:#050b16;color:#f1f5f9;padding:24px;text-align:center;} .box{max-width:640px;margin:20px auto;padding:26px;border-radius:20px;background:linear-gradient(145deg,#0c172a,#102446);border:1px solid #22d3ee;} h2{color:#22d3ee;margin-bottom:8px;} .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px;} .card{background:rgba(5,11,22,0.8);border:1px solid rgba(34,211,238,0.3);border-radius:12px;padding:12px;}</style></head><body><div class="box"><h2>🎨 معاينة الشكل والتصميم المقترح — Mr. Joker</h2><p style="color:#94a3b8;">اكتب أو قول لمستر جوكر اسم المشروع اللي عايز تصممه وهيعرض لك شكله الحي هنا فوراً!</p><div class="grid"><div class="card"><strong>الواجهة الأمامية</strong><br/><small>2026 Glass UI</small></div><div class="card"><strong>قاعدة البيانات</strong><br/><small>Supabase + RLS</small></div><div class="card"><strong>الذكاء والصوت</strong><br/><small>Gemini 3.8 Live</small></div></div></div></body></html>`;
+      main.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h3 style="font-size:0.98rem;color:#22d3ee;">🎨 الشكل والتصميم الحي للمشروع (${lastBlueprint?.title || "نموذج جاهز للبناء"})</h3>
+          <button type="button" id="jokerMeetBuildDemoBtn" class="joker-comm-send">⚡ ابنِ نموذج مشروع جديد الآن</button>
+        </div>
+        <iframe id="jokerMeetDesignFrame" style="width:100%;height:390px;border:1.5px solid rgba(34,211,238,0.35);border-radius:14px;background:#050b16;"></iframe>
+      `;
+      const fr = document.getElementById("jokerMeetDesignFrame");
+      if (fr) fr.srcdoc = previewHtml;
+      const bBtn = document.getElementById("jokerMeetBuildDemoBtn");
+      if (bBtn) {
+        bBtn.onclick = async () => {
+          const idea = window.prompt("اكتب فكرة المشروع اللي عايز تشوف شكله الحي الآن:", "متجر إلكتروني حديث مع لوحة تحكم CRM");
+          if (!idea) return;
+          await runLiveEngineerBuild(idea);
+          renderMeetingTab("design");
+        };
+      }
+    }
+  }
+
+  async function presentMeetingReportAloud() {
+    const d = lastMeetingReportData;
+    if (!d) await loadMeetingDashboardData();
+    const cur = lastMeetingReportData;
+    if (!cur) return;
+    const errPart = cur.failedChecks.length
+      ? `رصدت ${cur.failedChecks.length} أخطاء في النظام وعارضلك تفاصيلها وحلولها قدامك.`
+      : `كل السيرفرات والـ APIs سليمة 100% ومفيش أي أعطال.`;
+    const reportSpeech =
+      `أهلاً بيك في قاعة الاجتماع يا بشمهندس محمود! ده التقرير التنفيذي الكامل قدامك على الداشبورد: ` +
+      `أولاً، ${errPart} ` +
+      `ثانياً، في المعادلات والأرقام: عندنا ${cur.leads.length} عميل، بمعدل تحويل ${cur.convRate} في المية، وإجمالي إيرادات ${cur.totalRevenue} جنيه. ` +
+      `ثالثاً، في الأوبريشن: شغالين على ${cur.projects.length} مشاريع بمتوسط إنجاز ${cur.avgProgress} في المية، وفيه ${cur.openTickets} تذاكر دعم مفتوحة. ` +
+      `تقدر تقلّب بين الأخطاء والمعادلات والمشاريع والشكل المقترح فوق — قولي إيه رأيك ونبدأ تعديل أو تنفيذ أنهي نقطة الأول؟`;
+    await speakSingleEgyptianVoice(reportSpeech);
+  }
+
+  async function startInteractiveMeetingSession(externalUrl = "") {
+    const roomCode = "MahmoudQutb-MrJoker-" + Math.random().toString(36).slice(2, 7).toUpperCase();
+    const meetUrl = externalUrl && /^https?:\/\//i.test(externalUrl) ? externalUrl : `https://meet.jit.si/${roomCode}`;
+    try { navigator.clipboard?.writeText(meetUrl); } catch (_) { }
+    const statusBox = document.getElementById("jokerEngSummaryBox") || document.getElementById("jokerLandingAuditOutput");
+    if (statusBox) {
+      statusBox.innerHTML = `<div style="padding:14px;border-radius:14px;background:rgba(34,211,238,0.14);border:1.5px solid #22d3ee;color:#f8fafc;">
+        <strong>🎥 غرفة اجتماع مباشرة جاهزة (Zoom / Live Meet):</strong><br/>
+        <a href="${meetUrl}" target="_blank" style="color:#22d3ee;font-weight:900;text-decoration:underline;">${meetUrl} ↗</a>
+      </div>`;
+    }
+
+    // افتح قاعة الاجتماع ولوحة التقرير التفاعلية (الأخطاء + المعادلات + المشاريع + التصميم)
+    const overlay = ensureMeetingOverlayDOM();
+    overlay.classList.add("open");
+    const extLink = document.getElementById("jokerMeetExternalLink");
+    if (extLink) extLink.href = meetUrl;
+
+    window.open(meetUrl, "_blank", "noopener");
+    isLiveConversation = true;
+    isVoiceMuted = false;
+    updateCharacterVisualState();
+
+    await loadMeetingDashboardData();
+    await presentMeetingReportAloud();
+  }
+
+  function ensureSpeechRecognition() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return null;
+    if (speechRec) return speechRec;
+
+    const rec = new SR();
+    rec.lang = "ar-EG";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = () => {
+      isMicListening = true;
+      if (!isJokerSpeaking && !isProcessingTurn) voiceState = "LISTENING";
+      updateCharacterVisualState();
+    };
+
+    rec.onresult = async (ev) => {
+      let finalText = "";
+      let interimText = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const chunk = ev.results[i][0]?.transcript || "";
+        if (ev.results[i].isFinal) finalText += chunk + " ";
+        else interimText += chunk + " ";
+      }
+      if (interimText.trim()) {
+        setStatusPill(`🎙️ ${interimText.trim().slice(0, 48)}`, "listening");
+      }
+      const transcript = finalText.trim();
+      if (!transcript) return;
+      isMicListening = false;
+      await handleBrainTurn(transcript);
+    };
+
+    rec.onerror = (ev) => {
+      isMicListening = false;
+      const errCode = ev?.error || "";
+      if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+        isLiveConversation = false;
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        speakSingleEgyptianVoice("اسمح للمايكروفون من المتصفح يا هندسة عشان أسمعك وأتناقش معاك.");
+        return;
+      }
+      if (!isJokerSpeaking && !isProcessingTurn) {
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        if (isLiveConversation && !isVoiceMuted) {
+          scheduleMicRestart(errCode === "network" ? 1200 : 420);
+        }
+      }
+    };
+
+    rec.onend = () => {
+      isMicListening = false;
+      if (!isJokerSpeaking && !isProcessingTurn) {
+        voiceState = "IDLE";
+        updateCharacterVisualState();
+        if (isLiveConversation && !isVoiceMuted) {
+          scheduleMicRestart(420);
+        }
+      }
+    };
+
+    speechRec = rec;
+    return rec;
+  }
+
+  function startVoiceListening(keepLive = false) {
+    if (keepLive) isLiveConversation = true;
+    clearTimeout(micRestartTimer);
+    const rec = ensureSpeechRecognition();
+    if (!rec) {
+      const typed = window.prompt("المتصفح لا يدعم المايك، اكتب أمرك لمستر جوكر:");
+      if (typed && typed.trim()) handleBrainTurn(typed.trim());
+      return;
+    }
+    if (isJokerSpeaking) stopAllJokerAudio();
+    if (isProcessingTurn || isMicListening) return;
+    try {
+      rec.start();
+      isMicListening = true;
+      voiceState = "LISTENING";
+      updateCharacterVisualState();
+    } catch (_) {
+      // لو الـ rec كان في حالة إنهاء سابقة، نحاول إعادة تشغيله بعد 350ms
+      isMicListening = false;
+      if (isLiveConversation && !isVoiceMuted) {
+        scheduleMicRestart(450);
+      }
+    }
+  }
+
+  function stopVoiceListening() {
+    clearTimeout(micRestartTimer);
+    isMicListening = false;
+    isLiveConversation = false;
+    if (!isJokerSpeaking && !isProcessingTurn) voiceState = "IDLE";
+    if (speechRec) {
+      try { speechRec.stop(); } catch (_) { }
+    }
+    updateCharacterVisualState();
+  }
+
+  // حارس ذكي (Watchdog) كل 3 ثواني يضمن أن المايك لا يموت أبداً طالما المحادثة اللايف شغالة
+  setInterval(() => {
+    if (isLiveConversation && !isVoiceMuted && !isJokerSpeaking && !isProcessingTurn && !isMicListening) {
+      startVoiceListening(true);
+    }
+  }, 3000);
+
+  function bindHumanCharacterEvents() {
+    const stage = document.getElementById("mrJokerHumanStage");
+    const wrap = document.getElementById("jokerCharacterWrap");
+    const micBtn = document.getElementById("jokerMicBtn");
+    const liveBtn = document.getElementById("jokerLiveBtn");
+    const linkBtn = document.getElementById("jokerLinkBtn");
+    const walkBtn = document.getElementById("jokerWalkBtn");
+    const muteBtn = document.getElementById("jokerMuteBtn");
+    const commBtn = document.getElementById("jokerCommBtn");
+    const commDrawer = document.getElementById("jokerCommDrawer");
+    const commCloseBtn = document.getElementById("jokerCommCloseBtn");
+    const commForm = document.getElementById("jokerCommForm");
+    const commInput = document.getElementById("jokerCommInput");
+    const voicePresetSel = document.getElementById("jokerVoicePresetSel");
+    const voiceStyleSel = document.getElementById("jokerVoiceStyleSel");
+    const testVoiceBtn = document.getElementById("jokerTestVoiceBtn");
+    const addRuleForm = document.getElementById("jokerAddRuleForm");
+    const addRuleInput = document.getElementById("jokerAddRuleInput");
+    const dlHtmlBtn = document.getElementById("jokerDlHtmlBtn");
+    const dlSqlBtn = document.getElementById("jokerDlSqlBtn");
+    const closeBpBtn = document.getElementById("jokerCloseBpBtn");
+
+    window.addEventListener("pointermove", (e) => {
+      pointerPos.x = e.clientX;
+      pointerPos.y = e.clientY;
+    }, { passive: true });
+
+    if (wrap && stage) {
+      let startX = 0, startY = 0, origLeft = 20, origBottom = 18, moved = false;
+      wrap.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        isDraggingJoker = true;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = stage.getBoundingClientRect();
+        origLeft = Math.max(8, rect.left);
+        origBottom = Math.max(8, window.innerHeight - rect.bottom);
+        stage.style.transition = "none";
+        try { wrap.setPointerCapture(e.pointerId); } catch (_) { }
+      });
+
+      wrap.addEventListener("pointermove", (e) => {
+        if (!isDraggingJoker) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
+        if (!moved) return;
+        const newLeft = Math.max(8, Math.min(window.innerWidth - 175, origLeft + dx));
+        const newBottom = Math.max(8, Math.min(window.innerHeight - 210, origBottom - dy));
+        stage.style.right = "auto";
+        stage.style.top = "auto";
+        stage.style.left = `${newLeft}px`;
+        stage.style.bottom = `${newBottom}px`;
+      });
+
+      const endDrag = (e) => {
+        if (!isDraggingJoker) return;
+        isDraggingJoker = false;
+        stage.style.transition = "left 0.95s cubic-bezier(0.22,1,0.36,1), bottom 0.95s cubic-bezier(0.22,1,0.36,1)";
+        try { wrap.releasePointerCapture(e.pointerId); } catch (_) { }
+        if (!moved) {
+          if (isMicListening || isLiveConversation) {
+            stopVoiceListening();
+          } else {
+            isVoiceMuted = false;
+            startVoiceListening(true);
+          }
+        }
+      };
+      wrap.addEventListener("pointerup", endDrag);
+      wrap.addEventListener("pointercancel", endDrag);
+    }
+
+    if (micBtn) {
+      micBtn.addEventListener("click", () => {
+        if (isMicListening || isLiveConversation) {
+          stopVoiceListening();
+        } else {
+          isVoiceMuted = false;
+          startVoiceListening(true);
+        }
+      });
+    }
+
+    if (liveBtn) {
+      liveBtn.addEventListener("click", () => {
+        if (isLiveConversation) {
+          stopVoiceListening();
+          speakSingleEgyptianVoice("وقفت الوضع المباشر مؤقتاً، اضغط عليا في أي وقت وأنا معاك.");
+        } else {
+          startVoiceListening(true);
+          speakSingleEgyptianVoice("أنا معاك لايف دلوقتي يا هندسة! اتكلم وأنا سامعك وبنفذ فوراً.");
+        }
+      });
+    }
+
+    if (linkBtn) {
+      linkBtn.addEventListener("click", () => {
+        const customUrl = window.prompt("الصق لينك Zoom أو Google Meet للدخول مع مستر جوكر (أو اتركه فاضياً واضغط OK لإنشاء غرفة جديدة فوراً):", "");
+        if (customUrl === null) return;
+        startInteractiveMeetingSession(customUrl.trim());
+      });
+    }
+
+    if (walkBtn) {
+      walkBtn.addEventListener("click", () => {
+        const rx = 24 + Math.floor(Math.random() * Math.max(120, window.innerWidth - 260));
+        const by = 24 + Math.floor(Math.random() * Math.max(120, window.innerHeight - 280));
+        moveJokerToPosition(rx, by);
+        isAutoRoaming = !isAutoRoaming;
+        speakSingleEgyptianVoice(isAutoRoaming ? "هتحرك بحرية على الشاشة كلها معاك يا هندسة!" : "وقفت مكاني هنا، ولو حابب تحركني اسحبني في أي مكان.");
+      });
+    }
+
+    if (muteBtn) {
+      muteBtn.addEventListener("click", () => {
+        isVoiceMuted = !isVoiceMuted;
+        if (isVoiceMuted) {
+          stopAllJokerAudio();
+          stopVoiceListening();
+        } else {
+          startVoiceListening(true);
+          speakSingleEgyptianVoice("رجعتلك تاني يا هندسة، أنا سامعك!");
+        }
+        updateCharacterVisualState();
+      });
+    }
+
+    if (commBtn && commDrawer) {
+      commBtn.addEventListener("click", () => {
+        commDrawer.classList.toggle("open");
+        if (commDrawer.classList.contains("open")) {
+          renderCommDrawer();
+          commInput?.focus();
+        }
+      });
+    }
+    if (commCloseBtn && commDrawer) {
+      commCloseBtn.addEventListener("click", () => commDrawer.classList.remove("open"));
+    }
+    if (commForm && commInput) {
+      commForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const txt = commInput.value.trim();
+        if (!txt) return;
+        commInput.value = "";
+        handleBrainTurn(txt);
+      });
+    }
+    if (voicePresetSel) {
+      voicePresetSel.addEventListener("change", () => setVoiceSettings(voicePresetSel.value, null));
+    }
+    if (voiceStyleSel) {
+      voiceStyleSel.addEventListener("change", () => setVoiceSettings(null, voiceStyleSel.value));
+    }
+    if (testVoiceBtn) {
+      testVoiceBtn.addEventListener("click", () => {
+        isVoiceMuted = false;
+        updateCharacterVisualState();
+        speakSingleEgyptianVoice("أهلاً يا بشمهندس محمود، دي نبرة صوتي الجديدة بذكاء جيميني، إيه رأيك فيها دلوقتي؟");
+      });
+    }
+    if (addRuleForm && addRuleInput) {
+      addRuleForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const r = addRuleInput.value.trim();
+        if (!r) return;
+        addRuleInput.value = "";
+        addTrainingNote(r);
+        speakSingleEgyptianVoice("حفظت قاعدة التطوير الجديدة في ذاكرتي يا هندسة وهلتزم بيها من دلوقتي.");
+      });
+    }
+
+    if (dlHtmlBtn) {
+      dlHtmlBtn.addEventListener("click", () => {
+        if (lastBlueprint?.html) downloadTextFile("landing-design.html", lastBlueprint.html, "text/html;charset=utf-8");
+      });
+    }
+    if (dlSqlBtn) {
+      dlSqlBtn.addEventListener("click", () => {
+        if (lastBlueprint?.sql) downloadTextFile("supabase-schema.sql", lastBlueprint.sql, "text/sql;charset=utf-8");
+      });
+    }
+    if (closeBpBtn) {
+      closeBpBtn.addEventListener("click", () => {
+        const toast = document.getElementById("jokerBlueprintToast");
+        if (toast) toast.style.display = "none";
+      });
+    }
+  }
+
+  function startHumanAnimationLoop() {
+    let lastRoamAt = Date.now();
+    function tick() {
+      const portal = document.getElementById("jokerAvatarPortal");
+      const mouth = document.getElementById("jokerMouthGlow");
+      if (portal && !isDraggingJoker) {
+        const rect = portal.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const rx = Math.max(-10, Math.min(10, (cy - pointerPos.y) / 45));
+        const ry = Math.max(-12, Math.min(12, (pointerPos.x - cx) / 45));
+        portal.style.transform = `rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg)`;
+      }
+      if (mouth && isJokerSpeaking) {
+        let scaleY = 0.35 + Math.random() * 0.65;
+        if (analyser && freqData) {
+          try {
+            analyser.getByteFrequencyData(freqData);
+            let sum = 0;
+            for (let i = 0; i < Math.min(12, freqData.length); i++) sum += freqData[i];
+            const avg = sum / 12;
+            scaleY = Math.max(0.2, Math.min(1.45, avg / 90));
+          } catch (_) { }
+        }
+        mouth.style.transform = `translate(-50%,-50%) scaleY(${scaleY.toFixed(2)})`;
+      }
+      if (isAutoRoaming && !isDraggingJoker && !isJokerSpeaking && Date.now() - lastRoamAt > 16000) {
+        lastRoamAt = Date.now();
+        const rx = 20 + Math.floor(Math.random() * Math.max(100, window.innerWidth - 260));
+        const by = 20 + Math.floor(Math.random() * Math.max(100, window.innerHeight - 280));
+        moveJokerToPosition(rx, by);
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function startAutonomousScreenObserver() {
+    if (!isCrmPage) return;
+    const origSwitchTab = window.switchTab;
+    if (typeof origSwitchTab === "function" && !origSwitchTab.__jokerWrapped) {
+      window.switchTab = function (tab) {
+        origSwitchTab.apply(this, arguments);
+        setBubbleText(`مستر جوكر متابع: ${tab}`);
+      };
+      window.switchTab.__jokerWrapped = true;
+    }
+  }
+
+  function buildLivingHumanDOM() {
+    if (!isAllowedOnCurrentPage()) return;
+    if (document.getElementById("mrJokerHumanStage")) return;
+    injectHumanStageStyles();
+
+    const stage = document.createElement("div");
+    stage.id = "mrJokerHumanStage";
+    stage.className = "joker-human-stage";
+
+    stage.innerHTML = `
+      <div class="joker-character-wrap" id="jokerCharacterWrap" title="اضغط للتحدث أو اسحب للتحريك">
+        <div class="joker-spin-ring"></div>
+        <div class="joker-status-badge" id="jokerStatusBadge"></div>
+        <div class="joker-avatar-portal" id="jokerAvatarPortal">
+          <div class="joker-avatar-inner">
+            <img class="joker-avatar-img" id="jokerAvatarImg" src="assets/mr_joker_avatar.jpg?v=20261203" onerror="this.onerror=null;this.src='https://mahmoud-qutb-systems.vercel.app/assets/mr_joker_avatar.jpg'" alt="Mr. Joker" />
+            <div class="joker-eye-blink"></div>
+            <div class="joker-mouth-glow" id="jokerMouthGlow"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="joker-wave-bars" id="jokerWaveBars">
+        <div class="joker-wave-bar"></div>
+        <div class="joker-wave-bar"></div>
+        <div class="joker-wave-bar"></div>
+        <div class="joker-wave-bar"></div>
+        <div class="joker-wave-bar"></div>
+        <div class="joker-wave-bar"></div>
+        <div class="joker-wave-bar"></div>
+      </div>
+
+      <div class="joker-orb-dock">
+        <button type="button" class="joker-icon-btn" id="jokerMicBtn" title="تحدث مع مستر جوكر">🎙️</button>
+        <button type="button" class="joker-icon-btn" id="jokerCommBtn" title="التواصل، نبرة الصوت، والتطوير الذاتي">💬</button>
+        <button type="button" class="joker-icon-btn gemini-live-btn" id="jokerLiveBtn" title="Gemini Live — محادثة لايف مباشرة">
+          ✨
+          <span class="joker-live-indicator">LIVE</span>
+        </button>
+        <button type="button" class="joker-icon-btn" id="jokerLinkBtn" title="اجتماع مباشر مع مستر جوكر">🔗</button>
+        <button type="button" class="joker-icon-btn" id="jokerWalkBtn" title="تحرك على الشاشة">🚶</button>
+        <button type="button" class="joker-icon-btn" id="jokerMuteBtn" title="تشغيل / كتم الصوت">🔊</button>
+      </div>
+
+      <div class="joker-live-pill" id="jokerLivePill"></div>
+
+      <div class="joker-blueprint-toast" id="jokerBlueprintToast" style="display:none;">
+        <button type="button" class="joker-bp-btn" id="jokerDlHtmlBtn" title="تحميل التصميم">⬇️ HTML</button>
+        <button type="button" class="joker-bp-btn" id="jokerDlSqlBtn" title="تحميل قاعدة البيانات">🗄️ SQL</button>
+        <button type="button" class="joker-bp-btn" id="jokerCloseBpBtn" title="إخفاء">✕</button>
+      </div>
+    `;
+
+    const drawer = document.createElement("div");
+    drawer.id = "jokerCommDrawer";
+    drawer.className = "joker-comm-drawer";
+    drawer.innerHTML = `
+      <div class="joker-comm-head">
+        <strong style="font-size:0.9rem;color:#22d3ee;">🃏 غرفة التواصل والتطوير — Mr. Joker</strong>
+        <button type="button" id="jokerCommCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;">✕</button>
+      </div>
+      <div class="joker-comm-messages" id="jokerCommMessages"></div>
+      <form class="joker-comm-row" id="jokerCommForm">
+        <input type="text" class="joker-comm-input" id="jokerCommInput" placeholder="اكتب أمرك أو اتكلم مع مستر جوكر..." />
+        <button type="submit" class="joker-comm-send">إرسال</button>
+      </form>
+      <div class="joker-comm-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:0.78rem;color:#a5f3fc;">🎙️ نبرة الصوت المصري (Gemini 3.8 Studio)</strong>
+          <button type="button" id="jokerTestVoiceBtn" style="padding:3px 9px;border-radius:8px;border:1px solid #22d3ee;background:rgba(34,211,238,0.14);color:#67e8f9;font-size:0.72rem;cursor:pointer;font-family:inherit;font-weight:800;">جرّب الصوت ▶</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <select id="jokerVoicePresetSel" title="اختر الصوت">
+            <option value="executive">تنفيذي واثق (Executive)</option>
+            <option value="advisor">مستشار خبير (Advisor)</option>
+            <option value="friendly">زميل ودود (Companion)</option>
+            <option value="senior">مهندس هادئ (Senior)</option>
+            <option value="fast">سريع فوري (Fast Edge)</option>
+          </select>
+          <select id="jokerVoiceStyleSel" title="اختر الأسلوب">
+            <option value="warm">دافي وطبيعي</option>
+            <option value="calm">هادئ وعميق</option>
+            <option value="energetic">حماسي وسريع</option>
+          </select>
+        </div>
+      </div>
+      <div class="joker-comm-section">
+        <strong style="font-size:0.78rem;color:#c084fc;">🧠 قواعد التطوير الذاتي (تُحفظ للأبد)</strong>
+        <div id="jokerRulesList" style="display:grid;gap:4px;max-height:84px;overflow-y:auto;"></div>
+        <form class="joker-comm-row" id="jokerAddRuleForm">
+          <input type="text" class="joker-comm-input" id="jokerAddRuleInput" placeholder="مثال: خليك مختصر وابدأ بالتنفيذ فوراً..." />
+          <button type="submit" class="joker-comm-send" style="background:linear-gradient(135deg,#a855f7,#3b82f6);color:#fff;">+ حفظ</button>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(stage);
+    document.body.appendChild(drawer);
+    bindHumanCharacterEvents();
+    renderCommDrawer();
+    startHumanAnimationLoop();
+    startAutonomousScreenObserver();
+
+    // تفعيل الميكروفون تلقائياً فقط إذا كان الإذن ممنوحاً مسبقاً (بدون نافذة منبثقة مزعجة عند فتح الصفحة)
+    if (navigator.permissions && navigator.permissions.query && location.protocol !== "file:") {
+      navigator.permissions.query({ name: "microphone" }).then((st) => {
+        if (st.state === "granted" && !isVoiceMuted) {
+          setTimeout(() => startVoiceListening(true), 1800);
+        }
+      }).catch(() => { });
+    }
+
+    setTimeout(() => {
+      speakSingleEgyptianVoice("أهلاً يا بشمهندس محمود! أنا مستر جوكر جاهز معاك، اضغط عليا أو على المايك وقولّي ننفذ إيه فوراً!");
+    }, 1000);
+  }
+
+  // ==========================================================================
+  // 6. عرض جدول المنافسين والأسعار وأدوات فحص اللاندينج والتصميم داخل الـ CRM
+  // ==========================================================================
+  function renderMarketIntelligenceInCrm(filterText = "") {
+    const tbody = document.getElementById("marketCompetitorsTbody");
+    if (!tbody) return;
+    const q = String(filterText || "").trim().toLowerCase();
+    const list = MARKET_COMPETITORS_DB.filter(
+      (item) =>
+        !q ||
+        item.specialty.toLowerCase().includes(q) ||
+        item.keywords.some((k) => k.toLowerCase().includes(q)) ||
+        item.competitors.some((c) => c.name.toLowerCase().includes(q) || c.url.toLowerCase().includes(q))
+    );
+
+    tbody.innerHTML = list
+      .map(
+        (item) => `
+      <tr data-specialty-id="${item.id}" style="cursor:pointer;" title="اضغط ليقرأ مستر جوكر تحليل هذا التخصص بالصوت">
+        <td>
+          <strong style="color:#fff;display:block;font-size:0.92rem;">${item.specialty}</strong>
+          <span style="font-size:0.76rem;color:#22d3ee;">🔊 اضغط لسماع التحليل الصوتي</span>
+        </td>
+        <td>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${item.competitors
+            .map(
+              (c) =>
+                `<a href="${c.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="padding:3px 9px;border-radius:8px;background:rgba(34,211,238,0.12);border:1px solid rgba(34,211,238,0.3);color:#a5f3fc;font-size:0.78rem;font-weight:700;">${c.name} ↗</a>`
+            )
+            .join("")}
+          </div>
+        </td>
+        <td style="color:#fca5a5;font-weight:700;max-width:210px;">${item.marketPriceOutside}</td>
+        <td style="color:#86efac;font-weight:800;max-width:210px;">${item.ourRecommendedPrice}</td>
+        <td style="color:#cbd5e1;font-size:0.83rem;max-width:250px;">${item.winningPitch}</td>
+        <td>
+          <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); window.MrJokerLiveEngine.designSpecialty('${item.specialty}')">🎨 صمم لاندينج وسيستم</button>
+        </td>
+      </tr>
+    `
+      )
+      .join("");
+
+    const toggleEl = document.getElementById("jokerPublicClientToggle");
+    if (toggleEl) {
+      toggleEl.checked = localStorage.getItem(CLIENT_ENABLED_KEY) !== "false";
+    }
+  }
+
+  function setPublicClientAccess(enabled, clientProjectName = "") {
+    localStorage.setItem(CLIENT_ENABLED_KEY, enabled ? "true" : "false");
+    const statusBox = document.getElementById("jokerClientAssignOutput");
+    if (statusBox) {
+      const shareUrl = `${SITE_ORIGIN}/?joker=1`;
+      statusBox.innerHTML = enabled
+        ? `<div style="padding:12px;border-radius:12px;background:rgba(34,197,94,0.15);border:1px solid #22c55e;color:#bbf7d0;font-size:0.85rem;">
+             ✅ <strong>تم تفعيل مستر جوكر للعميل ${clientProjectName ? `(${clientProjectName})` : ""}!</strong><br/>
+             رابط اللاندينج بيج المفعل عليه مستر جوكر: <a href="${shareUrl}" target="_blank" style="color:#22d3ee;text-decoration:underline;">${shareUrl}</a>
+           </div>`
+        : `<div style="padding:12px;border-radius:12px;background:rgba(245,158,11,0.15);border:1px solid #f59e0b;color:#fde68a;font-size:0.85rem;">
+             🔒 <strong>مستر جوكر مخفي الآن عن الزوار العامين</strong> — يعمل معك أنت فقط داخل لوحة التحكم، ولن يظهر لأي عميل إلا عندما تفعّله أنت.
+           </div>`;
+    }
+    speakSingleEgyptianVoice(
+      enabled
+        ? `تمام يا بشمهندس محمود! فعلت ظهوري للعميل${clientProjectName ? ` في مشروع ${clientProjectName}` : ""} وجهزت لك الرابط.`
+        : `تمام يا هندسة! أخفيت ظهوري عن صفحات العملاء، وأنا شغال معاك أنت بس هنا في غرفة العمليات.`
+    );
+  }
+
+  window.MrJokerLiveEngine = {
+    openStudio: (mode, tab) => {
+      buildLivingHumanDOM();
+      if (tab === "intelligence" && typeof window.switchTab === "function") {
+        window.switchTab("intelligence");
+      } else if (tab === "engineer") {
+        handleBrainTurn("صمم لاندينج بيج ونظام CRM لشركة عقارات");
+      } else {
+        handleBrainTurn("شايف إيه على الشاشة؟");
+      }
+    },
+    openChat: () => {
+      buildLivingHumanDOM();
+      const d = document.getElementById("jokerCommDrawer");
+      if (d) {
+        d.classList.add("open");
+        renderCommDrawer();
+        document.getElementById("jokerCommInput")?.focus();
+      }
+    },
+    startListening: () => {
+      buildLivingHumanDOM();
+      isVoiceMuted = false;
+      startVoiceListening(true);
+    },
+    speak: speakSingleEgyptianVoice,
+    readScreen: readLiveScreenSnapshot,
+    inspectUrl: inspectExternalLandingPage,
+    designSpecialty: (spec) => {
+      const bp = buildLandingOrSystemDesign(spec, "landing_and_crm");
+      speakSingleEgyptianVoice(`صممت لك حالاً لاندينج بيج ونظام سي آر إم لتخصص (${spec})، تقدر تحمل الملفات من البطاقة اللي قدامك!`);
+      return bp;
+    },
+    renderMarketIntelligence: renderMarketIntelligenceInCrm,
+    setPublicClientAccess,
+    buildProject: runLiveEngineerBuild,
+    runMonitor: runLiveSystemMonitor,
+    openMeetingBoard: startInteractiveMeetingSession,
+    generatePdfReport,
+    explainMyDashboard,
+    moveTo: moveJokerToPosition,
+    handleCommand: handleBrainTurn,
+    getCompetitorsDB: () => MARKET_COMPETITORS_DB,
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      buildLivingHumanDOM();
+      renderMarketIntelligenceInCrm();
+    });
+  } else {
+    buildLivingHumanDOM();
+    renderMarketIntelligenceInCrm();
+  }
+})();

@@ -1,0 +1,7 @@
+// إعدادات الموقع والـ CRM (قابلة للتعديل في أي وقت)
+window.SITE_CONFIG = {
+  WHATSAPP_NUMBER: "201146132295",
+  FACEBOOK_URL: "https://www.facebook.com/profile.php?id=61596682871837",
+  SUPABASE_URL: "https://cdtmqkaxjoslteoodoou.supabase.co",
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY",
+};
