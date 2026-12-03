@@ -482,15 +482,9 @@ async function synthesizeGeminiStudioVoice(text) {
   const voiceId = GEMINI_EGYPTIAN_VOICE_ID;
   const combinedStyle = SINGLE_EGYPTIAN_VOICE_STYLE;
 
-  // 100% Free Tier Gemini 3.8 TTS models (low-latency lite primary, studio flash secondary)
-  const freeTtsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
-  const ttsDeadline = Date.now() + 14500;
-
-  for (const modelName of freeTtsModels) {
-    const remainingMs = ttsDeadline - Date.now();
-    if (remainingMs < 2000) break;
+  const callTtsModel = async (modelName, timeoutMs) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.min(9500, remainingMs));
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
@@ -520,7 +514,7 @@ async function synthesizeGeminiStudioVoice(text) {
         signal: controller.signal,
       });
       clearTimeout(timer);
-      if (!res.ok) continue;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const json = await res.json();
       let audioBlock = null;
@@ -531,15 +525,25 @@ async function synthesizeGeminiStudioVoice(text) {
           }
         }
       }
-      if (!audioBlock?.data) continue;
+      if (!audioBlock?.data) throw new Error("No audio data");
       const buf = Buffer.from(audioBlock.data, "base64");
-      if (buf.length < 500) continue;
+      if (buf.length < 500) throw new Error("Audio buffer too small");
       return { buffer: buf, mime: audioBlock.mime_type || "audio/wav", voiceId, modelName };
-    } catch (_) {
+    } catch (e) {
       clearTimeout(timer);
+      throw e;
     }
+  };
+
+  // سباق متوازي بين gemini-3.8-flash-lite-tts و gemini-3.8-flash-tts على نفس الصوت المصري الرجالي الواحد (ar-eg-concierge-6)
+  try {
+    return await Promise.any([
+      callTtsModel("gemini-3.8-flash-lite-tts", 9500),
+      callTtsModel("gemini-3.8-flash-tts", 10500),
+    ]);
+  } catch (_) {
+    return null;
   }
-  return null;
 }
 
 export default async function handler(req, res) {
