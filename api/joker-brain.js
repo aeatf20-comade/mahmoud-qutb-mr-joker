@@ -477,19 +477,10 @@ export default async function handler(req, res) {
         message
       ) || message.length > 110;
 
-    // جميع الموديلات التالية مجانية 100% على Gemini Developer API Free Tier
-    // نبدأ بأسرع موديل (gemini-3.5-flash-lite) بمهلة صارمة 11 ثانية لضمان الرد الفوري بدون تعليق
-    const modelsToTry = isComplexOrMath
-      ? ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
-      : ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
-
-    const overallDeadline = Date.now() + 11500;
-    let lastStatus = 500;
-    for (const modelName of modelsToTry) {
-      const remainingMs = overallDeadline - Date.now();
-      if (remainingMs < 1500) break;
+    // سباق متوازي على موديلات Gemini المجانية 100% (لو موديل رجع 503 أو اتأخر، الموديل التاني يرد في ثانية بدون أي انتظار!)
+    const tryOneGeminiModel = async (modelName, timeoutMs) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.min(7000, remainingMs));
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const geminiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -509,8 +500,11 @@ export default async function handler(req, res) {
           }
         );
         clearTimeout(timer);
-        lastStatus = geminiRes.status;
-        if (!geminiRes.ok) continue;
+        if (!geminiRes.ok) {
+          const err = new Error(`HTTP ${geminiRes.status}`);
+          err.status = geminiRes.status;
+          throw err;
+        }
 
         const gJson = await geminiRes.json();
         const parts = gJson?.candidates?.[0]?.content?.parts || [];
@@ -526,23 +520,50 @@ export default async function handler(req, res) {
             try { parsed = JSON.parse(jsonMatch[0]); } catch (_) {}
           }
         }
-        if (parsed && parsed.reply) {
-          // تنقية الرد من أي حروف أجنبية دخيلة (غير العربية أو اللاتينية التقنية أو الأرقام)
-          const cleanReply = String(parsed.reply)
-            .replace(/[^\u0600-\u06FF\u0750-\u077F0-9a-zA-Z\s.,،؛؟!:%+\-–—()/'"«»]/g, "")
-            .replace(/\s+/g, " ")
-            .trim();
-          return res.status(200).json({
-            ok: true,
-            tier: "free",
-            mode: modelName,
-            reply: cleanReply || parsed.reply,
-            action: parsed.action || { type: "none", target: "" },
-          });
-        }
-      } catch (_) {
+        if (!parsed || !parsed.reply) throw new Error("Empty parsed reply");
+
+        const cleanReply = String(parsed.reply)
+          .replace(/[^\u0600-\u06FF\u0750-\u077F0-9a-zA-Z\s.,،؛؟!:%+\-–—()/'"«»]/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        return {
+          mode: modelName,
+          reply: cleanReply || parsed.reply,
+          action: parsed.action || { type: "none", target: "" },
+        };
+      } catch (e) {
         clearTimeout(timer);
+        throw e;
       }
+    };
+
+    let lastStatus = 500;
+    // الجولة 1 (متوازي): سباق بين gemini-3.5-flash-lite و gemini-3.8-flash و gemini-3.6-flash (كلها 100% Free Tier)
+    try {
+      const winner = await Promise.any([
+        tryOneGeminiModel("gemini-3.5-flash-lite", 6500),
+        tryOneGeminiModel("gemini-3.8-flash", 7500),
+        tryOneGeminiModel("gemini-3.6-flash", 7500),
+      ]);
+      return res.status(200).json({ ok: true, tier: "free", ...winner });
+    } catch (aggErr) {
+      const errs = aggErr?.errors || [];
+      const st = errs.find((e) => e?.status)?.status;
+      if (st) lastStatus = st;
+    }
+
+    // الجولة 2 (احتياطي سريع متوازي): gemini-3.1-flash-lite + gemini-2.5-flash-lite
+    try {
+      const winner2 = await Promise.any([
+        tryOneGeminiModel("gemini-3.1-flash-lite", 4000),
+        tryOneGeminiModel("gemini-2.5-flash-lite", 4000),
+      ]);
+      return res.status(200).json({ ok: true, tier: "free", ...winner2 });
+    } catch (aggErr2) {
+      const errs = aggErr2?.errors || [];
+      const st = errs.find((e) => e?.status)?.status;
+      if (st) lastStatus = st;
     }
 
     const fb = localSmartFallback(message, screenContext);
