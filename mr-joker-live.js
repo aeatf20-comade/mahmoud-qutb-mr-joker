@@ -1523,7 +1523,7 @@ create table if not exists public.projects (
         overlay.classList.add("open");
         const extLink = document.getElementById("jokerMeetExternalLink");
         if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
-          extLink.href = `https://meet.ffmuc.net/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+          extLink.href = `https://meet.element.io/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
         }
         const targetTab = ["errors", "formulas", "projects", "design", "evolve_formulas", "capabilities"].includes(target) ? target : "formulas";
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
@@ -2449,7 +2449,7 @@ create table if not exists public.projects (
       }
       /* EXECUTIVE MEETING PRESENTATION DASHBOARD OVERLAY */
       .joker-meet-overlay {
-        position: fixed; inset: 0; z-index: 9990;
+        position: fixed; inset: 0; z-index: 2147483630;
         background: rgba(3, 8, 20, 0.94); backdrop-filter: blur(18px);
         display: none; flex-direction: column; padding: 16px 20px; gap: 12px;
         color: #f1f5f9; font-family: 'Cairo', sans-serif; direction: rtl; overflow: hidden;
@@ -3139,9 +3139,9 @@ create table if not exists public.projects (
     const guestRole = urlParams.get("role") || "";
     const roomParam = urlParams.get("room") || "";
     const roomCode = roomParam || ("MahmoudQutb-MrJoker-" + Math.random().toString(36).slice(2, 7).toUpperCase());
-    // استخدام خادم Jitsi مجاني مفتوح بدون تسجيل دخول (meet.ffmuc.net) بدلاً من meet.jit.si الذي يطلب تسجيل مضيف
+    // استخدام خادم فيديو مفتوح بدون تسجيل دخول وبدون حظر iframe (meet.element.io)
     const isExternalZoom = externalUrl && /zoom\.us|meet\.google\.com|teams\.microsoft/i.test(externalUrl);
-    const meetUrl = externalUrl && /^https?:\/\//i.test(externalUrl) ? externalUrl : `https://meet.ffmuc.net/${roomCode}`;
+    const meetUrl = externalUrl && /^https?:\/\//i.test(externalUrl) ? externalUrl : `https://meet.element.io/${roomCode}`;
     const directGuestUrl = `${SITE_ORIGIN}/meeting?joker=1&role=${guestRole || "client"}&room=${encodeURIComponent(roomCode)}`;
     try { navigator.clipboard?.writeText(isExternalZoom ? meetUrl : directGuestUrl); } catch (_) { }
     const statusBox = document.getElementById("jokerEngSummaryBox") || document.getElementById("jokerLandingAuditOutput");
