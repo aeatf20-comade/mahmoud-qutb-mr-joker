@@ -129,12 +129,15 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
     ? `\n\n## معادلات وقواعد المهندس محمود المحفوظة (طبّقها بدقة في الحسابات والمنطق البرمجي):\n${activeRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
     : "";
 
-  const uiSystem = `أنت كبير مهندسي Frontend في Mahmoud Qutb Systems.
+  const uiSystem = `أنت كبير مهندسي Frontend وتصميم UI/UX في Mahmoud Qutb Systems.
 اكتب ملف HTML واحد كامل ومتكامل 100% يعمل فوراً بدون أي شرح خارجه (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>).
-المواصفات الإلزامية:
-- لغة عربية RTL + خط Cairo + تصميم Dark Navy عصري (#050b16، #0c172a، #22d3ee، #a855f7).
-- مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (مثلاً لشركة عقارات: وحدات عقارية، عملاء، وسطاء، حالات التعاقد، عمولة، بحث وفلترة، KPIs حية، إضافة وحذف وتعديل حالة مع حفظ تلقائي في localStorage ومزامنة مع /api/app).
-- كود مضغوط ونظيف وكامل 100% بدون أي TODO أو اختصار، ولا يتجاوز 240 سطر حتى يكتمل بسرعة فائقة.`;
+المواصفات الإلزامية (يجب وجودها جميعاً داخل الصفحة):
+1. لغة عربية RTL + خط Cairo + تصميم Dark Navy عصري (#050b16، #0c172a، #22d3ee، #a855f7) مع متغيرات CSS لتغيير الثيم لحظياً.
+2. مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (إضافة، تعديل، حذف، وحفظ تلقائي في localStorage + مزامنة مع /api/app).
+3. 📊 داشبورد تقارير حية متحركة (Live Animated Charts): رسوم بيانية بأعمدة تطلع وتنزل بحركة ناعمة (CSS transition height) + تبديل فترة (يومي / أسبوعي / شهري) + زر تشغيل حركة حية (Live Ticker) ومؤشرات صعود وهبوط (↑ / ↓) تتحدث تلقائياً مع كل عملية.
+4. 🔍 شريط بحث ذكي فوري (Smart Search) يفلتر البيانات والتقارير لحظياً أثناء الكتابة.
+5. 🎨 قسم "استوديو اقتراحات التصميم والصور": يعرض 3 بطاقات تصاميم مقترحة بمعاينات بصرية (SVG/صور مصغرة جميلة) + زر "طبّق التصميم" يغيّر ألوان وهوية الداشبورد فوراً بضغطة واحدة.
+6. كود مضغوط ونظيف وكامل 100% بدون أي TODO أو اختصار.`;
 
   const backendSystem = `أنت كبير مهندسي Backend & Supabase في Mahmoud Qutb Systems.
 اكتب 3 ملفات حقيقية كاملة ومضغوطة لمشروع في مجال (${industry}) باستخدام العلامات التالية بالضبط بدون أي شرح خارجها:
@@ -181,7 +184,10 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
       : buildWebsiteFiles(industry, clientName, prompt);
 
   const mainPath = projectType === "crm" ? "crm.html" : "index.html";
-  const finalHtml = html || fallback.previewHtml;
+  let finalHtml = html || fallback.previewHtml;
+  if (finalHtml && !finalHtml.includes("liveReportsStudio") && /<\/body>/i.test(finalHtml)) {
+    finalHtml = finalHtml.replace(/<\/body>/i, `${buildLiveAnalyticsAndDesignModule(brand, industry)}\n</body>`);
+  }
   const finalSql = validSql || fallback.files.find((f) => f.path.endsWith(".sql"))?.content || "";
   const finalApi = validApi || fallback.files.find((f) => f.path.endsWith(".js"))?.content || "";
   const finalReadme =
@@ -214,6 +220,133 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
 // ============================================================================
 // 2) Guaranteed Instant Fallback Templates (Zero-Failure Safety Net)
 // ============================================================================
+// ============================================================================
+// 2) Live Animated Reports + Smart Search + Design Studio Widget (Reusable)
+// ============================================================================
+function buildLiveAnalyticsAndDesignModule(brand, industry) {
+  return `
+  <section id="liveReportsStudio" style="margin-top:22px;background:var(--card,#0c172a);border:1px solid rgba(34,211,238,0.32);border-radius:18px;padding:18px;display:grid;gap:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <div>
+        <strong style="font-size:1.05rem;color:var(--cyan,#22d3ee);">📊 داشبورد التقارير الحية والبحث الذكي — ${brand}</strong>
+        <div style="font-size:0.78rem;color:var(--muted,#94a3b8);">مؤشرات حية تتحرك صعوداً وهبوطاً لحظياً لقطاع (${industry})</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <input id="smartDashSearch" type="search" placeholder="🔍 بحث ذكي في التقارير والعمليات..." style="padding:7px 12px;border-radius:10px;border:1px solid rgba(34,211,238,0.35);background:#050b16;color:#fff;font-family:inherit;font-size:0.82rem;min-width:210px;" oninput="filterDashReports(this.value)" />
+        <button type="button" onclick="setChartPeriod('day')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(34,211,238,0.4);background:rgba(34,211,238,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">يومي</button>
+        <button type="button" onclick="setChartPeriod('week')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(168,85,247,0.4);background:rgba(168,85,247,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">أسبوعي</button>
+        <button type="button" onclick="setChartPeriod('month')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(34,197,94,0.4);background:rgba(34,197,94,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">شهري</button>
+        <button type="button" id="livePulseBtn" onclick="toggleLivePulse()" style="padding:6px 12px;border-radius:9px;border:none;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">⚡ حركة حية: شغالة</button>
+      </div>
+    </div>
+
+    <div id="liveBarsWrap" style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:end;height:165px;padding:14px 12px 8px;background:rgba(5,11,22,0.75);border-radius:14px;border:1px solid rgba(148,163,184,0.16);"></div>
+    <div id="dashSearchHint" style="font-size:0.78rem;color:#67e8f9;display:none;"></div>
+
+    <div style="border-top:1px solid rgba(148,163,184,0.18);padding-top:14px;display:grid;gap:10px;">
+      <strong style="font-size:0.95rem;color:#c084fc;">🎨 استوديو اقتراحات التصميم والصور (مقترحات Mr. Joker الجاهزة)</strong>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
+        <div style="background:rgba(5,11,22,0.8);border:1px solid rgba(34,211,238,0.35);border-radius:14px;padding:10px;display:grid;gap:8px;">
+          <svg viewBox="0 0 240 90" style="width:100%;border-radius:10px;background:linear-gradient(135deg,#050b16,#0e294b);"><rect x="14" y="14" width="70" height="10" rx="5" fill="#22d3ee"/><rect x="14" y="34" width="42" height="42" rx="8" fill="#0c172a" stroke="#22d3ee"/><rect x="66" y="44" width="42" height="32" rx="8" fill="#0c172a" stroke="#a855f7"/><rect x="118" y="28" width="106" height="48" rx="8" fill="rgba(34,211,238,0.16)" stroke="#22d3ee"/><polyline points="126,64 148,46 170,56 194,36 216,42" fill="none" stroke="#22d3ee" stroke-width="3"/></svg>
+          <div style="font-size:0.82rem;font-weight:800;color:#67e8f9;">1) Cyber Navy Executive</div>
+          <button type="button" onclick="applyDesignTheme('#050b16','#0c172a','#22d3ee','#a855f7')" style="padding:7px;border-radius:9px;border:none;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">🎨 طبّق التصميم ده</button>
+        </div>
+        <div style="background:rgba(5,11,22,0.8);border:1px solid rgba(245,158,11,0.4);border-radius:14px;padding:10px;display:grid;gap:8px;">
+          <svg viewBox="0 0 240 90" style="width:100%;border-radius:10px;background:linear-gradient(135deg,#120e07,#2b1d09);"><rect x="14" y="14" width="84" height="10" rx="5" fill="#f59e0b"/><rect x="14" y="34" width="52" height="42" rx="8" fill="#1c1408" stroke="#fbbf24"/><rect x="76" y="34" width="148" height="42" rx="8" fill="rgba(245,158,11,0.15)" stroke="#f59e0b"/><polyline points="86,66 116,52 146,58 180,40 214,44" fill="none" stroke="#fbbf24" stroke-width="3"/></svg>
+          <div style="font-size:0.82rem;font-weight:800;color:#fcd34d;">2) Luxury Gold VIP</div>
+          <button type="button" onclick="applyDesignTheme('#0e0a04','#1c1408','#f59e0b','#f97316')" style="padding:7px;border-radius:9px;border:none;background:linear-gradient(135deg,#f59e0b,#f97316);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">🎨 طبّق التصميم ده</button>
+        </div>
+        <div style="background:rgba(5,11,22,0.8);border:1px solid rgba(34,197,94,0.4);border-radius:14px;padding:10px;display:grid;gap:8px;">
+          <svg viewBox="0 0 240 90" style="width:100%;border-radius:10px;background:linear-gradient(135deg,#041510,#092b21);"><rect x="14" y="14" width="76" height="10" rx="5" fill="#22c55e"/><rect x="14" y="34" width="60" height="42" rx="8" fill="#071f18" stroke="#34d399"/><rect x="84" y="34" width="140" height="42" rx="8" fill="rgba(34,197,94,0.15)" stroke="#22c55e"/><polyline points="94,64 124,48 154,54 188,38 216,42" fill="none" stroke="#4ade80" stroke-width="3"/></svg>
+          <div style="font-size:0.82rem;font-weight:800;color:#86efac;">3) Emerald Growth Pro</div>
+          <button type="button" onclick="applyDesignTheme('#03110d','#08221b','#22c55e','#14b8a6')" style="padding:7px;border-radius:9px;border:none;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">🎨 طبّق التصميم ده</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script>
+    (function(){
+      var datasets = {
+        day: [
+          { lbl:'المبيعات', val:72, delta:'+14%' },
+          { lbl:'العملاء', val:58, delta:'+9%' },
+          { lbl:'التحويل', val:84, delta:'+18%' },
+          { lbl:'المشاريع', val:64, delta:'+6%' },
+          { lbl:'الدعم', val:41, delta:'-5%' },
+          { lbl:'الأرباح', val:89, delta:'+22%' }
+        ],
+        week: [
+          { lbl:'المبيعات', val:81, delta:'+19%' },
+          { lbl:'العملاء', val:74, delta:'+12%' },
+          { lbl:'التحويل', val:69, delta:'+8%' },
+          { lbl:'المشاريع', val:88, delta:'+15%' },
+          { lbl:'الدعم', val:35, delta:'-11%' },
+          { lbl:'الأرباح', val:93, delta:'+26%' }
+        ],
+        month: [
+          { lbl:'المبيعات', val:92, delta:'+31%' },
+          { lbl:'العملاء', val:85, delta:'+24%' },
+          { lbl:'التحويل', val:78, delta:'+16%' },
+          { lbl:'المشاريع', val:90, delta:'+20%' },
+          { lbl:'الدعم', val:29, delta:'-14%' },
+          { lbl:'الأرباح', val:96, delta:'+34%' }
+        ]
+      };
+      var currentPeriod = 'day';
+      var liveOn = true;
+      var query = '';
+      function drawBars() {
+        var wrap = document.getElementById('liveBarsWrap');
+        if (!wrap) return;
+        var items = datasets[currentPeriod].filter(function(it){ return !query || it.lbl.indexOf(query) !== -1; });
+        var hint = document.getElementById('dashSearchHint');
+        if (hint) {
+          if (query) { hint.style.display = 'block'; hint.textContent = '🔎 نتائج البحث الذكي عن "' + query + '": ' + items.length + ' مؤشرات مطابقة'; }
+          else { hint.style.display = 'none'; }
+        }
+        wrap.innerHTML = items.map(function(it){
+          var up = it.delta.indexOf('+') === 0;
+          var color = up ? 'linear-gradient(180deg,var(--cyan,#22d3ee),var(--purple,#a855f7))' : 'linear-gradient(180deg,#f59e0b,#ef4444)';
+          return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;">'
+            + '<span style="font-size:0.72rem;font-weight:900;color:'+(up?'#4ade80':'#fca5a5')+';">'+(up?'▲':'▼')+' '+it.delta+'</span>'
+            + '<div style="width:72%;max-width:46px;height:'+Math.max(18,Math.min(100,it.val))+'%;background:'+color+';border-radius:9px 9px 4px 4px;transition:height 0.7s cubic-bezier(.22,1,.36,1);box-shadow:0 0 14px rgba(34,211,238,0.28);"></div>'
+            + '<span style="font-size:0.74rem;color:#cbd5e1;font-weight:700;">'+it.lbl+'</span>'
+            + '</div>';
+        }).join('');
+      }
+      window.setChartPeriod = function(p){ currentPeriod = p; drawBars(); };
+      window.filterDashReports = function(q){
+        query = String(q || '').trim();
+        drawBars();
+        document.querySelectorAll('table tbody tr').forEach(function(tr){
+          tr.style.display = (!query || tr.textContent.indexOf(query) !== -1) ? '' : 'none';
+        });
+      };
+      window.toggleLivePulse = function(){
+        liveOn = !liveOn;
+        var b = document.getElementById('livePulseBtn');
+        if (b) b.textContent = liveOn ? '⚡ حركة حية: شغالة' : '⏸️ حركة حية: متوقفة';
+      };
+      window.applyDesignTheme = function(bg, card, cyan, purple){
+        var r = document.documentElement.style;
+        r.setProperty('--bg', bg); r.setProperty('--card', card);
+        r.setProperty('--cyan', cyan); r.setProperty('--purple', purple);
+        document.body.style.background = bg;
+      };
+      drawBars();
+      setInterval(function(){
+        if (!liveOn) return;
+        datasets[currentPeriod].forEach(function(it){
+          var step = Math.round((Math.random() - 0.48) * 16);
+          it.val = Math.max(22, Math.min(98, it.val + step));
+          it.delta = (step >= 0 ? '+' : '') + (step || 2) + '%';
+        });
+        drawBars();
+      }, 2400);
+    })();
+  </script>`;
+}
+
 function buildWebsiteFiles(industry, clientName, requirements) {
   const brand = clientName || `منظومة ${industry}`;
   const html = `<!DOCTYPE html>
@@ -267,6 +400,7 @@ function buildWebsiteFiles(industry, clientName, requirements) {
       <div class="feat"><h3>📊 ربط مباشر بالـ CRM</h3><p>كل عميل يسجل على الموقع ينزل فوراً في لوحة المبيعات.</p></div>
       <div class="feat"><h3>💬 أتمتة واتساب فورية</h3><p>تحويل العميل مباشرة على الواتساب مع رسالة جاهزة بتفاصيله.</p></div>
     </section>
+    ${buildLiveAnalyticsAndDesignModule(brand, industry)}
   </div>
   <script>
     async function submitLead(e){
@@ -514,6 +648,7 @@ function buildCustomCrmFiles(industry, clientName, requirements) {
       <tbody id="tb"></tbody>
     </table>
   </div>
+  ${buildLiveAnalyticsAndDesignModule(brand, industry)}
   <script>
     const KEY = 'mq_generated_crm_${brand.replace(/[^a-zA-Z0-9]/g, "") || "app"}';
     let rows = JSON.parse(localStorage.getItem(KEY) || 'null') || [
