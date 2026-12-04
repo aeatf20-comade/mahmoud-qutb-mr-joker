@@ -1307,6 +1307,23 @@ create table if not exists public.projects (
           return true;
         }
       }
+      if (type === "open_url" || type === "navigate_page") {
+        const rawTarget = String(target || action?.url || action?.prompt || "").trim();
+        let finalUrl = rawTarget;
+        if (!finalUrl || finalUrl === "/") finalUrl = `${SITE_ORIGIN}/`;
+        else if (finalUrl.startsWith("/")) finalUrl = `${SITE_ORIGIN}${finalUrl}`;
+        else if (!/^https?:\/\//i.test(finalUrl)) finalUrl = `https://${finalUrl}`;
+
+        let opened = null;
+        try { opened = window.open(finalUrl, "_blank", "noopener,noreferrer"); } catch (_) {}
+        if (!opened && finalUrl.startsWith(SITE_ORIGIN)) {
+          // لو المتصفح أو Electron منع النافذة الجديدة لرابط داخلي، افتحه في نفس التابة بسلاسة
+          setTimeout(() => { window.location.href = finalUrl; }, 600);
+        }
+        addCommMessage("joker", `🌐 تم فتح الرابط المطلوب: ${finalUrl}`, `<a href="${finalUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;padding:6px 12px;border-radius:8px;background:rgba(34,211,238,0.18);border:1px solid #22d3ee;color:#67e8f9;font-weight:800;text-decoration:none;">🔗 افتح الصفحة الآن ↗</a>`);
+        speakAsync(fallbackReply || "فتحتلك الصفحة قدامك حالاً يا بشمهندس محمود!");
+        return true;
+      }
       if (type === "inspect_url") {
         const rawU = target || String(action?.prompt || "").trim();
         const u = rawU.startsWith("/") ? `${SITE_ORIGIN}${rawU}` : rawU || `${SITE_ORIGIN}/`;
@@ -1336,7 +1353,7 @@ create table if not exists public.projects (
         if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
           extLink.href = `https://meet.jit.si/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
         }
-        const targetTab = ["errors", "formulas", "projects", "design", "evolve_formulas"].includes(target) ? target : "formulas";
+        const targetTab = ["errors", "formulas", "projects", "design", "evolve_formulas", "capabilities"].includes(target) ? target : "formulas";
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
         loadMeetingDashboardData().then(() => renderMeetingTab(targetTab)).catch(() => {});
         speakAsync(fallbackReply || "عرضتها لك قدامك على الداشبورد التفاعلي حالاً يا بشمهندس محمود، إيه رأيك فيها؟");

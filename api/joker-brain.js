@@ -202,6 +202,16 @@ const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوك
 **المراقبة:**
 - "افحص النظام" / "راقب الـ APIs" / "check system" → run_monitor
 
+**فتح الصفحات والمواقع والروابط (التحكم الكامل):**
+- "افتح اللاندينج بيج" / "افتح صفحة الهبوط" → open_url → /landing
+- "افتح الويب سايت" / "افتح الموقع" → open_url → /
+- "افتح السي آر إم" / "افتح لوحة التحكم" → open_url → /crm
+- "افتح جيت هاب" / "GitHub" → open_url → https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker
+- "افتح فيرسل" / "Vercel" → open_url → https://vercel.com/mqutb307-5889/mahmoud-qutb-systems
+- "افتح سوبابيز" / "Supabase" → open_url → https://supabase.com/dashboard/project/cdtmqkaxjoslteoodoou
+- "افتح واتساب" → open_url → https://web.whatsapp.com
+- "افتح يوتيوب" / "افتح جوجل" / "افتح أي موقع" → open_url → الرابط الكامل (https://...)
+
 **فحص المواقع:**
 - "افحص الموقع" / "فحص URL" + رابط → inspect_url + الرابط
 
@@ -269,6 +279,42 @@ function localSmartFallback(message, screenContext) {
       reply: "حاضر يا هندسة، أخفيت ظهوري عن صفحات العملاء وهفضل شغال معاك أنت بس في لوحة التحكم.",
       action: { type: "toggle_public_client", target: "hide" },
     };
+  }
+
+  // 4.5) فتح الصفحات والمواقع والمنصات (التحكم الكامل open_url)
+  if (/(افتح|ادخل|خش|روح|وديني|وريني|شغل|افتحلي|افتح لي)/i.test(t) && !/(فحص|افحص|تحليل|حلل)/i.test(t)) {
+    if (/(لاندينج|لاندنج|صفحة الهبوط|landing)/i.test(t)) {
+      return { reply: `فتحتلك اللاندينج بيج حالاً ${honorific}!`, action: { type: "open_url", target: "/landing" } };
+    }
+    if (/(الويب سايت|ويب سايت|الموقع الرئيسي|الموقع بتاعي|الموقع بتاعنا|website|السايت)/i.test(t)) {
+      return { reply: `فتحتلك الويب سايت الرسمي بتاعك حالاً ${honorific}!`, action: { type: "open_url", target: "/" } };
+    }
+    if (/(جيت هاب|جيتهاب|github)/i.test(t)) {
+      return { reply: `فتحتلك مستودع المشروع على جيت هاب حالاً ${honorific}!`, action: { type: "open_url", target: "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker" } };
+    }
+    if (/(فيرسل|فيرسيل|vercel)/i.test(t)) {
+      return { reply: `فتحتلك لوحة فيرسل بتاعة المشروع حالاً ${honorific}!`, action: { type: "open_url", target: "https://vercel.com/mqutb307-5889/mahmoud-qutb-systems" } };
+    }
+    if (/(سوبابيز|سوبا بيز|سوبر بيز|supabase)/i.test(t)) {
+      return { reply: `فتحتلك قاعدة بيانات سوبابيز حالاً ${honorific}!`, action: { type: "open_url", target: "https://supabase.com/dashboard/project/cdtmqkaxjoslteoodoou" } };
+    }
+    if (/(واتساب ويب|واتساب|whatsapp)/i.test(t) && !/(01[0125]\d{8}|\+?\d{10,14})/.test(t)) {
+      return { reply: `فتحتلك واتساب ويب حالاً ${honorific}!`, action: { type: "open_url", target: "https://web.whatsapp.com" } };
+    }
+    if (/(يوتيوب|youtube)/i.test(t)) {
+      return { reply: `فتحتلك يوتيوب حالاً ${honorific}!`, action: { type: "open_url", target: "https://www.youtube.com" } };
+    }
+    if (/(جوجل|google)/i.test(t)) {
+      return { reply: `فتحتلك جوجل حالاً ${honorific}!`, action: { type: "open_url", target: "https://www.google.com" } };
+    }
+    if (/(فيسبوك|الفيس|facebook)/i.test(t)) {
+      return { reply: `فتحتلك فيسبوك حالاً ${honorific}!`, action: { type: "open_url", target: "https://www.facebook.com" } };
+    }
+    const directOpenUrl = t.match(/(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.(?:com|net|org|io|sa|eg|app|co)[^\s]*)/i);
+    if (directOpenUrl) {
+      const u = /^https?:\/\//i.test(directOpenUrl[1]) ? directOpenUrl[1] : `https://${directOpenUrl[1]}`;
+      return { reply: `فتحتلك الرابط ده حالاً ${honorific}!`, action: { type: "open_url", target: u } };
+    }
   }
 
   // 5) فحص رابط موقع معين (قبل run_monitor لتفادي التعارض مع كلمة فحص!)
