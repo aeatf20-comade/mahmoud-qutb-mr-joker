@@ -315,8 +315,8 @@ function localSmartFallback(message, screenContext) {
     if (/(جوجل|google)/i.test(t)) {
       return { reply: `فتحتلك جوجل حالاً ${honorific}!`, action: { type: "open_url", target: "https://www.google.com" } };
     }
-    if (/(فيسبوك|الفيس|facebook)/i.test(t)) {
-      return { reply: `فتحتلك فيسبوك حالاً ${honorific}!`, action: { type: "open_url", target: "https://www.facebook.com" } };
+    if (/(البيدج|صفحة الفيسبوك|فيسبوك|الفيس|facebook|محمود قطب سيستمز)/i.test(t)) {
+      return { reply: `فتحتلك بيدج محمود قطب سيستمز الرسمية على فيسبوك حالاً ${honorific}!`, action: { type: "open_url", target: "https://www.facebook.com/profile.php?id=61596682871837" } };
     }
     const directOpenUrl = t.match(/(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.(?:com|net|org|io|sa|eg|app|co)[^\s]*)/i);
     if (directOpenUrl) {

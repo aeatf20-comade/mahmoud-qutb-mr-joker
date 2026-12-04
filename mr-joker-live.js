@@ -1605,6 +1605,24 @@ create table if not exists public.projects (
       await executeBrainAction({ type: "show_board", target: "formulas" }, "فتحتلك لوحة المعادلات وحاسبة العائد قدامك فوراً.");
       return true;
     }
+    if (/(مميزاتك|إيه مميزاتك|ايه مميزاتك|اقتراحاتك|بصمة صوت|بصمه صوت)/i.test(clean)) {
+      await executeBrainAction({ type: "show_board", target: "capabilities" }, "عرضتلك كل مميزاتي واقتراحاتي ورابط اجتماع الطلاب والعملاء وبصمة صوتك قدامك حالاً يا هندسة!");
+      return true;
+    }
+    if (/(افتح|وريني|افتحلي|افتح لي|وديني|خش على|ادخل على)/i.test(clean) && !/(ابني|ابن|صمم|برمج|انشئ|أنشئ|افحص|فحص)/i.test(clean)) {
+      if (/(لاندينج|لاندنج|صفحة الهبوط|landing)/i.test(clean)) {
+        await executeBrainAction({ type: "open_url", target: "/landing" }, "فتحتلك اللاندينج بيج قدام عينك فوراً يا بشمهندس محمود!");
+        return true;
+      }
+      if (/(الويب سايت|ويب سايت|الموقع الرئيسي|الموقع بتاعي|الموقع بتاعنا|website)/i.test(clean)) {
+        await executeBrainAction({ type: "open_url", target: "/" }, "فتحتلك الويب سايت الرسمي بتاعك قدام عينك فوراً يا هندسة!");
+        return true;
+      }
+      if (/(البيدج|البيج|صفحة الفيسبوك|الفيسبوك|الفيس|facebook|محمود قطب سيستمز)/i.test(clean)) {
+        await executeBrainAction({ type: "open_url", target: "https://www.facebook.com/profile.php?id=61596682871837" }, "فتحتلك بيدج محمود قطب سيستمز الرسمية على فيسبوك فوراً يا هندسة!");
+        return true;
+      }
+    }
     if (isCrmPage && typeof window.switchTab === "function" && /^(افتح|خش|ادخل|روح|وريني)\s+/i.test(clean)) {
       const tabMap = [
         [/(المبيعات|السيلز|العملا)/i, "sales", "فتحتلك قسم المبيعات والعملاء فوراً."],
