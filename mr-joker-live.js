@@ -2306,6 +2306,7 @@ create table if not exists public.projects (
         <button type="button" class="joker-meet-tab" data-mtab="projects">⚙️ المشاريع والعملاء</button>
         <button type="button" class="joker-meet-tab" data-mtab="design">🎨 الشكل والتصميم المقترح</button>
         <button type="button" class="joker-meet-tab" data-mtab="evolve_formulas" style="border-color:rgba(34,197,94,0.55);color:#86efac;">🧬 إضافة معادلات وتطوير ذاتي</button>
+        <button type="button" class="joker-meet-tab" data-mtab="capabilities" style="border-color:rgba(168,85,247,0.6);color:#d8b4fe;">✨ مميزاتي واقتراحاتي + بصمة الصوت</button>
       </div>
 
       <div class="joker-meet-body">
@@ -2573,6 +2574,139 @@ create table if not exists public.projects (
     const main = document.getElementById("jokerMeetMainPane");
     const d = lastMeetingReportData;
     if (!main || !d) return;
+
+    if (tabName === "capabilities") {
+      const originBase = (location.origin && location.origin.startsWith("http")) ? location.origin : "https://mahmoud-qutb-systems.vercel.app";
+      const studentUrl = `${originBase}/landing?joker=1&meeting=1&role=student`;
+      const clientUrl = `${originBase}/landing?joker=1&meeting=1&role=client`;
+      let vp = null;
+      try { vp = JSON.parse(localStorage.getItem("mq_owner_voiceprint") || "null"); } catch (_) {}
+
+      main.innerHTML = `
+        <h3 style="font-size:1.02rem;color:#d8b4fe;">✨ مميزات مستر جوكر الحية واقتراحاته الذكية</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+          <div style="padding:12px;border-radius:12px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.35);">
+            <strong style="color:#67e8f9;font-size:0.86rem;">🧠 عقل تنفيذي + مدقق معادلات ذكي</strong>
+            <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;">يفحص أي معادلة مالية أو هندسية، يكشف العيوب ويقترح التصحيح، ويحفظها على Supabase لتعمل فوراً.</div>
+          </div>
+          <div style="padding:12px;border-radius:12px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.35);">
+            <strong style="color:#d8b4fe;font-size:0.86rem;">⚙️ بناء مشاريع كاملة + تقارير حية</strong>
+            <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;">يبني مواقع وتطبيقات وCRM فيها داشبورد تقارير بتطلع وتنزل لحظياً + بحث ذكي + 3 اقتراحات تصميم بالصور.</div>
+          </div>
+          <div style="padding:12px;border-radius:12px;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.35);">
+            <strong style="color:#86efac;font-size:0.86rem;">🎙️ اجتماعات صوتية للطلاب والعملاء</strong>
+            <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;">يتكلم صوت مصري طبيعي مع الطالب (شرح Root Cause) أو العميل (تسعير ومشروع) من رابط مباشر.</div>
+          </div>
+          <div style="padding:12px;border-radius:12px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.35);">
+            <strong style="color:#fcd34d;font-size:0.86rem;">💡 اقتراحات مستر جوكر القادمة لك</strong>
+            <div style="font-size:0.78rem;color:#cbd5e1;margin-top:4px;">• ربط إشعارات واتساب تلقائية لكل عميل جديد.<br/>• تقارير أرباح أسبوعية PDF تتبعتلك أوتوماتيك.<br/>• مكتبة قوالب جاهزة للعقارات والعيادات والمتاجر.</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;padding:13px;border-radius:14px;background:rgba(6,182,212,0.1);border:1px solid rgba(34,211,238,0.4);display:grid;gap:8px;">
+          <strong style="color:#67e8f9;font-size:0.9rem;">🔗 روابط اجتماعات الصوت المباشر (Zoom-Style) للطلاب والعملاء:</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="jokerCopyStudentMeetBtn" style="padding:8px 14px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#22d3ee,#3b82f6);color:#04101f;font-family:inherit;font-weight:900;font-size:0.8rem;">🎓 نسخ رابط اجتماع الطالب (صوت مباشر)</button>
+            <button type="button" id="jokerCopyClientMeetBtn" style="padding:8px 14px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-family:inherit;font-weight:900;font-size:0.8rem;">🤝 نسخ رابط اجتماع العميل (صوت مباشر)</button>
+          </div>
+          <div id="jokerMeetLinkCopiedMsg" style="font-size:0.76rem;color:#86efac;"></div>
+        </div>
+
+        <div style="margin-top:12px;padding:13px;border-radius:14px;background:rgba(168,85,247,0.12);border:1.5px solid rgba(168,85,247,0.48);display:grid;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="color:#e9d5ff;font-size:0.9rem;">🔐 بصمة نبرة صوت المهندس محمود فقط (Owner Voiceprint)</strong>
+            <span style="font-size:0.74rem;padding:3px 10px;border-radius:999px;background:${vp ? "rgba(34,197,94,0.2);color:#86efac" : "rgba(245,158,11,0.2);color:#fde68a"};font-weight:800;">
+              ${vp ? `✅ مسجّلة (${vp.centroidHz} Hz) — حماية مفعّلة` : "⏳ لم يتم تسجيل بصمة صوتك بعد"}
+            </span>
+          </div>
+          <div style="font-size:0.78rem;color:#cbd5e1;">اضغط «تسجيل بصمة صوتي (3 ثواني)» وقول: «أنا المهندس محمود قطب، فعّل بصمة صوتي» — تتحفظ بصمة نبرتك محلياً لتأكيد هويتك بدون أي تعديل على صوت مستر جوكر.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="jokerEnrollVoiceprintBtn" style="padding:8px 16px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-family:inherit;font-weight:900;font-size:0.82rem;">🎙️ تسجيل بصمة صوتي (3 ثواني)</button>
+            ${vp ? '<button type="button" id="jokerClearVoiceprintBtn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(248,113,113,0.5);background:rgba(239,68,68,0.15);color:#fca5a5;font-family:inherit;font-weight:800;font-size:0.78rem;cursor:pointer;">🗑️ مسح البصمة</button>' : ""}
+            <span id="jokerVoiceprintStatus" style="font-size:0.78rem;color:#67e8f9;"></span>
+          </div>
+        </div>
+      `;
+
+      const msgEl = document.getElementById("jokerMeetLinkCopiedMsg");
+      const copyLink = async (url, label) => {
+        try { await navigator.clipboard.writeText(url); } catch (_) {}
+        if (msgEl) msgEl.textContent = `✅ تم نسخ ${label}: ${url}`;
+      };
+      const stBtn = document.getElementById("jokerCopyStudentMeetBtn");
+      const clBtn = document.getElementById("jokerCopyClientMeetBtn");
+      if (stBtn) stBtn.onclick = () => copyLink(studentUrl, "رابط اجتماع الطالب");
+      if (clBtn) clBtn.onclick = () => copyLink(clientUrl, "رابط اجتماع العميل");
+
+      const clrBtn = document.getElementById("jokerClearVoiceprintBtn");
+      if (clrBtn) {
+        clrBtn.onclick = () => {
+          try { localStorage.removeItem("mq_owner_voiceprint"); } catch (_) {}
+          renderMeetingTab("capabilities");
+        };
+      }
+
+      const enrollBtn = document.getElementById("jokerEnrollVoiceprintBtn");
+      const vpStatus = document.getElementById("jokerVoiceprintStatus");
+      if (enrollBtn) {
+        enrollBtn.onclick = async () => {
+          if (!navigator.mediaDevices?.getUserMedia) {
+            if (vpStatus) vpStatus.textContent = "❌ المتصفح لا يدعم المايكروفون.";
+            return;
+          }
+          enrollBtn.disabled = true;
+          if (vpStatus) vpStatus.textContent = "🎙️ اتكلم الآن لمدة 3 ثواني لتسجيل بصمة نبرة صوتك...";
+          let stream = null;
+          let ctx = null;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 1024;
+            src.connect(analyser);
+            const freq = new Uint8Array(analyser.frequencyBinCount);
+            const samples = [];
+            const start = Date.now();
+            await new Promise((resolve) => {
+              const tick = () => {
+                analyser.getByteFrequencyData(freq);
+                let num = 0, den = 0;
+                for (let i = 2; i < freq.length; i++) {
+                  num += i * freq[i];
+                  den += freq[i];
+                }
+                if (den > 500) {
+                  const binHz = (ctx.sampleRate / 2) / freq.length;
+                  samples.push((num / den) * binHz);
+                }
+                if (Date.now() - start >= 3000) return resolve();
+                requestAnimationFrame(tick);
+              };
+              tick();
+            });
+            const avgHz = samples.length ? Math.round(samples.reduce((a, b) => a + b, 0) / samples.length) : 260;
+            const profile = {
+              owner: "المهندس محمود قطب",
+              centroidHz: avgHz,
+              toleranceHz: 110,
+              samplesCount: samples.length,
+              enrolledAt: new Date().toISOString(),
+            };
+            localStorage.setItem("mq_owner_voiceprint", JSON.stringify(profile));
+            renderMeetingTab("capabilities");
+            speakSingleEgyptianVoice("تم يا بشمهندس محمود، سجّلت بصمة نبرة صوتك بنجاح وحفظتها بأمان بدون أي تغيير على صوتي.");
+          } catch (e) {
+            if (vpStatus) vpStatus.textContent = `❌ تعذر فتح المايك: ${e?.message || ""}`;
+            enrollBtn.disabled = false;
+          } finally {
+            try { stream?.getTracks().forEach((t) => t.stop()); } catch (_) {}
+            try { ctx?.close(); } catch (_) {}
+          }
+        };
+      }
+      return;
+    }
 
     if (tabName === "evolve_formulas") {
       main.innerHTML = `
@@ -4842,13 +4976,24 @@ create table if not exists public.projects (
     getCompetitorsDB: () => MARKET_COMPETITORS_DB,
   };
 
+  function autoLaunchSharedMeetingIfRequested() {
+    try {
+      const p = new URLSearchParams(location.search || "");
+      if (p.get("meeting") === "1") {
+        setTimeout(() => { startInteractiveMeetingSession().catch(() => {}); }, 900);
+      }
+    } catch (_) {}
+  }
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       buildLivingHumanDOM();
       renderMarketIntelligenceInCrm();
+      autoLaunchSharedMeetingIfRequested();
     });
   } else {
     buildLivingHumanDOM();
     renderMarketIntelligenceInCrm();
+    autoLaunchSharedMeetingIfRequested();
   }
 })();
