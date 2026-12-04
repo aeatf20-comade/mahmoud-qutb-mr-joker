@@ -1242,6 +1242,88 @@ create table if not exists public.projects (
     }
   }
 
+  function openLivePageInFrontOfEyes(url) {
+    const cleanUrl = String(url || `${SITE_ORIGIN}/`).trim();
+    const isInternal = cleanUrl.startsWith(SITE_ORIGIN);
+    if (!isInternal) {
+      try { window.open(cleanUrl, "_blank", "noopener,noreferrer"); } catch (_) {}
+    }
+
+    let modal = document.getElementById("jokerLivePageViewer");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "jokerLivePageViewer";
+      modal.style.cssText =
+        "position:fixed;inset:14px;z-index:2147483640;background:#050b16;border:2px solid #22d3ee;border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,0.88);display:flex;flex-direction:column;overflow:hidden;direction:rtl;font-family:'Cairo',sans-serif;";
+      document.body.appendChild(modal);
+    }
+
+    const pageLabel = cleanUrl.includes("/landing")
+      ? "🚀 اللاندينج بيج (Landing Page)"
+      : cleanUrl === `${SITE_ORIGIN}/` || cleanUrl === SITE_ORIGIN
+      ? "🌐 الويب سايت الرسمي (Website)"
+      : `🌐 ${cleanUrl}`;
+
+    modal.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#0c172a;border-bottom:1px solid rgba(34,211,238,0.35);flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:#22d3ee;font-size:0.95rem;">${pageLabel}</strong>
+          <code style="font-size:0.74rem;color:#94a3b8;background:#050b16;padding:3px 8px;border-radius:8px;direction:ltr;">${cleanUrl}</code>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <a href="${cleanUrl}" target="_blank" rel="noopener" style="padding:6px 11px;border-radius:9px;background:rgba(34,211,238,0.18);border:1px solid #22d3ee;color:#67e8f9;font-size:0.78rem;font-weight:800;text-decoration:none;">↗ فتح في نافذة مستقلة</a>
+          <button type="button" id="jokerViewerPriceBtn" style="padding:6px 11px;border-radius:9px;border:none;background:linear-gradient(135deg,#f59e0b,#f97316);color:#04101f;font-family:inherit;font-weight:900;font-size:0.78rem;cursor:pointer;">💰 تعديل الأسعار</button>
+          <button type="button" id="jokerViewerUpgradeBtn" style="padding:6px 11px;border-radius:9px;border:none;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;font-size:0.78rem;cursor:pointer;">🚀 Upgrade / تطوير</button>
+          <button type="button" id="jokerViewerReloadBtn" style="padding:6px 10px;border-radius:9px;border:1px solid rgba(148,163,184,0.4);background:#050b16;color:#e2e8f0;font-family:inherit;font-size:0.78rem;cursor:pointer;">🔄 تحديث</button>
+          <button type="button" id="jokerViewerCloseBtn" style="padding:6px 12px;border-radius:9px;border:1px solid #ef4444;background:rgba(239,68,68,0.18);color:#fca5a5;font-family:inherit;font-weight:900;font-size:0.78rem;cursor:pointer;">✕ إغلاق</button>
+        </div>
+      </div>
+      <div style="flex:1;position:relative;background:#020617;">
+        ${
+          isInternal
+            ? `<iframe id="jokerLivePageFrame" src="${cleanUrl}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
+            : `<div style="height:100%;display:grid;place-items:center;padding:24px;text-align:center;color:#e2e8f0;">
+                <div style="max-width:480px;display:grid;gap:14px;">
+                  <strong style="font-size:1.1rem;color:#22d3ee;">🌐 تم فتح الموقع الخارجي في نافذة جديدة</strong>
+                  <div style="font-size:0.86rem;color:#94a3b8;">المواقع الخارجية زي GitHub وVercel وSupabase بتمنع العرض داخل iframe لأسباب أمنية — اضغط الزر ده لو النافذة ما ظهرتش:</div>
+                  <a href="${cleanUrl}" target="_blank" rel="noopener" style="padding:12px 20px;border-radius:12px;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;text-decoration:none;">🔗 افتح ${cleanUrl} الآن ↗</a>
+                </div>
+              </div>`
+        }
+      </div>
+    `;
+    modal.style.display = "flex";
+
+    document.getElementById("jokerViewerCloseBtn").onclick = () => { modal.style.display = "none"; };
+    const rel = document.getElementById("jokerViewerReloadBtn");
+    if (rel) rel.onclick = () => {
+      const f = document.getElementById("jokerLivePageFrame");
+      if (f) f.src = cleanUrl + (cleanUrl.includes("?") ? "&" : "?") + "t=" + Date.now();
+    };
+    const pBtn = document.getElementById("jokerViewerPriceBtn");
+    if (pBtn) pBtn.onclick = () => {
+      modal.style.display = "none";
+      if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-evolve")) {
+        window.switchTab("evolve");
+        const sel = document.getElementById("jokerEvolveTargetFile");
+        const inp = document.getElementById("jokerEvolvePrompt");
+        if (sel) sel.value = cleanUrl.includes("/landing") ? "landing.html" : "index.html";
+        if (inp) { inp.value = "عدّل الأسعار والباقات في الصفحة كالتالي: "; inp.focus(); }
+      }
+    };
+    const uBtn = document.getElementById("jokerViewerUpgradeBtn");
+    if (uBtn) uBtn.onclick = () => {
+      modal.style.display = "none";
+      if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-evolve")) {
+        window.switchTab("evolve");
+        const sel = document.getElementById("jokerEvolveTargetFile");
+        const inp = document.getElementById("jokerEvolvePrompt");
+        if (sel) sel.value = cleanUrl.includes("/landing") ? "landing.html" : "index.html";
+        if (inp) { inp.value = "اعمل Upgrade وتطوير شامل لتصميم ومحتوى الصفحة: "; inp.focus(); }
+      }
+    };
+  }
+
   async function executeBrainAction(action, fallbackReply) {
     const type = action?.type || "none";
     const target = String(action?.target || "").trim();
@@ -1314,14 +1396,30 @@ create table if not exists public.projects (
         else if (finalUrl.startsWith("/")) finalUrl = `${SITE_ORIGIN}${finalUrl}`;
         else if (!/^https?:\/\//i.test(finalUrl)) finalUrl = `https://${finalUrl}`;
 
-        let opened = null;
-        try { opened = window.open(finalUrl, "_blank", "noopener,noreferrer"); } catch (_) {}
-        if (!opened && finalUrl.startsWith(SITE_ORIGIN)) {
-          // لو المتصفح أو Electron منع النافذة الجديدة لرابط داخلي، افتحه في نفس التابة بسلاسة
-          setTimeout(() => { window.location.href = finalUrl; }, 600);
+        openLivePageInFrontOfEyes(finalUrl);
+        addCommMessage("joker", `🌐 فتحتلك الصفحة قدام عينك: ${finalUrl}`, `<a href="${finalUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;padding:6px 12px;border-radius:8px;background:rgba(34,211,238,0.18);border:1px solid #22d3ee;color:#67e8f9;font-weight:800;text-decoration:none;">🔗 فتح في نافذة مستقلة ↗</a>`);
+        speakAsync(fallbackReply || "فتحتلك الصفحة قدام عينك حالاً يا بشمهندس محمود!");
+        return true;
+      }
+      if (type === "update_pricing" || type === "upgrade_site") {
+        const reqText = String(action?.prompt || target || "").trim();
+        const targetFile = /(لاندينج|لاندنج|هبوط)/i.test(reqText)
+          ? "landing.html"
+          : /(ويب سايت|الموقع الرئيسي|index)/i.test(reqText)
+          ? "index.html"
+          : "crm.html";
+        if (isCrmPage && typeof window.switchTab === "function" && document.getElementById("tab-evolve")) {
+          window.switchTab("evolve");
+          const sel = document.getElementById("jokerEvolveTargetFile");
+          const inp = document.getElementById("jokerEvolvePrompt");
+          if (sel && Array.from(sel.options).some((o) => o.value === targetFile)) sel.value = targetFile;
+          if (inp && reqText) inp.value = reqText;
+        } else {
+          openSelfPatchModal();
+          const inp = document.getElementById("jokerSelfPatchInput");
+          if (inp && reqText) inp.value = reqText;
         }
-        addCommMessage("joker", `🌐 تم فتح الرابط المطلوب: ${finalUrl}`, `<a href="${finalUrl}" target="_blank" rel="noopener" style="display:inline-block;margin-top:4px;padding:6px 12px;border-radius:8px;background:rgba(34,211,238,0.18);border:1px solid #22d3ee;color:#67e8f9;font-weight:800;text-decoration:none;">🔗 افتح الصفحة الآن ↗</a>`);
-        speakAsync(fallbackReply || "فتحتلك الصفحة قدامك حالاً يا بشمهندس محمود!");
+        speakAsync(fallbackReply || "فتحتلك لوحة التعديل والترقية وجاهز أعدّل الأسعار وأعمل الأبجريد فوراً يا هندسة!");
         return true;
       }
       if (type === "inspect_url") {
@@ -1767,13 +1865,35 @@ create table if not exists public.projects (
       }
     }
 
-    // 1) فحص أي رابط أو الدخول على الويب سايت / اللاندينج بيج الخاص بنا وشرحه
+    // 1) فتح اللاندينج بيج أو الويب سايت أو أي رابط قدام عين المهندس محمود فوراً (قبل أي أمر تصميم!)
+    if (/(افتح|وريني|افتحلي|افتح لي|وديني|خش على|ادخل على).*(لاندينج|لاندنج|صفحة الهبوط|landing|الويب سايت|ويب سايت|الموقع|البيج|page|جيت هاب|فيرسل|سوبابيز|واتساب|يوتيوب|جوجل|فيسبوك)/i.test(t) && !/(ابني|ابن|صمم|برمج|انشئ|أنشئ|افحص|فحص)/i.test(t)) {
+      let targetUrl = `${SITE_ORIGIN}/landing`;
+      if (/(الويب سايت|ويب سايت|الموقع الرئيسي|الموقع بتاعي|الموقع بتاعنا|website)/i.test(t)) targetUrl = `${SITE_ORIGIN}/`;
+      else if (/(جيت هاب|جيتهاب|github)/i.test(t)) targetUrl = "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker";
+      else if (/(فيرسل|فيرسيل|vercel)/i.test(t)) targetUrl = "https://vercel.com/mqutb307-5889/mahmoud-qutb-systems";
+      else if (/(سوبابيز|سوبا بيز|سوبر بيز|supabase)/i.test(t)) targetUrl = "https://supabase.com/dashboard/project/cdtmqkaxjoslteoodoou";
+      else if (/(واتساب|whatsapp)/i.test(t)) targetUrl = "https://web.whatsapp.com";
+      else if (/(يوتيوب|youtube)/i.test(t)) targetUrl = "https://www.youtube.com";
+      else if (/(جوجل|google)/i.test(t)) targetUrl = "https://www.google.com";
+      else if (/(فيسبوك|الفيس|facebook)/i.test(t)) targetUrl = "https://www.facebook.com";
+      openLivePageInFrontOfEyes(targetUrl);
+      await speakSingleEgyptianVoice("فتحتها لك قدام عينك حالاً يا بشمهندس محمود، تقدر تشوفها أو تعدّل أسعارها أو تعملها أبجريد من فوق!");
+      return;
+    }
+
+    // 1.1) فحص أي رابط أو الدخول على الويب سايت / اللاندينج بيج الخاص بنا وشرحه
     const urlMatch = t.match(/(https?:\/\/[^\s]+|[a-zA-Z0-9-]+\.(?:com|net|org|io|sa|eg|app|co)[^\s]*)/i);
-    if (urlMatch && (/(خش|ادخل|افحص|حلل|لاندينج|موقع|ويب سايت|شوف)/i.test(t) || t.startsWith("http"))) {
+    if (urlMatch && (/(افحص|حلل)/i.test(t))) {
       await inspectExternalLandingPage(urlMatch[1]);
       return;
     }
-    if (/(خش|ادخل|افحص|شوف|اشرح).*(الويب سايت|الموقع|اللاندينج|صفحة الهبوط|الدنيا)/i.test(t)) {
+    if (urlMatch && /(افتح|وريني|وديني|خش|ادخل)/i.test(t)) {
+      const fullU = /^https?:\/\//i.test(urlMatch[1]) ? urlMatch[1] : `https://${urlMatch[1]}`;
+      openLivePageInFrontOfEyes(fullU);
+      await speakSingleEgyptianVoice("فتحتلك الرابط قدام عينك حالاً يا هندسة!");
+      return;
+    }
+    if (/(افحص|حلل).*(الويب سايت|الموقع|اللاندينج|صفحة الهبوط)/i.test(t)) {
       const targetUrl = /(لاندينج|هبوط)/i.test(t) ? `${SITE_ORIGIN}/landing.html` : `${SITE_ORIGIN}/`;
       await inspectExternalLandingPage(targetUrl);
       return;
@@ -1821,8 +1941,8 @@ create table if not exists public.projects (
       return;
     }
 
-    // 4) أمر بناء موقع، تطبيق موبايل، لاندينج بيج أو نظام CRM عبر محرك joker-engineer (صلاحية تنفيذ فوري)
-    if (/(صمم|ابن|ابني|اعمل|انشئ|جهز|طور|برمج|نفذ|عايز|محتاج).*(لاندينج|صفحة هبوط|نظام|سيستم|crm|تطبيق|ابلكيشن|موقع|ويب سايت|مشروع|منصة|داشبورد|متجر|دائرة|إلكترونيات|iot)/i.test(t)) {
+    // 4) أمر بناء موقع، تطبيق موبايل، لاندينج بيج أو نظام CRM عبر محرك joker-engineer (فقط عند طلب البناء/التصميم وليس الفتح!)
+    if (/(صمم|ابن|ابني|اعمل|انشئ|أنشئ|جهز|برمج|نفذ).*(لاندينج|صفحة هبوط|نظام|سيستم|crm|تطبيق|ابلكيشن|موقع|ويب سايت|مشروع|منصة|داشبورد|متجر|دائرة|إلكترونيات|iot)/i.test(t) && !/(افتح|وريني|افتحلي|افتح لي)/i.test(t)) {
       await speakSingleEgyptianVoice("تمام يا هندسة، بنفذ دلوقتي وهبني لك المشروع كامل بالملفات والمعاينة الحية حالاً!");
       await runLiveEngineerBuild(t);
       return;
