@@ -1449,7 +1449,7 @@ create table if not exists public.projects (
         overlay.classList.add("open");
         const extLink = document.getElementById("jokerMeetExternalLink");
         if (extLink && (!extLink.getAttribute("href") || extLink.getAttribute("href") === "#")) {
-          extLink.href = `https://meet.jit.si/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+          extLink.href = `https://meet.ffmuc.net/MahmoudQutb-MrJoker-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
         }
         const targetTab = ["errors", "formulas", "projects", "design", "evolve_formulas", "capabilities"].includes(target) ? target : "formulas";
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === targetTab));
@@ -3010,6 +3010,17 @@ create table if not exists public.projects (
   }
 
   async function presentMeetingReportAloud() {
+    const urlParams = new URLSearchParams(location.search || "");
+    const guestRole = urlParams.get("role") || "";
+    if (!isCrmPage && (guestRole === "student" || guestRole === "client")) {
+      const guestGreeting =
+        guestRole === "student"
+          ? "أهلاً بيك في جلسة التدريب الصوتي المباشر مع مستر جوكر! اضغط على زر المايك اللي قدامك واسألني في أي كود أو مشروع أو معادلة وهشرحلك الحل الصح والغلط خطوة بخطوة."
+          : "أهلاً بحضرتك يا فندم في قاعة الاجتماع الصوتي لمنظومة المهندس محمود قطب! اضغط على زر المايك واحكيلي تفاصيل مشروعك وهعرضلك التصميم والتكلفة قدامك فوراً.";
+      await speakSingleEgyptianVoice(guestGreeting);
+      return;
+    }
+
     const d = lastMeetingReportData;
     if (!d) await loadMeetingDashboardData();
     const cur = lastMeetingReportData;
@@ -3049,14 +3060,21 @@ create table if not exists public.projects (
   }
 
   async function startInteractiveMeetingSession(externalUrl = "") {
-    const roomCode = "MahmoudQutb-MrJoker-" + Math.random().toString(36).slice(2, 7).toUpperCase();
-    const meetUrl = externalUrl && /^https?:\/\//i.test(externalUrl) ? externalUrl : `https://meet.jit.si/${roomCode}`;
-    try { navigator.clipboard?.writeText(meetUrl); } catch (_) { }
+    const urlParams = new URLSearchParams(location.search || "");
+    const guestRole = urlParams.get("role") || "";
+    const roomParam = urlParams.get("room") || "";
+    const roomCode = roomParam || ("MahmoudQutb-MrJoker-" + Math.random().toString(36).slice(2, 7).toUpperCase());
+    // استخدام خادم Jitsi مجاني مفتوح بدون تسجيل دخول (meet.ffmuc.net) بدلاً من meet.jit.si الذي يطلب تسجيل مضيف
+    const isExternalZoom = externalUrl && /zoom\.us|meet\.google\.com|teams\.microsoft/i.test(externalUrl);
+    const meetUrl = externalUrl && /^https?:\/\//i.test(externalUrl) ? externalUrl : `https://meet.ffmuc.net/${roomCode}`;
+    const directGuestUrl = `${SITE_ORIGIN}/landing?joker=1&meeting=1&role=${guestRole || "client"}&room=${encodeURIComponent(roomCode)}`;
+    try { navigator.clipboard?.writeText(isExternalZoom ? meetUrl : directGuestUrl); } catch (_) { }
     const statusBox = document.getElementById("jokerEngSummaryBox") || document.getElementById("jokerLandingAuditOutput");
     if (statusBox) {
-      statusBox.innerHTML = `<div style="padding:14px;border-radius:14px;background:rgba(34,211,238,0.14);border:1.5px solid #22d3ee;color:#f8fafc;">
-        <strong>🎥 غرفة اجتماع مباشرة جاهزة (Zoom / Live Meet):</strong><br/>
-        <a href="${meetUrl}" target="_blank" style="color:#22d3ee;font-weight:900;text-decoration:underline;">${meetUrl} ↗</a>
+      statusBox.innerHTML = `<div style="padding:14px;border-radius:14px;background:rgba(34,211,238,0.14);border:1.5px solid #22d3ee;color:#f8fafc;display:grid;gap:6px;">
+        <strong>🎥 غرفة اجتماع مباشرة جاهزة (بدون تسجيل دخول — شغالة فوراً للعملاء والطلاب):</strong>
+        <a href="${directGuestUrl}" target="_blank" style="color:#4ade80;font-weight:900;text-decoration:underline;">🎙️ رابط دخول الضيف المباشر مع مستر جوكر: ${directGuestUrl} ↗</a>
+        <a href="${meetUrl}" target="_blank" style="color:#22d3ee;font-weight:800;text-decoration:underline;">📹 غرفة الفيديو والصوت المفتوحة (بدون تسجيل): ${meetUrl} ↗</a>
       </div>`;
     }
 
@@ -3064,18 +3082,63 @@ create table if not exists public.projects (
     const overlay = ensureMeetingOverlayDOM();
     overlay.classList.add("open");
     const extLink = document.getElementById("jokerMeetExternalLink");
-    if (extLink) extLink.href = meetUrl;
+    if (extLink) {
+      extLink.href = meetUrl;
+      extLink.textContent = isExternalZoom ? "🔗 فتح رابط Zoom / Meet ↗" : "📹 فتح غرفة الفيديو (بدون تسجيل) ↗";
+    }
 
-    // افتح الرابط الخارجي تلقائياً فقط لو المهندس لصق لينك Zoom/Meet خارجي، وإلا القاعة التفاعلية مفتوحة فوراً بدون إزعاج popup blocker
-    if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
+    // لو المستخدم لصق رابط Zoom: وضّح له فوراً كيفية مشاركة مستر جوكر داخل Zoom + افتح الرابط
+    if (isExternalZoom) {
+      window.open(meetUrl, "_blank", "noopener");
+      addCommMessage(
+        "joker",
+        "💡 تنبيه مهم عن Zoom: زووم ما بيسمحش لأي ذكاء اصطناعي يدخل كعضو مستقل غير بـ Zoom Bot SDK مدفوع.\n✅ الحل المجاني الفوري: (1) افتح Zoom واعمل Share Screen + Share Computer Audio لشاشة مستر جوكر فيسمعك الكل ويتفاعل معاكم لايف، أو (2) ابعت للعميل/الطالب رابط غرفة الاجتماع المباشر بتاعنا (شغال فوراً بدون تسجيل دخول ولا حظر!).",
+        `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+          <a href="${meetUrl}" target="_blank" rel="noopener" style="padding:6px 12px;border-radius:8px;background:rgba(34,211,238,0.2);border:1px solid #22d3ee;color:#67e8f9;font-weight:800;text-decoration:none;">🔗 افتح Zoom الآن ↗</a>
+          <a href="${directGuestUrl}" target="_blank" rel="noopener" style="padding:6px 12px;border-radius:8px;background:rgba(34,197,94,0.2);border:1px solid #22c55e;color:#86efac;font-weight:800;text-decoration:none;">🎙️ رابط الاجتماع المباشر بدون Zoom ↗</a>
+        </div>`
+      );
+      speakSingleEgyptianVoice("فتحتلك رابط زووم يا بشمهندس محمود! عشان أتكلم مع الضيف جوه زووم اعمل Share Screen مع Share Sound لشاشتي، أو ابعتله رابط غرفة الاجتماع المباشر بتاعنا هيدخل فوراً بدون أي تسجيل!");
+    } else if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
       window.open(meetUrl, "_blank", "noopener");
     }
+
+    // للضيف (طالب/عميل): أضف زر واضح لبدء المايك والصوت بضغطة واحدة لأن المتصفح يشترط ضغطة مستخدم لتشغيل الصوت
+    if (!isCrmPage && (guestRole === "student" || guestRole === "client")) {
+      const mainPane = document.getElementById("jokerMeetMainPane");
+      if (mainPane && !document.getElementById("jokerGuestJoinBanner")) {
+        const banner = document.createElement("div");
+        banner.id = "jokerGuestJoinBanner";
+        banner.style.cssText = "padding:14px;border-radius:14px;background:linear-gradient(135deg,rgba(34,197,94,0.2),rgba(6,182,212,0.18));border:1.5px solid #22c55e;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;";
+        banner.innerHTML = `
+          <div>
+            <strong style="color:#86efac;font-size:0.95rem;">🎙️ ${guestRole === "student" ? "مرحباً بك في جلسة التدريب الصوتي مع مستر جوكر" : "مرحباً بحضرتك في الاجتماع المباشر — Mahmoud Qutb Systems"}</strong>
+            <div style="font-size:0.78rem;color:#cbd5e1;">اضغط «ابدأ التحدث بالصوت الآن» لتفعيل المايك والتحدث مع مستر جوكر مباشرة، أو ادخل غرفة الفيديو المفتوحة.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="jokerGuestStartVoiceBtn" style="padding:9px 16px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;font-size:0.84rem;">🎙️ ابدأ التحدث بالصوت الآن</button>
+            <a href="${meetUrl}" target="_blank" rel="noopener" style="padding:9px 14px;border-radius:10px;border:1px solid #22d3ee;background:rgba(34,211,238,0.16);color:#67e8f9;font-weight:800;font-size:0.82rem;text-decoration:none;">📹 دخول غرفة الفيديو ↗</a>
+          </div>
+        `;
+        mainPane.prepend(banner);
+        const gvBtn = document.getElementById("jokerGuestStartVoiceBtn");
+        if (gvBtn) {
+          gvBtn.onclick = () => {
+            window.MrJokerLiveEngine?.startListening?.();
+            presentMeetingReportAloud();
+          };
+        }
+      }
+    }
+
     isLiveConversation = true;
     isVoiceMuted = false;
     updateCharacterVisualState();
 
     await loadMeetingDashboardData();
-    await presentMeetingReportAloud();
+    if (!isExternalZoom) {
+      await presentMeetingReportAloud();
+    }
   }
 
   // ==========================================================================
