@@ -51,11 +51,16 @@
     }
   }
 
-  // يظهر مستر جوكر تلقائياً على الـ CRM وعلى الويب سايت بالكامل (ولا يختفي إلا إذا أخفاه المهندس محمود صراحةً)
+  // يظهر مستر جوكر تلقائياً على الـ CRM وعلى الويب سايت بالكامل (ولا يعمل داخل iframe لمنع تضارب الأصوات)
   function isAllowedOnCurrentPage(forceMount = false) {
-    if (forceMount || isCrmPage) return true;
     const params = new URLSearchParams(location.search || "");
     if (params.get("joker") === "0") return false;
+    try {
+      if (window.self !== window.top && params.get("allowIframe") !== "1") return false;
+    } catch (_) {
+      return false;
+    }
+    if (forceMount || isCrmPage) return true;
     if (params.get("joker") === "1") return true;
     try {
       return localStorage.getItem(CLIENT_ENABLED_KEY) !== "false";
@@ -303,6 +308,71 @@
   let freqData = null;
   let isJokerSpeaking = false;
   let isVoiceMuted = false;
+
+  // ==========================================================================
+  // منع تضارب الأصوات بين التابات والنوافذ المفتوحة (Single Active Tab Lock)
+  // ==========================================================================
+  const JOKER_TAB_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let jokerTabChannel = null;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      jokerTabChannel = new BroadcastChannel("mq_joker_single_active_tab");
+      jokerTabChannel.onmessage = (ev) => {
+        if (ev?.data?.type === "claim_active" && ev.data.tabId !== JOKER_TAB_ID) {
+          isVoiceMuted = true;
+          try { if (activeAudioElement) { activeAudioElement.pause(); activeAudioElement.currentTime = 0; } } catch (_) {}
+          try { if (typeof stopVoiceListening === "function") stopVoiceListening(); } catch (_) {}
+        }
+      };
+      const claimActiveTab = () => {
+        try { jokerTabChannel.postMessage({ type: "claim_active", tabId: JOKER_TAB_ID }); } catch (_) {}
+      };
+      window.addEventListener("focus", claimActiveTab);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) claimActiveTab(); });
+      setTimeout(claimActiveTab, 600);
+    }
+  } catch (_) {}
+
+  // ==========================================================================
+  // نظام التنبيه الذاتي للأعطال (يخبرك بالعطل وخطوات الإصلاح 1-2-3 تلقائياً)
+  // ==========================================================================
+  function showJokerSelfDiagnosticAlert(source, rawError) {
+    const msg = String(rawError || "خطأ غير متوقع").slice(0, 220);
+    let box = document.getElementById("jokerSelfDiagAlert");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "jokerSelfDiagAlert";
+      box.style.cssText =
+        "position:fixed;top:14px;left:14px;z-index:2147483645;max-width:390px;background:#0c172a;border:1.5px solid #f59e0b;border-radius:14px;padding:12px 14px;color:#fef3c7;font-family:'Cairo',sans-serif;direction:rtl;box-shadow:0 16px 40px rgba(0,0,0,0.75);font-size:0.8rem;display:grid;gap:6px;";
+      document.body.appendChild(box);
+    }
+    const steps = [
+      `1) العطل المرصود (${source}): ${msg}`,
+      "2) اضغط Ctrl+R لتحديث الكاش أو افحص اتصال الإنترنت وملف API المرتبط.",
+      "3) انسخ التقرير ده وابعته للمطور أو في تابة التطوير الذاتي لإصلاحه فوراً.",
+    ];
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <strong style="color:#fbbf24;">🩺 تنبيه عطل ذاتي من مستر جوكر</strong>
+        <button type="button" onclick="this.closest('#jokerSelfDiagAlert').remove()" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:900;">✕</button>
+      </div>
+      <div style="color:#e2e8f0;line-height:1.6;">${steps.map((s) => s.replace(/</g, "&lt;")).join("<br/>")}</div>
+      <button type="button" id="jokerCopyDiagBtn" style="padding:6px 10px;border-radius:8px;border:none;background:#f59e0b;color:#04101f;font-family:inherit;font-weight:900;cursor:pointer;font-size:0.76rem;">📋 نسخ تقرير العطل (1-2-3)</button>
+    `;
+    const cp = document.getElementById("jokerCopyDiagBtn");
+    if (cp) cp.onclick = () => { try { navigator.clipboard.writeText(steps.join("\n")); cp.textContent = "✅ تم النسخ!"; } catch (_) {} };
+  }
+  window.addEventListener("error", (e) => {
+    if (e?.message && !/ResizeObserver|Script error/i.test(e.message)) {
+      showJokerSelfDiagnosticAlert("Runtime", e.message);
+    }
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = String(e?.reason?.message || e?.reason || "");
+    if (r && !/AbortError|play\(\) failed|NotAllowedError/i.test(r)) {
+      showJokerSelfDiagnosticAlert("Async/API", r);
+    }
+  });
   let isMicListening = false;
   let isProcessingTurn = false;
   let voiceState = "IDLE"; // IDLE | LISTENING | THINKING | SPEAKING
@@ -1245,6 +1315,10 @@ create table if not exists public.projects (
   function openLivePageInFrontOfEyes(url) {
     const cleanUrl = String(url || `${SITE_ORIGIN}/`).trim();
     const isInternal = cleanUrl.startsWith(SITE_ORIGIN);
+    // منع تشغيل نسخة ثانية من صوت مستر جوكر داخل الـ iframe حتى لا تتضارب الأصوات أبداً
+    const iframeUrl = isInternal
+      ? cleanUrl + (cleanUrl.includes("?") ? "&" : "?") + "joker=0"
+      : cleanUrl;
     if (!isInternal) {
       try { window.open(cleanUrl, "_blank", "noopener,noreferrer"); } catch (_) {}
     }
@@ -1281,7 +1355,7 @@ create table if not exists public.projects (
       <div style="flex:1;position:relative;background:#020617;">
         ${
           isInternal
-            ? `<iframe id="jokerLivePageFrame" src="${cleanUrl}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
+            ? `<iframe id="jokerLivePageFrame" src="${iframeUrl}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>`
             : `<div style="height:100%;display:grid;place-items:center;padding:24px;text-align:center;color:#e2e8f0;">
                 <div style="max-width:480px;display:grid;gap:14px;">
                   <strong style="font-size:1.1rem;color:#22d3ee;">🌐 تم فتح الموقع الخارجي في نافذة جديدة</strong>
@@ -1298,7 +1372,7 @@ create table if not exists public.projects (
     const rel = document.getElementById("jokerViewerReloadBtn");
     if (rel) rel.onclick = () => {
       const f = document.getElementById("jokerLivePageFrame");
-      if (f) f.src = cleanUrl + (cleanUrl.includes("?") ? "&" : "?") + "t=" + Date.now();
+      if (f) f.src = iframeUrl + "&t=" + Date.now();
     };
     const pBtn = document.getElementById("jokerViewerPriceBtn");
     if (pBtn) pBtn.onclick = () => {
