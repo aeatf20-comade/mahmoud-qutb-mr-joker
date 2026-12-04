@@ -2732,8 +2732,9 @@ create table if not exists public.projects (
 
     if (tabName === "capabilities") {
       const originBase = (location.origin && location.origin.startsWith("http")) ? location.origin : "https://mahmoud-qutb-systems.vercel.app";
-      const studentUrl = `${originBase}/landing?joker=1&meeting=1&role=student`;
-      const clientUrl = `${originBase}/landing?joker=1&meeting=1&role=client`;
+      const sharedRoom = "MahmoudQutb-" + Math.random().toString(36).slice(2, 7).toUpperCase();
+      const studentUrl = `${originBase}/meeting?joker=1&role=student&room=${sharedRoom}`;
+      const clientUrl = `${originBase}/meeting?joker=1&role=client&room=${sharedRoom}`;
       let vp = null;
       try { vp = JSON.parse(localStorage.getItem("mq_owner_voiceprint") || "null"); } catch (_) {}
 
@@ -3067,7 +3068,7 @@ create table if not exists public.projects (
     // استخدام خادم Jitsi مجاني مفتوح بدون تسجيل دخول (meet.ffmuc.net) بدلاً من meet.jit.si الذي يطلب تسجيل مضيف
     const isExternalZoom = externalUrl && /zoom\.us|meet\.google\.com|teams\.microsoft/i.test(externalUrl);
     const meetUrl = externalUrl && /^https?:\/\//i.test(externalUrl) ? externalUrl : `https://meet.ffmuc.net/${roomCode}`;
-    const directGuestUrl = `${SITE_ORIGIN}/landing?joker=1&meeting=1&role=${guestRole || "client"}&room=${encodeURIComponent(roomCode)}`;
+    const directGuestUrl = `${SITE_ORIGIN}/meeting?joker=1&role=${guestRole || "client"}&room=${encodeURIComponent(roomCode)}`;
     try { navigator.clipboard?.writeText(isExternalZoom ? meetUrl : directGuestUrl); } catch (_) { }
     const statusBox = document.getElementById("jokerEngSummaryBox") || document.getElementById("jokerLandingAuditOutput");
     if (statusBox) {

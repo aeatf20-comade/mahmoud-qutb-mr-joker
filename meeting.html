@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>غرفة الاجتماع المباشر — Mahmoud Qutb & Mr. Joker AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#050b16; --card:#0c172a; --cyan:#22d3ee; --purple:#a855f7; --green:#22c55e; --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Cairo',sans-serif; }
+    body { background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+    header {
+      display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+      padding:10px 16px; background:var(--card); border-bottom:1px solid rgba(34,211,238,0.32);
+    }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .badge { padding:4px 10px; border-radius:999px; background:rgba(34,197,94,0.18); color:#86efac; font-size:0.76rem; font-weight:800; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .btn {
+      padding:7px 13px; border-radius:10px; border:1px solid rgba(34,211,238,0.4);
+      background:rgba(34,211,238,0.14); color:#e2e8f0; font-weight:800; font-size:0.8rem;
+      cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:6px;
+    }
+    .btn-primary { border:none; background:linear-gradient(135deg,var(--cyan),var(--purple)); color:#04101f; font-weight:900; }
+    .btn-green { border:none; background:linear-gradient(135deg,#22c55e,#14b8a6); color:#04101f; font-weight:900; }
+    main { flex:1; display:grid; grid-template-columns:1fr 340px; min-height:0; }
+    .video-pane { position:relative; background:#020617; display:flex; flex-direction:column; min-height:0; }
+    iframe#jitsiRoomFrame { flex:1; width:100%; height:100%; border:none; background:#020617; }
+    .side-pane {
+      background:#081224; border-right:1px solid rgba(34,211,238,0.25); padding:14px;
+      display:flex; flex-direction:column; gap:12px; overflow-y:auto; padding-bottom:220px;
+    }
+    .card {
+      background:rgba(12,23,42,0.92); border:1px solid rgba(34,211,238,0.28); border-radius:14px;
+      padding:12px; display:grid; gap:8px;
+    }
+    .card strong { color:var(--cyan); font-size:0.88rem; }
+    .card p { color:var(--muted); font-size:0.79rem; line-height:1.6; }
+    input.room-inp {
+      width:100%; padding:8px 10px; border-radius:9px; border:1px solid rgba(34,211,238,0.35);
+      background:#050b16; color:#fff; font-size:0.82rem; direction:ltr;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns:1fr; grid-template-rows:1fr 240px; }
+      .side-pane { border-right:none; border-top:1px solid rgba(34,211,238,0.25); padding-bottom:140px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong style="color:#22d3ee;font-size:1rem;">🎥 غرفة الاجتماع المباشر — Mahmoud Qutb & Mr. Joker AI</strong>
+      <span class="badge" id="roomRoleBadge">● غرفة مفتوحة بدون تسجيل دخول</span>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-green" id="copyInviteBtn">📋 نسخ رابط الدعوة للعميل / الطالب</button>
+      <a class="btn" id="waShareBtn" href="#" target="_blank" rel="noopener">💬 إرسال واتساب</a>
+      <button type="button" class="btn btn-primary" id="startJokerVoiceBtn">🎙️ تحدث مع مستر جوكر</button>
+      <a class="btn" href="/crm">⬅️ العودة للـ CRM</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="video-pane">
+      <iframe
+        id="jitsiRoomFrame"
+        allow="camera; microphone; display-capture; autoplay; clipboard-write; fullscreen"
+        allowfullscreen
+      ></iframe>
+    </section>
+
+    <aside class="side-pane">
+      <div class="card">
+        <strong>🔗 رابط هذه الغرفة (شاركه مع أي عميل أو طالب)</strong>
+        <input id="roomShareInput" class="room-inp" readonly />
+        <p id="copyToast" style="color:#86efac;display:none;font-weight:800;">✅ تم نسخ الرابط — ابعته للعميل أو الطالب وهيدخل معاك فوراً!</p>
+      </div>
+
+      <div class="card">
+        <strong>🎙️ مستر جوكر جاهز معاك في نفس الغرفة</strong>
+        <p>اضغط على زر «تحدث مع مستر جوكر» فوق (أو أيقونة مستر جوكر أسفل الشاشة) عشان يسأل، يحسب معادلات، يصمم مشروع لايف، أو يشرح للطالب الخطأ والحل.</p>
+        <button type="button" class="btn btn-primary" onclick="window.MrJokerLiveEngine?.openChat?.()">💬 افتح شات وأوامر مستر جوكر</button>
+      </div>
+
+      <div class="card">
+        <strong>🤖 عندك لينك Zoom أو Google Meet خارجي؟</strong>
+        <p>لو العميل بعتلك لينك Zoom أو Google Meet وعايز مستر جوكر يدخل جوه قائمة الحضور كعضو مستقل (<code>Mr. Joker AI</code>)، شغّل <b>بوت الدخول التلقائي المحلي</b> على جهازك من ملف <code>meeting-bot/joker-meeting-bot.mjs</code>.</p>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(location.search || "");
+      let room = (params.get("room") || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!room) {
+        room = "MahmoudQutb-" + Math.random().toString(36).slice(2, 7).toUpperCase();
+        const u = new URL(location.href);
+        u.searchParams.set("room", room);
+        u.searchParams.set("joker", "1");
+        history.replaceState({}, "", u.toString());
+      }
+      const role = params.get("role") || "client";
+      const badge = document.getElementById("roomRoleBadge");
+      if (badge) {
+        badge.textContent = role === "student" ? "🎓 جلسة طالب مباشرة (بدون تسجيل)" : "🤝 اجتماع عميل مباشر (بدون تسجيل)";
+      }
+
+      const shareUrl = location.href;
+      const shareInp = document.getElementById("roomShareInput");
+      if (shareInp) shareInp.value = shareUrl;
+
+      const waBtn = document.getElementById("waShareBtn");
+      if (waBtn) {
+        waBtn.href = "https://wa.me/?text=" + encodeURIComponent("أهلاً بحضرتك! ده رابط غرفة الاجتماع المباشر مع المهندس محمود قطب ومستر جوكر (يدخل فوراً بدون تسجيل):\n" + shareUrl);
+      }
+
+      // خادم Jitsi مفتوح بدون تسجيل دخول
+      const jitsiUrl = "https://meet.ffmuc.net/" + encodeURIComponent(room) + "#config.prejoinPageEnabled=false&config.startWithAudioMuted=false";
+      document.getElementById("jitsiRoomFrame").src = jitsiUrl;
+
+      document.getElementById("copyInviteBtn").onclick = async () => {
+        try { await navigator.clipboard.writeText(shareUrl); } catch (_) {}
+        const toast = document.getElementById("copyToast");
+        if (toast) {
+          toast.style.display = "block";
+          setTimeout(() => { toast.style.display = "none"; }, 3500);
+        }
+      };
+
+      document.getElementById("startJokerVoiceBtn").onclick = () => {
+        if (window.MrJokerLiveEngine?.startListening) {
+          window.MrJokerLiveEngine.startListening();
+        } else if (window.MrJokerLiveEngine?.enableLiveMode) {
+          window.MrJokerLiveEngine.enableLiveMode();
+        }
+      };
+    })();
+  </script>
+  <script src="mr-joker-live.js?v=20261204_v27_meeting_room"></script>
+</body>
+</html>
