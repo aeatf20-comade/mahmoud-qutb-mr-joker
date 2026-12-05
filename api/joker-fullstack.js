@@ -435,14 +435,42 @@ export default async function handler(req, res) {
     }
 
     if (action === "verify_and_deploy") {
+      const deployHook = String(body.deployHookUrl || process.env.VERCEL_DEPLOY_HOOK_URL || "").trim();
       if (!writable) {
+        if (deployHook && /^https:\/\/api\.vercel\.com\/v1\/integrations\/deploy\//i.test(deployHook)) {
+          const hr = await fetch(deployHook, { method: "POST" });
+          const hj = await hr.json().catch(() => ({}));
+          return res.status(hr.ok ? 200 : 500).json({
+            ok: hr.ok,
+            mode: "vercel_deploy_hook",
+            steps: [
+              {
+                step: "vercel_deploy_hook",
+                status: hr.ok ? "done" : "failed",
+                detail: hr.ok
+                  ? `تم إطلاق النشر التلقائي على Vercel بنجاح! Job ID: ${hj?.job?.id || "PENDING"}`
+                  : `فشل إطلاق Deploy Hook (HTTP ${hr.status})`,
+              },
+            ],
+            job: hj?.job || null,
+          });
+        }
         return res.status(200).json({
           ok: true,
           mode: "cloud_readonly_notice",
-          steps: [{ step: "env_check", status: "done", detail: "التشغيل الحالي على Vercel (للقراءة فقط). شغّل dev-server.mjs محلياً لتنفيذ npm run build و git push و vercel --prod تلقائياً." }],
+          steps: [{ step: "env_check", status: "done", detail: "أضف متغير VERCEL_DEPLOY_HOOK_URL في إعدادات Vercel (أو شغّل dev-server.mjs محلياً) للنشر التلقائي بضغطة زر." }],
         });
       }
-      const result = runVerifyAndDeploy(root, body.commitMessage, proj?.default_branch || "main", body.runVercel !== false);
+      const result = runVerifyAndDeploy(root, body.commitMessage, proj?.default_branch || "main", body.runVercel !== false && !deployHook);
+      if (result.ok && deployHook && /^https:\/\/api\.vercel\.com\/v1\/integrations\/deploy\//i.test(deployHook)) {
+        const hr = await fetch(deployHook, { method: "POST" });
+        const hj = await hr.json().catch(() => ({}));
+        result.steps.push({
+          step: "vercel_deploy_hook",
+          status: hr.ok ? "done" : "failed",
+          detail: hr.ok ? `تم إطلاق Deploy Hook بنجاح! Job: ${hj?.job?.id || "PENDING"}` : `فشل Hook (${hr.status})`,
+        });
+      }
       return res.status(result.ok ? 200 : 500).json(result);
     }
 
