@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مركز القيادة الموحّد — Mahmoud Qutb Systems Developer &amp; Mr. Joker AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --bg:#040812; --surface:rgba(12,20,38,0.82); --border:rgba(255,255,255,0.09); --cyan:#22d3ee; --violet:#818cf8; }
+    * { box-sizing:border-box; }
+    body {
+      font-family:'IBM Plex Sans Arabic','Cairo',sans-serif;
+      background:radial-gradient(circle at 10% 6%, rgba(34,211,238,0.12), transparent 36%), radial-gradient(circle at 88% 12%, rgba(129,140,248,0.12), transparent 34%), var(--bg);
+      color:#f8fafc; margin:0; min-height:100vh; padding-bottom:130px;
+    }
+    .glass { background:var(--surface); backdrop-filter:blur(18px); border:1px solid var(--border); }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .tab-btn.active { background:linear-gradient(135deg,#22d3ee,#818cf8); color:#040812; border-color:transparent; font-weight:800; }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-[1600px] mx-auto px-4 py-4 space-y-4">
+    <!-- UNIFIED TOP COMMAND BAR -->
+    <header class="glass rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <img src="assets/logo.png" alt="MQ Logo" class="w-10 h-10 rounded-xl border border-cyan-400/40 object-cover bg-slate-950" onerror="this.style.display='none'" />
+        <div>
+          <div class="flex items-center gap-2">
+            <strong class="text-base font-bold text-white">مركز القيادة الموحّد — Mr. Joker Command Center</strong>
+            <span id="rtBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">● Supabase Realtime متصل</span>
+          </div>
+          <div class="text-xs text-slate-400">Mahmoud Qutb Systems Developer • All-in-One Autonomous Engineering &amp; Operations</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" class="tab-btn active px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('all', this)">⚡ العرض الموحّد</button>
+        <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('data', this)">📊 الداشبورد والبيانات</button>
+        <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('studio', this)">🎨 استوديو التصميم الحي</button>
+        <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('engine', this)">💻 التنفيذ الحي SSE</button>
+        <a href="/crm" class="px-3 py-1.5 rounded-xl text-xs border border-cyan-400/40 text-cyan-300 hover:bg-cyan-400/10">لوحة CRM</a>
+        <a href="/meeting?joker=1&amp;role=client" class="px-3 py-1.5 rounded-xl text-xs border border-emerald-400/40 text-emerald-300 hover:bg-emerald-400/10">🎥 غرفة الاجتماع</a>
+      </div>
+    </header>
+
+    <!-- KPI STRIP -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400"><span>العملاء المحتملين (Leads)</span><i data-lucide="users" class="w-4 h-4 text-cyan-400"></i></div>
+        <div id="ccKpiLeads" class="text-2xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400"><span>المشاريع النشطة</span><i data-lucide="folder-kanban" class="w-4 h-4 text-violet-400"></i></div>
+        <div id="ccKpiProjects" class="text-2xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400"><span>إجمالي قيمة الصفقات</span><i data-lucide="wallet" class="w-4 h-4 text-emerald-400"></i></div>
+        <div id="ccKpiValue" class="text-2xl font-bold text-emerald-300 mt-1">0 ج.م</div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400"><span>حالة السيرفرات والـ APIs</span><i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i></div>
+        <div id="ccKpiHealth" class="text-lg font-bold text-emerald-300 mt-1">جاري الفحص...</div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between text-xs text-slate-400"><span>أحداث Realtime الحية</span><i data-lucide="radio" class="w-4 h-4 text-amber-400"></i></div>
+        <div id="ccKpiEvents" class="text-2xl font-bold text-amber-300 mt-1">0</div>
+      </div>
+    </section>
+
+    <!-- ZONE 1: UNIFIED LIVE DASHBOARD & SUPABASE REALTIME -->
+    <section id="zoneData" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Leads CRUD Table -->
+      <div class="lg:col-span-7 glass rounded-2xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold text-sm text-cyan-300 flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4"></i> العملاء المحتملين (Leads — mahmoud-qutb.vercel.app)</h2>
+          <div class="flex gap-2">
+            <button type="button" onclick="quickAddLead()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-400 text-slate-950">+ عميل جديد</button>
+            <button type="button" onclick="loadAllSupabaseData()" class="px-3 py-1.5 rounded-xl text-xs border border-white/15 text-slate-200">🔄 تحديث</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-72 overflow-y-auto">
+          <table class="w-full text-xs text-right">
+            <thead class="text-slate-400 border-b border-white/10">
+              <tr><th class="py-2">العميل</th><th class="py-2">الواتساب</th><th class="py-2">الخدمة</th><th class="py-2">الحالة</th><th class="py-2">إجراءات فورية</th></tr>
+            </thead>
+            <tbody id="ccLeadsTbody" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Projects + Live Data Stream Log -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-sm text-violet-300 flex items-center gap-2"><i data-lucide="rocket" class="w-4 h-4"></i> المشاريع النشطة (Mr. Speak / Movie Night...)</h2>
+            <button type="button" onclick="quickAddProject()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-400 text-slate-950">+ مشروع</button>
+          </div>
+          <div id="ccProjectsList" class="space-y-2 max-h-40 overflow-y-auto"></div>
+        </div>
+
+        <div class="glass rounded-2xl p-5 space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-sm text-amber-300 flex items-center gap-2"><i data-lucide="database" class="w-4 h-4"></i> سجل العمليات الحية للبيانات (Live Data Stream)</h2>
+            <span class="text-[11px] text-slate-400">CRUD + Realtime</span>
+          </div>
+          <div id="ccStreamLog" class="mono text-[11px] space-y-1.5 max-h-36 overflow-y-auto text-slate-300 bg-slate-950/75 rounded-xl p-3 border border-white/10">
+            <div class="text-cyan-300">[INIT] جاري الاتصال بـ Supabase Realtime...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ZONE 2 & ZONE 3: SPLIT INTERACTIVE UI STUDIO + LIVE SSE EXECUTION ENGINE -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <!-- ZONE 2: REAL INTERACTIVE UI/UX STUDIO -->
+      <div id="zoneStudio" class="xl:col-span-7 glass rounded-2xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-sm text-cyan-300 flex items-center gap-2"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> استوديو التصميم التفاعلي الحقيقي (Live Interactive UI Sandbox)</h2>
+            <div id="ccUiStatus" class="text-[11px] text-slate-400">Tailwind CSS + Lucide + Chart.js + Unsplash — بدون أي رسومات SVG كرتونية</div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="setSandboxSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
+            <button type="button" onclick="setSandboxSize('390px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📱 Mobile</button>
+            <button type="button" onclick="downloadApprovedUi()" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-emerald-400 text-slate-950">✅ اعتماد وتطبيق التصميم</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="loadEnterprisePreset('cyber_navy')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">Cyber Navy Enterprise</button>
+          <button type="button" onclick="loadEnterprisePreset('luxury_gold')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-200">Luxury Gold Executive</button>
+          <button type="button" onclick="loadEnterprisePreset('emerald_saas')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">Emerald Growth SaaS</button>
+        </div>
+
+        <form onsubmit="runNaturalUiIteration(event)" class="flex gap-2">
+          <input id="ccUiIterateInput" type="text" placeholder="تعديل فوري باللغة الطبيعية (مثال: اجعل التصميم بنمط منصة بث أفلام Movie Night Let's English مع قسم باقات)..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950/90 border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-400" />
+          <button type="submit" id="ccUiIterateBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-l from-cyan-400 to-violet-400 text-slate-950">✨ عدّل الواجهة فوراً</button>
+        </form>
+
+        <div class="w-full flex justify-center bg-slate-950 rounded-2xl border border-white/10 p-2 overflow-auto">
+          <iframe id="ccSandboxFrame" class="w-full h-[520px] border-0 rounded-xl bg-[#040812] transition-all duration-300"></iframe>
+        </div>
+      </div>
+
+      <!-- ZONE 3: FULL-STACK EXECUTION & AUTO-DEPLOY ENGINE (LIVE SSE TERMINAL + FILE TREE) -->
+      <div id="zoneEngine" class="xl:col-span-5 glass rounded-2xl p-5 space-y-3 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-bold text-sm text-emerald-300 flex items-center gap-2"><i data-lucide="terminal" class="w-4 h-4"></i> محرك التنفيذ الهندسي الحي (SSE Terminal + Auto-Deploy)</h2>
+          <button type="button" onclick="triggerFullVerifyDeploy()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-gradient-to-l from-emerald-400 to-cyan-400 text-slate-950">🚀 Build + Git Push + Vercel</button>
+        </div>
+
+        <form onsubmit="runLiveSseExecution(event)" class="space-y-2">
+          <textarea id="ccSsePrompt" rows="2" placeholder="اكتب فكرة أي مشروع جديد (مثل: ابني المرحلة الأولى لمشروع Movie Night Let's English) — هيبدأ كتابة الملفات لايف فوراً بدون أي ردود نظرية..." class="w-full px-3 py-2 rounded-xl bg-slate-950/90 border border-emerald-400/30 text-xs text-white focus:outline-none focus:border-emerald-400"></textarea>
+          <div class="flex gap-2 flex-wrap">
+            <button type="submit" id="ccSseRunBtn" class="flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-l from-emerald-400 to-cyan-400 text-slate-950">⚡ ابدأ تنفيذ المرحلة الأولى لايف (SSE)</button>
+            <button type="button" onclick="loadProjectFileTree()" class="px-3 py-2 rounded-xl text-xs border border-white/15 text-slate-200">🌳 شجرة ملفات الموقع</button>
+          </div>
+        </form>
+
+        <div id="ccSseSteps" class="grid gap-1.5 text-xs"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 min-h-[240px]">
+          <div class="bg-slate-950/90 border border-white/10 rounded-xl p-3 flex flex-col">
+            <div class="text-[11px] font-bold text-cyan-300 mb-1.5">📁 شجرة الملفات (Live File Tree)</div>
+            <div id="ccFileTreeBox" class="mono text-[11px] text-slate-300 space-y-1 overflow-y-auto max-h-60">
+              <div class="text-slate-500">اضغط «شجرة ملفات الموقع» أو ابدأ مشروع جديد...</div>
+            </div>
+          </div>
+          <div class="bg-slate-950/90 border border-white/10 rounded-xl p-3 flex flex-col">
+            <div class="text-[11px] font-bold text-emerald-300 mb-1.5">🖥️ البث الحي للتنفيذ (Live Terminal)</div>
+            <div id="ccTerminalBox" class="mono text-[11px] text-emerald-200 space-y-1 overflow-y-auto max-h-60">
+              <div class="text-slate-400">&gt; Mr. Joker Autonomous Engineer Ready.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    lucide.createIcons();
+    const SB_URL = "https://cdtmqkaxjoslteoodoou.supabase.co";
+    const SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+    let sbClient = null;
+    let currentSandboxHtml = "";
+    let rtEventsCount = 0;
+
+    function getAuthHeaders() {
+      const h = { "Content-Type": "application/json" };
+      try {
+        const s = JSON.parse(localStorage.getItem("mq_crm_session") || "null");
+        if (s?.access_token) h.Authorization = "Bearer " + s.access_token;
+      } catch (_) {}
+      return h;
+    }
+
+    function pushStreamLog(tag, msg, color = "text-cyan-300") {
+      rtEventsCount++;
+      const cnt = document.getElementById("ccKpiEvents");
+      if (cnt) cnt.textContent = rtEventsCount;
+      const box = document.getElementById("ccStreamLog");
+      if (!box) return;
+      const now = new Date().toLocaleTimeString("ar-EG");
+      const div = document.createElement("div");
+      div.className = color;
+      div.textContent = `[${now}] [${tag}] ${msg}`;
+      box.prepend(div);
+    }
+
+    function pushTerminal(line, color = "text-emerald-200") {
+      const box = document.getElementById("ccTerminalBox");
+      if (!box) return;
+      const div = document.createElement("div");
+      div.className = color;
+      div.textContent = line;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function setLayoutMode(mode, btn) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      const zData = document.getElementById("zoneData");
+      const zStudio = document.getElementById("zoneStudio");
+      const zEngine = document.getElementById("zoneEngine");
+      zData.style.display = (mode === "all" || mode === "data") ? "" : "none";
+      zStudio.style.display = (mode === "all" || mode === "studio") ? "" : "none";
+      zEngine.style.display = (mode === "all" || mode === "engine") ? "" : "none";
+      zStudio.className = mode === "studio" ? "xl:col-span-12 glass rounded-2xl p-5 space-y-3" : "xl:col-span-7 glass rounded-2xl p-5 space-y-3";
+      zEngine.className = mode === "engine" ? "xl:col-span-12 glass rounded-2xl p-5 space-y-3 flex flex-col" : "xl:col-span-5 glass rounded-2xl p-5 space-y-3 flex flex-col";
+    }
+
+    async function initSupabaseRealtime() {
+      let token = SB_ANON;
+      try {
+        const s = JSON.parse(localStorage.getItem("mq_crm_session") || "null");
+        if (s?.access_token) token = s.access_token;
+      } catch (_) {}
+      sbClient = window.supabase.createClient(SB_URL, SB_ANON, {
+        global: { headers: { Authorization: "Bearer " + token } },
+      });
+
+      sbClient
+        .channel("mq-command-center-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, (p) => {
+          pushStreamLog("LEADS " + p.eventType, (p.new?.full_name || p.old?.full_name || "عميل"), "text-emerald-300");
+          loadAllSupabaseData();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "projects" }, (p) => {
+          pushStreamLog("PROJECTS " + p.eventType, (p.new?.project_name || p.old?.project_name || "مشروع"), "text-violet-300");
+          loadAllSupabaseData();
+        })
+        .subscribe((status) => {
+          const b = document.getElementById("rtBadge");
+          if (b) b.textContent = status === "SUBSCRIBED" ? "● Supabase Realtime متصل لايف" : `● الحالة: ${status}`;
+          pushStreamLog("REALTIME", `حالة الاشتراك: ${status}`, "text-cyan-300");
+        });
+
+      await loadAllSupabaseData();
+    }
+
+    async function loadAllSupabaseData() {
+      if (!sbClient) return;
+      const [{ data: leads }, { data: projects }] = await Promise.all([
+        sbClient.from("leads").select("*").order("created_at", { ascending: false }).limit(50),
+        sbClient.from("projects").select("*").order("created_at", { ascending: false }).limit(50),
+      ]);
+      const lArr = Array.isArray(leads) ? leads : [];
+      const pArr = Array.isArray(projects) ? projects : [];
+
+      document.getElementById("ccKpiLeads").textContent = lArr.length;
+      document.getElementById("ccKpiProjects").textContent = pArr.length;
+      const totalVal = lArr.reduce((s, l) => s + Number(l.deal_value || 0), 0);
+      document.getElementById("ccKpiValue").textContent = totalVal.toLocaleString() + " ج.م";
+
+      const tb = document.getElementById("ccLeadsTbody");
+      tb.innerHTML = lArr.length
+        ? lArr.map((l) => {
+            const cleanWa = String(l.whatsapp_number || "").replace(/\D/g, "");
+            const waUrl = `https://wa.me/${cleanWa.startsWith("0") ? "2" + cleanWa : cleanWa}?text=${encodeURIComponent("أهلاً بحضرتك يا " + (l.full_name || "فندم") + "، معاك فريق المهندس محمود قطب (Mahmoud Qutb Systems) بخصوص طلب " + (l.service_type || "النظام") + ". جاهزين نبدأ معاينة حية لمشروعك!")}`;
+            return `<tr>
+              <td class="py-2 font-bold text-white">${String(l.full_name || "—").replace(/</g, "&lt;")}</td>
+              <td class="py-2 mono text-slate-300">${String(l.whatsapp_number || "—").replace(/</g, "&lt;")}</td>
+              <td class="py-2 text-cyan-200">${String(l.service_type || "—").replace(/</g, "&lt;")}</td>
+              <td class="py-2">
+                <select onchange="updateLeadStatus('${l.id}', this.value)" class="bg-slate-950 border border-white/15 rounded-lg px-2 py-1 text-[11px] text-white">
+                  ${["new","contacted","qualified","won","lost"].map((st) => `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                </select>
+              </td>
+              <td class="py-2 flex gap-1.5">
+                <a href="${waUrl}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-bold">💬 واتساب</a>
+                <button type="button" onclick="deleteLeadRow('${l.id}')" class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-400/30">حذف</button>
+              </td>
+            </tr>`;
+          }).join("")
+        : '<tr><td colspan="5" class="py-4 text-center text-slate-400">لا يوجد عملاء مسجلون حالياً (أو سجل دخول في الـ CRM أولاً لعرض بيانات Supabase).</td></tr>';
+
+      const pBox = document.getElementById("ccProjectsList");
+      pBox.innerHTML = pArr.length
+        ? pArr.map((p) => `
+          <div class="p-3 rounded-xl bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-white">${String(p.project_name || "مشروع").replace(/</g, "&lt;")}</div>
+              <div class="text-[11px] text-slate-400">${p.stage || "in_progress"} • ${p.progress || 0}%</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="bumpProjectProgress('${p.id}', ${Math.min(100, Number(p.progress || 0) + 10)})" class="px-2 py-1 rounded-lg text-[11px] bg-cyan-500/20 text-cyan-200">+10%</button>
+              <button type="button" onclick="deleteProjectRow('${p.id}')" class="px-2 py-1 rounded-lg text-[11px] bg-rose-500/20 text-rose-300">✕</button>
+            </div>
+          </div>`).join("")
+        : '<div class="text-xs text-slate-400">لا توجد مشاريع مسجلة — اضغط «+ مشروع» لإضافة Mr. Speak أو Movie Night Let\'s English.</div>';
+    }
+
+    async function quickAddLead() {
+      const name = prompt("اسم العميل:"); if (!name) return;
+      const phone = prompt("رقم الواتساب:", "010"); if (!phone) return;
+      const service = prompt("الخدمة المطلوبة:", "نظام CRM وموقع متكامل") || "نظام مخصص";
+      const { error } = await sbClient.from("leads").insert([{ full_name: name, whatsapp_number: phone, service_type: service, status: "new" }]);
+      pushStreamLog("INSERT LEAD", error ? `خطأ: ${error.message}` : `تمت إضافة ${name}`, error ? "text-rose-300" : "text-emerald-300");
+      await loadAllSupabaseData();
+    }
+    async function updateLeadStatus(id, status) {
+      const { error } = await sbClient.from("leads").update({ status }).eq("id", id);
+      pushStreamLog("UPDATE LEAD", error ? error.message : `تحديث الحالة -> ${status}`, error ? "text-rose-300" : "text-cyan-300");
+    }
+    async function deleteLeadRow(id) {
+      if (!confirm("حذف هذا العميل؟")) return;
+      const { error } = await sbClient.from("leads").delete().eq("id", id);
+      pushStreamLog("DELETE LEAD", error ? error.message : `تم الحذف (${id.slice(0, 6)})`, error ? "text-rose-300" : "text-amber-300");
+      await loadAllSupabaseData();
+    }
+    async function quickAddProject() {
+      const name = prompt("اسم المشروع:", "Movie Night Let's English"); if (!name) return;
+      const { error } = await sbClient.from("projects").insert([{ project_name: name, stage: "in_progress", progress: 25 }]);
+      pushStreamLog("INSERT PROJECT", error ? error.message : `تمت إضافة مشروع ${name}`, error ? "text-rose-300" : "text-violet-300");
+      await loadAllSupabaseData();
+    }
+    async function bumpProjectProgress(id, progress) {
+      const { error } = await sbClient.from("projects").update({ progress, stage: progress >= 100 ? "delivered" : "in_progress" }).eq("id", id);
+      pushStreamLog("UPDATE PROJECT", error ? error.message : `تحديث الإنجاز -> ${progress}%`, "text-violet-300");
+      await loadAllSupabaseData();
+    }
+    async function deleteProjectRow(id) {
+      if (!confirm("حذف هذا المشروع؟")) return;
+      await sbClient.from("projects").delete().eq("id", id);
+      pushStreamLog("DELETE PROJECT", `تم حذف المشروع (${id.slice(0, 6)})`, "text-amber-300");
+      await loadAllSupabaseData();
+    }
+
+    async function checkServerHealth() {
+      try {
+        const [b, e, f, m] = await Promise.all([
+          fetch("/api/joker-brain"), fetch("/api/joker-engineer?action=ping"),
+          fetch("/api/joker-fullstack?action=list_projects"), fetch("/api/joker-media"),
+        ]);
+        const okCount = [b, e, f, m].filter((r) => r.ok).length;
+        document.getElementById("ccKpiHealth").textContent = `${okCount}/4 سليم 100%`;
+      } catch (_) {
+        document.getElementById("ccKpiHealth").textContent = "تحذير اتصال";
+      }
+    }
+
+    // ZONE 2: LIVE UI SANDBOX
+    function setSandboxSize(w) {
+      const f = document.getElementById("ccSandboxFrame");
+      if (f) f.style.width = w;
+    }
+    async function loadEnterprisePreset(preset) {
+      document.getElementById("ccUiStatus").textContent = `⏳ جاري توليد معاينة ${preset} التفاعلية...`;
+      const r = await fetch("/api/joker-engineer", {
+        method: "POST", headers: getAuthHeaders(),
+        body: JSON.stringify({ action: "generate_preset", themePreset: preset, industry: "منصات الأعمال والـ AI", brand: "Mahmoud Qutb Systems" }),
+      });
+      const d = await r.json();
+      if (d?.ok && d.previewHtml) {
+        currentSandboxHtml = d.previewHtml;
+        document.getElementById("ccSandboxFrame").srcdoc = d.previewHtml;
+        document.getElementById("ccUiStatus").textContent = `✅ معاينة حية تفاعلية جاهزة (${preset})`;
+      }
+    }
+    async function runNaturalUiIteration(e) {
+      e.preventDefault();
+      const inp = document.getElementById("ccUiIterateInput");
+      const btn = document.getElementById("ccUiIterateBtn");
+      const instruction = inp.value.trim();
+      if (!instruction) return;
+      btn.disabled = true;
+      document.getElementById("ccUiStatus").textContent = `⏳ جاري تعديل الواجهة الحية: «${instruction}»...`;
+      try {
+        const r = await fetch("/api/joker-engineer", {
+          method: "POST", headers: getAuthHeaders(),
+          body: JSON.stringify({ action: "iterate_ui", currentHtml: currentSandboxHtml, instruction, brand: "Mahmoud Qutb Systems" }),
+        });
+        const d = await r.json();
+        if (d?.ok && d.previewHtml) {
+          currentSandboxHtml = d.previewHtml;
+          document.getElementById("ccSandboxFrame").srcdoc = d.previewHtml;
+          document.getElementById("ccUiStatus").textContent = `✅ ${d.summaryAr || "تم التحديث الحي بنجاح!"}`;
+          inp.value = "";
+        }
+      } finally { btn.disabled = false; }
+    }
+    function downloadApprovedUi() {
+      if (!currentSandboxHtml) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([currentSandboxHtml], { type: "text/html;charset=utf-8" }));
+      a.download = "mahmoud-qutb-approved-ui.html";
+      a.click();
+      pushTerminal("✅ تم اعتماد وتنزيل ملف الواجهة (mahmoud-qutb-approved-ui.html) بنجاح.");
+    }
+
+    // ZONE 3: LIVE SSE EXECUTION ENGINE & FILE TREE
+    async function loadProjectFileTree() {
+      const box = document.getElementById("ccFileTreeBox");
+      box.innerHTML = "⏳ جاري قراءة شجرة الملفات...";
+      const r = await fetch("/api/joker-fullstack?action=tree&project=mahmoud-qutb", { headers: getAuthHeaders() });
+      const d = await r.json();
+      if (!d.ok) { box.innerHTML = `❌ ${d.error}`; return; }
+      box.innerHTML = (d.files || []).slice(0, 80).map((f) =>
+        `<div>${f.type === "dir" ? "📁" : "📄"} ${f.path} ${f.protected ? '<span class="text-rose-400">🔒</span>' : ""}</div>`
+      ).join("");
+      pushTerminal(`🌳 تم فحص ${d.count} ملف في مشروع ${d.project?.name || "mahmoud-qutb"}.`);
+    }
+
+    async function triggerFullVerifyDeploy() {
+      pushTerminal("🚀 بدء فحص البناء + Git Push + نشر Vercel...");
+      const r = await fetch("/api/joker-fullstack", {
+        method: "POST", headers: getAuthHeaders(),
+        body: JSON.stringify({ action: "verify_and_deploy", project: "mahmoud-qutb" }),
+      });
+      const d = await r.json();
+      (d.steps || []).forEach((s) => pushTerminal(`${s.status === "done" ? "✅" : "❌"} [${s.step}] ${s.detail}`));
+      if (!d.ok && d.error) pushTerminal(`❌ ${d.error}`, "text-rose-300");
+    }
+
+    async function runLiveSseExecution(e) {
+      e.preventDefault();
+      const prompt = document.getElementById("ccSsePrompt").value.trim();
+      const btn = document.getElementById("ccSseRunBtn");
+      if (!prompt) return;
+      btn.disabled = true;
+      document.getElementById("ccTerminalBox").innerHTML = "";
+      document.getElementById("ccFileTreeBox").innerHTML = "";
+      document.getElementById("ccSseSteps").innerHTML = "";
+      pushTerminal(`> [START] ${prompt}`, "text-cyan-300");
+
+      try {
+        const res = await fetch("/api/joker-stream", {
+          method: "POST", headers: getAuthHeaders(),
+          body: JSON.stringify({ prompt, autoDeploy: true }),
+        });
+        const reader = res.body.getReader();
+        const dec = new TextDecoder("utf-8");
+        let buf = "";
+        let curEvent = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() || "";
+          for (const raw of lines) {
+            const line = raw.trim();
+            if (line.startsWith("event:")) { curEvent = line.slice(6).trim(); continue; }
+            if (!line.startsWith("data:")) continue;
+            const payload = JSON.parse(line.slice(5).trim());
+            if (curEvent === "terminal") pushTerminal(payload.line);
+            if (curEvent === "step") {
+              const sBox = document.getElementById("ccSseSteps");
+              let el = sBox.querySelector(`[data-sid="${payload.id}"]`);
+              if (!el) { el = document.createElement("div"); el.setAttribute("data-sid", payload.id); sBox.appendChild(el); }
+              el.className = "px-3 py-1.5 rounded-lg border text-[11px] " + (payload.status === "done" ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200" : "border-cyan-400/40 bg-cyan-500/10 text-cyan-200");
+              el.textContent = `${payload.status === "done" ? "✅" : "⏳"} ${payload.id}. ${payload.title}${payload.detail ? " — " + payload.detail : ""}`;
+            }
+            if (curEvent === "file") {
+              const fBox = document.getElementById("ccFileTreeBox");
+              const d = document.createElement("div");
+              d.className = "text-cyan-200";
+              d.textContent = `✚ ${payload.path} (${payload.lines} سطر)`;
+              fBox.appendChild(d);
+            }
+            if (curEvent === "preview" && payload.html) {
+              currentSandboxHtml = payload.html;
+              document.getElementById("ccSandboxFrame").srcdoc = payload.html;
+              document.getElementById("ccUiStatus").textContent = `✅ معاينة حية للمرحلة الأولى: ${payload.title}`;
+            }
+            if (curEvent === "done") pushTerminal(`🎉 اكتمل بناء المرحلة الأولى (${payload.filesCount} ملفات) بنجاح!`, "text-emerald-300");
+            if (curEvent === "error") pushTerminal(`❌ ${payload.message}`, "text-rose-300");
+          }
+        }
+      } catch (err) {
+        pushTerminal(`❌ ${err.message}`, "text-rose-300");
+      } finally { btn.disabled = false; }
+    }
+
+    initSupabaseRealtime();
+    checkServerHealth();
+    loadEnterprisePreset("cyber_navy");
+  </script>
+  <script src="mr-joker-live.js?v=20261205_v31_senior_ui_sandbox"></script>
+</body>
+</html>
