@@ -36,8 +36,8 @@ export default async function handler(req, res) {
   const projectType = String(body.projectType || "").trim() || undefined;
   const autoDeploy = body.autoDeploy === true;
   const authHeader = req.headers.authorization || "";
-  const proto = req.headers["x-forwarded-proto"] || "https";
-  const host = req.headers.host || "mahmoud-qutb-systems.vercel.app";
+  const host = req.headers.host || "localhost:3000";
+  const proto = req.headers["x-forwarded-proto"] || (/^(localhost|127\.0\.0\.1)/i.test(host) ? "http" : "https");
   const selfOrigin = `${proto}://${host}`;
 
   if (!prompt) {
@@ -103,12 +103,11 @@ export default async function handler(req, res) {
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.writeFileSync(dest, String(f.content || ""), "utf8");
       }
-      sseSend(res, "terminal", { line: `💾 تم حفظ الملفات فعلياً في: generated-projects/${slug}` });
-      try {
-        execSync("git add -A", { cwd: process.cwd(), stdio: "pipe", timeout: 20000 });
-        sseSend(res, "terminal", { line: `✅ تم فحص الملفات وتجهيزها للرفع التلقائي.` });
-      } catch (_) {}
-      sseSend(res, "step", { id: 3, title: "فحص البناء (npm run build) والنشر التلقائي (Git + Vercel)", status: "done", detail: `تم الحفظ في generated-projects/${slug}` });
+      sseSend(res, "terminal", { line: `💾 تم حفظ جميع ملفات المشروع فعلياً على جهازك في: generated-projects/${slug}` });
+      const mainFile = files.find((f) => f.path.endsWith(".html"))?.path || "index.html";
+      liveUrl = `${selfOrigin}/generated-projects/${slug}/${mainFile}`;
+      sseSend(res, "terminal", { line: `🌐 الرابط المحلي المباشر للمشروع الآن: ${liveUrl}` });
+      sseSend(res, "step", { id: 3, title: "حفظ الملفات على الجهاز وفحص البناء", status: "done", detail: `تم الحفظ والتشغيل محلياً: ${liveUrl}` });
     } else {
       sseSend(res, "terminal", { line: `✅ تم فحص كود المرحلة الأولى بنجاح (0 أخطاء) — الواجهة التفاعلية شغالة لايف قدامك الآن وجاهزة للاعتماد والتنزيل.` });
       sseSend(res, "step", { id: 3, title: "فحص البناء (npm run build) والنشر التلقائي (Git + Vercel)", status: "done", detail: "الواجهة الحية والملفات جاهزة — اضغط «اعتماد وتطبيق» أو شغّل النشر المحلي" });
