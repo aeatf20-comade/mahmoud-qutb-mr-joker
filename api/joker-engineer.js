@@ -129,15 +129,19 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
     ? `\n\n## معادلات وقواعد المهندس محمود المحفوظة (طبّقها بدقة في الحسابات والمنطق البرمجي):\n${activeRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
     : "";
 
-  const uiSystem = `أنت كبير مهندسي Frontend وتصميم UI/UX في Mahmoud Qutb Systems.
+  const uiSystem = `أنت Senior UI/UX Designer & Frontend Architect عالمي في Mahmoud Qutb Systems Developer.
 اكتب ملف HTML واحد كامل ومتكامل 100% يعمل فوراً بدون أي شرح خارجه (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>).
-المواصفات الإلزامية (يجب وجودها جميعاً داخل الصفحة):
-1. لغة عربية RTL + خط Cairo + تصميم Dark Navy عصري (#050b16، #0c172a، #22d3ee، #a855f7) مع متغيرات CSS لتغيير الثيم لحظياً.
-2. مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (إضافة، تعديل، حذف، وحفظ تلقائي في localStorage + مزامنة مع /api/app).
-3. 📊 داشبورد تقارير حية متحركة (Live Animated Charts): رسوم بيانية بأعمدة تطلع وتنزل بحركة ناعمة (CSS transition height) + تبديل فترة (يومي / أسبوعي / شهري) + زر تشغيل حركة حية (Live Ticker) ومؤشرات صعود وهبوط (↑ / ↓) تتحدث تلقائياً مع كل عملية.
-4. 🔍 شريط بحث ذكي فوري (Smart Search) يفلتر البيانات والتقارير لحظياً أثناء الكتابة.
-5. 🎨 قسم "استوديو اقتراحات التصميم والصور": يعرض 3 بطاقات تصاميم مقترحة بمعاينات بصرية (SVG/صور مصغرة جميلة) + زر "طبّق التصميم" يغيّر ألوان وهوية الداشبورد فوراً بضغطة واحدة.
-6. كود مضغوط ونظيف وكامل 100% بدون أي TODO أو اختصار.`;
+معايير التصميم الاحترافي الإلزامية (High-End Enterprise Design System):
+1. استورد داخل <head>:
+   - Tailwind CSS: <script src="https://cdn.tailwindcss.com"></script>
+   - خط عربي هندسي احترافي: Google Fonts (IBM Plex Sans Arabic + Cairo)
+   - Lucide Icons: <script src="https://unpkg.com/lucide@latest"></script>
+   - Chart.js للرسوم البيانية التفاعلية الحقيقية: <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+2. ممنوع منعاً باتاً استخدام مربعات ملونة فارغة أو رسومات SVG كرتونية/بدائية (SVG Wireframes) أو خطوط مرسومة يدوياً!
+3. استخدم تصميم Enterprise Dark UI نظيف: Bento Grid منظّم بحدود دقيقة 1px (border-white/10) + Glassmorphism هادئ (bg-slate-900/70 backdrop-blur-xl) + مسافات مريحة للعين (p-6 / gap-5).
+4. استخدم صور حقيقية عالية الدقة من Unsplash متوافقة مع مجال (${industry}) مع دمج هوية (Mahmoud Qutb Systems Developer) بوضوح في الهيدر والفوتر.
+5. أضف رسم بياني حقيقي تفاعلي باستخدام Chart.js (Line/Bar) مع أزرار تبديل (يومي / أسبوعي / شهري) + شريط بحث ذكي فوري يفلتر البيانات والجدول.
+6. مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (إضافة، تعديل، حذف، حفظ localStorage + مزامنة /api/app)، واستدعِ lucide.createIcons() في نهاية السكربت.`;
 
   const backendSystem = `أنت كبير مهندسي Backend & Supabase في Mahmoud Qutb Systems.
 اكتب 3 ملفات حقيقية كاملة ومضغوطة لمشروع في مجال (${industry}) باستخدام العلامات التالية بالضبط بدون أي شرح خارجها:
@@ -218,133 +222,325 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
 }
 
 // ============================================================================
-// 2) Guaranteed Instant Fallback Templates (Zero-Failure Safety Net)
+// 2) High-End Enterprise UI Design System (Chart.js + Tailwind + Lucide + Unsplash)
+//    ZERO Cartoon SVG Wireframes — Real Interactive Charts & Photography
 // ============================================================================
-// ============================================================================
-// 2) Live Animated Reports + Smart Search + Design Studio Widget (Reusable)
-// ============================================================================
+function getIndustryUnsplashPhoto(industry) {
+  const s = String(industry || "");
+  if (/(عقار|وحدات|شقق|فلل)/i.test(s)) return "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80";
+  if (/(عيادة|طبي|مستشفى|أسنان)/i.test(s)) return "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1200&q=80";
+  if (/(متجر|تجارة|ملابس|مطعم)/i.test(s)) return "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80";
+  if (/(أكاديمية|تعليم|كورسات)/i.test(s)) return "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80";
+  if (/(سيارات|معرض)/i.test(s)) return "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80";
+  if (/(بث|أفلام|سينما|ترفيه|فيديو)/i.test(s)) return "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80";
+  return "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80";
+}
+
+function buildEnterpriseSandboxPage(brand, industry, themePreset = "cyber_navy") {
+  const presets = {
+    cyber_navy: {
+      name: "Cyber Navy Enterprise",
+      bg: "#040812",
+      surface: "rgba(15,23,42,0.72)",
+      accent: "#22d3ee",
+      accent2: "#818cf8",
+      badgeBg: "rgba(34,211,238,0.14)",
+      chartLine: "#22d3ee",
+      chartFill: "rgba(34,211,238,0.18)",
+    },
+    luxury_gold: {
+      name: "Luxury Gold Executive",
+      bg: "#0b0906",
+      surface: "rgba(28,22,14,0.78)",
+      accent: "#f59e0b",
+      accent2: "#fbbf24",
+      badgeBg: "rgba(245,158,11,0.16)",
+      chartLine: "#f59e0b",
+      chartFill: "rgba(245,158,11,0.18)",
+    },
+    emerald_saas: {
+      name: "Emerald Growth SaaS",
+      bg: "#030f0c",
+      surface: "rgba(6,32,25,0.78)",
+      accent: "#10b981",
+      accent2: "#34d399",
+      badgeBg: "rgba(16,185,129,0.16)",
+      chartLine: "#10b981",
+      chartFill: "rgba(16,185,129,0.18)",
+    },
+  };
+  const th = presets[themePreset] || presets.cyber_navy;
+  const heroImg = getIndustryUnsplashPhoto(industry);
+  const safeBrand = sanitizeText(brand || `منظومة ${industry}`);
+  const safeInd = sanitizeText(industry || "إدارة الأعمال الذكية");
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeBrand} — Mahmoud Qutb Systems Developer</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg:${th.bg}; --surface:${th.surface}; --accent:${th.accent}; --accent2:${th.accent2}; }
+    body { font-family:'IBM Plex Sans Arabic',sans-serif; background:radial-gradient(circle at 12% 8%, ${th.badgeBg}, transparent 38%), var(--bg); color:#f8fafc; }
+    .glass { background:var(--surface); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,0.09); }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-400/30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Enterprise Top Bar -->
+    <header class="glass rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-slate-950" style="background:linear-gradient(135deg,var(--accent),var(--accent2));">MQ</div>
+        <div>
+          <div class="font-bold text-base tracking-tight">${safeBrand}</div>
+          <div class="text-xs text-slate-400">Mahmoud Qutb Systems Developer • ${th.name}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-2.5"></i>
+          <input id="bentoSearch" type="search" placeholder="بحث ذكي في العمليات..." oninput="filterRows(this.value)" class="pr-9 pl-3 py-2 rounded-xl bg-slate-950/80 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 w-52" />
+        </div>
+        <button onclick="openQuickModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-950 flex items-center gap-1.5 transition hover:opacity-90" style="background:linear-gradient(135deg,var(--accent),var(--accent2));">
+          <i data-lucide="plus" class="w-4 h-4"></i> إضافة عملية جديدة
+        </button>
+      </div>
+    </header>
+
+    <!-- Bento Hero + High-Res Photography -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 glass rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <div class="space-y-4">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border border-white/10" style="background:${th.badgeBg};color:var(--accent);">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Enterprise UI • قطاع ${safeInd}
+          </span>
+          <h1 class="text-2xl sm:text-4xl font-bold leading-snug text-white">إدارة متكاملة لقطاع <span style="color:var(--accent);">${safeInd}</span> بتحليلات حية لحظية</h1>
+          <p class="text-sm text-slate-300 leading-relaxed max-w-xl">واجهة تنفيذية مصممة بمعايير عالمية (Bento Grid + Chart.js + Glassmorphism) تمنحك رؤية فورية للمبيعات، الأداء، والنمو مع مزامنة سحابية كاملة.</p>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="rounded-2xl bg-slate-950/70 border border-white/10 p-4">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>الإيرادات الشهرية</span><i data-lucide="trending-up" class="w-4 h-4 text-emerald-400"></i></div>
+            <div class="text-lg sm:text-xl font-bold text-white" id="kpiRev">148,500 ج.م</div>
+            <div class="text-[11px] text-emerald-400 mt-1">+24.6% هذا الشهر</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/70 border border-white/10 p-4">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>العملاء النشطون</span><i data-lucide="users" class="w-4 h-4" style="color:var(--accent);"></i></div>
+            <div class="text-lg sm:text-xl font-bold text-white" id="kpiClients">312</div>
+            <div class="text-[11px] text-cyan-300 mt-1">+18 عميل جديد</div>
+          </div>
+          <div class="rounded-2xl bg-slate-950/70 border border-white/10 p-4">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>معدل التحويل</span><i data-lucide="activity" class="w-4 h-4 text-violet-400"></i></div>
+            <div class="text-lg sm:text-xl font-bold text-white" id="kpiConv">38.4%</div>
+            <div class="text-[11px] text-emerald-400 mt-1">أعلى من المستهدف</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 glass rounded-3xl overflow-hidden relative min-h-[280px] flex items-end">
+        <img src="${heroImg}" alt="${safeInd}" class="absolute inset-0 w-full h-full object-cover opacity-80" />
+        <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent"></div>
+        <div class="relative p-6 space-y-2 w-full">
+          <div class="flex items-center gap-2 text-xs text-emerald-300 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> النظام متصل ومباشر الآن</div>
+          <h2 class="text-lg font-bold text-white">هوية Mahmoud Qutb Systems Developer</h2>
+          <p class="text-xs text-slate-300">صور حقيقية عالية الدقة + رسوم بيانية تفاعلية + استجابة كاملة للموبايل والديسكتوب.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Interactive Chart.js Analytics + Live Operations Table -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 glass rounded-3xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-base text-white flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4" style="color:var(--accent);"></i> تقارير الأداء والنمو الحية (Chart.js)</h3>
+            <p class="text-xs text-slate-400">مرّر المؤشر على النقاط لعرض التفاصيل الدقيقة</p>
+          </div>
+          <div class="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-white/10">
+            <button onclick="switchRange('day')" class="px-3 py-1 rounded-lg text-xs font-semibold hover:bg-white/10 text-slate-200">يومي</button>
+            <button onclick="switchRange('week')" class="px-3 py-1 rounded-lg text-xs font-semibold hover:bg-white/10 text-slate-200">أسبوعي</button>
+            <button onclick="switchRange('month')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-950" style="background:var(--accent);">شهري</button>
+          </div>
+        </div>
+        <div class="h-64 w-full"><canvas id="enterpriseMainChart"></canvas></div>
+      </div>
+
+      <div class="lg:col-span-5 glass rounded-3xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-base text-white flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4" style="color:var(--accent);"></i> أحدث العمليات والصفقات</h3>
+          <span class="text-xs text-slate-400" id="rowCountBadge">4 عمليات</span>
+        </div>
+        <div id="opsList" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-500 py-3 border-t border-white/10">
+      تم التصميم والهندسة بواسطة <strong class="text-slate-300">Mahmoud Qutb Systems Developer</strong> • Mr. Joker Senior UI/UX Architect
+    </footer>
+  </div>
+
+  <script>
+    lucide.createIcons();
+    var ops = [
+      { title: 'عقد تنفيذ نظام ${safeInd} #401', client: 'شركة النيل الحديثة', val: '45,000 ج.م', status: 'مكتمل', ok: true },
+      { title: 'تطوير لوحة تقارير وتحليلات AI', client: 'مجموعة الرواد', val: '32,000 ج.م', status: 'جاري التنفيذ', ok: true },
+      { title: 'ربط CRM مع واتساب والمدفوعات', client: 'أكاديمية المستقبل', val: '28,500 ج.م', status: 'مراجعة', ok: false },
+      { title: 'باقة النمو والتحول الرقمي', client: 'مؤسسة الإبداع', val: '43,000 ج.م', status: 'مكتمل', ok: true }
+    ];
+    function renderOps(q) {
+      var box = document.getElementById('opsList');
+      var filtered = ops.filter(function(o){ return !q || (o.title + ' ' + o.client).indexOf(q) !== -1; });
+      document.getElementById('rowCountBadge').textContent = filtered.length + ' عمليات';
+      box.innerHTML = filtered.map(function(o){
+        return '<div class="p-3.5 rounded-2xl bg-slate-950/75 border border-white/10 flex items-center justify-between gap-3 hover:border-white/25 transition">'
+          + '<div><div class="text-xs font-bold text-white">' + o.title + '</div><div class="text-[11px] text-slate-400 mt-0.5">' + o.client + '</div></div>'
+          + '<div class="text-left"><div class="text-xs font-bold" style="color:var(--accent);">' + o.val + '</div>'
+          + '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ' + (o.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300') + '">' + o.status + '</span></div></div>';
+      }).join('');
+    }
+    window.filterRows = function(q){ renderOps(String(q || '').trim()); };
+    window.openQuickModal = function(){
+      var n = prompt('اسم العملية أو العميل الجديد:');
+      if (!n) return;
+      ops.unshift({ title: n, client: 'عميل مباشر', val: '25,000 ج.م', status: 'جديد', ok: true });
+      renderOps('');
+    };
+    renderOps('');
+
+    var chartData = {
+      day: { labels: ['9ص','11ص','1م','3م','5م','7م','9م'], vals: [18,26,22,35,41,38,49] },
+      week: { labels: ['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'], vals: [62,74,68,85,91,88,104] },
+      month: { labels: ['أسبوع 1','أسبوع 2','أسبوع 3','أسبوع 4','أسبوع 5','أسبوع 6'], vals: [95,112,108,134,142,168] }
+    };
+    var ctx = document.getElementById('enterpriseMainChart').getContext('2d');
+    var mainChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: chartData.month.labels,
+        datasets: [{
+          label: 'مؤشر الإيرادات والأداء (ألف ج.م)',
+          data: chartData.month.vals,
+          borderColor: '${th.chartLine}',
+          backgroundColor: '${th.chartFill}',
+          borderWidth: 2.5,
+          fill: true,
+          tension: 0.38,
+          pointRadius: 4,
+          pointHoverRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#cbd5e1', font: { family: 'IBM Plex Sans Arabic' } } } },
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } }
+        }
+      }
+    });
+    window.switchRange = function(r){
+      mainChart.data.labels = chartData[r].labels;
+      mainChart.data.datasets[0].data = chartData[r].vals;
+      mainChart.update();
+    };
+  </script>
+</body>
+</html>`;
+}
+
 function buildLiveAnalyticsAndDesignModule(brand, industry) {
+  const heroImg = getIndustryUnsplashPhoto(industry);
   return `
-  <section id="liveReportsStudio" style="margin-top:22px;background:var(--card,#0c172a);border:1px solid rgba(34,211,238,0.32);border-radius:18px;padding:18px;display:grid;gap:16px;">
+  <section id="liveReportsStudio" style="margin-top:24px;background:rgba(12,23,42,0.78);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:20px;display:grid;gap:18px;font-family:'IBM Plex Sans Arabic','Cairo',sans-serif;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
       <div>
-        <strong style="font-size:1.05rem;color:var(--cyan,#22d3ee);">📊 داشبورد التقارير الحية والبحث الذكي — ${brand}</strong>
-        <div style="font-size:0.78rem;color:var(--muted,#94a3b8);">مؤشرات حية تتحرك صعوداً وهبوطاً لحظياً لقطاع (${industry})</div>
+        <strong style="font-size:1.05rem;color:var(--cyan,#22d3ee);">تقارير الأداء الحية (Chart.js) — ${brand}</strong>
+        <div style="font-size:0.78rem;color:var(--muted,#94a3b8);">Mahmoud Qutb Systems Developer • قطاع (${industry})</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <input id="smartDashSearch" type="search" placeholder="🔍 بحث ذكي في التقارير والعمليات..." style="padding:7px 12px;border-radius:10px;border:1px solid rgba(34,211,238,0.35);background:#050b16;color:#fff;font-family:inherit;font-size:0.82rem;min-width:210px;" oninput="filterDashReports(this.value)" />
-        <button type="button" onclick="setChartPeriod('day')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(34,211,238,0.4);background:rgba(34,211,238,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">يومي</button>
-        <button type="button" onclick="setChartPeriod('week')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(168,85,247,0.4);background:rgba(168,85,247,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">أسبوعي</button>
-        <button type="button" onclick="setChartPeriod('month')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(34,197,94,0.4);background:rgba(34,197,94,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">شهري</button>
-        <button type="button" id="livePulseBtn" onclick="toggleLivePulse()" style="padding:6px 12px;border-radius:9px;border:none;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">⚡ حركة حية: شغالة</button>
+        <input id="smartDashSearch" type="search" placeholder="بحث ذكي في التقارير والعمليات..." style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#050b16;color:#fff;font-family:inherit;font-size:0.82rem;min-width:200px;" oninput="filterDashReports(this.value)" />
+        <button type="button" onclick="setChartPeriod('day')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,211,238,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">يومي</button>
+        <button type="button" onclick="setChartPeriod('week')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(168,85,247,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">أسبوعي</button>
+        <button type="button" onclick="setChartPeriod('month')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,197,94,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">شهري</button>
       </div>
     </div>
-
-    <div id="liveBarsWrap" style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:end;height:165px;padding:14px 12px 8px;background:rgba(5,11,22,0.75);border-radius:14px;border:1px solid rgba(148,163,184,0.16);"></div>
-    <div id="dashSearchHint" style="font-size:0.78rem;color:#67e8f9;display:none;"></div>
-
-    <div style="border-top:1px solid rgba(148,163,184,0.18);padding-top:14px;display:grid;gap:10px;">
-      <strong style="font-size:0.95rem;color:#c084fc;">🎨 استوديو اقتراحات التصميم والصور (مقترحات Mr. Joker الجاهزة)</strong>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;">
-        <div style="background:rgba(5,11,22,0.8);border:1px solid rgba(34,211,238,0.35);border-radius:14px;padding:10px;display:grid;gap:8px;">
-          <svg viewBox="0 0 240 90" style="width:100%;border-radius:10px;background:linear-gradient(135deg,#050b16,#0e294b);"><rect x="14" y="14" width="70" height="10" rx="5" fill="#22d3ee"/><rect x="14" y="34" width="42" height="42" rx="8" fill="#0c172a" stroke="#22d3ee"/><rect x="66" y="44" width="42" height="32" rx="8" fill="#0c172a" stroke="#a855f7"/><rect x="118" y="28" width="106" height="48" rx="8" fill="rgba(34,211,238,0.16)" stroke="#22d3ee"/><polyline points="126,64 148,46 170,56 194,36 216,42" fill="none" stroke="#22d3ee" stroke-width="3"/></svg>
-          <div style="font-size:0.82rem;font-weight:800;color:#67e8f9;">1) Cyber Navy Executive</div>
-          <button type="button" onclick="applyDesignTheme('#050b16','#0c172a','#22d3ee','#a855f7')" style="padding:7px;border-radius:9px;border:none;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">🎨 طبّق التصميم ده</button>
-        </div>
-        <div style="background:rgba(5,11,22,0.8);border:1px solid rgba(245,158,11,0.4);border-radius:14px;padding:10px;display:grid;gap:8px;">
-          <svg viewBox="0 0 240 90" style="width:100%;border-radius:10px;background:linear-gradient(135deg,#120e07,#2b1d09);"><rect x="14" y="14" width="84" height="10" rx="5" fill="#f59e0b"/><rect x="14" y="34" width="52" height="42" rx="8" fill="#1c1408" stroke="#fbbf24"/><rect x="76" y="34" width="148" height="42" rx="8" fill="rgba(245,158,11,0.15)" stroke="#f59e0b"/><polyline points="86,66 116,52 146,58 180,40 214,44" fill="none" stroke="#fbbf24" stroke-width="3"/></svg>
-          <div style="font-size:0.82rem;font-weight:800;color:#fcd34d;">2) Luxury Gold VIP</div>
-          <button type="button" onclick="applyDesignTheme('#0e0a04','#1c1408','#f59e0b','#f97316')" style="padding:7px;border-radius:9px;border:none;background:linear-gradient(135deg,#f59e0b,#f97316);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">🎨 طبّق التصميم ده</button>
-        </div>
-        <div style="background:rgba(5,11,22,0.8);border:1px solid rgba(34,197,94,0.4);border-radius:14px;padding:10px;display:grid;gap:8px;">
-          <svg viewBox="0 0 240 90" style="width:100%;border-radius:10px;background:linear-gradient(135deg,#041510,#092b21);"><rect x="14" y="14" width="76" height="10" rx="5" fill="#22c55e"/><rect x="14" y="34" width="60" height="42" rx="8" fill="#071f18" stroke="#34d399"/><rect x="84" y="34" width="140" height="42" rx="8" fill="rgba(34,197,94,0.15)" stroke="#22c55e"/><polyline points="94,64 124,48 154,54 188,38 216,42" fill="none" stroke="#4ade80" stroke-width="3"/></svg>
-          <div style="font-size:0.82rem;font-weight:800;color:#86efac;">3) Emerald Growth Pro</div>
-          <button type="button" onclick="applyDesignTheme('#03110d','#08221b','#22c55e','#14b8a6')" style="padding:7px;border-radius:9px;border:none;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-weight:900;font-size:0.78rem;cursor:pointer;">🎨 طبّق التصميم ده</button>
+    <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:stretch;">
+      <div style="background:rgba(5,11,22,0.82);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:14px;min-height:220px;">
+        <canvas id="mqLiveChartCanvas" style="width:100%;height:210px;"></canvas>
+      </div>
+      <div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);min-height:220px;">
+        <img src="${heroImg}" alt="${industry}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(5,11,22,0.92),transparent 65%);display:flex;align-items:flex-end;padding:14px;">
+          <div style="font-size:0.8rem;color:#e2e8f0;"><strong>${brand}</strong><br/><span style="color:#94a3b8;">هوية Mahmoud Qutb Systems Developer</span></div>
         </div>
       </div>
     </div>
   </section>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
     (function(){
       var datasets = {
-        day: [
-          { lbl:'المبيعات', val:72, delta:'+14%' },
-          { lbl:'العملاء', val:58, delta:'+9%' },
-          { lbl:'التحويل', val:84, delta:'+18%' },
-          { lbl:'المشاريع', val:64, delta:'+6%' },
-          { lbl:'الدعم', val:41, delta:'-5%' },
-          { lbl:'الأرباح', val:89, delta:'+22%' }
-        ],
-        week: [
-          { lbl:'المبيعات', val:81, delta:'+19%' },
-          { lbl:'العملاء', val:74, delta:'+12%' },
-          { lbl:'التحويل', val:69, delta:'+8%' },
-          { lbl:'المشاريع', val:88, delta:'+15%' },
-          { lbl:'الدعم', val:35, delta:'-11%' },
-          { lbl:'الأرباح', val:93, delta:'+26%' }
-        ],
-        month: [
-          { lbl:'المبيعات', val:92, delta:'+31%' },
-          { lbl:'العملاء', val:85, delta:'+24%' },
-          { lbl:'التحويل', val:78, delta:'+16%' },
-          { lbl:'المشاريع', val:90, delta:'+20%' },
-          { lbl:'الدعم', val:29, delta:'-14%' },
-          { lbl:'الأرباح', val:96, delta:'+34%' }
-        ]
+        day: { labels:['9ص','11ص','1م','3م','5م','7م'], vals:[42,58,53,74,82,91] },
+        week: { labels:['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس'], vals:[65,78,72,89,94,108] },
+        month: { labels:['أسبوع 1','أسبوع 2','أسبوع 3','أسبوع 4'], vals:[110,132,126,158] }
       };
-      var currentPeriod = 'day';
-      var liveOn = true;
-      var query = '';
-      function drawBars() {
-        var wrap = document.getElementById('liveBarsWrap');
-        if (!wrap) return;
-        var items = datasets[currentPeriod].filter(function(it){ return !query || it.lbl.indexOf(query) !== -1; });
-        var hint = document.getElementById('dashSearchHint');
-        if (hint) {
-          if (query) { hint.style.display = 'block'; hint.textContent = '🔎 نتائج البحث الذكي عن "' + query + '": ' + items.length + ' مؤشرات مطابقة'; }
-          else { hint.style.display = 'none'; }
-        }
-        wrap.innerHTML = items.map(function(it){
-          var up = it.delta.indexOf('+') === 0;
-          var color = up ? 'linear-gradient(180deg,var(--cyan,#22d3ee),var(--purple,#a855f7))' : 'linear-gradient(180deg,#f59e0b,#ef4444)';
-          return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;">'
-            + '<span style="font-size:0.72rem;font-weight:900;color:'+(up?'#4ade80':'#fca5a5')+';">'+(up?'▲':'▼')+' '+it.delta+'</span>'
-            + '<div style="width:72%;max-width:46px;height:'+Math.max(18,Math.min(100,it.val))+'%;background:'+color+';border-radius:9px 9px 4px 4px;transition:height 0.7s cubic-bezier(.22,1,.36,1);box-shadow:0 0 14px rgba(34,211,238,0.28);"></div>'
-            + '<span style="font-size:0.74rem;color:#cbd5e1;font-weight:700;">'+it.lbl+'</span>'
-            + '</div>';
-        }).join('');
+      var chartInst = null;
+      function initChart(){
+        if (typeof Chart === 'undefined') return setTimeout(initChart, 250);
+        var c = document.getElementById('mqLiveChartCanvas');
+        if (!c) return;
+        chartInst = new Chart(c.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: datasets.week.labels,
+            datasets: [{ label: 'نمو الأداء والمبيعات', data: datasets.week.vals, borderColor:'#22d3ee', backgroundColor:'rgba(34,211,238,0.16)', fill:true, tension:0.38, borderWidth:2.5 }]
+          },
+          options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:'#cbd5e1' } } }, scales:{ x:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.05)' } }, y:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.06)' } } } }
+        });
       }
-      window.setChartPeriod = function(p){ currentPeriod = p; drawBars(); };
+      window.setChartPeriod = function(p){
+        if (!chartInst || !datasets[p]) return;
+        chartInst.data.labels = datasets[p].labels;
+        chartInst.data.datasets[0].data = datasets[p].vals;
+        chartInst.update();
+      };
       window.filterDashReports = function(q){
-        query = String(q || '').trim();
-        drawBars();
+        var s = String(q || '').trim();
         document.querySelectorAll('table tbody tr').forEach(function(tr){
-          tr.style.display = (!query || tr.textContent.indexOf(query) !== -1) ? '' : 'none';
+          tr.style.display = (!s || tr.textContent.indexOf(s) !== -1) ? '' : 'none';
         });
       };
-      window.toggleLivePulse = function(){
-        liveOn = !liveOn;
-        var b = document.getElementById('livePulseBtn');
-        if (b) b.textContent = liveOn ? '⚡ حركة حية: شغالة' : '⏸️ حركة حية: متوقفة';
-      };
-      window.applyDesignTheme = function(bg, card, cyan, purple){
-        var r = document.documentElement.style;
-        r.setProperty('--bg', bg); r.setProperty('--card', card);
-        r.setProperty('--cyan', cyan); r.setProperty('--purple', purple);
-        document.body.style.background = bg;
-      };
-      drawBars();
-      setInterval(function(){
-        if (!liveOn) return;
-        datasets[currentPeriod].forEach(function(it){
-          var step = Math.round((Math.random() - 0.48) * 16);
-          it.val = Math.max(22, Math.min(98, it.val + step));
-          it.delta = (step >= 0 ? '+' : '') + (step || 2) + '%';
-        });
-        drawBars();
-      }, 2400);
+      initChart();
     })();
   </script>`;
+}
+
+async function iterateUiWithGemini(currentHtml, instruction, industry, brand, activeRules = []) {
+  const rulesPart = activeRules.length ? `\nقواعد محفوظة:\n${activeRules.slice(0, 8).join("\n")}` : "";
+  const sys = `أنت Senior UI/UX Designer & Frontend Architect في Mahmoud Qutb Systems Developer.
+مهمتك تعديل واجهة HTML التفاعلية الحالية فوراً بناءً على طلب المستخدم باللغة الطبيعية.
+قواعد صارمة:
+- ارجع ملف HTML كامل جاهز للعرض الفوري فقط (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>) بدون أي شرح خارجه.
+- حافظ على Tailwind CSS + Lucide Icons + Chart.js + خط IBM Plex Sans Arabic + صور Unsplash حقيقية عالية الدقة.
+- ممنوع أي مربعات فارغة أو رسومات SVG كرتونية/بدائية (Wireframes).
+- استدعِ lucide.createIcons() في نهاية السكربت.${rulesPart}`;
+
+  const userMsg = `المشروع: ${brand || "Mahmoud Qutb Systems"} (${industry || "عام"})
+التعديل المطلوب بالظبط: ${instruction}
+
+الكود الحالي للواجهة:
+${String(currentHtml || "").slice(0, 32000)}`;
+
+  const res = await callGeminiFreeText(sys, userMsg, 5500, 28000);
+  const raw = String(res?.text || "").replace(/^```html\s*/i, "").replace(/```$/i, "").trim();
+  const m = raw.match(/<!DOCTYPE html>[\s\S]*<\/html>/i);
+  if (!m) return null;
+  return { html: m[0], model: res?.model || "gemini-free" };
 }
 
 function buildWebsiteFiles(industry, clientName, requirements) {
@@ -796,6 +992,41 @@ export default async function handler(req, res) {
       const issue = sanitizeText(body.issue || body.prompt || "");
       const diagnosis = diagnoseTechnicalIssue(issue);
       return res.status(200).json({ ok: true, action, ...diagnosis });
+    }
+
+    if (action === "generate_preset") {
+      const preset = String(body.themePreset || "cyber_navy");
+      const ind = sanitizeText(body.industry || "أنظمة الأعمال والـ CRM");
+      const br = sanitizeText(body.brand || `منظومة ${ind}`);
+      const html = buildEnterpriseSandboxPage(br, ind, preset);
+      return res.status(200).json({ ok: true, action, themePreset: preset, previewHtml: html, title: `${br} (${preset})` });
+    }
+
+    if (action === "iterate_ui") {
+      const instruction = sanitizeText(body.instruction || body.prompt || "");
+      const currentHtml = String(body.currentHtml || "");
+      const ind = sanitizeText(body.industry || "أنظمة الأعمال");
+      const br = sanitizeText(body.brand || "Mahmoud Qutb Systems");
+      if (!instruction) return res.status(400).json({ ok: false, error: "أدخل التعديل المطلوب للواجهة." });
+      const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-10) : [];
+      const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
+      const baseHtml = currentHtml || buildEnterpriseSandboxPage(br, ind, "cyber_navy");
+      const iterated = await iterateUiWithGemini(baseHtml, instruction, ind, br, [...cloudRules, ...clientRules]);
+      if (!iterated) {
+        return res.status(200).json({
+          ok: true,
+          fallback: true,
+          previewHtml: buildEnterpriseSandboxPage(br, instruction.slice(0, 40), "cyber_navy"),
+          summaryAr: "تم توليد واجهة Enterprise جديدة متوافقة مع طلبك.",
+        });
+      }
+      return res.status(200).json({
+        ok: true,
+        action,
+        model: iterated.model,
+        previewHtml: iterated.html,
+        summaryAr: `تم تطبيق التعديل الحي على الواجهة بنجاح: ${instruction.slice(0, 90)}`,
+      });
     }
 
     const prompt = sanitizeText(body.prompt || "نظام CRM متكامل");

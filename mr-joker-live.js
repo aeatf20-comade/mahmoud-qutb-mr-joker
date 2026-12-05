@@ -2582,6 +2582,19 @@ create table if not exists public.projects (
         div.textContent = `📌 ${val}`;
         notesLog.prepend(div);
       }
+
+      // Live UI Iteration: لو تابة التصميم مفتوحة أو الأمر يطلب تعديل الواجهة/الهيرو/الباقات/نمط التصميم، عدّل المعاينة الحية فوراً!
+      const activeTab = overlay.querySelector("[data-mtab].active")?.getAttribute("data-mtab");
+      const isUiEditIntent =
+        activeTab === "design" ||
+        /(غيّر|غير|عدّل|عدل|أضف قسم|اضف قسم|تقسيمة الهيرو|الهيرو|قسم الباقات|نمط|منصة بث|أفلام|تصميم الواجهة|الداشبورد|ستايل)/i.test(val);
+      if (isUiEditIntent && !/(افتح|سجل عميل|واتساب|معادلة|فحص النظام)/i.test(val)) {
+        overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === "design"));
+        if (activeTab !== "design") renderMeetingTab("design");
+        await iterateLiveSandboxDesign(val);
+        return;
+      }
+
       await handleBrainTurn(val);
     };
 
@@ -3062,25 +3075,137 @@ create table if not exists public.projects (
     }
 
     if (tabName === "design") {
-      const previewHtml = lastBlueprint?.html || `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>body{margin:0;font-family:Cairo,sans-serif;background:#050b16;color:#f1f5f9;padding:24px;text-align:center;} .box{max-width:640px;margin:20px auto;padding:26px;border-radius:20px;background:linear-gradient(145deg,#0c172a,#102446);border:1px solid #22d3ee;} h2{color:#22d3ee;margin-bottom:8px;} .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px;} .card{background:rgba(5,11,22,0.8);border:1px solid rgba(34,211,238,0.3);border-radius:12px;padding:12px;}</style></head><body><div class="box"><h2>🎨 معاينة الشكل والتصميم المقترح — Mr. Joker</h2><p style="color:#94a3b8;">اكتب أو قول لمستر جوكر اسم المشروع اللي عايز تصممه وهيعرض لك شكله الحي هنا فوراً!</p><div class="grid"><div class="card"><strong>الواجهة الأمامية</strong><br/><small>2026 Glass UI</small></div><div class="card"><strong>قاعدة البيانات</strong><br/><small>Supabase + RLS</small></div><div class="card"><strong>الذكاء والصوت</strong><br/><small>Gemini 3.8 Live</small></div></div></div></body></html>`;
       main.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <h3 style="font-size:0.98rem;color:#22d3ee;">🎨 الشكل والتصميم الحي للمشروع (${lastBlueprint?.title || "نموذج جاهز للبناء"})</h3>
-          <button type="button" id="jokerMeetBuildDemoBtn" class="joker-comm-send">⚡ ابنِ نموذج مشروع جديد الآن</button>
+          <div>
+            <h3 style="font-size:0.98rem;color:#22d3ee;">🎨 Live Interactive UI Sandbox — ${lastBlueprint?.title || "Enterprise Dark UI (Tailwind + Chart.js + Lucide)"}</h3>
+            <div id="jokerDesignStatusLine" style="font-size:0.75rem;color:#94a3b8;">اكتب أي تعديل في «أمر سريع لمستر جوكر» على اليسار (مثلاً: أضف قسم الباقات، أو اجعله بنمط منصة بث أفلام) وهيتحدّث قدام عينك فوراً!</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="jokerViewDesktopBtn" class="joker-meet-tab active" style="padding:5px 10px;font-size:0.76rem;">🖥️ Desktop</button>
+            <button type="button" id="jokerViewMobileBtn" class="joker-meet-tab" style="padding:5px 10px;font-size:0.76rem;">📱 Mobile</button>
+            <button type="button" id="jokerApplyUiCodeBtn" class="joker-comm-send" style="background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;padding:6px 12px;font-size:0.78rem;">✅ اعتماد وتطبيق الكود على المشروع</button>
+            <button type="button" id="jokerMeetBuildDemoBtn" class="joker-comm-send" style="padding:6px 12px;font-size:0.78rem;">⚡ بناء واجهة جديدة بالـ AI</button>
+          </div>
         </div>
-        <iframe id="jokerMeetDesignFrame" style="width:100%;height:390px;border:1.5px solid rgba(34,211,238,0.35);border-radius:14px;background:#050b16;"></iframe>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.1);">
+          <span style="font-size:0.76rem;color:#cbd5e1;font-weight:800;">🎨 معاينات Enterprise حقيقية (تفاعلية 100% — بدون SVG كرتوني):</span>
+          <button type="button" data-ui-preset="cyber_navy" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(34,211,238,0.5);background:rgba(34,211,238,0.14);color:#67e8f9;font-size:0.76rem;font-weight:800;cursor:pointer;">1) Cyber Navy Enterprise</button>
+          <button type="button" data-ui-preset="luxury_gold" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.14);color:#fcd34d;font-size:0.76rem;font-weight:800;cursor:pointer;">2) Luxury Gold Executive</button>
+          <button type="button" data-ui-preset="emerald_saas" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:0.76rem;font-weight:800;cursor:pointer;">3) Emerald Growth SaaS</button>
+        </div>
+
+        <div id="jokerSandboxViewportShell" style="width:100%;display:flex;justify-content:center;background:#020617;border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:8px;overflow:auto;">
+          <iframe id="jokerMeetDesignFrame" style="width:100%;height:500px;border:none;border-radius:12px;background:#040812;transition:width 0.35s ease,box-shadow 0.35s ease;"></iframe>
+        </div>
       `;
+
       const fr = document.getElementById("jokerMeetDesignFrame");
-      if (fr) fr.srcdoc = previewHtml;
+      const statusLine = document.getElementById("jokerDesignStatusLine");
+
+      const loadPresetHtml = async (presetKey) => {
+        if (statusLine) statusLine.textContent = `⏳ جاري تحميل المعاينة التفاعلية الحية (${presetKey})...`;
+        try {
+          const r = await fetch(`${API_BASE}/api/joker-engineer`, {
+            method: "POST",
+            headers: getSessionAuthHeaders(),
+            body: JSON.stringify({ action: "generate_preset", themePreset: presetKey, industry: "أنظمة الأعمال والـ CRM", brand: "Mahmoud Qutb Systems" }),
+          });
+          const d = await r.json();
+          if (d?.ok && d.previewHtml) {
+            lastBlueprint = { title: d.title || presetKey, html: d.previewHtml };
+            if (fr) fr.srcdoc = d.previewHtml;
+            if (statusLine) statusLine.textContent = `✅ المعاينة الحية التفاعلية جاهزة (${presetKey}) — جرّب التمرير والبحث والرسم البياني أو اكتب أي تعديل!`;
+          }
+        } catch (err) {
+          if (statusLine) statusLine.textContent = `❌ تعذر تحميل المعاينة: ${err?.message || ""}`;
+        }
+      };
+
+      if (lastBlueprint?.html && fr) {
+        fr.srcdoc = lastBlueprint.html;
+      } else {
+        loadPresetHtml("cyber_navy");
+      }
+
+      // التبديل الفوري بين Desktop و Mobile
+      const deskBtn = document.getElementById("jokerViewDesktopBtn");
+      const mobBtn = document.getElementById("jokerViewMobileBtn");
+      if (deskBtn && mobBtn && fr) {
+        deskBtn.onclick = () => {
+          deskBtn.classList.add("active");
+          mobBtn.classList.remove("active");
+          fr.style.width = "100%";
+          fr.style.boxShadow = "none";
+        };
+        mobBtn.onclick = () => {
+          mobBtn.classList.add("active");
+          deskBtn.classList.remove("active");
+          fr.style.width = "390px";
+          fr.style.boxShadow = "0 0 0 8px #0f172a, 0 20px 50px rgba(0,0,0,0.75)";
+        };
+      }
+
+      main.querySelectorAll("[data-ui-preset]").forEach((btn) => {
+        btn.onclick = () => loadPresetHtml(btn.getAttribute("data-ui-preset"));
+      });
+
+      // زر اعتماد وتطبيق الكود على المشروع
+      const applyBtn = document.getElementById("jokerApplyUiCodeBtn");
+      if (applyBtn) {
+        applyBtn.onclick = async () => {
+          if (!lastBlueprint?.html) return;
+          const blob = new Blob([lastBlueprint.html], { type: "text/html;charset=utf-8" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "mahmoud-qutb-enterprise-ui.html";
+          a.click();
+          if (statusLine) statusLine.innerHTML = "✅ <strong>تم اعتماد وتنزيل ملف الواجهة الكامل (`mahmoud-qutb-enterprise-ui.html`) بنجاح!</strong> جاهز للنقل المباشر لمجلد المشروع.";
+          speakSingleEgyptianVoice("تم اعتماد التصميم وتنزيل ملف الواجهة الكامل جاهز للتطبيق الفوري على المشروع يا بشمهندس محمود!");
+        };
+      }
+
       const bBtn = document.getElementById("jokerMeetBuildDemoBtn");
       if (bBtn) {
         bBtn.onclick = async () => {
-          const idea = window.prompt("اكتب فكرة المشروع اللي عايز تشوف شكله الحي الآن:", "متجر إلكتروني حديث مع لوحة تحكم CRM");
+          const idea = window.prompt("اكتب فكرة المشروع اللي عايز تشوف واجهته الحقيقية التفاعلية الآن:", "منصة إدارة عقارات فاخرة مع تحليلات Chart.js وقسم باقات");
           if (!idea) return;
+          if (statusLine) statusLine.textContent = "⏳ مستر جوكر يصمم الواجهة الاحترافية (Tailwind + Chart.js + Lucide + Unsplash)...";
           await runLiveEngineerBuild(idea);
           renderMeetingTab("design");
         };
       }
+    }
+  }
+
+  async function iterateLiveSandboxDesign(instruction) {
+    const statusLine = document.getElementById("jokerDesignStatusLine");
+    const fr = document.getElementById("jokerMeetDesignFrame");
+    if (statusLine) statusLine.textContent = `⏳ جاري تعديل الواجهة الحية فوراً حسب طلبك: «${instruction}»...`;
+    try {
+      const r = await fetch(`${API_BASE}/api/joker-engineer`, {
+        method: "POST",
+        headers: getSessionAuthHeaders(),
+        body: JSON.stringify({
+          action: "iterate_ui",
+          currentHtml: lastBlueprint?.html || "",
+          instruction,
+          brand: lastBlueprint?.title || "Mahmoud Qutb Systems",
+          trainingNotes: getTrainingNotes(),
+        }),
+      });
+      const d = await r.json();
+      if (d?.ok && d.previewHtml) {
+        lastBlueprint = { title: lastBlueprint?.title || "Enterprise UI", html: d.previewHtml };
+        if (fr) fr.srcdoc = d.previewHtml;
+        if (statusLine) statusLine.textContent = `✅ ${d.summaryAr || "تم تحديث الواجهة الحية أمامك بنجاح!"}`;
+        speakSingleEgyptianVoice("نفذت التعديل على الواجهة الحية قدامك فوراً يا بشمهندس محمود، إيه رأيك في الشكل الجديد؟");
+      } else {
+        if (statusLine) statusLine.textContent = `❌ ${d?.error || "تعذر تعديل الواجهة"}`;
+      }
+    } catch (err) {
+      if (statusLine) statusLine.textContent = `❌ ${err?.message || "خطأ اتصال"}`;
     }
   }
 
