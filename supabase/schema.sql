@@ -139,3 +139,38 @@ create policy "Allow read active joker_rules"
 drop policy if exists "Allow auth manage joker_rules" on public.joker_rules;
 create policy "Allow auth manage joker_rules"
   on public.joker_rules for all to authenticated using (true) with check (true);
+
+-- 6) Connected Projects Registry (Full Autonomous Software Engineer)
+create table if not exists public.managed_projects (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  slug text unique not null,
+  name text not null,
+  local_path text not null,
+  github_repo text,
+  vercel_url text,
+  build_cmd text default '',
+  default_branch text not null default 'main',
+  is_active boolean not null default true
+);
+
+alter table public.managed_projects enable row level security;
+
+drop policy if exists "Allow read active managed_projects" on public.managed_projects;
+create policy "Allow read active managed_projects"
+  on public.managed_projects for select to anon, authenticated using (is_active = true);
+
+drop policy if exists "Allow auth manage managed_projects" on public.managed_projects;
+create policy "Allow auth manage managed_projects"
+  on public.managed_projects for all to authenticated using (true) with check (true);
+
+insert into public.managed_projects (slug, name, local_path, github_repo, vercel_url, default_branch)
+values (
+  'mahmoud-qutb',
+  'Mahmoud Qutb Systems Developer (الموقع الرسمي + CRM + Mr. Joker)',
+  'C:\Users\Hp\OneDrive\Desktop\mahmoud-landing',
+  'https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker',
+  'https://mahmoud-qutb-systems.vercel.app',
+  'main'
+)
+on conflict (slug) do nothing;

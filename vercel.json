@@ -2,6 +2,8 @@
   "cleanUrls": true,
   "functions": {
     "api/joker-engineer.js": { "maxDuration": 60 },
+    "api/joker-fullstack.js": { "maxDuration": 60 },
+    "api/joker-media.js": { "maxDuration": 60 },
     "api/joker-brain.js": { "maxDuration": 30 },
     "api/joker-voice.js": { "maxDuration": 30 },
     "api/joker-stt.js": { "maxDuration": 30 }

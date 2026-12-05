@@ -817,6 +817,49 @@
             </div>
             <div id="jokerEvolveResultBox" style="margin-top:14px;"></div>
           </div>
+
+          <div class="panel" id="jokerFullStackPanel" style="margin-top:16px;border-color:rgba(34,211,238,0.45);">
+            <div class="panel-head">
+              <h3>🗂️ سجل المشاريع المتصلة (managed_projects) + التحقق والنشر التلقائي</h3>
+              <span style="font-size:0.78rem;color:#86efac;font-weight:800;">🔒 Full-Stack Engineer (بدون لمس الصوت)</span>
+            </div>
+            <div style="display:grid;gap:12px;">
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <select id="fsProjectSelect" style="min-width:260px;flex:1;">
+                  <option value="mahmoud-qutb">Mahmoud Qutb Systems Developer (mahmoud-qutb-systems.vercel.app)</option>
+                </select>
+                <button type="button" class="btn btn-outline btn-sm" onclick="jokerFsLoadTree()">🌳 فحص شجرة الملفات</button>
+                <button type="button" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;" onclick="jokerFsVerifyAndDeploy()">🚀 فحص البناء + Git Push + نشر Vercel</button>
+              </div>
+              <div id="fsOutputBox" style="font-size:0.82rem;color:#cbd5e1;max-height:220px;overflow-y:auto;"></div>
+            </div>
+          </div>
+
+          <div class="panel" id="jokerMediaManagerPanel" style="margin-top:16px;border-color:rgba(168,85,247,0.45);">
+            <div class="panel-head">
+              <h3>🎬 نظام إدارة الفيديوهات والوسائط الذكي (Smart Video &amp; Asset Manager)</h3>
+              <button type="button" class="btn btn-outline btn-sm" onclick="jokerMediaScan()">🔍 فحص الفيديوهات الحالية</button>
+            </div>
+            <div style="display:grid;gap:10px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                <select id="jmTargetFile">
+                  <option value="index.html">index.html (الموقع الرسمي)</option>
+                  <option value="landing.html">landing.html (صفحة الهبوط)</option>
+                </select>
+                <input type="text" id="jmOldVideoSrc" placeholder="مسار/رابط الفيديو القديم لحذفه (اختياري)" />
+                <input type="text" id="jmNewVideoUrl" placeholder="رابط الفيديو الجديد (MP4 أو YouTube أو بعد الرفع)" />
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <input type="file" id="jmFileInput" accept="video/*,image/*" style="max-width:260px;" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="jokerMediaUploadFile()">☁️ رفع إلى Supabase Storage</button>
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:#cbd5e1;cursor:pointer;">
+                  <input type="checkbox" id="jmDeleteOldChk" checked /> حذف الملف القديم غير المستخدم
+                </label>
+                <button type="button" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;" onclick="jokerMediaReplaceVideo()">🎬 استبدال وإدراج مشغل الفيديو الجديد</button>
+              </div>
+              <div id="jmOutputBox" style="font-size:0.82rem;color:#cbd5e1;"></div>
+            </div>
+          </div>
         </section>
       </main>
     </div>
@@ -1874,7 +1917,126 @@
     })();
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="mr-joker-live.js?v=20261204_v29_visual_qa_clean"></script>
+    <script>
+    function _getFsAuthHeaders() {
+      const h = { "Content-Type": "application/json" };
+      try {
+        const s = JSON.parse(localStorage.getItem("mq_crm_session") || "null");
+        if (s?.access_token) h.Authorization = "Bearer " + s.access_token;
+      } catch (_) {}
+      return h;
+    }
+
+    async function jokerFsLoadTree() {
+      const box = document.getElementById("fsOutputBox");
+      const slug = document.getElementById("fsProjectSelect")?.value || "mahmoud-qutb";
+      if (box) box.innerHTML = "⏳ جاري قراءة شجرة ملفات المشروع...";
+      try {
+        const r = await fetch(`/api/joker-fullstack?action=tree&project=${encodeURIComponent(slug)}`, { headers: _getFsAuthHeaders() });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "تعذر قراءة الشجرة");
+        const list = (d.files || []).slice(0, 60).map((f) =>
+          `<div style="padding:3px 6px;border-bottom:1px solid rgba(148,163,184,0.12);display:flex;justify-content:space-between;">
+            <span>${f.type === "dir" ? "📁" : "📄"} <code>${f.path}</code></span>
+            <span style="font-size:0.74rem;color:${f.protected ? "#f87171" : "#86efac"};">${f.protected ? "🔒 محمي" : (f.size ? Math.round(f.size / 1024) + " KB" : "")}</span>
+          </div>`
+        ).join("");
+        if (box) box.innerHTML = `<strong style="color:#22d3ee;">✅ تم فحص ${d.count} عنصر في ${d.project?.name || slug}:</strong><div style="margin-top:6px;">${list}</div>`;
+      } catch (e) {
+        if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
+      }
+    }
+
+    async function jokerFsVerifyAndDeploy() {
+      const box = document.getElementById("fsOutputBox");
+      const slug = document.getElementById("fsProjectSelect")?.value || "mahmoud-qutb";
+      if (box) box.innerHTML = "⏳ جاري فحص البناء (npm run build / node --check) ثم Git Push والنشر على Vercel...";
+      try {
+        const r = await fetch("/api/joker-fullstack", {
+          method: "POST",
+          headers: _getFsAuthHeaders(),
+          body: JSON.stringify({ action: "verify_and_deploy", project: slug, commitMessage: "chore(joker-fullstack): verified build & deploy" }),
+        });
+        const d = await r.json();
+        const stepsHtml = (d.steps || []).map((s) =>
+          `<div style="padding:5px 8px;border-radius:8px;margin-top:4px;background:rgba(15,23,42,0.85);border:1px solid ${s.status === "done" ? "#22c55e" : "#ef4444"};">
+            <strong>${s.status === "done" ? "✅" : "❌"} ${s.step}:</strong> ${s.detail || ""}
+          </div>`
+        ).join("");
+        if (box) box.innerHTML = (d.ok ? '<strong style="color:#86efac;">🚀 اكتملت عملية التحقق والنشر بنجاح!</strong>' : `<strong style="color:#fca5a5;">⚠️ ${d.error || "توقف النشر"}</strong>`) + stepsHtml;
+      } catch (e) {
+        if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
+      }
+    }
+
+    async function jokerMediaScan() {
+      const box = document.getElementById("jmOutputBox");
+      if (box) box.innerHTML = "⏳ جاري فحص الفيديوهات والوسائط في الموقع...";
+      try {
+        const r = await fetch("/api/joker-media", { headers: _getFsAuthHeaders() });
+        const d = await r.json();
+        const vids = (d.embeddedVideos || []).map((v) =>
+          `<div style="padding:5px 8px;border-radius:8px;margin-top:4px;background:rgba(15,23,42,0.85);border:1px solid rgba(34,211,238,0.3);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>🎬 <b>${v.file}</b>: <code>${v.src}</code></span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('jmTargetFile').value='${v.file}';document.getElementById('jmOldVideoSrc').value='${v.src.replace(/'/g, "")}';">تحديد للاستبدال</button>
+          </div>`
+        ).join("");
+        if (box) box.innerHTML = `<strong style="color:#67e8f9;">✅ تم رصد ${(d.embeddedVideos || []).length} فيديو مدمج و ${(d.localAssets || []).length} ملف وسائط (Bucket: <code>${d.bucket}</code>):</strong>` + (vids || "<div style='color:#94a3b8;margin-top:4px;'>لا توجد فيديوهات مدمجة حالياً — يمكنك رفع فيديو جديد وإدراجه مباشرة.</div>");
+      } catch (e) {
+        if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
+      }
+    }
+
+    async function jokerMediaUploadFile() {
+      const inp = document.getElementById("jmFileInput");
+      const box = document.getElementById("jmOutputBox");
+      const file = inp?.files?.[0];
+      if (!file) { if (box) box.innerHTML = '<span style="color:#fde68a;">⚠️ اختر ملف فيديو أو صورة أولاً.</span>'; return; }
+      if (box) box.innerHTML = `⏳ جاري رفع ${file.name} إلى التخزين السحابي...`;
+      try {
+        const b64 = await new Promise((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(fr.result);
+          fr.onerror = rej;
+          fr.readAsDataURL(file);
+        });
+        const r = await fetch("/api/joker-media", {
+          method: "POST",
+          headers: _getFsAuthHeaders(),
+          body: JSON.stringify({ action: "upload_asset", fileName: file.name, mimeType: file.type, base64Data: b64 }),
+        });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "تعذر الرفع");
+        document.getElementById("jmNewVideoUrl").value = d.publicUrl;
+        if (box) box.innerHTML = `<span style="color:#86efac;">✅ تم الرفع بنجاح (${d.storedIn})! الرابط المباشر جاهز في خانة الفيديو الجديد: <code>${d.publicUrl}</code></span>`;
+      } catch (e) {
+        if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
+      }
+    }
+
+    async function jokerMediaReplaceVideo() {
+      const box = document.getElementById("jmOutputBox");
+      const targetFile = document.getElementById("jmTargetFile")?.value || "index.html";
+      const oldVideoSrc = document.getElementById("jmOldVideoSrc")?.value.trim() || "";
+      const newVideoUrl = document.getElementById("jmNewVideoUrl")?.value.trim() || "";
+      const deleteOldFile = Boolean(document.getElementById("jmDeleteOldChk")?.checked);
+      if (!oldVideoSrc && !newVideoUrl) { if (box) box.innerHTML = '<span style="color:#fde68a;">⚠️ أدخل رابط الفيديو الجديد أو القديم أولاً.</span>'; return; }
+      if (box) box.innerHTML = "⏳ جاري تحديث مشغل الفيديو في الصفحة بأمان...";
+      try {
+        const r = await fetch("/api/joker-media", {
+          method: "POST",
+          headers: _getFsAuthHeaders(),
+          body: JSON.stringify({ action: "replace_video", targetFile, oldVideoSrc, newVideoUrl, deleteOldFile }),
+        });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "تعذر الاستبدال");
+        if (box) box.innerHTML = `<span style="color:#86efac;">✅ ${d.summaryAr}</span>`;
+      } catch (e) {
+        if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
+      }
+    }
+  </script>
+  <script src="mr-joker-live.js?v=20261205_v30_fullstack_media"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {

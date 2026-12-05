@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "projects": [
+    {
+      "slug": "mahmoud-qutb",
+      "name": "Mahmoud Qutb Systems Developer (الموقع الرسمي + CRM + Mr. Joker)",
+      "local_path": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing",
+      "github_repo": "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker",
+      "vercel_url": "https://mahmoud-qutb-systems.vercel.app",
+      "aliases": [
+        "https://mahmoud-qutb.vercel.app",
+        "https://mahmoud-qutb-systems.vercel.app"
+      ],
+      "build_cmd": "",
+      "default_branch": "main",
+      "is_active": true
+    }
+  ]
+}
