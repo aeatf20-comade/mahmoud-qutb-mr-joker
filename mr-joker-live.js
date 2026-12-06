@@ -3772,6 +3772,7 @@ create table if not exists public.projects (
   let liveFailCount = 0;
   let liveInputBuf = "";
   let liveOutputBuf = "";
+  let _liveTurnHadToolCall = false;
 
   function arrayBufferToBase64(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -4651,8 +4652,22 @@ create table if not exists public.projects (
               liveOutputBuf += content.outputTranscription.text;
             }
             if (content.turnComplete || content.interrupted) {
-              if (liveInputBuf.trim()) pushJokerChat("user", liveInputBuf.trim());
+              const spokenUser = liveInputBuf.trim();
+              if (spokenUser) pushJokerChat("user", spokenUser);
               if (liveOutputBuf.trim()) pushJokerChat("model", liveOutputBuf.trim());
+              // شبكة الأمان التنفيذية الحتمية: لو المستخدم قال أمر تنفيذي صريح والموديل اكتفى بالكلام بدون استدعاء أداة، ننفّذ الأداة فوراً!
+              if (spokenUser && !_liveTurnHadToolCall && !content.interrupted) {
+                if (/(استلمها|استلم الصورة|اسحب الصورة|نفذه|نفّذه)/i.test(spokenUser)) {
+                  receiveAndBuildWhatsAppImage(spokenUser, false).catch(() => {});
+                } else if (/(بصمة صوتي|سجل بصمة|سجّل بصمة|بصمه صوت)/i.test(spokenUser)) {
+                  executeLiveToolCall({ name: "manage_voiceprint", args: { action: "open_panel" } }).catch(() => {});
+                } else if (/(ابني تطبيق|بناء تطبيق|طلّع apk|طلع apk|فلاتر|flutter|apk)/i.test(spokenUser)) {
+                  executeLiveToolCall({ name: "build_flutter_app_now", args: { appTitle: "MR. JOKER Master Controller" } }).catch(() => {});
+                } else if (/(عدّل|عدل|طوّر|طور|أضف ميزة|اضف ميزة|غيّر في صفحة|غير في صفحة|ابني صفحة|ابني موقع|ابني نظام)/i.test(spokenUser)) {
+                  executeLiveToolCall({ name: "execute_full_engineering_task", args: { task: spokenUser } }).catch(() => {});
+                }
+              }
+              _liveTurnHadToolCall = false;
               liveInputBuf = "";
               liveOutputBuf = "";
             }
@@ -4667,6 +4682,7 @@ create table if not exists public.projects (
 
           // تنفيذ أدوات الـ CRM والبرمجة تلقائياً في الخلفية بدون توقف الصوت (Non-Blocking Tool Calling)
           if (msg.toolCall?.functionCalls?.length) {
+            _liveTurnHadToolCall = true;
             setStatusPill("⚡ مستر جوكر بينفّذ الأمر...", "thinking");
             const responses = [];
             for (const call of msg.toolCall.functionCalls) {

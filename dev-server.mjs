@@ -6,6 +6,8 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -194,16 +196,67 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => {
+function getLanIp() {
+  try {
+    const nets = os.networkInterfaces();
+    for (const list of Object.values(nets)) {
+      for (const n of list || []) {
+        if (n.family === "IPv4" && !n.internal && !n.address.startsWith("169.254.")) return n.address;
+      }
+    }
+  } catch (_) {}
+  return "127.0.0.1";
+}
+
+async function publishTunnelUrlToSupabase(httpsUrl, lanUrl) {
+  const sbUrl = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+  const sbKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+  try {
+    await fetch(`${sbUrl}/rest/v1/joker_live_tunnel?id=eq.primary`, {
+      method: "PATCH",
+      headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ https_url: httpsUrl || "", lan_url: lanUrl || "", updated_at: new Date().toISOString() }),
+    });
+  } catch (_) {}
+}
+
+function startCloudflareMobileTunnel(lanUrl) {
+  const cfPath = path.join(__dirname, "bin", "cloudflared.exe");
+  if (!fs.existsSync(cfPath)) return;
+  try {
+    const cf = spawn(cfPath, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`], { stdio: ["ignore", "pipe", "pipe"] });
+    let published = false;
+    const scan = (chunk) => {
+      const txt = String(chunk || "");
+      const m = txt.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+      if (m && !published) {
+        published = true;
+        console.log(`🌍 [Mobile HTTPS Tunnel Ready] ${m[0]}/command-center`);
+        publishTunnelUrlToSupabase(m[0], lanUrl);
+      }
+    };
+    cf.stdout.on("data", scan);
+    cf.stderr.on("data", scan);
+  } catch (_) {}
+}
+
+server.listen(PORT, "0.0.0.0", () => {
+  const lanIp = getLanIp();
+  const lanUrl = `http://${lanIp}:${PORT}`;
   const keyMode = process.env.GEMINI_API_KEY
     ? "Local GEMINI_API_KEY (Free Tier)"
     : "Local Free Engines + Cloud Proxy for Gemini Studio";
   console.log(`\n🃏 Mr. Joker Local Server Ready!`);
   console.log(`   • Website: http://localhost:${PORT}/`);
   console.log(`   • CRM Hub: http://localhost:${PORT}/crm`);
-  console.log(`   • Landing: http://localhost:${PORT}/landing`);
   console.log(`   • Command: http://localhost:${PORT}/command-center`);
+  console.log(`   • LAN WiFi: ${lanUrl}/command-center`);
   console.log(`   • Mode:    ${keyMode}\n`);
+  publishTunnelUrlToSupabase("", lanUrl);
+  startCloudflareMobileTunnel(lanUrl);
   import("./api/joker-remote.js")
     .then((mod) => { if (typeof mod.startRemoteCommandListener === "function") mod.startRemoteCommandListener(); })
     .catch((e) => console.warn("[Remote Listener]", e?.message || e));
