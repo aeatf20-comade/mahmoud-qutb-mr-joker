@@ -195,7 +195,8 @@
       }
       try { tmpCtx.close(); } catch (_) {}
       if (validFrames === 0) return { allowed: true, score: 1 };
-      return { allowed: bestScore >= Number(owner.threshold || 0.72), score: bestScore };
+      const th = Math.min(Number(owner.threshold || 0.45), 0.45);
+      return { allowed: bestScore >= th, score: bestScore };
     } catch (_) {
       return { allowed: true, score: 1 };
     }

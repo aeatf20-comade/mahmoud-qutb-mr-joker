@@ -3147,7 +3147,7 @@ create table if not exists public.projects (
           </div>
           <div style="font-size:0.78rem;color:#cbd5e1;">يستخرج التردد الأساسي (Pitch) والطيف الصوتي (Spectral Centroid + 8-Band Timbre) ويحفظها مشفرة محلياً وفي Supabase — ويرفض أي صوت آخر بصمت تام (Drop Packet) بدون أي رد صوتي أو سؤال عن الاسم.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button type="button" id="jokerEnrollVoiceprintBtn" style="padding:8px 16px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-family:inherit;font-weight:900;font-size:0.82rem;">🎙️ تسجيل بصمة صوتي (3 ثواني)</button>
+            <button type="button" id="jokerEnrollVoiceprintBtn" style="padding:8px 16px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-family:inherit;font-weight:900;font-size:0.82rem;">🎙️ تسجيل بصمة صوتي (5 ثواني)</button>
             ${vp ? `<button type="button" id="jokerToggleVoiceprintBtn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(34,211,238,0.5);background:rgba(34,211,238,0.14);color:#67e8f9;font-family:inherit;font-weight:800;font-size:0.78rem;cursor:pointer;">${vpStrict ? "🔒 التجاهل الصامت: مفعّل" : "🔓 التجاهل الصامت: متوقف"}</button>` : ""}
             ${vp ? '<button type="button" id="jokerClearVoiceprintBtn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(248,113,113,0.5);background:rgba(239,68,68,0.15);color:#fca5a5;font-family:inherit;font-weight:800;font-size:0.78rem;cursor:pointer;">🗑️ مسح البصمة</button>' : ""}
             <span id="jokerVoiceprintStatus" style="font-size:0.78rem;color:#67e8f9;"></span>
@@ -3195,7 +3195,7 @@ create table if not exists public.projects (
             return;
           }
           enrollBtn.disabled = true;
-          if (vpStatus) vpStatus.textContent = "🎙️ اتكلم بصوتك الطبيعي الآن لمدة 3 ثواني لاستخراج البصمة الفيزيائية...";
+          if (vpStatus) vpStatus.textContent = "🎙️ اتكلم بصوتك الطبيعي الآن لمدة 5 ثواني لحساب متوسط الترددات والطيف الصوتي بدقة...";
           let stream = null;
           let ctx = null;
           let proc = null;
@@ -3216,7 +3216,7 @@ create table if not exists public.projects (
             proc.connect(g);
             g.connect(ctx.destination);
 
-            await new Promise((r) => setTimeout(r, 3200));
+            await new Promise((r) => setTimeout(r, 5000));
 
             const validPitch = collected.map((f) => f.pitchHz).filter((p) => p > 0);
             const avgPitch = validPitch.length ? Math.round(validPitch.reduce((a, b) => a + b, 0) / validPitch.length) : 135;
@@ -3236,7 +3236,7 @@ create table if not exists public.projects (
               centroidHz: avgCentroid,
               zcr: Number(avgZcr.toFixed(4)),
               bands: avgBands,
-              threshold: 0.72,
+              threshold: 0.45,
               strictMode: true,
               samplesCount: collected.length,
               enrolledAt: new Date().toISOString(),
@@ -4011,7 +4011,7 @@ create table if not exists public.projects (
           },
           {
             name: "manage_voiceprint",
-            description: "إدارة وتسجيل البصمة الصوتية الفيزيائية للمهندس محمود (Acoustic Voiceprint) ووضع التجاهل الصامت: فتح لوحة البصمة الصوتية، بدء التسجيل فوراً لمدة 3 ثواني، قراءة حالتها، تفعيل/إيقاف التجاهل الصامت، أو مسح البصمة.",
+            description: "إدارة وتسجيل البصمة الصوتية الفيزيائية للمهندس محمود (Acoustic Voiceprint) ووضع التجاهل الصامت: فتح لوحة البصمة الصوتية، بدء التسجيل فوراً لمدة 5 ثواني، قراءة حالتها، تفعيل/إيقاف التجاهل الصامت، أو مسح البصمة.",
             behavior: "NON_BLOCKING",
             parameters: {
               type: "OBJECT",
@@ -4258,7 +4258,7 @@ create table if not exists public.projects (
           action: act,
           enrolled: Boolean(vp),
           message: act === "enroll_now"
-            ? "تم فتح لوحة البصمة الصوتية وبدء تسجيل 3 ثواني الآن."
+            ? "تم فتح لوحة البصمة الصوتية وبدء تسجيل 5 ثواني الآن."
             : "تم فتح لوحة البصمة الصوتية الفيزيائية قدامك على الشاشة.",
         };
       }
@@ -4353,7 +4353,7 @@ create table if not exists public.projects (
       // 2) بوابة الجملة الكاملة (Full Utterance Gate) لمنع تقطيع جملة المالك أو إرسال كلام شخص آخر
       const ownerVp = getOwnerVoiceprint();
       if (isCrmPage && ownerVp && ownerVp.strictMode !== false) {
-        const th = Number(ownerVp.threshold || 0.72);
+        const th = Math.min(Number(ownerVp.threshold || 0.45), 0.45);
 
         if (_utteranceGateState === "owner_active") {
           // المالك بدأ جملته: استمر في التقاط جملته كاملة ولا تقطعها إلا بعد صمت المالك لمدة 1.2 ثانية
