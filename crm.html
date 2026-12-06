@@ -402,37 +402,40 @@
         </div>
 
         <nav class="nav-menu">
+          <div style="font-size:0.68rem;color:#64748b;font-weight:800;padding:4px 8px;letter-spacing:0.4px;">إدارة الأعمال (CRM)</div>
           <button type="button" class="nav-item active" data-tab="overview" onclick="switchTab('overview')">
             <span>📊 لوحة القيادة</span>
             <span class="nav-count" id="cntOverview">•</span>
           </button>
           <button type="button" class="nav-item" data-tab="sales" onclick="switchTab('sales')">
-            <span>💼 قسم المبيعات (السيلز)</span>
+            <span>💼 المبيعات والعملاء</span>
             <span class="nav-count" id="cntSales">0</span>
           </button>
           <button type="button" class="nav-item" data-tab="operations" onclick="switchTab('operations')">
-            <span>⚙️ الأوبريشن والمشاريع</span>
+            <span>⚙️ المشاريع والأوبريشن</span>
             <span class="nav-count" id="cntOps">0</span>
           </button>
           <button type="button" class="nav-item" data-tab="support" onclick="switchTab('support')">
-            <span>🎧 خدمة العملاء والتواصل</span>
+            <span>🎧 الدعم الفني</span>
             <span class="nav-count" id="cntSupport">0</span>
           </button>
           <button type="button" class="nav-item" data-tab="team" onclick="switchTab('team')">
-            <span>👥 الفريق والصلاحيات</span>
+            <span>👥 الفريق</span>
             <span class="nav-count" id="cntTeam">0</span>
           </button>
-          <button type="button" class="nav-item" data-tab="intelligence" style="border-color:rgba(34,211,238,0.45);background:linear-gradient(135deg,rgba(34,211,238,0.14),rgba(168,85,247,0.18));margin-top:6px;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">
-            <span>🃏 Mr. Joker — الأسعار والبحث</span>
-            <span class="nav-count" style="background:rgba(34,197,94,0.22);color:#86efac;">PRO</span>
+
+          <div style="font-size:0.68rem;color:#22d3ee;font-weight:800;padding:10px 8px 4px;border-top:1px solid rgba(255,255,255,0.08);margin-top:8px;">🃏 Mr. Joker (Open Source)</div>
+          <button type="button" class="nav-item" data-tab="engineer" style="border-color:rgba(34,211,238,0.4);background:rgba(34,211,238,0.08);" onclick="switchTab('engineer')">
+            <span>🧠 المهندس الذاتي والمراقبة</span>
+            <span class="nav-count" style="background:rgba(34,211,238,0.22);color:#67e8f9;">OSS</span>
           </button>
-          <button type="button" class="nav-item" data-tab="engineer" style="border-color:rgba(168,85,247,0.5);background:linear-gradient(135deg,rgba(168,85,247,0.18),rgba(34,211,238,0.14));margin-top:6px;" onclick="switchTab('engineer')">
-            <span>⚙️ مهندس البرمجيات والمراقبة</span>
-            <span class="nav-count" style="background:rgba(34,211,238,0.25);color:#67e8f9;">AI</span>
+          <button type="button" class="nav-item" data-tab="intelligence" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">
+            <span>📈 السوق والمنافسين</span>
+            <span class="nav-count" style="background:rgba(168,85,247,0.2);color:#d8b4fe;">AI</span>
           </button>
-          <button type="button" class="nav-item" data-tab="evolve" style="border-color:rgba(34,197,94,0.55);background:linear-gradient(135deg,rgba(34,197,94,0.18),rgba(34,211,238,0.16));margin-top:6px;" onclick="switchTab('evolve')">
-            <span>🧬 تطوير مستر جوكر الذاتي</span>
-            <span class="nav-count" style="background:rgba(34,197,94,0.28);color:#86efac;">EVO</span>
+          <button type="button" class="nav-item" data-tab="evolve" onclick="switchTab('evolve')">
+            <span>🧬 المعادلات والتطوير</span>
+            <span class="nav-count" style="background:rgba(34,197,94,0.2);color:#86efac;">EVO</span>
           </button>
         </nav>
       </div>
@@ -455,18 +458,11 @@
           <h2 id="pageTitle">📊 لوحة القيادة العامة</h2>
         </div>
         <div class="topbar-actions">
-          <a href="/command-center" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;text-decoration:none;">⚡ مركز القيادة الموحّد</a>
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#d946ef;color:#f5d0fe;background:rgba(217,70,239,0.14);" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openVoiceprintPanel && window.MrJokerLiveEngine.openVoiceprintPanel(false)">🔐 بصمة صوتي</button>
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#a855f7;color:#e9d5ff;background:rgba(168,85,247,0.18);" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openWhatsAppInboxModal && window.MrJokerLiveEngine.openWhatsAppInboxModal(true)">🖼️ رفع صورة تصميم</button>
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#22c55e;color:#86efac;background:rgba(34,197,94,0.14);" onclick="window.MrJokerLiveEngine && (window.MrJokerLiveEngine.openWhatsAppInboxModal ? window.MrJokerLiveEngine.openWhatsAppInboxModal(false) : window.MrJokerLiveEngine.receiveWhatsAppImage())">📥 استلام صورة واتساب</button>
-          <button type="button" class="btn btn-outline btn-sm" title="تحديث الواجهة وتجاهل الكاش (F5 / Ctrl+R)" onclick="window.MR_JOKER_DESKTOP && window.MR_JOKER_DESKTOP.hardReload ? window.MR_JOKER_DESKTOP.hardReload() : location.reload()">🔄 تحديث الواجهة</button>
-          <button type="button" id="pwaInstallBtn" class="btn btn-outline btn-sm hidden" style="border-color:#22c55e;color:#86efac;" onclick="triggerPwaInstall()">💻 تثبيت كتطبيق</button>
-          <button type="button" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">📈 أسعار المنافسين والبحث (Mr. Joker)</button>
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#a855f7;color:#e9d5ff;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openStudio('commander','engineer')">🎨 تصميم لاندينج وسيستم</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="refreshAll()">تحديث 🔄</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openAddLeadModal()">+ عميل مبيعات</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="openAddProjectModal()">+ مشروع أوبريشن</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="openAddTicketModal()">+ تذكرة دعم</button>
+          <a href="/command-center" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;text-decoration:none;">⚡ مركز القيادة</a>
+          <button type="button" class="btn btn-outline btn-sm" style="border-color:#22d3ee;color:#a5f3fc;background:rgba(34,211,238,0.12);" onclick="openQuickLauncherModal()">🚀 قائمة المهام الفورية</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openAddLeadModal()">+ عميل جديد</button>
+          <button type="button" id="pwaInstallBtn" class="btn btn-outline btn-sm hidden" style="border-color:#22c55e;color:#86efac;" onclick="triggerPwaInstall()">💻 تثبيت</button>
+          <button type="button" class="btn btn-outline btn-sm" title="تحديث البيانات والواجهة (F5)" onclick="window.MR_JOKER_DESKTOP && window.MR_JOKER_DESKTOP.hardReload ? window.MR_JOKER_DESKTOP.hardReload() : refreshAll()">🔄</button>
         </div>
       </header>
 
@@ -492,14 +488,20 @@
             </div>
           </div>
 
-          <div class="quick-actions">
-            <button type="button" class="btn btn-primary" style="background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;" onclick="switchTab('intelligence'); window.MrJokerLiveEngine && window.MrJokerLiveEngine.renderMarketIntelligence();">📈 تحليل أسعار السوق والمنافسين والويب سايت (Mr. Joker)</button>
-            <button type="button" class="btn btn-outline" style="border-color:#22d3ee;color:#a5f3fc;" onclick="switchTab('intelligence'); document.getElementById('jokerInspectUrlInput')?.focus();">🔍 فحص أي لاندينج بيج أو موقع منافس</button>
-            <button type="button" class="btn btn-outline" style="border-color:#a855f7;color:#e9d5ff;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openStudio('commander','engineer')">🎨 تصميم لاندينج بيج ونظام CRM كامل</button>
-            <button type="button" class="btn btn-primary" onclick="openAddLeadModal()">+ إضافة عميل جديد (سيلز)</button>
-            <button type="button" class="btn btn-outline" onclick="openAddProjectModal()">+ إضافة مشروع (Mr. Joker / أوبريشن)</button>
-            <button type="button" class="btn btn-outline" onclick="openAddTicketModal()">+ فتح طلب خدمة عملاء</button>
-            <button type="button" class="btn btn-outline" onclick="switchTab('team'); openAddMemberModal();">+ إضافة مدير سيلز / أوبريشن</button>
+          <!-- 1-CLICK EXECUTIVE TASK BAR (CLEAN & DIRECT) -->
+          <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(34,211,238,0.35);border-radius:16px;padding:14px;margin-bottom:18px;display:grid;gap:10px;">
+            <form onsubmit="runOneClickCrmTask(event)" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input id="crmOneClickTaskInput" type="text" placeholder="⚡ اكتب أي أمر لمستر جوكر لينفذه فوراً بدون نقاش (تعديل صفحة، بناء ميزة، تحديث الموبايل، بناء APK)..." style="flex:1;min-width:240px;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#050b16;color:#f8fafc;font-family:inherit;font-size:0.86rem;" />
+              <button type="submit" id="crmOneClickTaskBtn" class="btn btn-primary" style="background:linear-gradient(135deg,#22d3ee,#22c55e);color:#04101f;font-weight:900;">⚡ نفّذ فوراً</button>
+            </form>
+            <div id="crmOneClickTaskStatus" style="display:none;font-size:0.8rem;color:#67e8f9;background:#040814;padding:8px 12px;border-radius:10px;border:1px solid rgba(34,211,238,0.25);"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="openAddProjectModal()">+ مشروع جديد</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openAddTicketModal()">+ تذكرة دعم</button>
+              <button type="button" class="btn btn-outline btn-sm" style="border-color:#a855f7;color:#e9d5ff;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openWhatsAppInboxModal && window.MrJokerLiveEngine.openWhatsAppInboxModal(true)">🖼️ رفع صورة تصميم</button>
+              <button type="button" class="btn btn-outline btn-sm" style="border-color:#22c55e;color:#86efac;" onclick="triggerDirectApkBuild()">📱 بناء Mr-Joker-App.apk</button>
+              <button type="button" class="btn btn-outline btn-sm" style="border-color:#d946ef;color:#f5d0fe;" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openVoiceprintPanel && window.MrJokerLiveEngine.openVoiceprintPanel(false)">🔐 بصمة صوتي</button>
+            </div>
           </div>
 
           <div class="overview-grid">
@@ -2066,9 +2068,78 @@
         if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
       }
     }
+    async function runOneClickCrmTask(e) {
+      e.preventDefault();
+      const inp = document.getElementById("crmOneClickTaskInput");
+      const btn = document.getElementById("crmOneClickTaskBtn");
+      const st = document.getElementById("crmOneClickTaskStatus");
+      const task = inp?.value.trim() || "";
+      if (!task) return;
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري التنفيذ..."; }
+      if (st) { st.style.display = "block"; st.textContent = "⚡ مستر جوكر ينفّذ المهمة مباشرة على الهارد ديسك ويفحصها الآن..."; }
+      try {
+        const r = await fetch("/api/joker-self-upgrade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "execute_full_engineering_task", task }),
+        });
+        const d = await r.json();
+        if (st) {
+          st.textContent = d.ok
+            ? `✅ ${d.summaryAr}${d.apkPath ? " • APK: " + d.apkPath : ""}`
+            : `❌ ${d.error || "تعذر التنفيذ"}`;
+        }
+        if (d.ok && inp) inp.value = "";
+      } catch (err) {
+        if (st) st.textContent = `❌ ${err.message}`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "⚡ نفّذ فوراً"; }
+      }
+    }
+
+    async function triggerDirectApkBuild() {
+      const st = document.getElementById("crmOneClickTaskStatus");
+      if (st) { st.style.display = "block"; st.textContent = "📱 جاري تشغيل محرك Flutter لبناء Mr-Joker-App.apk على سطح المكتب..."; }
+      try {
+        const r = await fetch("/api/joker-flutter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: false }),
+        });
+        const d = await r.json();
+        if (st) st.textContent = d.ok ? `✅ تم البناء: ${d.apkPath || d.projectDir}` : `❌ ${d.error || "فشل البناء"}`;
+      } catch (err) {
+        if (st) st.textContent = `❌ ${err.message}`;
+      }
+    }
+
+    function openQuickLauncherModal() {
+      let m = document.getElementById("crmQuickLauncherModal");
+      if (m) m.remove();
+      m = document.createElement("div");
+      m.id = "crmQuickLauncherModal";
+      m.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;";
+      m.innerHTML = `
+        <div style="width:min(540px,94vw);background:#0b1328;border:1.5px solid rgba(34,211,238,0.45);border-radius:20px;padding:20px;color:#f8fafc;display:grid;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="color:#67e8f9;font-size:1rem;">🚀 مركز المهام الفورية (ضغطة واحدة)</strong>
+            <button type="button" onclick="document.getElementById('crmQuickLauncherModal').remove()" style="background:rgba(239,68,68,0.2);color:#fca5a5;border:1px solid rgba(248,113,113,0.4);border-radius:8px;padding:4px 10px;cursor:pointer;">✕</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('crmQuickLauncherModal').remove(); window.MrJokerLiveEngine?.openWhatsAppInboxModal?.(true);">🖼️ رفع صورة تصميم</button>
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('crmQuickLauncherModal').remove(); window.MrJokerLiveEngine?.openWhatsAppInboxModal?.(false);">📥 استلام صورة واتساب</button>
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('crmQuickLauncherModal').remove(); window.MrJokerLiveEngine?.openVoiceprintPanel?.(false);">🔐 بصمة صوتي</button>
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('crmQuickLauncherModal').remove(); triggerDirectApkBuild();">📱 بناء تطبيق APK</button>
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('crmQuickLauncherModal').remove(); openAddProjectModal();">+ مشروع جديد</button>
+            <button type="button" class="btn btn-outline" onclick="document.getElementById('crmQuickLauncherModal').remove(); openAddTicketModal();">+ تذكرة دعم</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(m);
+    }
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v48_autonomous"></script>
-  <script defer src="mr-joker-live.js?v=20261206_v48_autonomous"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261206_v50_oss_clean"></script>
+  <script defer src="mr-joker-live.js?v=20261206_v50_oss_clean"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {
