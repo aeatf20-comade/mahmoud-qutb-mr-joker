@@ -5924,9 +5924,10 @@ create table if not exists public.projects (
           ${isDesktop ? `<button type="button" id="jwaGrabNowBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">🔄 2. سحب أحدث صورة من الشات المفتوح</button>` : ""}
           <button type="button" id="jwaCopyScriptBtn" style="padding:9px 14px;border-radius:11px;border:1px solid rgba(34,211,238,0.45);background:rgba(34,211,238,0.12);color:#67e8f9;font-weight:800;cursor:pointer;font-size:0.8rem;">📋 نسخ كود الاستخراج لمتصفح Chrome</button>
         </div>
-        <div style="border:1.5px dashed rgba(168,85,247,0.5);border-radius:14px;padding:14px;text-align:center;background:rgba(168,85,247,0.08);">
-          <div style="font-size:0.82rem;color:#e9d5ff;margin-bottom:8px;">أو الصق الصورة هنا مباشرة (<b>Ctrl + V</b>) أو اختر ملف الصورة من جهازك:</div>
-          <input type="file" id="jwaFileInput" accept="image/*" style="font-size:0.8rem;color:#cbd5e1;" />
+        <div id="jwaDropZone" style="border:2px dashed rgba(168,85,247,0.65);border-radius:14px;padding:18px;text-align:center;background:rgba(168,85,247,0.1);cursor:pointer;transition:all 0.2s;">
+          <div style="font-size:0.88rem;font-weight:800;color:#e9d5ff;margin-bottom:6px;">🖼️ ارفع صورة التصميم مباشرة من جهازك (بدون واتساب)</div>
+          <div style="font-size:0.78rem;color:#cbd5e1;margin-bottom:10px;">اسحب الصورة هنا (Drag &amp; Drop) أو الصقها بـ <b>Ctrl + V</b> أو اضغط لاختيار ملف:</div>
+          <input type="file" id="jwaFileInput" accept="image/*" style="font-size:0.82rem;color:#f8fafc;" />
         </div>
       </div>
     `;
@@ -6007,13 +6008,24 @@ create table if not exists public.projects (
     ov.querySelector("#jwaCloseBtn").addEventListener("click", () => window.removeEventListener("paste", pasteHandler));
 
     const fileInput = ov.querySelector("#jwaFileInput");
+    const dropZone = ov.querySelector("#jwaDropZone");
+    const readFileAndSave = (f, srcTag) => {
+      if (!f || !f.type?.startsWith("image/")) return;
+      const fr = new FileReader();
+      fr.onloadend = () => handleBase64Direct(String(fr.result || ""), f.type || "image/png", srcTag);
+      fr.readAsDataURL(f);
+    };
     if (fileInput) {
-      fileInput.onchange = () => {
-        const f = fileInput.files?.[0];
-        if (!f) return;
-        const fr = new FileReader();
-        fr.onloadend = () => handleBase64Direct(String(fr.result || ""), f.type || "image/png", "file-upload");
-        fr.readAsDataURL(f);
+      fileInput.onchange = () => readFileAndSave(fileInput.files?.[0], "direct-file-upload");
+    }
+    if (dropZone) {
+      dropZone.ondragover = (e) => { e.preventDefault(); dropZone.style.borderColor = "#22d3ee"; dropZone.style.background = "rgba(34,211,238,0.16)"; };
+      dropZone.ondragleave = () => { dropZone.style.borderColor = "rgba(168,85,247,0.65)"; dropZone.style.background = "rgba(168,85,247,0.1)"; };
+      dropZone.ondrop = (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = "rgba(168,85,247,0.65)";
+        dropZone.style.background = "rgba(168,85,247,0.1)";
+        readFileAndSave(e.dataTransfer?.files?.[0], "drag-and-drop");
       };
     }
 
@@ -6198,7 +6210,10 @@ create table if not exists public.projects (
     runBrainSelfPatch,
     openMeetingBoard: startInteractiveMeetingSession,
     openVoiceprintPanel: (autoEnroll = false) => executeLiveToolCall({ name: "manage_voiceprint", args: { action: autoEnroll ? "enroll_now" : "open_panel" } }),
-    openWhatsAppInboxModal: () => openWhatsAppImageIntakeModal(),
+    openWhatsAppInboxModal: (autoPickFile = false) => {
+      openWhatsAppImageIntakeModal();
+      if (autoPickFile) setTimeout(() => document.getElementById("jwaFileInput")?.click(), 120);
+    },
     receiveWhatsAppImage: (instruction = "", previewOnly = false) => receiveAndBuildWhatsAppImage(instruction, previewOnly),
     runAntigravityStream: (promptText, explicitType) => runAntigravityStreamDrawer(promptText, explicitType),
     generatePdfReport,
