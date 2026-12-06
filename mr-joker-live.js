@@ -5899,39 +5899,93 @@ create table if not exists public.projects (
     if (ov) ov.remove();
     ov = document.createElement("div");
     ov.id = "jokerWaIntakeModal";
-    ov.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:rgba(2,6,23,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:inherit;";
+    ov.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:rgba(2,6,23,0.84);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:inherit;";
     const isDesktop = Boolean(window.MR_JOKER_DESKTOP?.openWhatsAppBridge);
     ov.innerHTML = `
-      <div style="width:min(600px,95vw);background:linear-gradient(160deg,#0f172a,#0b1120);border:1.5px solid rgba(34,211,238,0.45);border-radius:20px;padding:20px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.65);display:grid;gap:12px;">
+      <div style="width:min(660px,95vw);max-height:90vh;overflow-y:auto;background:linear-gradient(160deg,#0f172a,#0b1120);border:1.5px solid rgba(34,211,238,0.45);border-radius:20px;padding:20px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.65);display:grid;gap:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:1rem;color:#67e8f9;">📥 استلام صورة التصميم من واتساب ويب (message-in &amp; message-out)</strong>
+          <strong style="font-size:1rem;color:#67e8f9;">📥 صندوق وارد صور واتساب ويب (message-in &amp; message-out)</strong>
           <button type="button" id="jwaCloseBtn" style="background:rgba(239,68,68,0.2);color:#fca5a5;border:1px solid rgba(248,113,113,0.4);border-radius:10px;padding:4px 10px;cursor:pointer;font-weight:800;">✕</button>
         </div>
         <div id="jwaStatus" style="font-size:0.82rem;color:#fde68a;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:8px 12px;">${escapeHtml(statusMsg || "يدعم شات Message yourself (+20 11 46132295 (You)) ويسحب آخر صورة سواء message-out أو message-in.")}</div>
+
+        <div id="jwaPreviewCard" style="display:none;padding:12px;border-radius:14px;background:rgba(16,185,129,0.12);border:1.5px solid rgba(52,211,153,0.45);gap:12px;align-items:center;flex-wrap:wrap;">
+          <img id="jwaPreviewImg" src="" alt="WhatsApp Image" style="max-height:130px;max-width:180px;border-radius:10px;border:1px solid rgba(52,211,153,0.4);object-fit:contain;cursor:pointer;" onclick="window.open(this.src,'_blank')" />
+          <div style="flex:1;min-width:220px;display:grid;gap:5px;font-size:0.78rem;">
+            <span style="display:inline-block;width:fit-content;padding:2px 10px;border-radius:999px;background:rgba(34,197,94,0.25);color:#86efac;font-weight:800;font-size:0.74rem;">تم الاستلام بنجاح ✅</span>
+            <div id="jwaPreviewPath" dir="ltr" style="font-family:Consolas,monospace;color:#67e8f9;font-size:0.74rem;word-break:break-all;"></div>
+            <div id="jwaPreviewMeta" style="color:#cbd5e1;font-size:0.74rem;"></div>
+            <button type="button" id="jwaBuildActiveBtn" style="margin-top:4px;padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22d3ee,#22c55e);color:#04101f;font-weight:900;cursor:pointer;font-size:0.84rem;">⚡ حوّل التصميم ده لكود واجهة حية الآن</button>
+          </div>
+        </div>
+
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          ${isDesktop ? `<button type="button" id="jwaOpenBridgeBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">💬 1. فتح واتساب ويب المدمج</button>
-          <button type="button" id="jwaGrabNowBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">📥 2. اسحب آخر صورة وابنِ الواجهة الآن</button>` : ""}
+          <button type="button" id="jwaOpenBridgeBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">💬 1. فتح واتساب ويب الآن</button>
+          ${isDesktop ? `<button type="button" id="jwaGrabNowBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">🔄 2. سحب أحدث صورة من الشات المفتوح</button>` : ""}
           <button type="button" id="jwaCopyScriptBtn" style="padding:9px 14px;border-radius:11px;border:1px solid rgba(34,211,238,0.45);background:rgba(34,211,238,0.12);color:#67e8f9;font-weight:800;cursor:pointer;font-size:0.8rem;">📋 نسخ كود الاستخراج لمتصفح Chrome</button>
         </div>
         <div style="border:1.5px dashed rgba(168,85,247,0.5);border-radius:14px;padding:14px;text-align:center;background:rgba(168,85,247,0.08);">
-          <div style="font-size:0.82rem;color:#e9d5ff;margin-bottom:8px;">أو الصق الصورة هنا مباشرة (<b>Ctrl + V</b>) أو اختر ملف الصورة:</div>
+          <div style="font-size:0.82rem;color:#e9d5ff;margin-bottom:8px;">أو الصق الصورة هنا مباشرة (<b>Ctrl + V</b>) أو اختر ملف الصورة من جهازك:</div>
           <input type="file" id="jwaFileInput" accept="image/*" style="font-size:0.8rem;color:#cbd5e1;" />
         </div>
       </div>
     `;
     document.body.appendChild(ov);
     const st = ov.querySelector("#jwaStatus");
+    const prevCard = ov.querySelector("#jwaPreviewCard");
+    const prevImg = ov.querySelector("#jwaPreviewImg");
+    const prevPath = ov.querySelector("#jwaPreviewPath");
+    const prevMeta = ov.querySelector("#jwaPreviewMeta");
+    const buildBtn = ov.querySelector("#jwaBuildActiveBtn");
+
+    const showRecordInModal = (rec) => {
+      if (!rec || (!rec.imageBase64 && !rec.url)) return;
+      publishReceivedWhatsAppDesign(rec);
+      const src = rec.url || (rec.imageBase64.startsWith("data:") ? rec.imageBase64 : `data:${rec.mimeType || "image/jpeg"};base64,${rec.imageBase64}`);
+      if (prevImg) prevImg.src = src;
+      if (prevPath) prevPath.textContent = rec.relativePath || rec.filePath || "./uploads/whatsapp-latest.jpg";
+      if (prevMeta) {
+        const dt = rec.receivedAt ? new Date(rec.receivedAt).toLocaleString("ar-EG") : new Date().toLocaleString("ar-EG");
+        prevMeta.textContent = `🕒 ${dt} • ${rec.chatTitle || "+20 11 46132295 (You)"} (${rec.messageClass || "message-out"})`;
+      }
+      if (prevCard) prevCard.style.display = "flex";
+      if (buildBtn) {
+        buildBtn.onclick = async () => {
+          buildBtn.disabled = true;
+          buildBtn.textContent = "⏳ جاري تحليل التصميم بـ Gemini Vision وبناء الواجهة...";
+          if (st) st.textContent = "🎨 جاري تحليل الصورة المستلمة وبناء الواجهة التفاعلية الحية الآن...";
+          const res = await runVisionBuildOnImage(rec.imageBase64, rec.mimeType, rec.caption || "", rec.chatTitle, rec.messageClass);
+          if (res?.ok) {
+            ov.remove();
+          } else {
+            buildBtn.disabled = false;
+            buildBtn.textContent = "⚡ حوّل التصميم ده لكود واجهة حية الآن";
+            if (st) st.textContent = `❌ ${res?.error || "تعذر التحويل"}`;
+          }
+        };
+      }
+    };
+
+    // تحميل أحدث صورة محفوظة تلقائياً فور فتح النافذة
+    fetch(`${API_BASE}/api/joker-whatsapp-intake`)
+      .then((r) => r.json())
+      .then((d) => { if (d?.ok && d.hasImage) showRecordInModal(d); })
+      .catch(() => {});
+
     ov.querySelector("#jwaCloseBtn").onclick = () => ov.remove();
 
     const handleBase64Direct = async (dataUrl, mimeType, sourceLabel) => {
-      if (st) st.textContent = "⏳ جاري حفظ الصورة وتحليل التصميم عبر Gemini Vision لبناء واجهة MR. JOKER...";
-      await fetch(`${API_BASE}/api/joker-whatsapp-intake`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: dataUrl, mimeType, chatTitle: "Message yourself (+20 11 46132295)", isSelfChat: true, messageClass: "message-out", source: sourceLabel }),
-      }).catch(() => {});
-      ov.remove();
-      await runVisionBuildOnImage(dataUrl, mimeType, "", "Message yourself (You)", "message-out");
+      if (st) st.textContent = "⏳ جاري حفظ الصورة في صندوق الوارد...";
+      try {
+        const r = await fetch(`${API_BASE}/api/joker-whatsapp-intake`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageBase64: dataUrl, mimeType, chatTitle: "Message yourself (+20 11 46132295 (You))", isSelfChat: true, messageClass: "message-out", source: sourceLabel }),
+        });
+        const saved = await r.json();
+        showRecordInModal({ ...saved, imageBase64: dataUrl, mimeType });
+        if (st) st.textContent = "✅ تم حفظ الصورة وعرضها فوق! اضغط «حوّل التصميم ده لكود واجهة حية الآن» للبدء فوراً.";
+      } catch (_) {}
     };
 
     const pasteHandler = (ev) => {
@@ -5966,8 +6020,13 @@ create table if not exists public.projects (
     const openBtn = ov.querySelector("#jwaOpenBridgeBtn");
     if (openBtn) {
       openBtn.onclick = async () => {
-        await window.MR_JOKER_DESKTOP.openWhatsAppBridge();
-        if (st) st.textContent = "✅ تم فتح واتساب ويب المدمج! افتح شات (+20 11 46132295 (You)) ثم اضغط (اسحب آخر صورة) أو قول لمستر جوكر: استلمها.";
+        if (window.MR_JOKER_DESKTOP?.openWhatsAppBridge) {
+          await window.MR_JOKER_DESKTOP.openWhatsAppBridge();
+          if (st) st.textContent = "✅ تم فتح نافذة واتساب ويب المدمجة! افتح شات (+20 11 46132295 (You)) ثم اضغط «2. سحب أحدث صورة».";
+        } else {
+          window.open("https://web.whatsapp.com", "_blank", "noopener");
+          if (st) st.textContent = "✅ تم فتح واتساب ويب! انسخ صورة من الشات والصقها هنا بـ Ctrl+V أو استخدم كود Chrome.";
+        }
       };
     }
 
@@ -5975,8 +6034,14 @@ create table if not exists public.projects (
     if (grabBtn) {
       grabBtn.onclick = async () => {
         if (st) st.textContent = "⏳ جاري سحب أحدث صورة (message-in / message-out) من #main في واتساب ويب...";
-        ov.remove();
-        await receiveAndBuildWhatsAppImage("");
+        const grabbed = await window.MR_JOKER_DESKTOP.grabLatestWhatsAppImage();
+        if (grabbed?.ok && grabbed.imageBase64) {
+          const sr = await fetch(`${API_BASE}/api/joker-whatsapp-intake`).then((r) => r.json()).catch(() => null);
+          showRecordInModal(sr?.ok && sr.hasImage ? sr : grabbed);
+          if (st) st.textContent = "✅ تم سحب أحدث صورة من واتساب ويب بنجاح! اضغط «حوّل التصميم ده لكود واجهة حية الآن».";
+        } else {
+          if (st) st.textContent = `⚠️ ${grabbed?.error || "افتح واتساب ويب المدمج أولاً ثم افتح شات (+20 11 46132295 (You))."}`;
+        }
       };
     }
 
@@ -5984,7 +6049,7 @@ create table if not exists public.projects (
     if (copyBtn) {
       copyBtn.onclick = async () => {
         try { await navigator.clipboard.writeText(buildWhatsAppBookmarkletCode()); } catch (_) {}
-        if (st) st.textContent = "✅ تم نسخ كود الاستخراج! الصقه في Console صفحة web.whatsapp.com وهيحول آخر صورة message-out/message-in لـ Base64 ويبعتها لمستر جوكر فوراً.";
+        if (st) st.textContent = "✅ تم نسخ كود الاستخراج! الصقه في Console صفحة web.whatsapp.com وهيحول آخر صورة message-out/message-in لـ Base64 ويبعتها هنا فوراً.";
       };
     }
   }
@@ -6133,6 +6198,7 @@ create table if not exists public.projects (
     runBrainSelfPatch,
     openMeetingBoard: startInteractiveMeetingSession,
     openVoiceprintPanel: (autoEnroll = false) => executeLiveToolCall({ name: "manage_voiceprint", args: { action: autoEnroll ? "enroll_now" : "open_panel" } }),
+    openWhatsAppInboxModal: () => openWhatsAppImageIntakeModal(),
     receiveWhatsAppImage: (instruction = "", previewOnly = false) => receiveAndBuildWhatsAppImage(instruction, previewOnly),
     runAntigravityStream: (promptText, explicitType) => runAntigravityStreamDrawer(promptText, explicitType),
     generatePdfReport,
