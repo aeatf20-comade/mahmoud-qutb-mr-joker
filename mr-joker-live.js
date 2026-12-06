@@ -157,6 +157,218 @@
     };
   })();
 
+  // ==========================================================================
+  // محرك البصمة الصوتية الفيزيائية والتجاهل الصامت التام (Acoustic Voiceprint)
+  // يحلل التردد الأساسي (Pitch) + الطيف الصوتي (Spectral Centroid & 8-Band Timbre)
+  // ==========================================================================
+  const VOICEPRINT_STORAGE_KEY = "mq_owner_voiceprint_v2";
+  let _cachedOwnerVoiceprint = null;
+  let _silentRejectTimer = null;
+  let _liveVoiceMatchStreak = 0;
+  let _liveVoiceRejectStreak = 0;
+
+  function _xorEncode(str) {
+    const key = "MQ_VP_2026_ACOUSTIC";
+    let out = "";
+    for (let i = 0; i < str.length; i++) {
+      out += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+    }
+    return btoa(unescape(encodeURIComponent(out)));
+  }
+
+  function _xorDecode(b64) {
+    try {
+      const str = decodeURIComponent(escape(atob(b64)));
+      const key = "MQ_VP_2026_ACOUSTIC";
+      let out = "";
+      for (let i = 0; i < str.length; i++) {
+        out += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+      }
+      return JSON.parse(out);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getOwnerVoiceprint() {
+    if (_cachedOwnerVoiceprint) return _cachedOwnerVoiceprint;
+    try {
+      const enc = localStorage.getItem(VOICEPRINT_STORAGE_KEY);
+      if (enc) {
+        const parsed = _xorDecode(enc);
+        if (parsed && parsed.pitchHz && Array.isArray(parsed.bands)) {
+          _cachedOwnerVoiceprint = parsed;
+          return parsed;
+        }
+      }
+      const legacy = JSON.parse(localStorage.getItem("mq_owner_voiceprint") || "null");
+      if (legacy && legacy.centroidHz) {
+        _cachedOwnerVoiceprint = legacy;
+        return legacy;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function saveOwnerVoiceprint(profile) {
+    _cachedOwnerVoiceprint = profile;
+    const encrypted = _xorEncode(JSON.stringify(profile));
+    try {
+      localStorage.setItem(VOICEPRINT_STORAGE_KEY, encrypted);
+      localStorage.setItem("mq_owner_voiceprint", JSON.stringify({
+        owner: profile.owner,
+        pitchHz: profile.pitchHz,
+        centroidHz: profile.centroidHz,
+        strictMode: profile.strictMode !== false,
+        enrolledAt: profile.enrolledAt,
+      }));
+    } catch (_) {}
+    // مزامنة البصمة المشفرة مع Supabase
+    try {
+      await fetch(`${API_BASE}/api/joker-evolve`, {
+        method: "POST",
+        headers: getSessionAuthHeaders(),
+        body: JSON.stringify({ action: "save_voiceprint", voiceprintEnc: encrypted, summary: { pitchHz: profile.pitchHz, centroidHz: profile.centroidHz } }),
+      });
+    } catch (_) {}
+  }
+
+  function estimatePitchAutocorr(buf, sampleRate) {
+    const n = buf.length;
+    let rms = 0;
+    for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / n);
+    if (rms < 0.015) return { pitchHz: 0, rms };
+
+    const minLag = Math.floor(sampleRate / 380);
+    const maxLag = Math.min(Math.floor(sampleRate / 75), Math.floor(n / 2));
+    let bestLag = 0;
+    let bestCorr = 0;
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let corr = 0;
+      for (let i = 0; i < n - lag; i += 2) corr += buf[i] * buf[i + lag];
+      if (corr > bestCorr) {
+        bestCorr = corr;
+        bestLag = lag;
+      }
+    }
+    const pitchHz = bestLag > 0 ? sampleRate / bestLag : 0;
+    return { pitchHz: pitchHz >= 75 && pitchHz <= 380 ? pitchHz : 0, rms };
+  }
+
+  function extractAcousticFeatures(floatSamples, sampleRate) {
+    const { pitchHz, rms } = estimatePitchAutocorr(floatSamples, sampleRate);
+    if (rms < 0.015) return null;
+
+    // Zero-Crossing Rate (مؤشر حدة الصوت)
+    let zc = 0;
+    for (let i = 1; i < floatSamples.length; i++) {
+      if ((floatSamples[i - 1] >= 0) !== (floatSamples[i] >= 0)) zc++;
+    }
+    const zcr = zc / floatSamples.length;
+
+    // 8-Band Log Spectral Energy (Timbre / MFCC-like fingerprint via Goertzel/DFT bins)
+    const freqs = [120, 220, 380, 620, 1000, 1600, 2500, 3800];
+    const N = Math.min(floatSamples.length, 1024);
+    const rawBands = [];
+    let num = 0, den = 0;
+    for (let b = 0; b < freqs.length; b++) {
+      const f = freqs[b];
+      const w = (2 * Math.PI * f) / sampleRate;
+      let re = 0, im = 0;
+      for (let i = 0; i < N; i += 2) {
+        const s = floatSamples[i];
+        re += s * Math.cos(w * i);
+        im -= s * Math.sin(w * i);
+      }
+      const mag = Math.sqrt(re * re + im * im) / (N / 2);
+      const logE = Math.log1p(mag * 100);
+      rawBands.push(logE);
+      num += f * mag;
+      den += mag;
+    }
+    const norm = Math.sqrt(rawBands.reduce((a, v) => a + v * v, 0)) || 1;
+    const bands = rawBands.map((v) => v / norm);
+    const centroidHz = den > 0 ? num / den : 900;
+
+    return { pitchHz, centroidHz, zcr, rms, bands };
+  }
+
+  function scoreAcousticVoiceMatch(liveFeat, owner) {
+    if (!liveFeat || !owner) return 1;
+    let score = 0;
+    let weightSum = 0;
+
+    // 1) Cosine Similarity على متجه النبرة (Timbre 8-Band Vector)
+    if (Array.isArray(owner.bands) && Array.isArray(liveFeat.bands) && owner.bands.length === liveFeat.bands.length) {
+      let dot = 0;
+      for (let i = 0; i < owner.bands.length; i++) dot += owner.bands[i] * liveFeat.bands[i];
+      score += Math.max(0, Math.min(1, dot)) * 0.5;
+      weightSum += 0.5;
+    }
+    // 2) تقارب التردد الأساسي (Fundamental Frequency / Pitch)
+    if (owner.pitchHz > 0 && liveFeat.pitchHz > 0) {
+      const diff = Math.abs(liveFeat.pitchHz - owner.pitchHz);
+      const pitchSim = Math.exp(-(diff * diff) / (2 * 52 * 52));
+      score += pitchSim * 0.3;
+      weightSum += 0.3;
+    }
+    // 3) تقارب مركز الطيف (Spectral Centroid)
+    if (owner.centroidHz > 0 && liveFeat.centroidHz > 0) {
+      const cDiff = Math.abs(liveFeat.centroidHz - owner.centroidHz);
+      const cSim = Math.exp(-(cDiff * cDiff) / (2 * 450 * 450));
+      score += cSim * 0.2;
+      weightSum += 0.2;
+    }
+    return weightSum > 0 ? score / weightSum : 1;
+  }
+
+  function showSilentAcousticRejectBadge(scorePct) {
+    let pill = document.getElementById("jokerSilentRejectPill");
+    if (!pill) {
+      pill = document.createElement("div");
+      pill.id = "jokerSilentRejectPill";
+      pill.style.cssText =
+        "position:fixed;bottom:14px;right:14px;z-index:2147483644;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,0.92);border:1px solid rgba(245,158,11,0.55);color:#fde68a;font-family:'Cairo',sans-serif;font-size:0.76rem;font-weight:800;direction:rtl;box-shadow:0 8px 24px rgba(0,0,0,0.45);transition:opacity 0.3s ease;pointer-events:none;";
+      document.body.appendChild(pill);
+    }
+    pill.textContent = `🔇 تم تجاهل صوت غير مصرح به (تطابق ${scorePct}%)`;
+    pill.style.opacity = "1";
+    clearTimeout(_silentRejectTimer);
+    _silentRejectTimer = setTimeout(() => {
+      if (pill) pill.style.opacity = "0";
+    }, 2600);
+  }
+
+  async function verifyRecordedBlobMatchesOwner(blob) {
+    const owner = getOwnerVoiceprint();
+    if (!isCrmPage || !owner || owner.strictMode === false) return { allowed: true, score: 1 };
+    try {
+      const arrBuf = await blob.arrayBuffer();
+      const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const decoded = await tmpCtx.decodeAudioData(arrBuf.slice(0));
+      const ch = decoded.getChannelData(0);
+      const sr = decoded.sampleRate || 16000;
+      const frameSize = 2048;
+      let bestScore = 0;
+      let validFrames = 0;
+      for (let off = 0; off + frameSize <= ch.length; off += frameSize) {
+        const feat = extractAcousticFeatures(ch.subarray(off, off + frameSize), sr);
+        if (feat) {
+          validFrames++;
+          const sc = scoreAcousticVoiceMatch(feat, owner);
+          if (sc > bestScore) bestScore = sc;
+        }
+      }
+      try { tmpCtx.close(); } catch (_) {}
+      if (validFrames === 0) return { allowed: true, score: 1 };
+      const threshold = Number(owner.threshold || 0.72);
+      return { allowed: bestScore >= threshold, score: bestScore };
+    } catch (_) {
+      return { allowed: true, score: 1 };
+    }
+  }
+
   function getSessionAuthHeaders() {
     const h = { "Content-Type": "application/json" };
     try {
@@ -2910,8 +3122,8 @@ create table if not exists public.projects (
       const sharedRoom = "MahmoudQutb-" + Math.random().toString(36).slice(2, 7).toUpperCase();
       const studentUrl = `${originBase}/meeting?joker=1&role=student&room=${sharedRoom}`;
       const clientUrl = `${originBase}/meeting?joker=1&role=client&room=${sharedRoom}`;
-      let vp = null;
-      try { vp = JSON.parse(localStorage.getItem("mq_owner_voiceprint") || "null"); } catch (_) {}
+      const vp = getOwnerVoiceprint();
+      const vpStrict = vp && vp.strictMode !== false;
 
       main.innerHTML = `
         <h3 style="font-size:1.02rem;color:#d8b4fe;">✨ مميزات مستر جوكر الحية واقتراحاته الذكية</h3>
@@ -2945,14 +3157,15 @@ create table if not exists public.projects (
 
         <div style="margin-top:12px;padding:13px;border-radius:14px;background:rgba(168,85,247,0.12);border:1.5px solid rgba(168,85,247,0.48);display:grid;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <strong style="color:#e9d5ff;font-size:0.9rem;">🔐 بصمة نبرة صوت المهندس محمود فقط (Owner Voiceprint)</strong>
+            <strong style="color:#e9d5ff;font-size:0.9rem;">🔐 البصمة الصوتية الفيزيائية للمهندس محمود فقط (Acoustic Voiceprint + تجاهل صامت)</strong>
             <span style="font-size:0.74rem;padding:3px 10px;border-radius:999px;background:${vp ? "rgba(34,197,94,0.2);color:#86efac" : "rgba(245,158,11,0.2);color:#fde68a"};font-weight:800;">
-              ${vp ? `✅ مسجّلة (${vp.centroidHz} Hz) — حماية مفعّلة` : "⏳ لم يتم تسجيل بصمة صوتك بعد"}
+              ${vp ? `✅ مسجّلة (Pitch ${vp.pitchHz || "—"} Hz • Centroid ${vp.centroidHz} Hz) — ${vpStrict ? "تجاهل صامت مفعّل 🔒" : "متوقف مؤقتاً"}` : "⏳ لم يتم تسجيل بصمة صوتك بعد"}
             </span>
           </div>
-          <div style="font-size:0.78rem;color:#cbd5e1;">اضغط «تسجيل بصمة صوتي (3 ثواني)» وقول: «أنا المهندس محمود قطب، فعّل بصمة صوتي» — تتحفظ بصمة نبرتك محلياً لتأكيد هويتك بدون أي تعديل على صوت مستر جوكر.</div>
+          <div style="font-size:0.78rem;color:#cbd5e1;">يستخرج التردد الأساسي (Pitch) والطيف الصوتي (Spectral Centroid + 8-Band Timbre) ويحفظها مشفرة محلياً وفي Supabase — ويرفض أي صوت آخر بصمت تام (Drop Packet) بدون أي رد صوتي أو سؤال عن الاسم.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <button type="button" id="jokerEnrollVoiceprintBtn" style="padding:8px 16px;border-radius:10px;border:none;cursor:pointer;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-family:inherit;font-weight:900;font-size:0.82rem;">🎙️ تسجيل بصمة صوتي (3 ثواني)</button>
+            ${vp ? `<button type="button" id="jokerToggleVoiceprintBtn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(34,211,238,0.5);background:rgba(34,211,238,0.14);color:#67e8f9;font-family:inherit;font-weight:800;font-size:0.78rem;cursor:pointer;">${vpStrict ? "🔒 التجاهل الصامت: مفعّل" : "🔓 التجاهل الصامت: متوقف"}</button>` : ""}
             ${vp ? '<button type="button" id="jokerClearVoiceprintBtn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(248,113,113,0.5);background:rgba(239,68,68,0.15);color:#fca5a5;font-family:inherit;font-weight:800;font-size:0.78rem;cursor:pointer;">🗑️ مسح البصمة</button>' : ""}
             <span id="jokerVoiceprintStatus" style="font-size:0.78rem;color:#67e8f9;"></span>
           </div>
@@ -2969,10 +3182,23 @@ create table if not exists public.projects (
       if (stBtn) stBtn.onclick = () => copyLink(studentUrl, "رابط اجتماع الطالب");
       if (clBtn) clBtn.onclick = () => copyLink(clientUrl, "رابط اجتماع العميل");
 
+      const togBtn = document.getElementById("jokerToggleVoiceprintBtn");
+      if (togBtn && vp) {
+        togBtn.onclick = async () => {
+          vp.strictMode = !(vp.strictMode !== false);
+          await saveOwnerVoiceprint(vp);
+          renderMeetingTab("capabilities");
+        };
+      }
+
       const clrBtn = document.getElementById("jokerClearVoiceprintBtn");
       if (clrBtn) {
         clrBtn.onclick = () => {
-          try { localStorage.removeItem("mq_owner_voiceprint"); } catch (_) {}
+          _cachedOwnerVoiceprint = null;
+          try {
+            localStorage.removeItem(VOICEPRINT_STORAGE_KEY);
+            localStorage.removeItem("mq_owner_voiceprint");
+          } catch (_) {}
           renderMeetingTab("capabilities");
         };
       }
@@ -2986,51 +3212,60 @@ create table if not exists public.projects (
             return;
           }
           enrollBtn.disabled = true;
-          if (vpStatus) vpStatus.textContent = "🎙️ اتكلم الآن لمدة 3 ثواني لتسجيل بصمة نبرة صوتك...";
+          if (vpStatus) vpStatus.textContent = "🎙️ اتكلم بصوتك الطبيعي الآن لمدة 3 ثواني لاستخراج البصمة الفيزيائية...";
           let stream = null;
           let ctx = null;
+          let proc = null;
           try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             ctx = new (window.AudioContext || window.webkitAudioContext)();
             const src = ctx.createMediaStreamSource(stream);
-            const analyser = ctx.createAnalyser();
-            analyser.fftSize = 1024;
-            src.connect(analyser);
-            const freq = new Uint8Array(analyser.frequencyBinCount);
-            const samples = [];
-            const start = Date.now();
-            await new Promise((resolve) => {
-              const tick = () => {
-                analyser.getByteFrequencyData(freq);
-                let num = 0, den = 0;
-                for (let i = 2; i < freq.length; i++) {
-                  num += i * freq[i];
-                  den += freq[i];
-                }
-                if (den > 500) {
-                  const binHz = (ctx.sampleRate / 2) / freq.length;
-                  samples.push((num / den) * binHz);
-                }
-                if (Date.now() - start >= 3000) return resolve();
-                requestAnimationFrame(tick);
-              };
-              tick();
-            });
-            const avgHz = samples.length ? Math.round(samples.reduce((a, b) => a + b, 0) / samples.length) : 260;
+            proc = ctx.createScriptProcessor(2048, 1, 1);
+            const sr = ctx.sampleRate || 48000;
+            const collected = [];
+            proc.onaudioprocess = (ev) => {
+              const feat = extractAcousticFeatures(ev.inputBuffer.getChannelData(0), sr);
+              if (feat) collected.push(feat);
+            };
+            src.connect(proc);
+            const g = ctx.createGain();
+            g.gain.value = 0;
+            proc.connect(g);
+            g.connect(ctx.destination);
+
+            await new Promise((r) => setTimeout(r, 3200));
+
+            const validPitch = collected.map((f) => f.pitchHz).filter((p) => p > 0);
+            const avgPitch = validPitch.length ? Math.round(validPitch.reduce((a, b) => a + b, 0) / validPitch.length) : 135;
+            const avgCentroid = collected.length ? Math.round(collected.reduce((a, b) => a + b.centroidHz, 0) / collected.length) : 850;
+            const avgZcr = collected.length ? collected.reduce((a, b) => a + b.zcr, 0) / collected.length : 0.08;
+            const avgBands = new Array(8).fill(0);
+            if (collected.length) {
+              for (const f of collected) {
+                for (let i = 0; i < 8; i++) avgBands[i] += f.bands[i];
+              }
+              const norm = Math.sqrt(avgBands.reduce((a, v) => a + v * v, 0)) || 1;
+              for (let i = 0; i < 8; i++) avgBands[i] = avgBands[i] / norm;
+            }
             const profile = {
               owner: "المهندس محمود قطب",
-              centroidHz: avgHz,
-              toleranceHz: 110,
-              samplesCount: samples.length,
+              pitchHz: avgPitch,
+              centroidHz: avgCentroid,
+              zcr: Number(avgZcr.toFixed(4)),
+              bands: avgBands,
+              threshold: 0.72,
+              strictMode: true,
+              samplesCount: collected.length,
               enrolledAt: new Date().toISOString(),
             };
-            localStorage.setItem("mq_owner_voiceprint", JSON.stringify(profile));
+            await saveOwnerVoiceprint(profile);
             renderMeetingTab("capabilities");
-            speakSingleEgyptianVoice("تم يا بشمهندس محمود، سجّلت بصمة نبرة صوتك بنجاح وحفظتها بأمان بدون أي تغيير على صوتي.");
+            speakSingleEgyptianVoice("تم يا بشمهندس محمود، سجّلت بصمتك الصوتية الفيزيائية وحفظتها مشفرة ومفعّل وضع التجاهل الصامت التام لأي صوت تاني.");
           } catch (e) {
             if (vpStatus) vpStatus.textContent = `❌ تعذر فتح المايك: ${e?.message || ""}`;
             enrollBtn.disabled = false;
           } finally {
+            try { proc?.disconnect(); } catch (_) {}
             try { stream?.getTracks().forEach((t) => t.stop()); } catch (_) {}
             try { ctx?.close(); } catch (_) {}
           }
@@ -3597,7 +3832,8 @@ create table if not exists public.projects (
 قواعد الصدق والتنفيذ الفوري (صارمة جداً):
 1. حالة الشاشة عند بداية الجلسة: الصفحة=${screen.page}، التاب=${screen.activeTabName}، العملاء=${screen.totalLeads}، المشاريع=${screen.activeProjects}، التذاكر=${screen.openTickets}.
 2. قبل ما تذكر أي أرقام عن العملاء أو المشاريع أو التذاكر، استخدم أداة get_live_crm_status عشان تقرأ الأرقام الحقيقية اللحظية. لو الأرقام صفر (0 عملاء، 0 مشاريع، 0 تذاكر)، قول بصراحة إن السيستم فاضي ونظيف وجاهز لأول عميل أو مشروع حقيقي — ممنوع تألّف أي مشروع أو عميل مش موجود!
-3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، عرض حاسبة ROI)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.${rulesPart}`;
+3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، عرض حاسبة ROI)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.
+4. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل الـ CRM): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى (مثل عمر أو غيره). الاستجابة محصورة حصراً بنبرة صوت المالك (المهندس محمود قطب)؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!${rulesPart}`;
   }
 
   function getLiveToolDeclarations() {
@@ -3985,6 +4221,26 @@ create table if not exists public.projects (
     liveMicProcessor.onaudioprocess = (ev) => {
       if (!liveWs || liveWs.readyState !== WebSocket.OPEN || !liveSetupComplete || isVoiceMuted) return;
       const inputData = ev.inputBuffer.getChannelData(0);
+      // بوابة البصمة الصوتية الفيزيائية (Silent Acoustic Rejection): رفض صامت وفوري لأي صوت غير بصمة المهندس محمود
+      const ownerVp = getOwnerVoiceprint();
+      if (isCrmPage && ownerVp && ownerVp.strictMode !== false) {
+        const liveFeat = extractAcousticFeatures(inputData, inputSampleRate);
+        if (liveFeat && liveFeat.rms >= 0.022) {
+          const sim = scoreAcousticVoiceMatch(liveFeat, ownerVp);
+          const th = Number(ownerVp.threshold || 0.72);
+          if (sim < th) {
+            _liveVoiceRejectStreak++;
+            _liveVoiceMatchStreak = 0;
+            if (_liveVoiceRejectStreak >= 2) {
+              showSilentAcousticRejectBadge(Math.round(sim * 100));
+            }
+            return; // Drop Audio Packet بصمت تام قبل إرساله للـ AI
+          } else {
+            _liveVoiceMatchStreak++;
+            _liveVoiceRejectStreak = 0;
+          }
+        }
+      }
       // حماية من الصدى: أثناء كلام مستر جوكر لا نرسل إلا صوت بشري واضح (مقاطعة) حتى لا يرد على صوته من السماعة
       if (isJokerSpeaking) {
         let sumSq = 0;
@@ -4371,6 +4627,17 @@ create table if not exists public.projects (
       }, 12500);
 
       try {
+        // فحص البصمة الصوتية الفيزيائية قبل إرسال التسجيل الصوتي للـ AI Brain (تجاهل صامت تام لغير المالك)
+        const vpCheck = await verifyRecordedBlobMatchesOwner(blob);
+        if (!vpCheck.allowed) {
+          clearTimeout(directWatchdog);
+          isProcessingTurn = false;
+          voiceState = "IDLE";
+          updateCharacterVisualState();
+          showSilentAcousticRejectBadge(Math.round((vpCheck.score || 0) * 100));
+          if (isLiveConversation && !isVoiceMuted) scheduleMicRestart(220);
+          return;
+        }
         const audioBase64 = await blobToBase64(blob);
         const screen = readLiveScreenSnapshot();
         const priorHistory = jokerHistory.slice(-8);

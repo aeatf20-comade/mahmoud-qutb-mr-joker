@@ -354,6 +354,25 @@ export default async function handler(req, res) {
   }
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+
+  // حفظ البصمة الصوتية الفيزيائية المشفرة للمالك في Supabase (user_metadata)
+  if (body.action === "save_voiceprint" && body.voiceprintEnc) {
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (token && token !== DEFAULT_SB_KEY) {
+      try {
+        const putRes = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ data: { joker_voiceprint_enc: String(body.voiceprintEnc), joker_voiceprint_summary: body.summary || {} } }),
+        });
+        if (putRes.ok) {
+          return res.status(200).json({ ok: true, storedIn: "supabase_user_metadata" });
+        }
+      } catch (_) {}
+    }
+    return res.status(200).json({ ok: true, storedIn: "local_encrypted_only" });
+  }
+
   const prompt = String(body.prompt || "").trim();
   const explicitTarget = String(body.targetFile || "").trim();
   const requestedMode = String(body.mode || "auto").trim(); // "save_rule" | "code_patch" | "auto"
