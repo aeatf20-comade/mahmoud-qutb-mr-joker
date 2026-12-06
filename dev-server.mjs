@@ -202,5 +202,9 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`   • Website: http://localhost:${PORT}/`);
   console.log(`   • CRM Hub: http://localhost:${PORT}/crm`);
   console.log(`   • Landing: http://localhost:${PORT}/landing`);
+  console.log(`   • Command: http://localhost:${PORT}/command-center`);
   console.log(`   • Mode:    ${keyMode}\n`);
+  import("./api/joker-remote.js")
+    .then((mod) => { if (typeof mod.startRemoteCommandListener === "function") mod.startRemoteCommandListener(); })
+    .catch((e) => console.warn("[Remote Listener]", e?.message || e));
 });

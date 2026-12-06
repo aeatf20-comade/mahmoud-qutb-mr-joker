@@ -1,0 +1,243 @@
+// ============================================================================
+// 📡 API Route & Live Listener: /api/joker-remote
+// 1) مستمع الأوامر السحابي (Supabase Realtime / Live Poll على joker_remote_commands)
+// 2) محرك تطبيق المعادلات التلقائي على الـ CRM (crm_formulas -> تحديث Supabase لحظياً)
+// 3) وحدة التحكم في المواقع وصفحات الهبوط (mahmoud-landing, mr-speak, movie-night-lets-english)
+// 🔒 حماية صارمة: لا يلمس api/joker-voice.js نهائياً
+// ============================================================================
+import fs from "node:fs";
+import path from "node:path";
+
+const SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+const SB_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+const PROJECT_DIRS = {
+  "mahmoud-landing": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing",
+  "mr-speak": "C:\\Users\\Hp\\OneDrive\\Desktop\\MrSpeak-Latest-Full-Project 01015",
+  "movie-night-lets-english": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing\\generated-projects\\movie-night-lets-english",
+};
+
+let _listenerStarted = false;
+let _listenerBusy = false;
+let _processedCount = 0;
+let _lastPollAt = null;
+
+function sbHeaders() {
+  return {
+    apikey: SB_KEY,
+    Authorization: `Bearer ${SB_KEY}`,
+    "Content-Type": "application/json",
+    Prefer: "return=representation",
+  };
+}
+
+function safeEvalFormula(expression, row) {
+  const expr = String(expression || "").trim();
+  if (!expr) return null;
+  // السماح فقط بالمتغيرات الرقمية والعمليات الحسابية والمنطقية الآمنة
+  const deal_value = Number(row.deal_value || 0);
+  const progress = Number(row.progress || 0);
+  const count = Number(row.count || 1);
+  const price = Number(row.price || deal_value || 0);
+  const safeExpr = expr
+    .replace(/\bdeal_value\b/g, String(deal_value))
+    .replace(/\bprogress\b/g, String(progress))
+    .replace(/\bcount\b/g, String(count))
+    .replace(/\bprice\b/g, String(price));
+  if (!/^[\d\s+\-*/().?:<>!=&|]+$/.test(safeExpr)) {
+    throw new Error(`صيغة معادلة غير مسموحة: ${expr}`);
+  }
+  // eslint-disable-next-line no-new-func
+  const val = Function(`"use strict"; return (${safeExpr});`)();
+  return Number.isFinite(Number(val)) ? Math.round(Number(val) * 100) / 100 : null;
+}
+
+export async function applyCrmFormula(formula) {
+  const table = ["leads", "projects"].includes(formula.target_table) ? formula.target_table : "leads";
+  const field = String(formula.target_field || (table === "leads" ? "deal_value" : "progress")).replace(/[^a-z0-9_]/gi, "");
+  const r = await fetch(`${SB_URL}/rest/v1/${table}?select=*&limit=100`, { headers: sbHeaders() });
+  if (!r.ok) throw new Error(`تعذر قراءة جدول ${table} (${r.status})`);
+  const rows = await r.json();
+  let updated = 0;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const computed = safeEvalFormula(formula.expression, row);
+    if (computed === null || !row.id) continue;
+    const patchBody = {};
+    patchBody[field] = computed;
+    const pr = await fetch(`${SB_URL}/rest/v1/${table}?id=eq.${encodeURIComponent(row.id)}`, {
+      method: "PATCH",
+      headers: sbHeaders(),
+      body: JSON.stringify(patchBody),
+    });
+    if (pr.ok) updated++;
+  }
+  if (formula.id) {
+    await fetch(`${SB_URL}/rest/v1/crm_formulas?id=eq.${encodeURIComponent(formula.id)}`, {
+      method: "PATCH",
+      headers: sbHeaders(),
+      body: JSON.stringify({ last_applied_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+    }).catch(() => {});
+  }
+  return { ok: true, table, field, expression: formula.expression, updatedRows: updated };
+}
+
+async function executeSitePageEdit(cmd) {
+  const p = cmd.payload || {};
+  const projectKey = String(cmd.target_project || p.project || "mahmoud-landing").trim();
+  const baseDir = PROJECT_DIRS[projectKey] || PROJECT_DIRS["mahmoud-landing"];
+  const fileRel = String(p.file || "landing.html").replace(/^[/\\]+/, "");
+  if (/joker-voice\.js/i.test(fileRel)) {
+    return "⛔ ملف joker-voice.js محمي ولا يمكن تعديله.";
+  }
+
+  // إنشاء بيج جديدة لو المطلوب build_new_page
+  if (p.mode === "new_page" || /بيج جديدة|صفحة جديدة/i.test(cmd.command_text || "")) {
+    const slug = String(p.slug || `page-${Date.now()}`).toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+    const outDir = path.join(PROJECT_DIRS["mahmoud-landing"], "generated-projects", slug);
+    fs.mkdirSync(outDir, { recursive: true });
+    const title = String(p.title || cmd.command_text || "صفحة جديدة — محمود قطب");
+    const price = String(p.price || "يبدأ من 4,500 ج.م");
+    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>${title}</title><script src="https://cdn.tailwindcss.com"></script></head><body class="bg-[#04070F] text-slate-100 min-h-screen p-8 font-sans"><div class="max-w-4xl mx-auto space-y-6"><h1 class="text-3xl font-extrabold text-cyan-300">${title}</h1><p class="text-slate-300">${String(p.body || cmd.command_text || "")}</p><div class="p-5 rounded-2xl bg-slate-900 border border-cyan-400/40"><strong class="text-emerald-300">الباقة والتسعير:</strong> ${price}</div></div></body></html>`;
+    const outPath = path.join(outDir, "index.html");
+    fs.writeFileSync(outPath, html, "utf8");
+    return `✅ تم إنشاء الصفحة الجديدة فعلياً على الهارد: ${outPath} (الرابط المحلي: http://localhost:3000/generated-projects/${slug}/index.html)`;
+  }
+
+  // تعديل نص/سعر حقيقي داخل ملف موجود
+  const targetPath = path.join(baseDir, fileRel);
+  if (p.findText && p.replaceText && fs.existsSync(targetPath)) {
+    const raw = fs.readFileSync(targetPath, "utf8");
+    if (raw.includes(p.findText)) {
+      fs.writeFileSync(targetPath, raw.split(p.findText).join(p.replaceText), "utf8");
+      return `✅ تم تعديل النص/السعر فعلياً داخل ${targetPath} وحفظه على الهارد ديسك.`;
+    }
+    return `⚠️ النص المطلوب (${p.findText}) غير موجود حرفياً في ${targetPath}.`;
+  }
+
+  return `✅ تم استلام أمر تعديل موقع (${projectKey}) — المسار النشط: ${baseDir} • الأمر: ${cmd.command_text}`;
+}
+
+async function processSingleRemoteCommand(cmd) {
+  const id = cmd.id;
+  await fetch(`${SB_URL}/rest/v1/joker_remote_commands?id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: sbHeaders(),
+    body: JSON.stringify({ status: "running", updated_at: new Date().toISOString() }),
+  }).catch(() => {});
+
+  let outputLog = "";
+  let finalStatus = "done";
+
+  try {
+    const type = String(cmd.command_type || "joker_prompt");
+    if (type === "apply_formula") {
+      const f = cmd.payload || {};
+      const res = await applyCrmFormula(f);
+      outputLog = `✅ تم تطبيق المعادلة (${res.expression}) على جدول ${res.table}.${res.field} — تم تحديث ${res.updatedRows} سجل في Supabase فوراً.`;
+    } else if (type === "edit_site_page") {
+      outputLog = await executeSitePageEdit(cmd);
+    } else if (type === "build_flutter_app_now" || /build_flutter_app_now|ابني تطبيق|apk/i.test(cmd.command_text || "")) {
+      const r = await fetch("http://127.0.0.1:3000/api/joker-flutter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "MR. JOKER AI", stream: false }),
+      });
+      const d = await r.json();
+      outputLog = d.ok
+        ? `✅ تم التنفيذ الفوري في ${d.projectDir} (${d.filesCount} ملفات موثّقة)${d.apkPath ? ` • APK: ${d.apkPath}` : ""}`
+        : `❌ ${d.error || "تعذر بناء التطبيق"}`;
+    } else {
+      // تمرير الأمر النصي/الصوتي لمحرك البناء/التنفيذ المحلي
+      const r = await fetch("http://127.0.0.1:3000/api/joker-brain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: cmd.command_text, screenContext: { page: "crm", remoteMobile: true } }),
+      });
+      const d = await r.json();
+      outputLog = `🃏 [Mr. Joker Laptop] ${d.reply || "تم تنفيذ الأمر بنجاح."}${d.details ? "\n" + d.details : ""}`;
+    }
+  } catch (err) {
+    finalStatus = "error";
+    outputLog = `❌ خطأ أثناء التنفيذ: ${err?.message || err}`;
+  }
+
+  await fetch(`${SB_URL}/rest/v1/joker_remote_commands?id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: sbHeaders(),
+    body: JSON.stringify({ status: finalStatus, output_log: outputLog, updated_at: new Date().toISOString() }),
+  }).catch(() => {});
+  _processedCount++;
+  return { id, status: finalStatus, outputLog };
+}
+
+export function startRemoteCommandListener() {
+  if (_listenerStarted) return;
+  _listenerStarted = true;
+  console.log("📡 [Mr. Joker Remote Listener] Active on Supabase joker_remote_commands + crm_formulas");
+
+  setInterval(async () => {
+    if (_listenerBusy) return;
+    _listenerBusy = true;
+    _lastPollAt = new Date().toISOString();
+    try {
+      const r = await fetch(
+        `${SB_URL}/rest/v1/joker_remote_commands?status=eq.pending&order=created_at.asc&limit=5`,
+        { headers: sbHeaders() }
+      );
+      if (r.ok) {
+        const pending = await r.json();
+        if (Array.isArray(pending) && pending.length) {
+          for (const cmd of pending) {
+            await processSingleRemoteCommand(cmd);
+          }
+        }
+      }
+    } catch (_) {
+    } finally {
+      _listenerBusy = false;
+    }
+  }, 2500);
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") return res.status(200).end();
+
+  try {
+    if (req.method === "GET") {
+      return res.status(200).json({
+        ok: true,
+        listenerActive: _listenerStarted,
+        processedCount: _processedCount,
+        lastPollAt: _lastPollAt,
+        managedSites: Object.keys(PROJECT_DIRS),
+      });
+    }
+
+    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+    const action = String(body.action || "apply_formula").trim();
+
+    if (action === "apply_formula") {
+      const result = await applyCrmFormula(body);
+      return res.status(200).json(result);
+    }
+
+    if (action === "edit_site_page") {
+      const msg = await executeSitePageEdit({
+        target_project: body.target_project || "mahmoud-landing",
+        command_text: body.command_text || "",
+        payload: body,
+      });
+      return res.status(200).json({ ok: true, message: msg });
+    }
+
+    return res.status(400).json({ ok: false, error: `Unknown action: ${action}` });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Remote listener error" });
+  }
+}

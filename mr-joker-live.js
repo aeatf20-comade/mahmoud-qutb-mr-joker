@@ -1233,7 +1233,16 @@ create table if not exists public.projects (
   // ============================================================================
   // ⚡ نافذة البث الحي بنمط Antigravity (Agentic ReAct Loop via SSE — بدون "جاري العمل..." الصامتة)
   // ============================================================================
+  const LAST_PROJECT_KEY = "mq_joker_last_project_ctx";
+  function saveLastProjectContext(ctx) {
+    try { localStorage.setItem(LAST_PROJECT_KEY, JSON.stringify({ ...ctx, savedAt: new Date().toISOString() })); } catch (_) {}
+  }
+  function getLastProjectContext() {
+    try { return JSON.parse(localStorage.getItem(LAST_PROJECT_KEY) || "null"); } catch (_) { return null; }
+  }
+
   async function runAntigravityStreamDrawer(promptText, explicitType) {
+    saveLastProjectContext({ type: "stream", prompt: promptText, explicitType: explicitType || "" });
     let drawer = document.getElementById("jokerAntigravityDrawer");
     if (!drawer) {
       drawer = document.createElement("div");
@@ -1954,7 +1963,20 @@ create table if not exists public.projects (
       await executeBrainAction({ type: "show_board", target: "formulas" }, "فتحتلك لوحة المعادلات وحاسبة العائد قدامك فوراً.");
       return true;
     }
+    if (/^(كمّل|كمل|كمل المشروع|استكمل|كمّل الشغل|كمل اللي كنا فيه)$/i.test(clean)) {
+      const lastCtx = getLastProjectContext();
+      if (lastCtx?.type === "flutter") {
+        executeLiveToolCall({ name: "build_flutter_app_now", args: { appTitle: lastCtx.appTitle || "MR. JOKER AI" } }).then((res) => {
+          if (res?.ok) speakSingleEgyptianVoice(`كمّلتلك مشروع Flutter فوراً يا هندسة في ${res.projectDir}!`);
+        }).catch(() => {});
+      } else {
+        const resumePrompt = lastCtx?.prompt || "تطوير وتحديث منظومة MR. JOKER Master Controller";
+        runAntigravityStreamDrawer(`استكمال وتطوير المرحلة التالية من: ${resumePrompt}`, lastCtx?.explicitType || undefined).catch(() => {});
+      }
+      return true;
+    }
     if (/(ابني تطبيق الموبايل|ابني تطبيق فلاتر|ابني تطبيق flutter|اعمل apk|بناء apk|build flutter|build_flutter_app_now)/i.test(clean)) {
+      saveLastProjectContext({ type: "flutter", appTitle: "MR. JOKER AI" });
       executeLiveToolCall({ name: "build_flutter_app_now", args: { appTitle: "MR. JOKER AI" } }).then((res) => {
         if (res?.ok) {
           speakSingleEgyptianVoice(`تم يا بشمهندس محمود! أنشأت فعلياً ${res.filesCount} ملفات حقيقية لتطبيق Flutter في ${res.projectDir}${res.apkPath ? " وبنيت ملف APK الجاهز" : ""}، وتقدر تفتح المجلد فوراً من سجل العمليات الحية.`);

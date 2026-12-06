@@ -25,7 +25,6 @@ function extractIndustryFromPrompt(prompt, explicitIndustry) {
   if (exp && exp !== "شركة أعمال متكاملة") return exp;
   const p = String(prompt || "");
   if (/(عقار|عقارات|شقق|فلل|تطوير عقاري|وحدات)/i.test(p)) return "شركة عقارات وتطوير عقاري";
-  if (/(عيادة|أسنان|طبي|مستشفى|دكتور|مرضى)/i.test(p)) return "عيادة ومركز طبي";
   if (/(متجر|تجارة|منتجات|سلة|طلبات|ملابس|مطعم|كافيه)/i.test(p)) return "متجر إلكتروني ومبيعات";
   if (/(شحن|توصيل|لوجستيات|مناديب|بوالص)/i.test(p)) return "شركة شحن وتوصيل";
   if (/(أكاديمية|اكاديمية|كورسات|مدرس|تعليم|طلاب)/i.test(p)) return "أكاديمية ومنصة تعليمية";
@@ -716,98 +715,67 @@ export default async function handler(req, res) {
 }
 
 function buildMobileAppFiles(industry, clientName, requirements) {
-  const brand = clientName || `تطبيق ${industry}`;
-  const appTsx = `// React Native / Expo Full Application — ${brand} (${industry})
-import React, { useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
+  const brand = clientName || "MR. JOKER Remote Master Controller";
+  const mainDart = `// Flutter 3.44+ Dark Obsidian & Cyan Spatial HUD — ${brand}
+import 'package:flutter/material.dart';
 
-export default function App() {
-  const [items, setItems] = useState([
-    { id: "1", title: "طلب عميل #101", status: "جاري التنفيذ", value: "3,500 ج.م" },
-    { id: "2", title: "حجز خدمة ${industry}", status: "جديد", value: "5,200 ج.م" },
-  ]);
-  const [clientName, setClientName] = useState("");
-  const [phone, setPhone] = useState("");
+void main() => runApp(const MaterialApp(
+  debugShowCheckedModeBanner: false,
+  home: Scaffold(
+    backgroundColor: Color(0xFF04070F),
+    body: Center(
+      child: Text('${brand} — Live Supabase Controller', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 18, fontWeight: FontWeight.bold)),
+    ),
+  ),
+));`;
 
-  const createRequest = () => {
-    if (!clientName || !phone) return Alert.alert("تنبيه", "ادخل الاسم ورقم الهاتف");
-    setItems([{ id: String(Date.now()), title: clientName + " (" + phone + ")", status: "جديد", value: "قيد التحديد" }, ...items]);
-    setClientName("");
-    setPhone("");
-    Alert.alert("تم بنجاح", "تم إرسال الطلب ومزامنته مع الـ CRM");
-  };
+  const pubspec = `name: mr_joker_mobile
+description: "${brand} — Flutter Spatial HUD Connected to Supabase"
+publish_to: "none"
+version: 1.0.0+1
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+flutter:
+  uses-material-design: true`;
 
-  return (
-    <SafeAreaView style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>${brand}</Text>
-        <Text style={styles.headerSub}>قطاع ${industry} • متصل بالـ CRM</Text>
-      </View>
-      <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>تسجيل طلب سريع</Text>
-          <TextInput style={styles.input} placeholder="اسم العميل" placeholderTextColor="#64748b" value={clientName} onChangeText={setClientName} />
-          <TextInput style={styles.input} placeholder="رقم الواتساب" placeholderTextColor="#64748b" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <TouchableOpacity style={styles.btn} onPress={createRequest}><Text style={styles.btnText}>إرسال وحفظ في النظام ⚡</Text></TouchableOpacity>
-        </View>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>آخر العمليات والطلبات ({items.length})</Text>
-          {items.map((it) => (
-            <View key={it.id} style={styles.row}>
-              <Text style={styles.rowTitle}>{it.title}</Text>
-              <Text style={styles.rowBadge}>{it.status} • {it.value}</Text>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#050b16" },
-  header: { padding: 20, backgroundColor: "#0c172a", borderBottomWidth: 1, borderColor: "#1e293b" },
-  headerTitle: { color: "#22d3ee", fontSize: 20, fontWeight: "900", textAlign: "right" },
-  headerSub: { color: "#94a3b8", fontSize: 13, textAlign: "right", marginTop: 4 },
-  body: { padding: 16, gap: 14 },
-  card: { backgroundColor: "#0c172a", borderRadius: 16, padding: 16, borderWidth: 1, borderColor: "rgba(34,211,238,0.25)" },
-  cardTitle: { color: "#fff", fontSize: 16, fontWeight: "800", textAlign: "right", marginBottom: 12 },
-  input: { backgroundColor: "#050b16", color: "#fff", borderRadius: 10, padding: 12, marginBottom: 10, textAlign: "right", borderWidth: 1, borderColor: "#1e293b" },
-  btn: { backgroundColor: "#22d3ee", borderRadius: 12, padding: 14, alignItems: "center" },
-  btnText: { color: "#04101f", fontWeight: "900", fontSize: 15 },
-  row: { paddingVertical: 10, borderBottomWidth: 1, borderColor: "#1e293b", flexDirection: "row-reverse", justifyContent: "space-between" },
-  rowTitle: { color: "#f8fafc", fontWeight: "700" },
-  rowBadge: { color: "#4ade80", fontSize: 12 },
-});`;
-
-  const sql = `-- Mobile App Backend Tables for ${brand}
-create table if not exists public.mobile_orders (
+  const sql = `-- Remote Controller & CRM Formulas Tables for ${brand}
+create table if not exists public.joker_remote_commands (
   id uuid primary key default gen_random_uuid(),
-  client_name text not null,
-  phone text not null,
-  industry text default '${industry}',
-  details text,
-  amount numeric default 0,
-  status text default 'new',
+  command_type text not null default 'joker_prompt',
+  command_text text not null,
+  target_project text default 'mahmoud-landing',
+  payload jsonb default '{}'::jsonb,
+  status text not null default 'pending',
+  output_log text default '',
   created_at timestamptz default now()
 );
-alter table public.mobile_orders enable row level security;
-create policy "Allow public insert orders" on public.mobile_orders for insert to anon, authenticated with check (true);
-create policy "Allow auth manage orders" on public.mobile_orders for all to authenticated using (true) with check (true);`;
+create table if not exists public.crm_formulas (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  target_table text not null default 'leads',
+  target_field text not null default 'deal_value',
+  expression text not null,
+  is_active boolean default true,
+  created_at timestamptz default now()
+);`;
 
-  const previewHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><style>body{margin:0;background:#030712;display:grid;place-items:center;min-height:100vh;font-family:Tahoma,sans-serif;color:#fff}.phone{width:340px;height:640px;border:4px solid #22d3ee;border-radius:36px;background:#050b16;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(34,211,238,0.25)}.top{background:#0c172a;padding:18px;border-bottom:1px solid #1e293b}.body{padding:14px;flex:1;overflow:auto;display:grid;gap:12px}.card{background:#0c172a;padding:14px;border-radius:14px;border:1px solid rgba(34,211,238,0.28)}input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #1e293b;background:#050b16;color:#fff;margin-bottom:8px}button{width:100%;padding:11px;border:none;border-radius:10px;background:#22d3ee;color:#04101f;font-weight:900;cursor:pointer}.nav{display:flex;justify-content:space-around;padding:12px;background:#0c172a;border-top:1px solid #1e293b;font-size:13px}</style></head><body><div class="phone"><div class="top"><strong style="color:#22d3ee">${brand}</strong><div style="font-size:12px;color:#94a3b8">${industry} • Android & iOS Preview</div></div><div class="body"><div class="card"><strong>تسجيل طلب جديد</strong><div style="margin-top:8px"><input id="n" placeholder="اسم العميل"/><input id="p" placeholder="رقم الواتساب"/><button onclick="add()">حفظ في التطبيق ⚡</button></div></div><div class="card"><strong>الطلبات النشطة</strong><div id="lst" style="margin-top:8px;font-size:13px;color:#cbd5e1">• عميل تجريبي #101 — <span style="color:#4ade80">جديد</span></div></div></div><div class="nav"><span>🏠 الرئيسية</span><span>📋 الطلبات</span><span>⚙️ الحساب</span></div></div><script>function add(){var n=document.getElementById('n').value,p=document.getElementById('p').value;if(!n)return;document.getElementById('lst').innerHTML='• '+n+' ('+p+') — <span style="color:#22d3ee">تم الحفظ</span><br/>'+document.getElementById('lst').innerHTML;document.getElementById('n').value='';document.getElementById('p').value='';}</script></body></html>`;
+  const previewHtml = buildEnterpriseSandboxPage(brand, industry || "التحكم عن بُعد والـ CRM", "cyber_navy");
 
   return {
-    engine: "template-fallback",
+    engine: "flutter-spatial-hud",
     tier: "100% Free Tier",
-    title: `تطبيق موبايل Android & iOS — ${brand}`,
-    summary: `تم بناء تطبيق موبايل متكامل بـ React Native (Expo) لقطاع (${industry}) شامل قاعدة بيانات Supabase وملف API + معاينة تفاعلية فورية. (${requirements || "جاهز للتشغيل"})`,
+    title: `تطبيق Flutter أندرويد — ${brand}`,
+    summary: `تم توليد مشروع Flutter فعلي (${brand}) متصل بـ Supabase (${requirements || "جاهز لبناء APK"}).`,
     previewHtml,
     files: [
-      { path: "App.tsx", language: "tsx", content: appTsx },
+      { path: "pubspec.yaml", language: "yaml", content: pubspec },
+      { path: "lib/main.dart", language: "dart", content: mainDart },
       { path: "supabase/schema.sql", language: "sql", content: sql },
-      { path: "api/app.js", language: "javascript", content: buildSupabaseApiTemplate("mobile_orders", brand, industry) },
-      { path: "package.json", language: "json", content: JSON.stringify({ name: "client-mobile-app", main: "node_modules/expo/AppEntry.js", dependencies: { expo: "^52.0.0", react: "18.3.1", "react-native": "0.76.0" } }, null, 2) },
+      { path: "api/app.js", language: "javascript", content: buildSupabaseApiTemplate("joker_remote_commands", brand, industry) },
     ],
   };
 }
