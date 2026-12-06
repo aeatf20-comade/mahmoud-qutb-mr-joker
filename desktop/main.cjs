@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, session, ipcMain } = require("electron");
+const { app, BrowserWindow, Menu, shell, session, ipcMain, globalShortcut } = require("electron");
 const path = require("node:path");
 const http = require("node:http");
 const https = require("node:https");
@@ -350,19 +350,43 @@ function createWindow() {
     }
   });
 
-  // تفعيل اختصارات التحديث F5 و Ctrl+R و Ctrl+Shift+R مباشرة داخل نافذة Electron مع تجاهل الكاش
+  // تفعيل اختصارات التحديث F5 و Ctrl+R و Ctrl+Shift+R داخل النافذة (يدعم لوحة المفاتيح العربية والإنجليزية!)
+  const triggerHardReload = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.reloadIgnoringCache();
+    }
+  };
+
   mainWindow.webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
     const key = String(input.key || "").toLowerCase();
-    const isF5 = key === "f5";
-    const isCtrlR = (input.control || input.meta) && key === "r";
+    const code = String(input.code || "");
+    const isF5 = code === "F5" || key === "f5";
+    const isCtrlR = (input.control || input.meta) && (code === "KeyR" || key === "r" || key === "ق");
     if (isF5 || isCtrlR) {
       event.preventDefault();
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.reloadIgnoringCache();
-      }
+      triggerHardReload();
     }
   });
+
+  // تسجيل الاختصارات أثناء التركيز على النافذة لضمان عملها حتى داخل الإطارات المدمجة (iframes)
+  const registerFocusShortcuts = () => {
+    try {
+      globalShortcut.register("F5", triggerHardReload);
+      globalShortcut.register("CommandOrControl+R", triggerHardReload);
+      globalShortcut.register("CommandOrControl+Shift+R", triggerHardReload);
+    } catch (_) {}
+  };
+  const unregisterFocusShortcuts = () => {
+    try {
+      globalShortcut.unregister("F5");
+      globalShortcut.unregister("CommandOrControl+R");
+      globalShortcut.unregister("CommandOrControl+Shift+R");
+    } catch (_) {}
+  };
+  mainWindow.on("focus", registerFocusShortcuts);
+  mainWindow.on("blur", unregisterFocusShortcuts);
+  mainWindow.on("closed", unregisterFocusShortcuts);
 
   // إغلاق النافذة (X) يقفل البرنامج بالكامل فوراً بدون البقاء في الخلفية أو System Tray
   mainWindow.on("close", () => {
