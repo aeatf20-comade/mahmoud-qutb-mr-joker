@@ -8,11 +8,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+const INBOX_DIR = path.join(UPLOADS_DIR, "whatsapp-inbox");
 const META_PATH = path.join(UPLOADS_DIR, "whatsapp-latest.json");
 
 function ensureUploadsDir() {
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  if (!fs.existsSync(INBOX_DIR)) {
+    fs.mkdirSync(INBOX_DIR, { recursive: true });
   }
 }
 
@@ -62,13 +63,15 @@ export default async function handler(req, res) {
 
       ensureUploadsDir();
       const ext = extFromMime(mimeType);
-      const fileName = `whatsapp-latest.${ext}`;
-      const fullPath = path.join(UPLOADS_DIR, fileName);
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const fileName = `wa-design-${stamp}.${ext}`;
+      const fullPath = path.join(INBOX_DIR, fileName);
+      const relativePath = `./uploads/whatsapp-inbox/${fileName}`;
       fs.writeFileSync(fullPath, buf);
 
       const record = {
         receivedAt: new Date().toISOString(),
-        chatTitle: String(body.chatTitle || "Message yourself (+20 11 46132295)").slice(0, 160),
+        chatTitle: String(body.chatTitle || "Message yourself (+20 11 46132295 (You))").slice(0, 160),
         isSelfChat: Boolean(body.isSelfChat),
         messageClass: String(body.messageClass || "message-out").slice(0, 40),
         caption: String(body.caption || "").slice(0, 1000),
@@ -77,7 +80,9 @@ export default async function handler(req, res) {
         bytes: buf.length,
         width: Number(body.width || 0),
         height: Number(body.height || 0),
-        url: `/uploads/${fileName}?t=${Date.now()}`,
+        fileName,
+        relativePath,
+        url: `/uploads/whatsapp-inbox/${fileName}?t=${Date.now()}`,
         filePath: fullPath,
         imageBase64: rawBase64,
       };
@@ -88,6 +93,8 @@ export default async function handler(req, res) {
         ok: true,
         saved: true,
         url: record.url,
+        fileName,
+        relativePath,
         filePath: fullPath,
         bytes: buf.length,
         mimeType,

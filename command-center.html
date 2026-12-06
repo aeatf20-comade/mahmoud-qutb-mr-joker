@@ -138,6 +138,43 @@
       </div>
     </section>
 
+    <!-- LIVE WHATSAPP DESIGN INBOX CARD -->
+    <section id="ccWaInboxCard" class="glass rounded-2xl p-4 border border-emerald-400/35 bg-gradient-to-l from-emerald-950/25 via-slate-900/70 to-cyan-950/20">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <strong class="text-sm text-emerald-300">📥 آخر تصميم مستلم من واتساب (You)</strong>
+          <span id="ccWaInboxBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300 border border-white/10">⏳ بانتظار استلام صورة من واتساب ويب</span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.receiveWhatsAppImage && window.MrJokerLiveEngine.receiveWhatsAppImage('', true)" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25">🔄 سحب أحدث صورة من واتساب</button>
+          <button type="button" id="ccWaBuildCodeBtn" onclick="buildCodeFromActiveWhatsAppDesign()" disabled class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-l from-cyan-400 to-emerald-400 text-slate-950 disabled:opacity-40 disabled:cursor-not-allowed">⚡ حوّل التصميم ده لكود واجهة حية الآن</button>
+        </div>
+      </div>
+      <div id="ccWaInboxBody" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+        <div class="md:col-span-3 flex items-center justify-center bg-slate-950/80 border border-white/10 rounded-xl p-2 min-h-[120px]">
+          <img id="ccWaInboxImg" src="" alt="WhatsApp Design Preview" class="hidden max-h-36 w-auto rounded-lg border border-emerald-400/30 object-contain cursor-pointer" onclick="window.open(this.src,'_blank')" />
+          <div id="ccWaInboxEmpty" class="text-[11px] text-slate-400 text-center">لم تُسحب صورة بعد — أرسل التصميم في شات (+20 11 46132295 (You)) واضغط «سحب أحدث صورة» أو قول «استلمها»</div>
+        </div>
+        <div class="md:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div class="bg-slate-950/70 rounded-xl p-2.5 border border-white/5">
+            <div class="text-[10px] text-slate-400">مسار الحفظ على جهازك (Local Path)</div>
+            <div id="ccWaInboxPath" dir="ltr" class="mono text-[11px] text-cyan-300 mt-0.5 truncate">—</div>
+          </div>
+          <div class="bg-slate-950/70 rounded-xl p-2.5 border border-white/5">
+            <div class="text-[10px] text-slate-400">وقت الاستلام والمصدر</div>
+            <div id="ccWaInboxTime" class="text-[11px] text-emerald-200 mt-0.5">—</div>
+          </div>
+          <div class="sm:col-span-2 bg-slate-950/70 rounded-xl p-2.5 border border-white/5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] text-slate-400">المرجع النشط في استوديو التصميم (activeDesignReference): </span>
+              <span id="ccWaInboxRefStatus" class="text-[11px] font-bold text-slate-300">غير معيّن بعد</span>
+            </div>
+            <div id="ccWaInboxCaption" class="text-[11px] text-amber-200 truncate max-w-md"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ZONE 2 & ZONE 3: SPLIT INTERACTIVE UI STUDIO + LIVE SSE EXECUTION ENGINE -->
     <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
       <!-- ZONE 2: REAL INTERACTIVE UI/UX STUDIO -->
@@ -633,13 +670,97 @@
       } finally { btn.disabled = false; }
     }
 
+    // LIVE WHATSAPP DESIGN INBOX & AUTO-LOAD INTO STUDIO
+    function renderWhatsAppDesignInbox(rec) {
+      if (!rec || (!rec.imageBase64 && !rec.url)) return;
+      window.activeDesignReference = rec;
+      const img = document.getElementById("ccWaInboxImg");
+      const empty = document.getElementById("ccWaInboxEmpty");
+      const badge = document.getElementById("ccWaInboxBadge");
+      const pathEl = document.getElementById("ccWaInboxPath");
+      const timeEl = document.getElementById("ccWaInboxTime");
+      const refEl = document.getElementById("ccWaInboxRefStatus");
+      const capEl = document.getElementById("ccWaInboxCaption");
+      const btn = document.getElementById("ccWaBuildCodeBtn");
+
+      const src = rec.url || (rec.imageBase64?.startsWith("data:") ? rec.imageBase64 : `data:${rec.mimeType || "image/jpeg"};base64,${rec.imageBase64}`);
+      if (img) { img.src = src; img.classList.remove("hidden"); }
+      if (empty) empty.classList.add("hidden");
+      if (badge) {
+        badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50";
+        badge.textContent = "تم الاستلام بنجاح ✅";
+      }
+      if (pathEl) pathEl.textContent = rec.relativePath || rec.filePath || "./uploads/whatsapp-inbox/latest.jpg";
+      if (timeEl) {
+        const dt = rec.receivedAt ? new Date(rec.receivedAt).toLocaleString("ar-EG") : new Date().toLocaleString("ar-EG");
+        timeEl.textContent = `${dt} • ${rec.chatTitle || "+20 11 46132295 (You)"} (${rec.messageClass || "message-out"})`;
+      }
+      if (refEl) {
+        refEl.className = "text-[11px] font-bold text-emerald-300";
+        refEl.textContent = `مفعّل وجاهز للتحويل (${rec.width || "—"}×${rec.height || "—"} px)`;
+      }
+      if (capEl && rec.caption) capEl.textContent = `💬 ${rec.caption}`;
+      if (btn) btn.disabled = false;
+    }
+
+    async function loadWhatsAppDesignInbox() {
+      try {
+        const r = await fetch("/api/joker-whatsapp-intake");
+        const d = await r.json();
+        if (d?.ok && d.hasImage) renderWhatsAppDesignInbox(d);
+      } catch (_) {}
+    }
+
+    async function buildCodeFromActiveWhatsAppDesign() {
+      const ref = window.activeDesignReference;
+      if (!ref || !ref.imageBase64) {
+        pushTerminal("⚠️ لا يوجد تصميم نشط في صندوق وارد واتساب بعد.", "text-amber-300");
+        return;
+      }
+      const btn = document.getElementById("ccWaBuildCodeBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري تحليل التصميم بـ Gemini Vision وبناء الواجهة..."; }
+      document.getElementById("ccUiStatus").textContent = "🎨 جاري تحليل صورة التصميم المستلمة من واتساب وبناء الكود الحي الآن...";
+      pushTerminal(`🎨 [Vision-to-Code] تحليل التصميم: ${ref.relativePath || "whatsapp-latest"} عبر Gemini Vision...`, "text-cyan-300");
+      try {
+        const r = await fetch("/api/joker-engineer", {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            action: "build_from_image",
+            imageBase64: ref.imageBase64,
+            mimeType: ref.mimeType || "image/jpeg",
+            prompt: ref.caption || "",
+            chatTitle: ref.chatTitle || "Message yourself (+20 11 46132295 (You))",
+          }),
+        });
+        const d = await r.json();
+        if (d?.ok && d.previewHtml) {
+          currentSandboxHtml = d.previewHtml;
+          document.getElementById("ccSandboxFrame").srcdoc = d.previewHtml;
+          document.getElementById("ccUiStatus").textContent = `✅ ${d.summaryAr || "تم تحويل تصميم واتساب إلى واجهة حية بنجاح!"}`;
+          pushTerminal(`✅ [Vision Built] ${d.summaryAr || "تم بناء الواجهة التفاعلية من الصورة في الاستوديو!"}`, "text-emerald-300");
+        } else {
+          pushTerminal(`❌ ${d?.error || "تعذر تحويل التصميم"}`, "text-rose-300");
+        }
+      } catch (e) {
+        pushTerminal(`❌ ${e.message}`, "text-rose-300");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "⚡ حوّل التصميم ده لكود واجهة حية الآن"; }
+      }
+    }
+
+    window.addEventListener("joker:whatsapp-image-received", (ev) => {
+      if (ev?.detail) renderWhatsAppDesignInbox(ev.detail);
+    });
+
     initSupabaseRealtime();
     checkServerHealth();
+    loadWhatsAppDesignInbox();
     // Lazy Load: لا تحمّل iframe الثقيل عند الفتح لتسريع التحميل وتقليل الرامات — اضغط أي ثيم أعلاه لتشغيله فوراً
     document.getElementById("ccSandboxFrame").srcdoc =
       "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v38_arabic_lock"></script>
-  <script defer src="mr-joker-live.js?v=20261206_v38_arabic_lock"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261206_v39_wa_inbox"></script>
+  <script defer src="mr-joker-live.js?v=20261206_v39_wa_inbox"></script>
 </body>
 </html>

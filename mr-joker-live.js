@@ -1943,8 +1943,8 @@ create table if not exists public.projects (
       await executeBrainAction({ type: "show_board", target: "formulas" }, "فتحتلك لوحة المعادلات وحاسبة العائد قدامك فوراً.");
       return true;
     }
-    if (/(استلمها|استلم الصورة|استلام الصورة|اسحب الصورة|صورة واتساب|صورة من واتساب|الصورة اللي بعتها|شوف الصورة)/i.test(clean)) {
-      receiveAndBuildWhatsAppImage(clean).catch(() => {});
+    if (/(استلمها|استلم الصورة|استلام الصورة|اسحب الصورة|صورة واتساب|صورة من واتساب|الصورة اللي بعتها|شوف الصورة|نفذه|نفّذه|نفذ التصميم|حوّل التصميم|حول التصميم)/i.test(clean)) {
+      receiveAndBuildWhatsAppImage(clean, false).catch(() => {});
       return true;
     }
     if (/(مميزاتك|إيه مميزاتك|ايه مميزاتك|اقتراحاتك|بصمة صوت|بصمه صوت)/i.test(clean)) {
@@ -3391,6 +3391,24 @@ create table if not exists public.projects (
           <button type="button" data-ui-preset="emerald_saas" style="padding:5px 11px;border-radius:8px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:0.76rem;font-weight:800;cursor:pointer;">3) Emerald Growth SaaS</button>
         </div>
 
+        <div id="jokerMeetWaInboxCard" style="margin-top:8px;padding:11px 13px;border-radius:14px;background:rgba(16,185,129,0.1);border:1.5px solid rgba(52,211,153,0.45);display:grid;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:0.86rem;color:#6ee7b7;">📥 آخر تصميم مستلم من واتساب (You)</strong>
+            <span id="jokerMeetWaBadge" style="font-size:0.72rem;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.8);color:#cbd5e1;font-weight:800;">⏳ جاري فحص صندوق وارد واتساب...</span>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+            <img id="jokerMeetWaThumb" src="" alt="WhatsApp Design" style="display:none;max-height:92px;border-radius:10px;border:1px solid rgba(52,211,153,0.4);cursor:pointer;" onclick="window.open(this.src,'_blank')" />
+            <div style="flex:1;min-width:220px;display:grid;gap:4px;font-size:0.75rem;color:#cbd5e1;">
+              <div id="jokerMeetWaPath" dir="ltr" style="font-family:Consolas,monospace;color:#67e8f9;font-size:0.72rem;">—</div>
+              <div id="jokerMeetWaMeta" style="color:#a7f3d0;">أرسل صورة في شات (+20 11 46132295 (You)) واضغط سحب أو قول «استلمها»</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <button type="button" id="jokerMeetWaPullBtn" style="padding:6px 12px;border-radius:9px;border:1px solid rgba(52,211,153,0.5);background:rgba(16,185,129,0.16);color:#6ee7b7;font-family:inherit;font-weight:800;font-size:0.75rem;cursor:pointer;">🔄 سحب أحدث صورة من واتساب</button>
+                <button type="button" id="jokerMeetWaBuildBtn" disabled style="padding:6px 14px;border-radius:9px;border:none;background:linear-gradient(135deg,#22d3ee,#22c55e);color:#04101f;font-family:inherit;font-weight:900;font-size:0.76rem;cursor:pointer;opacity:0.45;">⚡ حوّل التصميم ده لكود واجهة حية الآن</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div id="jokerSandboxViewportShell" style="width:100%;display:flex;justify-content:center;background:#020617;border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:8px;overflow:auto;">
           <iframe id="jokerMeetDesignFrame" style="width:100%;height:500px;border:none;border-radius:12px;background:#040812;transition:width 0.35s ease,box-shadow 0.35s ease;"></iframe>
         </div>
@@ -3398,6 +3416,47 @@ create table if not exists public.projects (
 
       const fr = document.getElementById("jokerMeetDesignFrame");
       const statusLine = document.getElementById("jokerDesignStatusLine");
+
+      // تعبئة بطاقة صندوق وارد واتساب داخل قاعة الاجتماع تلقائياً
+      const hydrateMeetWaCard = (rec) => {
+        const badge = document.getElementById("jokerMeetWaBadge");
+        const thumb = document.getElementById("jokerMeetWaThumb");
+        const pathEl = document.getElementById("jokerMeetWaPath");
+        const metaEl = document.getElementById("jokerMeetWaMeta");
+        const buildBtn = document.getElementById("jokerMeetWaBuildBtn");
+        if (!rec || (!rec.imageBase64 && !rec.url)) {
+          if (badge) badge.textContent = "⏳ لم يتم استلام صورة بعد";
+          return;
+        }
+        window.activeDesignReference = rec;
+        const src = rec.url || (rec.imageBase64.startsWith("data:") ? rec.imageBase64 : `data:${rec.mimeType || "image/jpeg"};base64,${rec.imageBase64}`);
+        if (thumb) { thumb.src = src; thumb.style.display = "block"; }
+        if (badge) {
+          badge.style.background = "rgba(34,197,94,0.25)";
+          badge.style.color = "#86efac";
+          badge.textContent = "تم الاستلام بنجاح ✅";
+        }
+        if (pathEl) pathEl.textContent = rec.relativePath || rec.filePath || "./uploads/whatsapp-inbox/latest.jpg";
+        if (metaEl) {
+          const dt = rec.receivedAt ? new Date(rec.receivedAt).toLocaleString("ar-EG") : new Date().toLocaleString("ar-EG");
+          metaEl.textContent = `🕒 ${dt} • ${rec.chatTitle || "+20 11 46132295 (You)"} (${rec.messageClass || "message-out"}) — activeDesignReference مفعّل`;
+        }
+        if (buildBtn) {
+          buildBtn.disabled = false;
+          buildBtn.style.opacity = "1";
+          buildBtn.onclick = async () => {
+            buildBtn.disabled = true;
+            if (statusLine) statusLine.textContent = "🎨 جاري تحليل التصميم المستلم بـ Gemini Vision وبناء الواجهة الحية...";
+            const built = await runVisionBuildOnImage(rec.imageBase64, rec.mimeType, rec.caption || "", rec.chatTitle, rec.messageClass);
+            if (built?.previewHtml && fr) fr.srcdoc = built.previewHtml;
+            buildBtn.disabled = false;
+          };
+        }
+      };
+      const pullBtn = document.getElementById("jokerMeetWaPullBtn");
+      if (pullBtn) pullBtn.onclick = () => receiveAndBuildWhatsAppImage("", true).then((r) => { if (r?.record) hydrateMeetWaCard(r.record); });
+      if (window.activeDesignReference) hydrateMeetWaCard(window.activeDesignReference);
+      else fetch(`${API_BASE}/api/joker-whatsapp-intake`).then((r) => r.json()).then((d) => { if (d?.ok && d.hasImage) hydrateMeetWaCard(d); else hydrateMeetWaCard(null); }).catch(() => {});
 
       const loadPresetHtml = async (presetKey) => {
         if (statusLine) statusLine.textContent = `⏳ جاري تحميل المعاينة التفاعلية الحية (${presetKey})...`;
@@ -3809,7 +3868,7 @@ create table if not exists public.projects (
 1. حالة الشاشة عند بداية الجلسة: الصفحة=${screen.page}، التاب=${screen.activeTabName}، العملاء=${screen.totalLeads}، المشاريع=${screen.activeProjects}، التذاكر=${screen.openTickets}.
 2. قبل ما تذكر أي أرقام عن العملاء أو المشاريع أو التذاكر، استخدم أداة get_live_crm_status عشان تقرأ الأرقام الحقيقية اللحظية. لو الأرقام صفر (0 عملاء، 0 مشاريع، 0 تذاكر)، قول بصراحة بالعامية المصرية إن السيستم فاضي ونظيف وجاهز لأول عميل أو مشروع حقيقي — ممنوع تألّف أي مشروع أو عميل مش موجود!
 3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل أو مشروع أو تذكرة، بناء موقع أو نظام كامل، فحص رابط، فحص السيرفرات، دخول اجتماع، تحميل تقرير، فتح واتساب، استلام صورة من واتساب ويب وبناء تصميمها، عرض حاسبة العائد، أو تسجيل وإدارة البصمة الصوتية)، نفّذ الأداة المناسبة فوراً وبلّغ المهندس محمود بالنتيجة بالعامية المصرية الطليقة.
-4. عند سماع "استلمها" أو "استلم الصورة" أو "اسحب الصورة من واتساب"، نفّذ أداة receive_whatsapp_image فوراً لاستخراج أحدث صورة وتحليلها وبناء واجهتها.
+4. عند سماع "استلمها" أو "استلم الصورة" أو "اسحب الصورة من واتساب" أو "نفذه" (لتحويل التصميم المستلم من واتساب لكود)، نفّذ أداة receive_whatsapp_image فوراً لاستخراج أحدث صورة وعرضها في صندوق وارد التصميمات وبناء واجهتها الحية!
 5. ميزة البصمة الصوتية الفيزيائية مدعومة ومتاحة بالكامل داخل النظام! حالتها الآن: ${vpStateText}. ممنوع منعاً باتاً تقول إنها "مش مدعومة" — لو طلب المهندس محمود تسجيل بصمة صوته أو فتح إعداداتها أو تفعيلها أو مسحها، نفّذ أداة manage_voiceprint فوراً!
 6. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل لوحة التحكم): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى. الاستجابة محصورة حصراً للمهندس محمود قطب؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!
 7. تذكير نهائي صارم: كل كلمة تنطقها يجب أن تكون باللغة العربية المصرية فقط (ar-EG / ar-XA) بنسبة 100%.${rulesPart}`;
@@ -5896,8 +5955,16 @@ create table if not exists public.projects (
     }
   }
 
+  function publishReceivedWhatsAppDesign(rec) {
+    if (!rec) return;
+    window.activeDesignReference = rec;
+    try {
+      window.dispatchEvent(new CustomEvent("joker:whatsapp-image-received", { detail: rec }));
+    } catch (_) {}
+  }
+
   async function runVisionBuildOnImage(imageBase64, mimeType, instruction, chatTitle, messageClass) {
-    speakSingleEgyptianVoice("استلمت الصورة يا بشمهندس محمود! بحلل التصميم دلوقتي بـ Gemini Vision وببني الواجهة التفاعلية قدام عينك حالاً.");
+    speakSingleEgyptianVoice("استلمت الصورة يا بشمهندس محمود! بحلل التصميم دلوقتي وببني الواجهة التفاعلية الحية قدام عينك حالاً.");
     try {
       const r = await fetchWithTimeout(`${API_BASE}/api/joker-engineer`, {
         method: "POST",
@@ -5913,6 +5980,8 @@ create table if not exists public.projects (
       }, 36000);
       const d = await r.json();
       if (d?.previewHtml) {
+        const ccFrame = document.getElementById("ccSandboxFrame");
+        if (ccFrame) ccFrame.srcdoc = d.previewHtml;
         showVisionPreviewFromHtml(
           d.title || "تصميم MR. JOKER — مستلم من واتساب ويب",
           d.previewHtml,
@@ -5920,7 +5989,7 @@ create table if not exists public.projects (
           `${messageClass || "message-out"} • ${d.model || "Gemini Vision"}`
         );
         speakSingleEgyptianVoice(d.summaryAr || "تم تحليل الصورة وبناء الواجهة التفاعلية قدامك يا بشمهندس محمود!");
-        return { ok: true, model: d.model, summaryAr: d.summaryAr, messageClass, chatTitle };
+        return { ok: true, model: d.model, summaryAr: d.summaryAr, previewHtml: d.previewHtml, messageClass, chatTitle };
       }
       return { ok: false, error: d?.error || "تعذر توليد الواجهة من الصورة." };
     } catch (err) {
@@ -5928,41 +5997,55 @@ create table if not exists public.projects (
     }
   }
 
-  async function receiveAndBuildWhatsAppImage(instruction = "") {
+  async function receiveAndBuildWhatsAppImage(instruction = "", previewOnly = false) {
+    let record = null;
+
     // 1) أولاً: لو داخل تطبيق سطح المكتب Electron، اسحب الصورة مباشرة من نافذة واتساب ويب المدمجة (message-in & message-out)
     if (window.MR_JOKER_DESKTOP?.grabLatestWhatsAppImage) {
       try {
         const grabbed = await window.MR_JOKER_DESKTOP.grabLatestWhatsAppImage();
         if (grabbed?.ok && grabbed.imageBase64) {
-          return await runVisionBuildOnImage(
-            grabbed.imageBase64,
-            grabbed.mimeType,
-            instruction || grabbed.caption || "",
-            grabbed.chatTitle,
-            grabbed.messageClass
-          );
+          // اقرأ السجل المحفوظ من /api/joker-whatsapp-intake عشان ناخد المسار الكامل ./uploads/whatsapp-inbox/...
+          try {
+            const sr = await fetch(`${API_BASE}/api/joker-whatsapp-intake`);
+            const sd = await sr.json();
+            if (sd?.ok && sd.hasImage) record = sd;
+          } catch (_) {}
+          if (!record) record = { ...grabbed, receivedAt: new Date().toISOString(), relativePath: "./uploads/whatsapp-inbox/latest.jpg" };
         }
       } catch (_) {}
     }
 
-    // 2) ثانياً: تحقق لو فيه صورة محفوظة بالفعل في /api/joker-whatsapp-intake (مثلاً مرسلة من Chrome/Edge)
-    try {
-      const r = await fetch(`${API_BASE}/api/joker-whatsapp-intake`);
-      const d = await r.json();
-      if (d?.ok && d.hasImage && d.imageBase64) {
-        return await runVisionBuildOnImage(
-          d.imageBase64,
-          d.mimeType,
-          instruction || d.caption || "",
-          d.chatTitle,
-          d.messageClass
-        );
+    // 2) ثانياً: تحقق لو فيه صورة محفوظة بالفعل في /api/joker-whatsapp-intake أو activeDesignReference
+    if (!record) {
+      try {
+        const r = await fetch(`${API_BASE}/api/joker-whatsapp-intake`);
+        const d = await r.json();
+        if (d?.ok && d.hasImage && d.imageBase64) record = d;
+      } catch (_) {}
+    }
+    if (!record && window.activeDesignReference?.imageBase64) {
+      record = window.activeDesignReference;
+    }
+
+    if (record) {
+      publishReceivedWhatsAppDesign(record);
+      if (previewOnly) {
+        speakSingleEgyptianVoice("تم استلام الصورة وعرضها قدامك في صندوق وارد التصميمات! اضغط حوّل التصميم ده لكود أو قولّي نفّذه وهبنيها فوراً.");
+        return { ok: true, previewOnly: true, record };
       }
-    } catch (_) {}
+      return await runVisionBuildOnImage(
+        record.imageBase64,
+        record.mimeType,
+        instruction || record.caption || "",
+        record.chatTitle,
+        record.messageClass
+      );
+    }
 
     // 3) ثالثاً: افتح نافذة الاستلام الذكية (زر فتح واتساب ويب المدمج + سحب message-out/message-in + لصق Ctrl+V)
     openWhatsAppImageIntakeModal("افتح واتساب ويب المدمج على شات (+20 11 46132295 (You)) ثم اضغط سحب آخر صورة، أو الصق الصورة هنا مباشرة بـ Ctrl+V.");
-    speakSingleEgyptianVoice("فتحتلك نافذة استلام صورة واتساب يا بشمهندس محمود — افتح شات Message yourself واضغط سحب آخر صورة أو الصقها بـ Ctrl+V وهبني التصميم فوراً.");
+    speakSingleEgyptianVoice("فتحتلك نافذة استلام صورة واتساب يا بشمهندس محمود — افتح شات Message yourself واضغط سحب آخر صورة أو الصقها بـ Ctrl+V وهعرضها في الداشبورد وأبني التصميم فوراً.");
     return { ok: true, waitingForImage: true };
   }
 
@@ -6016,7 +6099,7 @@ create table if not exists public.projects (
     runBrainSelfPatch,
     openMeetingBoard: startInteractiveMeetingSession,
     openVoiceprintPanel: (autoEnroll = false) => executeLiveToolCall({ name: "manage_voiceprint", args: { action: autoEnroll ? "enroll_now" : "open_panel" } }),
-    receiveWhatsAppImage: (instruction = "") => receiveAndBuildWhatsAppImage(instruction),
+    receiveWhatsAppImage: (instruction = "", previewOnly = false) => receiveAndBuildWhatsAppImage(instruction, previewOnly),
     runAntigravityStream: (promptText, explicitType) => runAntigravityStreamDrawer(promptText, explicitType),
     generatePdfReport,
     explainMyDashboard,
