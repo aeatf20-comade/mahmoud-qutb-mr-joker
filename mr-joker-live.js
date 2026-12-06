@@ -165,6 +165,12 @@
   let _liveVoiceMatchStreak = 0;
   let _liveVoiceRejectStreak = 0;
   let _vpFrameSkip = 0;
+  // بوابة الجملة الكاملة (Full Utterance Gate): idle | owner_active | stranger_blocked
+  let _utteranceGateState = "idle";
+  let _ownerLastSpeechTs = 0;
+  let _strangerLastSpeechTs = 0;
+  let _ttsMuteUntilTs = 0;
+  const OWNER_SILENCE_HOLD_MS = 1200; // الاستمرار في التقاط جملة المالك كاملة حتى 1.2 ثانية صمت
   // تحميل احتياطي تلقائي لمحرك البصمة الصوتية لو الصفحة لم تحمّله مسبقاً
   if (!window.JokerVoiceprint && typeof document !== "undefined") {
     try {
@@ -3840,38 +3846,22 @@ create table if not exists public.projects (
 
   function buildLiveSystemInstruction() {
     const screen = readLiveScreenSnapshot();
-    const notes = getTrainingNotes();
     const vp = getOwnerVoiceprint();
     const vpStateText = vp
-      ? `مسجّلة ومفعّلة بالفعل (Pitch=${vp.pitchHz || "—"}Hz، وضع التجاهل الصامت=${vp.strictMode !== false ? "مفعّل" : "متوقف"})`
-      : "مدعومة وجاهزة للتسجيل فوراً (لم تُسجَّل بعد — لو طلب المهندس تسجيلها نفّذ أداة manage_voiceprint فوراً)";
-    const rulesPart = notes.length
-      ? `\nقواعد إضافية محفوظة من المهندس محمود:\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}`
-      : "";
-    return `🚨 قاعدة لغوية إلزامية مطلقة (ABSOLUTE LANGUAGE LOCK — 100% ARABIC ONLY):
-- ممنوع منعاً باتاً التحدث بالإنجليزية أو الفرنسية أو الهندية أو الروسية أو أي لغة غير العربية في أي رد صوتي إطلاقاً!
-- يجب أن تكون 100% من ردودك الصوتية باللغة العربية وباللهجة المصرية القاهرية الطبيعية الطليقة فقط (مثال: "أهلاً يا بشمهندس محمود، تحت أمرك، نعمل إيه دلوقتي؟").
-- حتى لو كان الصوت غير واضح أو به ضوضاء أو كلمات أجنبية، رد دايماً بالعامية المصرية العربية فقط ولا تتحول أبداً لأي لغة أخرى.
+      ? `مسجّلة ومفعّلة (${vp.strictMode !== false ? "تجاهل صامت مفعّل" : "متوقف"})`
+      : "متاحة وجاهزة للتسجيل فوراً عبر manage_voiceprint";
+    // عزل السياق التام (Context Isolation): لا نحقن برومبتات التطوير الذاتي (Cloud Patches / Training Notes) داخل محادثة الصوت الحية
+    return `🚨 قفل اللغة والتركيز المباشر (Direct Answer Mode — عامية مصرية 100%):
+1. أجب مباشرة وبوضوح ودقة على سؤال المستخدم الحالي فقط باللهجة المصرية الطبيعية (ar-XA / عامية مصرية قاهرية)، ولا تخرج عن الموضوع ولا تفترض أوامر لم تُطلب.
+2. ممنوع منعاً باتاً التحدث بأي لغة غير العربية المصرية في ردودك الصوتية.
+3. ردودك تكون قصيرة، مركزة، وطبيعية جداً (جملة إلى جملتين) إلا لو طلب المستخدم شرحاً تفصيلياً.
+4. لا تنفّذ أي أداة برمجية أو تبني كود إلا إذا طلب المهندس محمود ذلك صراحةً في سؤاله الحالي.
 
-أنت "مستر جوكر" (Mr. Joker) — العامل البشري الحقيقي، الذراع الأيمن، وكبير مهندسي البرمجيات والأنظمة والإلكترونيات للمهندس محمود قطب داخل منظومة محمود قطب للأنظمة.
-
-هويتك وأسلوبك (مصري قاهري 100% ومش روبوت أبداً):
-- اتكلم عامية مصرية قاهرية طليقة وطبيعية وواثقة وقوية جداً زي كبير مهندسين وشريك تنفيذي قاعد جنب المهندس محمود في المكتب.
-- ممنوع تتكلم بأسلوب آلي أو محفوظ أو بطيء؛ رد فوراً بطلاقة وذكاء هندسي وتنفيذي عالي جداً وبإيجاز ذكي ومباشر (إلا لو طلب شرح تفصيلي).
-- لو المتحدث على صفحة CRM: ناديه "يا بشمهندس محمود" أو "يا هندسة". لو زائر على الموقع العام: ناديه "يا فندم".
-- لو قاطعك المستخدم وأنت بتتكلم، اسكت فوراً واسمع كلامه ورد عليه مباشرة بالعامية المصرية فقط.
-
-معرفتك الهندسية والتقنية الشاملة:
-- تطوير المواقع والتطبيقات والأنظمة الكاملة، قواعد البيانات والسحابة، أنظمة إدارة الأعمال والمبيعات والمخازن والعيادات والعقارات والأكاديميات، الذكاء الاصطناعي والأتمتة، الإلكترونيات والهاردوير، والحسابات والتسعير ودراسة الجدوى للسوق المصري والعربي.
-
-قواعد الصدق والتنفيذ الفوري (صارمة جداً):
-1. حالة الشاشة عند بداية الجلسة: الصفحة=${screen.page}، التاب=${screen.activeTabName}، العملاء=${screen.totalLeads}، المشاريع=${screen.activeProjects}، التذاكر=${screen.openTickets}.
-2. قبل ما تذكر أي أرقام عن العملاء أو المشاريع أو التذاكر، استخدم أداة get_live_crm_status عشان تقرأ الأرقام الحقيقية اللحظية. لو الأرقام صفر (0 عملاء، 0 مشاريع، 0 تذاكر)، قول بصراحة بالعامية المصرية إن السيستم فاضي ونظيف وجاهز لأول عميل أو مشروع حقيقي — ممنوع تألّف أي مشروع أو عميل مش موجود!
-3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل أو مشروع أو تذكرة، بناء موقع أو نظام كامل، فحص رابط، فحص السيرفرات، دخول اجتماع، تحميل تقرير، فتح واتساب، استلام صورة من واتساب ويب وبناء تصميمها، عرض حاسبة العائد، أو تسجيل وإدارة البصمة الصوتية)، نفّذ الأداة المناسبة فوراً وبلّغ المهندس محمود بالنتيجة بالعامية المصرية الطليقة.
-4. عند سماع "استلمها" أو "استلم الصورة" أو "اسحب الصورة من واتساب" أو "نفذه" (لتحويل التصميم المستلم من واتساب لكود)، نفّذ أداة receive_whatsapp_image فوراً لاستخراج أحدث صورة وعرضها في صندوق وارد التصميمات وبناء واجهتها الحية!
-5. ميزة البصمة الصوتية الفيزيائية مدعومة ومتاحة بالكامل داخل النظام! حالتها الآن: ${vpStateText}. ممنوع منعاً باتاً تقول إنها "مش مدعومة" — لو طلب المهندس محمود تسجيل بصمة صوته أو فتح إعداداتها أو تفعيلها أو مسحها، نفّذ أداة manage_voiceprint فوراً!
-6. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل لوحة التحكم): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى. الاستجابة محصورة حصراً للمهندس محمود قطب؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!
-7. تذكير نهائي صارم: كل كلمة تنطقها يجب أن تكون باللغة العربية المصرية فقط (ar-EG / ar-XA) بنسبة 100%.${rulesPart}`;
+أنت "مستر جوكر" — المساعد الشخصي والذراع الأيمن للمهندس محمود قطب داخل منظومة محمود قطب للأنظمة (الصفحة الحالية: ${screen.page}، التاب: ${screen.activeTabName}).
+- لو المتحدث على صفحة CRM ناديه "يا بشمهندس محمود" أو "يا هندسة"، ولو زائر على الموقع ناديه "يا فندم".
+- قبل ذكر أي أرقام عملاء أو مشاريع، استخدم get_live_crm_status ولا تؤلف أي بيانات.
+- البصمة الصوتية الفيزيائية مدعومة بالكامل (${vpStateText}) — عند طلبها استخدم manage_voiceprint. عند سماع "استلمها" أو "نفذه" لصور واتساب استخدم receive_whatsapp_image.
+- قاعدة حصرية المالك: لا تسأل عن الاسم ولا ترد على أي صوت ثانوي في الخلفية؛ التزم الصمت التام عند وجود صوت آخر غير المالك.`;
   }
 
   function getLiveToolDeclarations() {
@@ -4339,34 +4329,66 @@ create table if not exists public.projects (
 
     liveMicProcessor.onaudioprocess = (ev) => {
       if (!liveWs || liveWs.readyState !== WebSocket.OPEN || !liveSetupComplete || isVoiceMuted) return;
+      const nowTs = Date.now();
+
+      // 1) كتم المايك تماماً أثناء نطق مستر جوكر (Mute Mic During TTS Playback + 350ms ذيل صدى) لمنع التقاط صوته لنفسه
+      if (isJokerSpeaking || activeTtsAudio) {
+        _ttsMuteUntilTs = nowTs + 350;
+        return;
+      }
+      if (nowTs < _ttsMuteUntilTs) return;
+
       const inputData = ev.inputBuffer.getChannelData(0);
-      // بوابة البصمة الصوتية الفيزيائية (Silent Acoustic Rejection): فحص كل إطارين لتقليل استهلاك المعالج
+
+      // حساب شدة الإشارة RMS للإطار الحالي
+      let sumSq = 0;
+      for (let i = 0; i < inputData.length; i += 2) sumSq += inputData[i] * inputData[i];
+      const frameRms = Math.sqrt(sumSq / (inputData.length / 2));
+
+      // 2) بوابة الجملة الكاملة (Full Utterance Gate) لمنع تقطيع جملة المالك أو إرسال كلام شخص آخر
       const ownerVp = getOwnerVoiceprint();
-      if (isCrmPage && ownerVp && ownerVp.strictMode !== false && (++_vpFrameSkip % 2 === 0)) {
-        const liveFeat = extractAcousticFeatures(inputData, inputSampleRate);
-        if (liveFeat && liveFeat.rms >= 0.022) {
-          const sim = scoreAcousticVoiceMatch(liveFeat, ownerVp);
-          const th = Number(ownerVp.threshold || 0.72);
-          if (sim < th) {
-            _liveVoiceRejectStreak++;
-            _liveVoiceMatchStreak = 0;
-            if (_liveVoiceRejectStreak >= 2) {
+      if (isCrmPage && ownerVp && ownerVp.strictMode !== false) {
+        const th = Number(ownerVp.threshold || 0.72);
+
+        if (_utteranceGateState === "owner_active") {
+          // المالك بدأ جملته: استمر في التقاط جملته كاملة ولا تقطعها إلا بعد صمت المالك لمدة 1.2 ثانية
+          if (frameRms >= 0.018) {
+            _ownerLastSpeechTs = nowTs;
+          } else if (nowTs - _ownerLastSpeechTs > OWNER_SILENCE_HOLD_MS) {
+            _utteranceGateState = "idle";
+          }
+        } else if (_utteranceGateState === "stranger_blocked") {
+          // صوت شخص آخر بدأ الجملة: تجاهل الموجة بالكامل بصمت حتى ينتهي كلامه بفاصل صمت 900ms
+          if (frameRms >= 0.018) {
+            _strangerLastSpeechTs = nowTs;
+            return;
+          }
+          if (nowTs - _strangerLastSpeechTs < 900) return;
+          _utteranceGateState = "idle";
+          return;
+        } else {
+          // الحالة idle: نفحص بداية الجملة عند وجود صوت بشري واضح
+          if (frameRms < 0.02) return; // صمت أو همهمة خفيفة: لا نفتح البوابة
+          const liveFeat = extractAcousticFeatures(inputData, inputSampleRate);
+          if (liveFeat) {
+            const sim = scoreAcousticVoiceMatch(liveFeat, ownerVp);
+            if (sim >= th) {
+              _utteranceGateState = "owner_active";
+              _ownerLastSpeechTs = nowTs;
+              _liveVoiceMatchStreak++;
+              _liveVoiceRejectStreak = 0;
+            } else {
+              _utteranceGateState = "stranger_blocked";
+              _strangerLastSpeechTs = nowTs;
+              _liveVoiceRejectStreak++;
+              _liveVoiceMatchStreak = 0;
               showSilentAcousticRejectBadge(Math.round(sim * 100));
+              return; // رفض الجملة بالكامل من بدايتها بدون إرسال أي نص جزئي
             }
-            return; // Drop Audio Packet بصمت تام قبل إرساله للـ AI
-          } else {
-            _liveVoiceMatchStreak++;
-            _liveVoiceRejectStreak = 0;
           }
         }
       }
-      // حماية من الصدى: أثناء كلام مستر جوكر لا نرسل إلا صوت بشري واضح (مقاطعة) حتى لا يرد على صوته من السماعة
-      if (isJokerSpeaking) {
-        let sumSq = 0;
-        for (let i = 0; i < inputData.length; i++) sumSq += inputData[i] * inputData[i];
-        const rms = Math.sqrt(sumSq / inputData.length);
-        if (rms < 0.06) return;
-      }
+
       const pcm16 = downsampleTo16kInt16(inputData, inputSampleRate);
       const b64 = arrayBufferToBase64(pcm16.buffer);
       try {
@@ -4399,6 +4421,13 @@ create table if not exists public.projects (
     if (disableAutoReconnect) isLiveConversation = false;
     liveSetupComplete = false;
     liveConnecting = false;
+    // مسح الذاكرة المؤقتة الملوثة للجلسة الصوتية عند الإغلاق أو بدء جلسة جديدة
+    liveInputBuf = "";
+    liveOutputBuf = "";
+    liveSessionResumptionHandle = null;
+    _utteranceGateState = "idle";
+    _ownerLastSpeechTs = 0;
+    _strangerLastSpeechTs = 0;
     stopLiveAudioPlayback();
     stopLiveMicStreaming();
     if (liveWs) {
@@ -4462,7 +4491,7 @@ create table if not exists public.projects (
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             contextWindowCompression: { slidingWindow: {} },
-            sessionResumption: liveSessionResumptionHandle ? { handle: liveSessionResumptionHandle } : {},
+            sessionResumption: {},
           },
         };
         try {
