@@ -1,6 +1,6 @@
 {
-  "status": "done",
-  "statusLabel": "اكتمل بناء APK بنجاح ✅",
+  "status": "building_apk",
+  "statusLabel": "يبني APK الآن 📦",
   "projectDir": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile",
   "files": [
     {
@@ -20,11 +20,27 @@
       "exists": true
     },
     {
-      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\neural_core_hud.dart",
-      "fileName": "neural_core_hud.dart",
-      "bytes": 7899,
-      "sizeLabel": "7.71 KB",
-      "mtime": "2026-12-06T20:25:06.099Z",
+      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\remote_controller_tab.dart",
+      "fileName": "remote_controller_tab.dart",
+      "bytes": 10700,
+      "sizeLabel": "10.45 KB",
+      "mtime": "2026-12-06T19:44:29.812Z",
+      "exists": true
+    },
+    {
+      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\crm_formulas_tab.dart",
+      "fileName": "crm_formulas_tab.dart",
+      "bytes": 11166,
+      "sizeLabel": "10.90 KB",
+      "mtime": "2026-12-06T19:44:29.897Z",
+      "exists": true
+    },
+    {
+      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\sites_controller_tab.dart",
+      "fileName": "sites_controller_tab.dart",
+      "bytes": 7795,
+      "sizeLabel": "7.61 KB",
+      "mtime": "2026-12-06T19:44:30.009Z",
       "exists": true
     },
     {
@@ -34,31 +50,17 @@
       "sizeLabel": "1.50 KB",
       "mtime": "2026-12-06T20:25:06.102Z",
       "exists": true
-    },
-    {
-      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\build\\app\\outputs\\flutter-apk\\app-release.apk",
-      "fileName": "app-release.apk",
-      "bytes": 46109526,
-      "sizeLabel": "45028.83 KB",
-      "mtime": "2026-12-06T20:26:00.146Z",
-      "exists": true
-    },
-    {
-      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk",
-      "fileName": "Mr-Joker-App.apk",
-      "bytes": 46109526,
-      "sizeLabel": "45028.83 KB",
-      "mtime": "2026-12-06T20:26:00.146Z",
-      "exists": true
     }
   ],
-  "apkPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\build\\app\\outputs\\flutter-apk\\app-release.apk",
+  "apkPath": "",
   "terminalLogs": [
     "> [build_flutter_app_now] إنشاء مجلد مشروع Flutter الحقيقي: C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile",
-    "✅ [WRITTEN & VERIFIED] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\pubspec.yaml (363 B)",
-    "✅ [WRITTEN & VERIFIED] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\main.dart (782 B)",
-    "✅ [WRITTEN & VERIFIED] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\neural_core_hud.dart (7.71 KB)",
-    "✅ [WRITTEN & VERIFIED] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\services\\supabase_crm_service.dart (1.50 KB)",
+    "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\pubspec.yaml (363 B)",
+    "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\main.dart (782 B)",
+    "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\remote_controller_tab.dart (10.45 KB)",
+    "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\crm_formulas_tab.dart (10.90 KB)",
+    "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\screens\\sites_controller_tab.dart (7.61 KB)",
+    "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\lib\\services\\supabase_crm_service.dart (1.50 KB)",
     "> التحقق من توفر Flutter SDK على الجهاز لتشغيل flutter pub get && flutter build apk --release...",
     "✅ تم رصد Flutter SDK (C:\\flutter\\bin\\flutter.bat): Flutter 3.44.2 • channel stable • https://github.com/flutter/flutter.git",
     "> flutter pub get",
@@ -94,11 +96,8 @@
     "10 packages have newer versions incompatible with dependency constraints.",
     "Try `flutter pub outdated` for more information.",
     "Running Gradle task 'assembleRelease'...",
-    "Font asset \"MaterialIcons-Regular.otf\" was tree-shaken, reducing it from 1645184 to 1684 bytes (99.9% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.",
-    "Running Gradle task 'assembleRelease'...",
-    "48.8s",
-    "√ Built build\\app\\outputs\\flutter-apk\\app-release.apk (44.0MB)",
-    "🎉 [APK READY] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\build\\app\\outputs\\flutter-apk\\app-release.apk"
+    "16.0s",
+    "√ Built build\\app\\outputs\\flutter-apk\\app-release.apk (44.0MB)"
   ],
-  "updatedAt": "2026-12-06T20:26:01.460Z"
+  "updatedAt": "2026-12-06T20:43:36.908Z"
 }
