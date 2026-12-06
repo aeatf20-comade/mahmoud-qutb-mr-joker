@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منظومة شركة أعمال متكاملة — الحل الرقمي المتكامل</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#050b16; --card:#0d182d; --cyan:#22d3ee; --purple:#a855f7; --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Cairo',sans-serif; }
+    body { background:radial-gradient(circle at 15% 10%, rgba(34,211,238,0.16), transparent 40%), var(--bg); color:var(--text); line-height:1.75; }
+    .wrap { max-width:1120px; margin:0 auto; padding:28px 20px; }
+    nav { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:rgba(13,24,45,0.85); border:1px solid rgba(34,211,238,0.28); border-radius:16px; margin-bottom:28px; }
+    .hero { display:grid; grid-template-columns:1.15fr 0.85fr; gap:26px; background:var(--card); border:1px solid rgba(34,211,238,0.34); border-radius:24px; padding:38px 30px; align-items:center; }
+    .tag { display:inline-block; padding:5px 14px; border-radius:999px; background:rgba(34,211,238,0.14); color:var(--cyan); font-weight:800; font-size:0.84rem; margin-bottom:12px; }
+    h1 { font-size:2.1rem; font-weight:900; line-height:1.35; margin-bottom:12px; }
+    p { color:var(--muted); margin-bottom:18px; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:26px; }
+    .feat { background:var(--card); border:1px solid rgba(168,85,247,0.3); border-radius:18px; padding:20px; }
+    form { display:grid; gap:12px; background:#071022; padding:22px; border-radius:18px; border:1px solid rgba(34,211,238,0.28); }
+    input, textarea { width:100%; padding:11px 13px; border-radius:10px; border:1px solid rgba(34,211,238,0.3); background:#050b16; color:#fff; font-family:inherit; }
+    button { padding:13px; border:none; border-radius:12px; background:linear-gradient(135deg,var(--cyan),var(--purple)); color:#04101f; font-weight:900; font-size:0.98rem; cursor:pointer; }
+    @media(max-width:820px){ .hero,.grid3{ grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <strong style="color:var(--cyan);font-size:1.1rem;">منظومة شركة أعمال متكاملة</strong>
+      <a href="#orderForm" style="color:#fff;text-decoration:none;font-weight:800;padding:8px 16px;border-radius:10px;background:rgba(34,211,238,0.18);">اطلب الآن</a>
+    </nav>
+    <section class="hero">
+      <div>
+        <span class="tag">⚡ مبني بواسطة مهندس البرمجيات Mr. Joker — شركة أعمال متكاملة</span>
+        <h1>منصة منظومة شركة أعمال متكاملة المتكاملة لإدارة وتنمية أعمال شركة أعمال متكاملة</h1>
+        <p>Build the interactive enterprise dashboard with Bento Grid, Chart.js analytics, and Glassmorphism design as shown in the received image. Include Lucide icons and responsive layout.</p>
+      </div>
+      <form id="orderForm" onsubmit="submitLead(event)">
+        <strong>سجّل بياناتك للتواصل الفوري</strong>
+        <input id="fName" type="text" required placeholder="الاسم بالكامل" />
+        <input id="fPhone" type="tel" required placeholder="رقم الواتساب" />
+        <textarea id="fNotes" rows="3" placeholder="اكتب تفاصيل طلبك في مجال شركة أعمال متكاملة..."></textarea>
+        <button type="submit">إرسال الطلب الآن 💬</button>
+        <div id="okMsg" style="display:none;color:#4ade80;font-weight:800;font-size:0.88rem;">✅ تم تسجيل طلبك بنجاح!</div>
+      </form>
+    </section>
+    <section class="grid3">
+      <div class="feat"><h3>🚀 سرعة وأداء فائق</h3><p>تصميم متجاوب 100% للموبايل والكمبيوتر مع أسرع تحميل.</p></div>
+      <div class="feat"><h3>📊 ربط مباشر بالـ CRM</h3><p>كل عميل يسجل على الموقع ينزل فوراً في لوحة المبيعات.</p></div>
+      <div class="feat"><h3>💬 أتمتة واتساب فورية</h3><p>تحويل العميل مباشرة على الواتساب مع رسالة جاهزة بتفاصيله.</p></div>
+    </section>
+    
+  <section id="liveReportsStudio" style="margin-top:24px;background:rgba(12,23,42,0.78);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:20px;display:grid;gap:18px;font-family:'IBM Plex Sans Arabic','Cairo',sans-serif;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <div>
+        <strong style="font-size:1.05rem;color:var(--cyan,#22d3ee);">تقارير الأداء الحية (Chart.js) — منظومة شركة أعمال متكاملة</strong>
+        <div style="font-size:0.78rem;color:var(--muted,#94a3b8);">Mahmoud Qutb Systems Developer • قطاع (شركة أعمال متكاملة)</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <input id="smartDashSearch" type="search" placeholder="بحث ذكي في التقارير والعمليات..." style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#050b16;color:#fff;font-family:inherit;font-size:0.82rem;min-width:200px;" oninput="filterDashReports(this.value)" />
+        <button type="button" onclick="setChartPeriod('day')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,211,238,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">يومي</button>
+        <button type="button" onclick="setChartPeriod('week')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(168,85,247,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">أسبوعي</button>
+        <button type="button" onclick="setChartPeriod('month')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,197,94,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">شهري</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:stretch;">
+      <div style="background:rgba(5,11,22,0.82);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:14px;min-height:220px;">
+        <canvas id="mqLiveChartCanvas" style="width:100%;height:210px;"></canvas>
+      </div>
+      <div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);min-height:220px;">
+        <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80" alt="شركة أعمال متكاملة" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(5,11,22,0.92),transparent 65%);display:flex;align-items:flex-end;padding:14px;">
+          <div style="font-size:0.8rem;color:#e2e8f0;"><strong>منظومة شركة أعمال متكاملة</strong><br/><span style="color:#94a3b8;">هوية Mahmoud Qutb Systems Developer</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    (function(){
+      var datasets = {
+        day: { labels:['9ص','11ص','1م','3م','5م','7م'], vals:[42,58,53,74,82,91] },
+        week: { labels:['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس'], vals:[65,78,72,89,94,108] },
+        month: { labels:['أسبوع 1','أسبوع 2','أسبوع 3','أسبوع 4'], vals:[110,132,126,158] }
+      };
+      var chartInst = null;
+      function initChart(){
+        if (typeof Chart === 'undefined') return setTimeout(initChart, 250);
+        var c = document.getElementById('mqLiveChartCanvas');
+        if (!c) return;
+        chartInst = new Chart(c.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: datasets.week.labels,
+            datasets: [{ label: 'نمو الأداء والمبيعات', data: datasets.week.vals, borderColor:'#22d3ee', backgroundColor:'rgba(34,211,238,0.16)', fill:true, tension:0.38, borderWidth:2.5 }]
+          },
+          options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:'#cbd5e1' } } }, scales:{ x:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.05)' } }, y:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.06)' } } } }
+        });
+      }
+      window.setChartPeriod = function(p){
+        if (!chartInst || !datasets[p]) return;
+        chartInst.data.labels = datasets[p].labels;
+        chartInst.data.datasets[0].data = datasets[p].vals;
+        chartInst.update();
+      };
+      window.filterDashReports = function(q){
+        var s = String(q || '').trim();
+        document.querySelectorAll('table tbody tr').forEach(function(tr){
+          tr.style.display = (!s || tr.textContent.indexOf(s) !== -1) ? '' : 'none';
+        });
+      };
+      initChart();
+    })();
+  </script>
+  </div>
+  <script>
+    async function submitLead(e){
+      e.preventDefault();
+      const payload = { full_name: fName.value, whatsapp_number: fPhone.value, notes: fNotes.value };
+      try { await fetch('/api/app', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) }); } catch(_) {}
+      document.getElementById('okMsg').style.display='block';
+      e.target.reset();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <script>(function(){var oP=window.prompt,oC=window.confirm;window.prompt=function(m,d){try{if(!/Electron/i.test(navigator.userAgent)&&oP)return oP(m,d);}catch(_){}return d!==undefined?String(d):"";};window.confirm=function(m){try{if(!/Electron/i.test(navigator.userAgent)&&oC)return oC(m);}catch(_){}return true;};})();</script><meta charset="UTF-8"/><style>body{margin:0;background:#030712;display:grid;place-items:center;min-height:100vh;font-family:Tahoma,sans-serif;color:#fff}.phone{width:340px;height:640px;border:4px solid #22d3ee;border-radius:36px;background:#050b16;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(34,211,238,0.25)}.top{background:#0c172a;padding:18px;border-bottom:1px solid #1e293b}.body{padding:14px;flex:1;overflow:auto;display:grid;gap:12px}.card{background:#0c172a;padding:14px;border-radius:14px;border:1px solid rgba(34,211,238,0.28)}input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #1e293b;background:#050b16;color:#fff;margin-bottom:8px}button{width:100%;padding:11px;border:none;border-radius:10px;background:#22d3ee;color:#04101f;font-weight:900;cursor:pointer}.nav{display:flex;justify-content:space-around;padding:12px;background:#0c172a;border-top:1px solid #1e293b;font-size:13px}</style></head><body><div class="phone"><div class="top"><strong style="color:#22d3ee">تطبيق عيادة ومركز طبي</strong><div style="font-size:12px;color:#94a3b8">عيادة ومركز طبي • Android & iOS Preview</div></div><div class="body"><div class="card"><strong>تسجيل طلب جديد</strong><div style="margin-top:8px"><input id="n" placeholder="اسم العميل"/><input id="p" placeholder="رقم الواتساب"/><button onclick="add()">حفظ في التطبيق ⚡</button></div></div><div class="card"><strong>الطلبات النشطة</strong><div id="lst" style="margin-top:8px;font-size:13px;color:#cbd5e1">• عميل تجريبي #101 — <span style="color:#4ade80">جديد</span></div></div></div><div class="nav"><span>🏠 الرئيسية</span><span>📋 الطلبات</span><span>⚙️ الحساب</span></div></div><script>function add(){var n=document.getElementById('n').value,p=document.getElementById('p').value;if(!n)return;document.getElementById('lst').innerHTML='• '+n+' ('+p+') — <span style="color:#22d3ee">تم الحفظ</span><br/>'+document.getElementById('lst').innerHTML;document.getElementById('n').value='';document.getElementById('p').value='';}</script>
+  <section id="liveReportsStudio" style="margin-top:24px;background:rgba(12,23,42,0.78);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:20px;display:grid;gap:18px;font-family:'IBM Plex Sans Arabic','Cairo',sans-serif;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <div>
+        <strong style="font-size:1.05rem;color:var(--cyan,#22d3ee);">تقارير الأداء الحية (Chart.js) — تطبيق عيادة ومركز طبي</strong>
+        <div style="font-size:0.78rem;color:var(--muted,#94a3b8);">Mahmoud Qutb Systems Developer • قطاع (عيادة ومركز طبي)</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <input id="smartDashSearch" type="search" placeholder="بحث ذكي في التقارير والعمليات..." style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#050b16;color:#fff;font-family:inherit;font-size:0.82rem;min-width:200px;" oninput="filterDashReports(this.value)" />
+        <button type="button" onclick="setChartPeriod('day')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,211,238,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">يومي</button>
+        <button type="button" onclick="setChartPeriod('week')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(168,85,247,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">أسبوعي</button>
+        <button type="button" onclick="setChartPeriod('month')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,197,94,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">شهري</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:stretch;">
+      <div style="background:rgba(5,11,22,0.82);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:14px;min-height:220px;">
+        <canvas id="mqLiveChartCanvas" style="width:100%;height:210px;"></canvas>
+      </div>
+      <div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);min-height:220px;">
+        <img src="https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1200&q=80" alt="عيادة ومركز طبي" style="width:100%;height:100%;object-fit:cover;display:block;" />
+        <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(5,11,22,0.92),transparent 65%);display:flex;align-items:flex-end;padding:14px;">
+          <div style="font-size:0.8rem;color:#e2e8f0;"><strong>تطبيق عيادة ومركز طبي</strong><br/><span style="color:#94a3b8;">هوية Mahmoud Qutb Systems Developer</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    (function(){
+      var datasets = {
+        day: { labels:['9ص','11ص','1م','3م','5م','7م'], vals:[42,58,53,74,82,91] },
+        week: { labels:['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس'], vals:[65,78,72,89,94,108] },
+        month: { labels:['أسبوع 1','أسبوع 2','أسبوع 3','أسبوع 4'], vals:[110,132,126,158] }
+      };
+      var chartInst = null;
+      function initChart(){
+        if (typeof Chart === 'undefined') return setTimeout(initChart, 250);
+        var c = document.getElementById('mqLiveChartCanvas');
+        if (!c) return;
+        chartInst = new Chart(c.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: datasets.week.labels,
+            datasets: [{ label: 'نمو الأداء والمبيعات', data: datasets.week.vals, borderColor:'#22d3ee', backgroundColor:'rgba(34,211,238,0.16)', fill:true, tension:0.38, borderWidth:2.5 }]
+          },
+          options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:'#cbd5e1' } } }, scales:{ x:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.05)' } }, y:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.06)' } } } }
+        });
+      }
+      window.setChartPeriod = function(p){
+        if (!chartInst || !datasets[p]) return;
+        chartInst.data.labels = datasets[p].labels;
+        chartInst.data.datasets[0].data = datasets[p].vals;
+        chartInst.update();
+      };
+      window.filterDashReports = function(q){
+        var s = String(q || '').trim();
+        document.querySelectorAll('table tbody tr').forEach(function(tr){
+          tr.style.display = (!s || tr.textContent.indexOf(s) !== -1) ? '' : 'none';
+        });
+      };
+      initChart();
+    })();
+  </script>
+</body></html>

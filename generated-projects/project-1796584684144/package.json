@@ -1,0 +1,9 @@
+{
+  "name": "client-mobile-app",
+  "main": "node_modules/expo/AppEntry.js",
+  "dependencies": {
+    "expo": "^52.0.0",
+    "react": "18.3.1",
+    "react-native": "0.76.0"
+  }
+}
