@@ -66,6 +66,7 @@
         <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('engine', this)">💻 التنفيذ الحي SSE</button>
         <a href="/crm" class="px-3 py-1.5 rounded-xl text-xs border border-cyan-400/40 text-cyan-300 hover:bg-cyan-400/10">لوحة CRM</a>
         <a href="/meeting?joker=1&amp;role=client" class="px-3 py-1.5 rounded-xl text-xs border border-emerald-400/40 text-emerald-300 hover:bg-emerald-400/10">🎥 غرفة الاجتماع</a>
+        <button type="button" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openVoiceprintPanel && window.MrJokerLiveEngine.openVoiceprintPanel(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-200 hover:bg-fuchsia-500/25">🔐 بصمة صوتي</button>
       </div>
     </header>
 
@@ -585,7 +586,7 @@
     document.getElementById("ccSandboxFrame").srcdoc =
       "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v34_perf"></script>
-  <script defer src="mr-joker-live.js?v=20261206_v34_perf"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261206_v35_vp"></script>
+  <script defer src="mr-joker-live.js?v=20261206_v35_vp"></script>
 </body>
 </html>

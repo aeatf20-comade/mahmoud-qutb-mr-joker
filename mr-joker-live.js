@@ -165,6 +165,15 @@
   let _liveVoiceMatchStreak = 0;
   let _liveVoiceRejectStreak = 0;
   let _vpFrameSkip = 0;
+  // تحميل احتياطي تلقائي لمحرك البصمة الصوتية لو الصفحة لم تحمّله مسبقاً
+  if (!window.JokerVoiceprint && typeof document !== "undefined") {
+    try {
+      const vpScript = document.createElement("script");
+      vpScript.src = "js/joker-voiceprint.js?v=20261206_v35_vp";
+      vpScript.async = true;
+      document.head.appendChild(vpScript);
+    } catch (_) {}
+  }
 
   function getOwnerVoiceprint() {
     return window.JokerVoiceprint ? window.JokerVoiceprint.getOwnerVoiceprint() : null;
@@ -3635,6 +3644,10 @@ create table if not exists public.projects (
   function buildLiveSystemInstruction() {
     const screen = readLiveScreenSnapshot();
     const notes = getTrainingNotes();
+    const vp = getOwnerVoiceprint();
+    const vpStateText = vp
+      ? `مسجّلة ومفعّلة بالفعل (Pitch=${vp.pitchHz || "—"}Hz، وضع التجاهل الصامت=${vp.strictMode !== false ? "مفعّل" : "متوقف"})`
+      : "مدعومة وجاهزة للتسجيل فوراً (لم تُسجَّل بعد — لو طلب المهندس تسجيلها نفّذ أداة manage_voiceprint فوراً)";
     const rulesPart = notes.length
       ? `\nقواعد إضافية محفوظة من المهندس محمود:\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}`
       : "";
@@ -3657,8 +3670,9 @@ create table if not exists public.projects (
 قواعد الصدق والتنفيذ الفوري (صارمة جداً):
 1. حالة الشاشة عند بداية الجلسة: الصفحة=${screen.page}، التاب=${screen.activeTabName}، العملاء=${screen.totalLeads}، المشاريع=${screen.activeProjects}، التذاكر=${screen.openTickets}.
 2. قبل ما تذكر أي أرقام عن العملاء أو المشاريع أو التذاكر، استخدم أداة get_live_crm_status عشان تقرأ الأرقام الحقيقية اللحظية. لو الأرقام صفر (0 عملاء، 0 مشاريع، 0 تذاكر)، قول بصراحة إن السيستم فاضي ونظيف وجاهز لأول عميل أو مشروع حقيقي — ممنوع تألّف أي مشروع أو عميل مش موجود!
-3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، عرض حاسبة ROI)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.
-4. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل الـ CRM): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى (مثل عمر أو غيره). الاستجابة محصورة حصراً بنبرة صوت المالك (المهندس محمود قطب)؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!${rulesPart}`;
+3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، عرض حاسبة ROI، أو تسجيل/إدارة البصمة الصوتية)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.
+4. ميزة البصمة الصوتية الفيزيائية (Acoustic Voiceprint) مدعومة ومتاحة بالكامل داخل النظام! حالتها الآن: ${vpStateText}. ممنوع منعاً باتاً تقول إنها "مش مدعومة" أو "مش متاحة" — لو طلب المهندس محمود تسجيل بصمة صوته أو فتح إعداداتها أو تفعيلها أو مسحها، نفّذ أداة manage_voiceprint فوراً!
+5. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل الـ CRM): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى (مثل عمر أو غيره). الاستجابة محصورة حصراً بنبرة صوت المالك (المهندس محمود قطب)؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!${rulesPart}`;
   }
 
   function getLiveToolDeclarations() {
@@ -3780,14 +3794,29 @@ create table if not exists public.projects (
           },
           {
             name: "show_interactive_board",
-            description: "عرض لوحة تفاعلية على الشاشة: المعادلات وحاسبة ROI (formulas)، الأخطاء (errors)، المشاريع (projects)، أو التصميم (design).",
+            description: "عرض لوحة تفاعلية على الشاشة: المعادلات وحاسبة ROI (formulas)، الأخطاء (errors)، المشاريع (projects)، التصميم (design)، أو المميزات والبصمة الصوتية (capabilities).",
             behavior: "NON_BLOCKING",
             parameters: {
               type: "OBJECT",
               properties: {
-                board: { type: "STRING", description: "formulas | errors | projects | design" },
+                board: { type: "STRING", description: "formulas | errors | projects | design | capabilities" },
               },
               required: ["board"],
+            },
+          },
+          {
+            name: "manage_voiceprint",
+            description: "إدارة وتسجيل البصمة الصوتية الفيزيائية للمهندس محمود (Acoustic Voiceprint) ووضع التجاهل الصامت: فتح لوحة البصمة الصوتية، بدء التسجيل فوراً لمدة 3 ثواني، قراءة حالتها، تفعيل/إيقاف التجاهل الصامت، أو مسح البصمة.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                action: {
+                  type: "STRING",
+                  description: "open_panel | enroll_now | status | toggle_strict | clear",
+                },
+              },
+              required: ["action"],
             },
           },
           {
@@ -3968,10 +3997,60 @@ create table if not exists public.projects (
       if (name === "show_interactive_board") {
         const overlay = ensureMeetingOverlayDOM();
         overlay.classList.add("open");
-        const tab = ["errors", "formulas", "projects", "design"].includes(args.board) ? args.board : "formulas";
+        const tab = ["errors", "formulas", "projects", "design", "capabilities"].includes(args.board) ? args.board : "formulas";
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === tab));
         loadMeetingDashboardData().then(() => renderMeetingTab(tab)).catch(() => { });
         return { ok: true, board: tab };
+      }
+
+      if (name === "manage_voiceprint") {
+        const act = String(args.action || "open_panel").trim();
+        const vp = getOwnerVoiceprint();
+        if (act === "status") {
+          return {
+            ok: true,
+            supported: true,
+            enrolled: Boolean(vp),
+            pitchHz: vp?.pitchHz || null,
+            centroidHz: vp?.centroidHz || null,
+            strictMode: vp ? vp.strictMode !== false : false,
+            enrolledAt: vp?.enrolledAt || null,
+          };
+        }
+        if (act === "toggle_strict") {
+          if (!vp) return { ok: false, supported: true, error: "لم يتم تسجيل بصمة الصوت بعد — افتح اللوحة أو ابدأ enroll_now أولاً." };
+          vp.strictMode = !(vp.strictMode !== false);
+          await saveOwnerVoiceprint(vp);
+          return { ok: true, supported: true, strictMode: vp.strictMode };
+        }
+        if (act === "clear") {
+          _cachedOwnerVoiceprint = null;
+          if (window.JokerVoiceprint?.clearOwnerVoiceprint) window.JokerVoiceprint.clearOwnerVoiceprint();
+          else {
+            try { localStorage.removeItem(VOICEPRINT_STORAGE_KEY); localStorage.removeItem("mq_owner_voiceprint"); } catch (_) {}
+          }
+          return { ok: true, supported: true, cleared: true };
+        }
+        const overlay = ensureMeetingOverlayDOM();
+        overlay.classList.add("open");
+        overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === "capabilities"));
+        renderMeetingTab("capabilities");
+        setTimeout(() => {
+          const btn = document.getElementById("jokerEnrollVoiceprintBtn");
+          if (btn) {
+            btn.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (act === "enroll_now") btn.click();
+          }
+        }, 250);
+        return {
+          ok: true,
+          supported: true,
+          action: act,
+          enrolled: Boolean(vp),
+          message: act === "enroll_now"
+            ? "تم فتح لوحة البصمة الصوتية وبدء تسجيل 3 ثواني الآن."
+            : "تم فتح لوحة البصمة الصوتية الفيزيائية قدامك على الشاشة.",
+        };
       }
 
       if (name === "send_whatsapp_message") {
@@ -5567,6 +5646,7 @@ create table if not exists public.projects (
     openSelfPatch: openSelfPatchModal,
     runBrainSelfPatch,
     openMeetingBoard: startInteractiveMeetingSession,
+    openVoiceprintPanel: (autoEnroll = false) => executeLiveToolCall({ name: "manage_voiceprint", args: { action: autoEnroll ? "enroll_now" : "open_panel" } }),
     generatePdfReport,
     explainMyDashboard,
     moveTo: moveJokerToPosition,
