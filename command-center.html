@@ -195,12 +195,21 @@
             </div>
           </div>
           <div class="bg-slate-950/90 border border-white/10 rounded-xl p-3 flex flex-col">
-            <div class="text-[11px] font-bold text-emerald-300 mb-1.5">🖥️ البث الحي للتنفيذ (Live Terminal)</div>
-            <div id="ccTerminalBox" class="mono text-[11px] text-emerald-200 space-y-1 overflow-y-auto max-h-60">
-              <div class="text-slate-400">&gt; Mr. Joker Autonomous Engineer Ready.</div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="text-[11px] font-bold text-emerald-300">🖥️ البث الحي للتنفيذ (Antigravity ReAct Stream)</div>
+              <span id="ccReactPhaseBanner" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-200 border border-cyan-400/30">جاهز للتنفيذ الحي</span>
+            </div>
+            <div id="ccTerminalBox" class="mono text-[11px] text-emerald-200 space-y-1 overflow-y-auto max-h-44">
+              <div class="text-slate-400">&gt; Mr. Joker Antigravity ReAct Engine Ready (SSE + 3-Attempt Self-Correction).</div>
+            </div>
+            <div class="mt-2 border-t border-white/10 pt-2">
+              <div class="text-[10px] font-bold text-violet-300 mb-1">📝 بث الكود سطراً بسطر (Live Code Stream)</div>
+              <pre id="ccLiveCodeStream" dir="ltr" class="mono text-[10px] text-cyan-100 bg-slate-900/90 border border-white/5 rounded-lg p-2 overflow-auto max-h-36 whitespace-pre-wrap">// سيظهر هنا الكود والمعادلات سطراً بسطر أثناء الكتابة...</pre>
             </div>
           </div>
         </div>
+        <!-- DETAILED ENGINEERING AUDIT SUMMARY -->
+        <div id="ccAuditCard" class="hidden mt-3 rounded-xl border border-emerald-400/40 bg-emerald-950/25 p-4 text-xs space-y-2"></div>
       </div>
     </section>
   </div>
@@ -530,7 +539,16 @@
       document.getElementById("ccTerminalBox").innerHTML = "";
       document.getElementById("ccFileTreeBox").innerHTML = "";
       document.getElementById("ccSseSteps").innerHTML = "";
-      pushTerminal(`> [START] ${prompt}`, "text-cyan-300");
+      const codeBox = document.getElementById("ccLiveCodeStream");
+      const phaseBanner = document.getElementById("ccReactPhaseBanner");
+      const auditCard = document.getElementById("ccAuditCard");
+      if (codeBox) codeBox.textContent = "";
+      if (auditCard) { auditCard.classList.add("hidden"); auditCard.innerHTML = ""; }
+      if (phaseBanner) {
+        phaseBanner.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 animate-pulse";
+        phaseBanner.textContent = "Analyzing...";
+      }
+      pushTerminal(`> [START ReAct Loop] ${prompt}`, "text-cyan-300");
 
       try {
         const res = await fetch("/api/joker-stream", {
@@ -552,13 +570,27 @@
             if (line.startsWith("event:")) { curEvent = line.slice(6).trim(); continue; }
             if (!line.startsWith("data:")) continue;
             const payload = JSON.parse(line.slice(5).trim());
+            if (curEvent === "phase" && phaseBanner) {
+              const isFix = payload.phase === "fixing";
+              const isDone = payload.phase === "done";
+              phaseBanner.className = "px-2.5 py-0.5 rounded-full text-[10px] font-bold border " + (
+                isDone ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/50"
+                : isFix ? "bg-amber-500/25 text-amber-200 border-amber-400/50 animate-pulse"
+                : "bg-cyan-500/20 text-cyan-200 border-cyan-400/50 animate-pulse"
+              );
+              phaseBanner.textContent = payload.label + (payload.detail ? " — " + payload.detail : "");
+            }
             if (curEvent === "terminal") pushTerminal(payload.line);
+            if (curEvent === "code_chunk" && codeBox) {
+              codeBox.textContent += `\n// === ${payload.filename} (L${payload.lineStart}) ===\n${payload.code}\n`;
+              codeBox.scrollTop = codeBox.scrollHeight;
+            }
             if (curEvent === "step") {
               const sBox = document.getElementById("ccSseSteps");
               let el = sBox.querySelector(`[data-sid="${payload.id}"]`);
               if (!el) { el = document.createElement("div"); el.setAttribute("data-sid", payload.id); sBox.appendChild(el); }
-              el.className = "px-3 py-1.5 rounded-lg border text-[11px] " + (payload.status === "done" ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200" : "border-cyan-400/40 bg-cyan-500/10 text-cyan-200");
-              el.textContent = `${payload.status === "done" ? "✅" : "⏳"} ${payload.id}. ${payload.title}${payload.detail ? " — " + payload.detail : ""}`;
+              el.className = "px-3 py-1.5 rounded-lg border text-[11px] " + (payload.status === "done" ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200" : payload.status === "warning" ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-cyan-400/40 bg-cyan-500/10 text-cyan-200");
+              el.textContent = `${payload.status === "done" ? "✅" : payload.status === "warning" ? "⚠️" : "⏳"} ${payload.id}. ${payload.title}${payload.detail ? " — " + payload.detail : ""}`;
             }
             if (curEvent === "file") {
               const fBox = document.getElementById("ccFileTreeBox");
@@ -570,9 +602,29 @@
             if (curEvent === "preview" && payload.html) {
               currentSandboxHtml = payload.html;
               document.getElementById("ccSandboxFrame").srcdoc = payload.html;
-              document.getElementById("ccUiStatus").textContent = `✅ معاينة حية للمرحلة الأولى: ${payload.title}`;
+              document.getElementById("ccUiStatus").textContent = `✅ معاينة حية: ${payload.title}`;
             }
-            if (curEvent === "done") pushTerminal(`🎉 اكتمل بناء المرحلة الأولى (${payload.filesCount} ملفات) بنجاح!`, "text-emerald-300");
+            if (curEvent === "audit" && auditCard) {
+              auditCard.classList.remove("hidden");
+              const filesHtml = (payload.files || []).map((f) =>
+                `<span class="px-2 py-0.5 rounded-md bg-slate-900 border border-white/10">${f.status === "verified" ? "✅" : f.status === "repaired" ? "🔧" : "⚠️"} ${f.path} (${f.lines}L)</span>`
+              ).join(" ");
+              const repairsHtml = (payload.repairedIssues || []).length
+                ? `<div class="text-amber-200">🔧 تم إصلاح ${payload.repairedIssues.length} خلل تلقائياً خلال حلقة التصحيح الذاتي.</div>`
+                : `<div class="text-emerald-200">🛡️ جميع المعادلات والصياغة سليمة من أول فحص (0 أخطاء).</div>`;
+              const nextHtml = (payload.nextSteps || []).map((s) => `<li>• ${s}</li>`).join("");
+              auditCard.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <strong class="text-emerald-300 text-sm">📋 تقرير الهندسة النهائي (Engineering Audit Summary)</strong>
+                  <span class="px-2.5 py-0.5 rounded-full font-bold ${payload.verificationPassed ? "bg-emerald-500/20 text-emerald-200" : "bg-amber-500/20 text-amber-200"}">${payload.verificationPassed ? "Verification Passed ✅" : "Completed with Notes ⚠️"} • محاولات: ${payload.attemptsUsed}/3</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">${filesHtml}</div>
+                ${repairsHtml}
+                <div class="text-slate-300 text-[11px]">الفحوصات المنفذة: ${(payload.checksRun || []).join(" • ")}</div>
+                ${nextHtml ? `<ul class="text-cyan-200 text-[11px] space-y-0.5 pt-1 border-t border-white/10">${nextHtml}</ul>` : ""}
+              `;
+            }
+            if (curEvent === "done") pushTerminal(`🎉 اكتمل التنفيذ والفحص الذاتي (${payload.filesCount} ملفات) بنجاح!`, "text-emerald-300");
             if (curEvent === "error") pushTerminal(`❌ ${payload.message}`, "text-rose-300");
           }
         }
@@ -587,7 +639,7 @@
     document.getElementById("ccSandboxFrame").srcdoc =
       "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v36_wa_vision"></script>
-  <script defer src="mr-joker-live.js?v=20261206_v36_wa_vision"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261206_v37_react_sse"></script>
+  <script defer src="mr-joker-live.js?v=20261206_v37_react_sse"></script>
 </body>
 </html>

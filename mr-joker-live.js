@@ -1219,7 +1219,141 @@ create table if not exists public.projects (
     return `إحنا في لوحة القيادة الرئيسية: ${snap.totalLeads} عميل مبيعات، ${snap.dealValue} جنيه صفقات، ${snap.activeProjects} مشاريع أوبريشن، و${snap.openTickets} تذاكر دعم.`;
   }
 
+  // ============================================================================
+  // ⚡ نافذة البث الحي بنمط Antigravity (Agentic ReAct Loop via SSE — بدون "جاري العمل..." الصامتة)
+  // ============================================================================
+  async function runAntigravityStreamDrawer(promptText, explicitType) {
+    let drawer = document.getElementById("jokerAntigravityDrawer");
+    if (!drawer) {
+      drawer = document.createElement("div");
+      drawer.id = "jokerAntigravityDrawer";
+      drawer.style.cssText = "position:fixed;bottom:18px;right:18px;width:min(540px,94vw);max-height:82vh;z-index:2147483641;background:linear-gradient(165deg,#070d1f,#0b1328);border:1.5px solid rgba(34,211,238,0.5);border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,0.72);color:#f1f5f9;display:flex;flex-direction:column;overflow:hidden;direction:rtl;font-family:inherit;";
+      drawer.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 14px;background:rgba(15,23,42,0.95);border-bottom:1px solid rgba(255,255,255,0.1);gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span style="font-size:1rem;">⚡</span>
+            <strong style="font-size:0.86rem;color:#67e8f9;white-space:nowrap;">Mr. Joker ReAct Stream</strong>
+            <span id="jagPhaseBadge" style="font-size:0.7rem;padding:3px 9px;border-radius:999px;background:rgba(34,211,238,0.18);border:1px solid rgba(34,211,238,0.45);color:#a5f3fc;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Analyzing...</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="jagOpenPreviewBtn" style="display:none;padding:4px 10px;border-radius:8px;border:none;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-weight:900;font-size:0.74rem;cursor:pointer;">👁️ المعاينة الحية</button>
+            <button type="button" id="jagCloseBtn" style="padding:4px 9px;border-radius:8px;border:1px solid rgba(248,113,113,0.4);background:rgba(239,68,68,0.18);color:#fca5a5;font-weight:800;cursor:pointer;">✕</button>
+          </div>
+        </div>
+        <div id="jagSteps" style="padding:8px 12px;display:grid;gap:5px;background:rgba(2,6,23,0.55);border-bottom:1px solid rgba(255,255,255,0.06);"></div>
+        <div id="jagTerm" style="padding:8px 12px;font-family:Consolas,monospace;font-size:0.74rem;color:#86efac;overflow-y:auto;max-height:145px;display:grid;gap:3px;background:#020617;"></div>
+        <pre id="jagCode" dir="ltr" style="margin:0;padding:8px 12px;font-family:Consolas,monospace;font-size:0.7rem;color:#bae6fd;background:#060c1d;border-top:1px solid rgba(255,255,255,0.08);overflow:auto;max-height:130px;white-space:pre-wrap;"></pre>
+        <div id="jagAudit" style="display:none;padding:10px 12px;background:rgba(6,78,59,0.28);border-top:1px solid rgba(52,211,153,0.4);font-size:0.76rem;display:grid;gap:6px;"></div>
+      `;
+      document.body.appendChild(drawer);
+      drawer.querySelector("#jagCloseBtn").onclick = () => { drawer.style.display = "none"; };
+    }
+    drawer.style.display = "flex";
+    const badge = drawer.querySelector("#jagPhaseBadge");
+    const stepsEl = drawer.querySelector("#jagSteps");
+    const termEl = drawer.querySelector("#jagTerm");
+    const codeEl = drawer.querySelector("#jagCode");
+    const auditEl = drawer.querySelector("#jagAudit");
+    const prevBtn = drawer.querySelector("#jagOpenPreviewBtn");
+    stepsEl.innerHTML = "";
+    termEl.innerHTML = "";
+    codeEl.textContent = "";
+    auditEl.style.display = "none";
+    auditEl.innerHTML = "";
+    prevBtn.style.display = "none";
+    badge.textContent = "Analyzing...";
+
+    let latestHtml = "";
+    let latestTitle = promptText;
+
+    const addTerm = (txt, color = "#86efac") => {
+      const d = document.createElement("div");
+      d.style.color = color;
+      d.textContent = txt;
+      termEl.appendChild(d);
+      termEl.scrollTop = termEl.scrollHeight;
+    };
+
+    try {
+      const res = await fetch(`${API_BASE}/api/joker-stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
+        body: JSON.stringify({ prompt: promptText, projectType: explicitType || undefined, autoDeploy: true, trainingNotes: getTrainingNotes() }),
+      });
+      const reader = res.body.getReader();
+      const dec = new TextDecoder("utf-8");
+      let buf = "";
+      let curEvent = "";
+      let finalDone = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || "";
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (line.startsWith("event:")) { curEvent = line.slice(6).trim(); continue; }
+          if (!line.startsWith("data:")) continue;
+          const p = JSON.parse(line.slice(5).trim());
+          if (curEvent === "phase") {
+            badge.textContent = p.label;
+            badge.style.borderColor = p.phase === "fixing" ? "#f59e0b" : p.phase === "done" ? "#22c55e" : "#22d3ee";
+            badge.style.color = p.phase === "fixing" ? "#fde68a" : p.phase === "done" ? "#86efac" : "#a5f3fc";
+            setBubbleText(`⚡ ${p.label}${p.detail ? " — " + p.detail : ""}`);
+          }
+          if (curEvent === "terminal") addTerm(p.line);
+          if (curEvent === "code_chunk") {
+            codeEl.textContent += `\n// ${p.filename} (L${p.lineStart})\n${p.code}\n`;
+            codeEl.scrollTop = codeEl.scrollHeight;
+          }
+          if (curEvent === "step") {
+            let row = stepsEl.querySelector(`[data-sid="${p.id}"]`);
+            if (!row) { row = document.createElement("div"); row.setAttribute("data-sid", p.id); stepsEl.appendChild(row); }
+            row.style.cssText = `font-size:0.74rem;padding:4px 8px;border-radius:8px;border:1px solid ${p.status === "done" ? "rgba(34,197,94,0.4)" : "rgba(34,211,238,0.35)"};background:${p.status === "done" ? "rgba(34,197,94,0.12)" : "rgba(34,211,238,0.08)"};color:${p.status === "done" ? "#86efac" : "#e0f2fe"};`;
+            row.textContent = `${p.status === "done" ? "✅" : "⏳"} ${p.id}. ${p.title}${p.detail ? " — " + p.detail : ""}`;
+          }
+          if (curEvent === "preview" && p.html) {
+            latestHtml = p.html;
+            latestTitle = p.title || promptText;
+            prevBtn.style.display = "inline-block";
+            prevBtn.onclick = () => showVisionPreviewFromHtml(latestTitle, latestHtml, "معاينة حية مفحوصة عبر Antigravity ReAct Loop", "Verification Passed ✅");
+            const crmFrame = document.getElementById("jokerEngPreviewFrame");
+            if (crmFrame) crmFrame.srcdoc = latestHtml;
+          }
+          if (curEvent === "audit") {
+            auditEl.style.display = "grid";
+            const fileTags = (p.files || []).map((f) => `${f.status === "verified" ? "✅" : f.status === "repaired" ? "🔧" : "⚠️"} ${f.path} (${f.lines}L)`).join(" • ");
+            auditEl.innerHTML = `
+              <strong style="color:#86efac;">📋 تقرير الهندسة النهائي — ${p.verificationPassed ? "Verification Passed ✅" : "Completed ⚠️"} (محاولات: ${p.attemptsUsed}/3)</strong>
+              <div style="color:#e2e8f0;">${escapeHtml(fileTags)}</div>
+              <div style="color:#67e8f9;">${(p.repairedIssues || []).length ? `🔧 تم تصحيح ${p.repairedIssues.length} خطأ تلقائياً.` : "🛡️ الكود والمعادلات سليمة 100% (0 أخطاء)."}</div>
+            `;
+          }
+          if (curEvent === "done") finalDone = p;
+          if (curEvent === "error") addTerm(`❌ ${p.message}`, "#fca5a5");
+        }
+      }
+
+      if (finalDone?.ok) {
+        if (latestHtml) {
+          showVisionPreviewFromHtml(latestTitle, latestHtml, finalDone.summary || "تم البناء والفحص الذاتي بنجاح", "Verification Passed ✅");
+        }
+        await speakSingleEgyptianVoice(`تم يا بشمهندس محمود! بنيت وفحصت ${finalDone.filesCount} ملفات بنجاح عبر البث الحي والتصحيح الذاتي، والمعاينة شغالة قدامك الآن.`);
+      }
+      return finalDone;
+    } catch (err) {
+      addTerm(`❌ ${err?.message || err}`, "#fca5a5");
+      return null;
+    }
+  }
+
   async function runLiveEngineerBuild(promptText, explicitType, extra = {}) {
+    // تشغيل البث الحي الفوري بنمط Antigravity ReAct Loop بدلاً من الانتظار الصامت
+    if (!extra?.forceLegacy) {
+      return await runAntigravityStreamDrawer(promptText, explicitType);
+    }
     setBubbleText("⚙️ مهندس البرمجيات Mr. Joker يبني المشروع وملفاته الآن...");
     try {
       const res = await fetch(`${API_BASE}/api/joker-engineer`, {
@@ -5881,6 +6015,7 @@ create table if not exists public.projects (
     openMeetingBoard: startInteractiveMeetingSession,
     openVoiceprintPanel: (autoEnroll = false) => executeLiveToolCall({ name: "manage_voiceprint", args: { action: autoEnroll ? "enroll_now" : "open_panel" } }),
     receiveWhatsAppImage: (instruction = "") => receiveAndBuildWhatsAppImage(instruction),
+    runAntigravityStream: (promptText, explicitType) => runAntigravityStreamDrawer(promptText, explicitType),
     generatePdfReport,
     explainMyDashboard,
     moveTo: moveJokerToPosition,

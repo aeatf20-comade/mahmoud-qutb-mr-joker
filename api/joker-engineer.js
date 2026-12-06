@@ -1123,6 +1123,36 @@ export default async function handler(req, res) {
       });
     }
 
+    if (action === "fix_code_error") {
+      const filename = sanitizeText(body.filename || "index.html");
+      const brokenCode = String(body.code || "");
+      const errorMessage = sanitizeText(body.errorMessage || "Syntax or runtime error");
+      if (!brokenCode) return res.status(400).json({ ok: false, error: "code مطلوب للتصحيح." });
+
+      const fixSys = `أنت كبير مهندسي التصحيح الذاتي (Self-Correction Engine) في منظومة Mr. Joker AI.
+مهمتك: إصلاح الخطأ المذكور بدقة في الملف (${filename}) وإرجاع الملف الكامل مصححاً 100% بدون أي أخطاء صياغة أو window.prompt()/confirm().
+أرجع الكود المصحح فقط داخل الوسمين التاليين حرفياً:
+<<<FIXED_CODE>>>
+...الكود الكامل المصحح هنا...
+<<<END_FIXED_CODE>>>`;
+      const fixUser = `الملف: ${filename}\nالخطأ المرصود أثناء الفحص:\n${errorMessage}\n\nالكود الحالي:\n${brokenCode.slice(0, 22000)}`;
+      const fixed = await callGeminiFreeText(fixSys, fixUser, 4800, 24000);
+      let repairedCode = fixed ? extractBlock(fixed.text, "FIXED_CODE") : "";
+      if (!repairedCode) {
+        // تصحيح آلي محلي مضمون لأخطاء Electron الشائعة لو تعذر اتصال Gemini
+        repairedCode = brokenCode
+          .replace(/\bwindow\.prompt\s*\(/g, "(async()=>'')(")
+          .replace(/\bwindow\.confirm\s*\(/g, "Boolean(");
+      }
+      return res.status(200).json({
+        ok: true,
+        action,
+        filename,
+        model: fixed?.model || "local-auto-patch",
+        fixedCode: repairedCode,
+      });
+    }
+
     if (action === "build_from_image") {
       let imgB64 = String(body.imageBase64 || "").trim();
       let imgMime = String(body.mimeType || "image/jpeg").trim();

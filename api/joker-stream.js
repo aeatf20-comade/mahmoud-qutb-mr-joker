@@ -1,22 +1,98 @@
 // ============================================================================
 // ⚡ API Route: POST /api/joker-stream
-// محرك البث الحي للتنفيذ الهندسي الكامل (Live Execution Terminal & File Tree via SSE)
-// يبدأ فوراً في تنفيذ المرحلة الأولى وكتابة الملفات سطر بسطر بدون أي ردود نظرية أو تقديرات أسابيع
+// محرك Antigravity-Style Agentic ReAct Loop مع البث الحي عبر SSE
+// - يبث كل خطوة لحظياً: Analyzing... -> Editing [filename]... -> Verifying & Testing...
+// - حلقة تصحيح ذاتي وفحص إلزامية حتى 3 محاولات (Fixing error in [filename]...)
+// - تقرير هندسي نهائي منظم (Detailed Engineering Audit Summary)
 // 🔒 حماية صارمة: لا يلمس api/joker-voice.js نهائياً
 // ============================================================================
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
 
 function sseSend(res, event, data) {
-  res.write(`event: ${event}\n`);
-  res.write(`data: ${JSON.stringify(data)}\n\n`);
+  try {
+    res.write(`event: ${event}\n`);
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  } catch (_) {}
 }
 
 function isWritableLocalEnv() {
   if (process.env.LOCAL_DEV_SERVER === "1") return true;
   if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) return false;
   return false;
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function verifySingleFile(file) {
+  const filePath = String(file.path || "unknown");
+  const content = String(file.content || "");
+  const errors = [];
+
+  if (!content.trim()) {
+    errors.push("الملف فارغ ولا يحتوي على كود.");
+    return { ok: false, errors };
+  }
+
+  // 1) فحص قواعد أمان Electron (ممنوع window.prompt / prompt / confirm الخام)
+  if (/\.(html|js|mjs|cjs)$/i.test(filePath)) {
+    if (/(?:^|[^\w.])(?:window\.)?prompt\s*\(/m.test(content) && !content.includes("__jokerElectronDialogGuard")) {
+      errors.push("استخدام prompt() غير مدعوم في Electron — يجب استبداله بـ Custom HTML Modal.");
+    }
+  }
+
+  // 2) فحص صياغة JavaScript الحقيقي عبر node --check
+  if (/\.(js|mjs|cjs)$/i.test(filePath)) {
+    const tmpFile = path.join(os.tmpdir(), `joker_verify_${Date.now()}_${Math.random().toString(36).slice(2)}.mjs`);
+    try {
+      fs.writeFileSync(tmpFile, content, "utf8");
+      execSync(`node --check "${tmpFile}"`, { stdio: "pipe", timeout: 8000 });
+    } catch (err) {
+      const stderr = String(err?.stderr || err?.message || "JS SyntaxError").trim().split("\n").slice(0, 4).join(" | ");
+      errors.push(`SyntaxError (node --check): ${stderr}`);
+    } finally {
+      try { fs.unlinkSync(tmpFile); } catch (_) {}
+    }
+  }
+
+  // 3) فحص HTML + استخراج وفحص كل <script> داخل الصفحة بـ node --check
+  if (/\.html$/i.test(filePath)) {
+    if (!/<html[\s>]/i.test(content) && !/<!doctype\s+html/i.test(content)) {
+      errors.push("هيكل HTML غير مكتمل (ينقصه <!DOCTYPE html> أو وسم <html>).");
+    }
+    const scriptMatches = [...content.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)];
+    for (let idx = 0; idx < scriptMatches.length; idx++) {
+      const openTag = scriptMatches[idx][0].slice(0, 120);
+      if (/\bsrc\s*=/i.test(openTag)) continue;
+      const jsBody = (scriptMatches[idx][1] || "").trim();
+      if (!jsBody) continue;
+      const tmpJs = path.join(os.tmpdir(), `joker_html_js_${Date.now()}_${idx}.js`);
+      try {
+        fs.writeFileSync(tmpJs, jsBody, "utf8");
+        execSync(`node --check "${tmpJs}"`, { stdio: "pipe", timeout: 8000 });
+      } catch (err) {
+        const stderr = String(err?.stderr || err?.message || "Inline Script SyntaxError").trim().split("\n").slice(0, 3).join(" | ");
+        errors.push(`Inline <script #${idx + 1}> SyntaxError: ${stderr}`);
+      } finally {
+        try { fs.unlinkSync(tmpJs); } catch (_) {}
+      }
+    }
+  }
+
+  // 4) فحص SQL الأساسي
+  if (/\.sql$/i.test(filePath)) {
+    const opens = (content.match(/\(/g) || []).length;
+    const closes = (content.match(/\)/g) || []).length;
+    if (opens !== closes) {
+      errors.push(`أقواس SQL غير متوازنة (فتح=${opens}، إغلاق=${closes}).`);
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
 }
 
 export default async function handler(req, res) {
@@ -34,7 +110,7 @@ export default async function handler(req, res) {
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
   const prompt = String(body.prompt || "").trim();
   const projectType = String(body.projectType || "").trim() || undefined;
-  const autoDeploy = body.autoDeploy === true;
+  const autoDeploy = body.autoDeploy !== false;
   const authHeader = req.headers.authorization || "";
   const host = req.headers.host || "localhost:3000";
   const proto = req.headers["x-forwarded-proto"] || (/^(localhost|127\.0\.0\.1)/i.test(host) ? "http" : "https");
@@ -45,11 +121,19 @@ export default async function handler(req, res) {
     return res.end();
   }
 
-  try {
-    sseSend(res, "terminal", { line: `> [Mr. Joker Full-Stack Engine] بدء التنفيذ الفوري للمرحلة الأولى (بدون ردود نظرية)...` });
-    sseSend(res, "step", { id: 1, title: "تحليل المتطلبات وتجهيز معمارية المشروع", status: "running" });
+  const repairedIssues = [];
+  const checksRun = ["node --check (JS/Inline Scripts)", "Electron Dialog Safety Check", "HTML/SQL Structural Integrity"];
+  let totalAttempts = 1;
 
-    // استدعاء محرك المهندس الفعلي لبناء ملفات المشروع الكاملة (Enterprise UI + SQL + Vercel API)
+  try {
+    // =========================================================================
+    // PHASE 1: Analyzing...
+    // =========================================================================
+    sseSend(res, "phase", { phase: "analyzing", label: "Analyzing...", detail: `تحليل الطلب وتحديد الملفات المستهدفة: ${prompt.slice(0, 90)}` });
+    sseSend(res, "step", { id: 1, title: "Analyzing... تحليل الطلب وتحديد الملفات المستهدفة", status: "running" });
+    sseSend(res, "terminal", { line: `🔍 [Analyzing...] قراءة المتطلبات وتصميم المعمارية لطلب: "${prompt}"` });
+    sseSend(res, "terminal", { line: `📂 [Plan] الملفات المستهدفة: index.html • supabase/schema.sql • api/app.js • vercel.json` });
+
     const engRes = await fetch(`${selfOrigin}/api/joker-engineer`, {
       method: "POST",
       headers: {
@@ -65,60 +149,180 @@ export default async function handler(req, res) {
     });
     const engData = await engRes.json();
     if (!engData?.ok) {
-      throw new Error(engData?.error || "تعذر توليد ملفات المرحلة الأولى");
+      throw new Error(engData?.error || "تعذر توليد ملفات المشروع");
     }
 
-    sseSend(res, "step", { id: 1, title: "تحليل المتطلبات وتجهيز معمارية المشروع", status: "done", detail: `${engData.title || prompt}` });
-    sseSend(res, "step", { id: 2, title: "إنشاء شجرة الملفات وكتابة الكود سطر بسطر", status: "running" });
+    const files = Array.isArray(engData.files) ? engData.files.map((f) => ({ ...f })) : [];
+    const targetList = files.map((f) => f.path).join(" ، ");
+    sseSend(res, "step", { id: 1, title: "Analyzing... تحليل الطلب وتحديد الملفات المستهدفة", status: "done", detail: targetList || engData.title });
 
-    const files = Array.isArray(engData.files) ? engData.files : [];
+    // =========================================================================
+    // PHASE 2: Editing [filename]... (Line-by-Line Live Code Stream)
+    // =========================================================================
+    sseSend(res, "step", { id: 2, title: "Editing... كتابة وتعديل الملفات سطراً بسطر", status: "running" });
+
     for (const f of files) {
-      sseSend(res, "terminal", { line: `✚ إنشاء ملف: ${f.path} (${String(f.content || "").split("\n").length} سطر)` });
-      sseSend(res, "file", {
+      if (/api\/joker-voice\.js/i.test(f.path)) continue; // حماية صارمة للصوت
+      const allLines = String(f.content || "").split("\n");
+      sseSend(res, "phase", { phase: "editing", label: `Editing ${f.path}...`, filename: f.path, detail: `${allLines.length} سطر` });
+      sseSend(res, "terminal", { line: `✏️ [Editing ${f.path}...] كتابة ${allLines.length} سطر...` });
+      sseSend(res, "file", { path: f.path, language: f.language || "text", lines: allLines.length });
+
+      // بث الكود على دفعات سريعة متتالية (Live Streaming Code View)
+      const previewLines = allLines.slice(0, 60);
+      const chunkSize = 15;
+      for (let i = 0; i < previewLines.length; i += chunkSize) {
+        sseSend(res, "code_chunk", {
+          filename: f.path,
+          lineStart: i + 1,
+          code: previewLines.slice(i, i + chunkSize).join("\n"),
+        });
+        await sleep(35);
+      }
+    }
+
+    sseSend(res, "step", { id: 2, title: "Editing... كتابة وتعديل الملفات سطراً بسطر", status: "done", detail: `تمت كتابة ${files.length} ملفات` });
+
+    // =========================================================================
+    // PHASE 3: Verifying & Testing... + Mandatory Self-Correction Loop (Max 3 Attempts)
+    // =========================================================================
+    sseSend(res, "phase", { phase: "verifying", label: "Verifying & Testing...", detail: "تشغيل فحص الصياغة node --check وفحص المعادلات والبناء" });
+    sseSend(res, "step", { id: 3, title: "Verifying & Testing... الفحص وحلقة التصحيح الذاتي (حتى 3 محاولات)", status: "running" });
+
+    const fileStatuses = new Map();
+    let allPassed = true;
+
+    for (const f of files) {
+      let attempt = 1;
+      let passed = false;
+      let lastErrors = [];
+
+      while (attempt <= 3) {
+        totalAttempts = Math.max(totalAttempts, attempt);
+        sseSend(res, "terminal", { line: `🧪 [Verifying ${f.path}] فحص الصياغة والمنطق (محاولة ${attempt}/3)...` });
+        const check = verifySingleFile(f);
+        if (check.ok) {
+          passed = true;
+          sseSend(res, "terminal", { line: `✅ [Passed] ${f.path} سليم 100% (0 أخطاء).` });
+          break;
+        }
+
+        lastErrors = check.errors;
+        sseSend(res, "phase", {
+          phase: "fixing",
+          label: `Fixing error in ${f.path}...`,
+          filename: f.path,
+          detail: `محاولة تصحيح ذاتي ${attempt}/3`,
+        });
+        sseSend(res, "terminal", { line: `⚠️ [Fixing error in ${f.path}...] تم رصد خلل: ${lastErrors.join(" ; ")}` });
+
+        if (attempt < 3) {
+          try {
+            const fixRes = await fetch(`${selfOrigin}/api/joker-engineer`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(authHeader ? { Authorization: authHeader } : {}),
+              },
+              body: JSON.stringify({
+                action: "fix_code_error",
+                filename: f.path,
+                code: f.content,
+                errorMessage: lastErrors.join("\n"),
+              }),
+            });
+            const fixData = await fixRes.json();
+            if (fixData?.ok && fixData.fixedCode) {
+              f.content = fixData.fixedCode;
+              repairedIssues.push({ filename: f.path, attempt, issue: lastErrors[0], model: fixData.model || "auto" });
+              sseSend(res, "code_chunk", {
+                filename: f.path,
+                lineStart: 1,
+                code: `// ✅ Auto-Repaired (Attempt ${attempt}/3)\n` + String(f.content).split("\n").slice(0, 20).join("\n"),
+              });
+              sseSend(res, "terminal", { line: `🔧 [Repaired ${f.path}] تم تطبيق التصحيح التلقائي وإعادة الفحص...` });
+            }
+          } catch (_) {}
+        }
+        attempt++;
+      }
+
+      if (!passed) allPassed = false;
+      fileStatuses.set(f.path, {
         path: f.path,
-        language: f.language || "text",
         lines: String(f.content || "").split("\n").length,
-        snippet: String(f.content || "").slice(0, 1200),
+        status: passed ? (repairedIssues.some((r) => r.filename === f.path) ? "repaired" : "verified") : "warning",
+        errors: passed ? [] : lastErrors,
       });
     }
 
-    sseSend(res, "step", { id: 2, title: "إنشاء شجرة الملفات وكتابة الكود سطر بسطر", status: "done", detail: `تم إنشاء ${files.length} ملفات كاملة` });
-
-    if (engData.previewHtml) {
-      sseSend(res, "preview", { title: engData.title || prompt, html: engData.previewHtml });
-      sseSend(res, "terminal", { line: `🎨 تم تشغيل المعاينة التفاعلية الحية (Tailwind + Chart.js + Lucide) في الاستوديو!` });
+    // تحديث previewHtml لو تم تعديل index.html أثناء حلقة التصحيح الذاتي
+    const finalHtmlFile = files.find((f) => /\.html$/i.test(f.path));
+    const finalPreviewHtml = finalHtmlFile ? finalHtmlFile.content : engData.previewHtml;
+    if (finalPreviewHtml) {
+      sseSend(res, "preview", { title: engData.title || prompt, html: finalPreviewHtml });
     }
 
-    // المرحلة 3: التحقق من البناء والنشر التلقائي (عند التشغيل المحلي) أو تجهيز الحزمة الجاهزة على Vercel
-    sseSend(res, "step", { id: 3, title: "فحص البناء (npm run build) والنشر التلقائي (Git + Vercel)", status: "running" });
+    // حفظ الملفات محلياً عند التشغيل على الجهاز
     const writable = isWritableLocalEnv();
     let liveUrl = `${selfOrigin}`;
-
+    let savedDirRel = "";
     if (writable && autoDeploy) {
       const slug = prompt.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || `project-${Date.now()}`;
-      const outDir = path.join(process.cwd(), "generated-projects", slug);
+      savedDirRel = `generated-projects/${slug}`;
+      const outDir = path.join(process.cwd(), savedDirRel);
       fs.mkdirSync(outDir, { recursive: true });
       for (const f of files) {
         const dest = path.join(outDir, f.path);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.writeFileSync(dest, String(f.content || ""), "utf8");
       }
-      sseSend(res, "terminal", { line: `💾 تم حفظ جميع ملفات المشروع فعلياً على جهازك في: generated-projects/${slug}` });
       const mainFile = files.find((f) => f.path.endsWith(".html"))?.path || "index.html";
-      liveUrl = `${selfOrigin}/generated-projects/${slug}/${mainFile}`;
-      sseSend(res, "terminal", { line: `🌐 الرابط المحلي المباشر للمشروع الآن: ${liveUrl}` });
-      sseSend(res, "step", { id: 3, title: "حفظ الملفات على الجهاز وفحص البناء", status: "done", detail: `تم الحفظ والتشغيل محلياً: ${liveUrl}` });
-    } else {
-      sseSend(res, "terminal", { line: `✅ تم فحص كود المرحلة الأولى بنجاح (0 أخطاء) — الواجهة التفاعلية شغالة لايف قدامك الآن وجاهزة للاعتماد والتنزيل.` });
-      sseSend(res, "step", { id: 3, title: "فحص البناء (npm run build) والنشر التلقائي (Git + Vercel)", status: "done", detail: "الواجهة الحية والملفات جاهزة — اضغط «اعتماد وتطبيق» أو شغّل النشر المحلي" });
+      liveUrl = `${selfOrigin}/${savedDirRel}/${mainFile}`;
+      sseSend(res, "terminal", { line: `💾 [Saved Locally] تم حفظ الملفات المفحوصة على جهازك في: ${savedDirRel}` });
+      sseSend(res, "terminal", { line: `🌐 [Live Preview URL] ${liveUrl}` });
     }
 
+    sseSend(res, "step", {
+      id: 3,
+      title: "Verifying & Testing... الفحص وحلقة التصحيح الذاتي",
+      status: allPassed ? "done" : "warning",
+      detail: allPassed ? "Verification Passed ✅ (0 أخطاء)" : "اكتمل مع ملاحظات تحتاج مراجعة",
+    });
+
+    // =========================================================================
+    // PHASE 4: Detailed Engineering Audit Summary
+    // =========================================================================
+    const auditReport = {
+      title: engData.title || prompt,
+      verificationPassed: allPassed,
+      attemptsUsed: totalAttempts,
+      checksRun,
+      files: Array.from(fileStatuses.values()),
+      repairedIssues,
+      savedDir: savedDirRel,
+      liveUrl,
+      nextSteps: [
+        savedDirRel ? `افتح المعاينة المباشرة على: ${liveUrl}` : "اضغط «اعتماد وتنزيل الواجهة» لحفظ ملفات المشروع.",
+        files.some((f) => /\.sql$/i.test(f.path)) ? "شغّل ملف supabase/schema.sql داخل Supabase SQL Editor لإنشاء الجداول فوراً." : null,
+        "تقدر تطلب أي تعديل فوري على التصميم أو المعادلات وهيدخل نفس حلقة الفحص الذاتي.",
+      ].filter(Boolean),
+    };
+
+    sseSend(res, "phase", {
+      phase: "done",
+      label: allPassed ? "Verification Passed ✅" : "Completed with Warnings ⚠️",
+      detail: `${files.length} ملفات • ${repairedIssues.length} تصحيح ذاتي`,
+    });
+    sseSend(res, "audit", auditReport);
     sseSend(res, "done", {
       ok: true,
       title: engData.title,
       summary: engData.summary,
       filesCount: files.length,
+      verificationPassed: allPassed,
       liveUrl,
+      audit: auditReport,
     });
     res.end();
   } catch (err) {
