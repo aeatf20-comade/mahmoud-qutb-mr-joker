@@ -264,7 +264,9 @@ function buildAppMenu() {
         },
         { type: "separator" },
         { label: "☁️ السيرفر السحابي الاحتياطي (Vercel)", click: () => mainWindow?.loadURL(`${CLOUD_ORIGIN}/crm`) },
-        { label: "🔄 تحديث وجلب آخر نسخة", accelerator: "F5", click: () => mainWindow?.webContents.reloadIgnoringCache() },
+        { label: "🔄 تحديث وتجاهل الكاش (F5)", accelerator: "F5", click: () => mainWindow?.webContents.reloadIgnoringCache() },
+        { label: "🔄 إعادة تحميل كاملة (Ctrl+R)", accelerator: "CommandOrControl+R", click: () => mainWindow?.webContents.reloadIgnoringCache() },
+        { label: "🔄 إعادة تحميل قسرية (Ctrl+Shift+R)", accelerator: "CommandOrControl+Shift+R", click: () => mainWindow?.webContents.reloadIgnoringCache() },
         { type: "separator" },
         { label: "🚪 خروج نهائي", accelerator: "Alt+F4", click: () => app.quit() },
       ],
@@ -348,6 +350,20 @@ function createWindow() {
     }
   });
 
+  // تفعيل اختصارات التحديث F5 و Ctrl+R و Ctrl+Shift+R مباشرة داخل نافذة Electron مع تجاهل الكاش
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    const key = String(input.key || "").toLowerCase();
+    const isF5 = key === "f5";
+    const isCtrlR = (input.control || input.meta) && key === "r";
+    if (isF5 || isCtrlR) {
+      event.preventDefault();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.reloadIgnoringCache();
+      }
+    }
+  });
+
   // إغلاق النافذة (X) يقفل البرنامج بالكامل فوراً بدون البقاء في الخلفية أو System Tray
   mainWindow.on("close", () => {
     mainWindow = null;
@@ -376,6 +392,12 @@ if (!gotLock) {
     });
     ipcMain.handle("joker:grab-whatsapp-image", async () => {
       return await grabLatestWhatsAppImageFromWindow();
+    });
+    ipcMain.handle("joker:hard-reload", () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.reloadIgnoringCache();
+      }
+      return { ok: true };
     });
     buildAppMenu();
     createWindow();

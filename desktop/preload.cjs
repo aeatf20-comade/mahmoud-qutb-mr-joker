@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld("MR_JOKER_DESKTOP", {
   version: "1.1.0",
   openWhatsAppBridge: () => ipcRenderer.invoke("joker:open-whatsapp"),
   grabLatestWhatsAppImage: () => ipcRenderer.invoke("joker:grab-whatsapp-image"),
+  hardReload: () => ipcRenderer.invoke("joker:hard-reload"),
 });
