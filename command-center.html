@@ -211,6 +211,9 @@
     let sbClient = null;
     let currentSandboxHtml = "";
     let rtEventsCount = 0;
+    let leadsCache = [];
+    let projectsCache = [];
+    let sandboxLoaded = false;
 
     function getAuthHeaders() {
       const h = { "Content-Type": "application/json" };
@@ -255,6 +258,28 @@
       zEngine.style.display = (mode === "all" || mode === "engine") ? "" : "none";
       zStudio.className = mode === "studio" ? "xl:col-span-12 glass rounded-2xl p-5 space-y-3" : "xl:col-span-7 glass rounded-2xl p-5 space-y-3";
       zEngine.className = mode === "engine" ? "xl:col-span-12 glass rounded-2xl p-5 space-y-3 flex flex-col" : "xl:col-span-5 glass rounded-2xl p-5 space-y-3 flex flex-col";
+      // التحميل الكسول للـ Sandbox Iframe لتوفير الرامات والمعالج
+      const fr = document.getElementById("ccSandboxFrame");
+      if (mode === "studio" && !sandboxLoaded) {
+        loadEnterprisePreset("cyber_navy");
+      } else if (mode !== "all" && mode !== "studio" && fr) {
+        fr.srcdoc = "";
+        sandboxLoaded = false;
+      }
+    }
+
+    function applyRealtimeRowUpdate(arr, payload) {
+      const ev = payload.eventType;
+      if (ev === "INSERT" && payload.new) {
+        return [payload.new, ...arr.filter((x) => x.id !== payload.new.id)].slice(0, 50);
+      }
+      if (ev === "UPDATE" && payload.new) {
+        return arr.map((x) => (x.id === payload.new.id ? payload.new : x));
+      }
+      if (ev === "DELETE" && payload.old) {
+        return arr.filter((x) => x.id !== payload.old.id);
+      }
+      return arr;
     }
 
     async function initSupabaseRealtime() {
@@ -267,15 +292,18 @@
         global: { headers: { Authorization: "Bearer " + token } },
       });
 
+      // قناة واحدة فقط (Single Channel) لتحديث الصف المتغير في الذاكرة بدون إعادة تحميل الصفحة بالكامل
       sbClient
         .channel("mq-command-center-live")
         .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, (p) => {
+          leadsCache = applyRealtimeRowUpdate(leadsCache, p);
           pushStreamLog("LEADS " + p.eventType, (p.new?.full_name || p.old?.full_name || "عميل"), "text-emerald-300");
-          loadAllSupabaseData();
+          renderCachedDashboard();
         })
         .on("postgres_changes", { event: "*", schema: "public", table: "projects" }, (p) => {
+          projectsCache = applyRealtimeRowUpdate(projectsCache, p);
           pushStreamLog("PROJECTS " + p.eventType, (p.new?.project_name || p.old?.project_name || "مشروع"), "text-violet-300");
-          loadAllSupabaseData();
+          renderCachedDashboard();
         })
         .subscribe((status) => {
           const b = document.getElementById("rtBadge");
@@ -292,8 +320,14 @@
         sbClient.from("leads").select("*").order("created_at", { ascending: false }).limit(50),
         sbClient.from("projects").select("*").order("created_at", { ascending: false }).limit(50),
       ]);
-      const lArr = Array.isArray(leads) ? leads : [];
-      const pArr = Array.isArray(projects) ? projects : [];
+      leadsCache = Array.isArray(leads) ? leads : [];
+      projectsCache = Array.isArray(projects) ? projects : [];
+      renderCachedDashboard();
+    }
+
+    function renderCachedDashboard() {
+      const lArr = leadsCache;
+      const pArr = projectsCache;
 
       document.getElementById("ccKpiLeads").textContent = lArr.length;
       document.getElementById("ccKpiProjects").textContent = pArr.length;
@@ -424,6 +458,7 @@
       });
       const d = await r.json();
       if (d?.ok && d.previewHtml) {
+        sandboxLoaded = true;
         currentSandboxHtml = d.previewHtml;
         document.getElementById("ccSandboxFrame").srcdoc = d.previewHtml;
         document.getElementById("ccUiStatus").textContent = `✅ معاينة حية تفاعلية جاهزة (${preset})`;
@@ -546,8 +581,11 @@
 
     initSupabaseRealtime();
     checkServerHealth();
-    loadEnterprisePreset("cyber_navy");
+    // Lazy Load: لا تحمّل iframe الثقيل عند الفتح لتسريع التحميل وتقليل الرامات — اضغط أي ثيم أعلاه لتشغيله فوراً
+    document.getElementById("ccSandboxFrame").srcdoc =
+      "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
-  <script src="mr-joker-live.js?v=20261206_v33_acoustic_voiceprint"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261206_v34_perf"></script>
+  <script defer src="mr-joker-live.js?v=20261206_v34_perf"></script>
 </body>
 </html>

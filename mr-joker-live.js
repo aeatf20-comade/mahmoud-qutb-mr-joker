@@ -158,215 +158,32 @@
   })();
 
   // ==========================================================================
-  // محرك البصمة الصوتية الفيزيائية والتجاهل الصامت التام (Acoustic Voiceprint)
-  // يحلل التردد الأساسي (Pitch) + الطيف الصوتي (Spectral Centroid & 8-Band Timbre)
+  // محرك البصمة الصوتية الفيزيائية (مفصول في js/joker-voiceprint.js لتسريع التحميل وتقليل استهلاك الرامات)
   // ==========================================================================
   const VOICEPRINT_STORAGE_KEY = "mq_owner_voiceprint_v2";
   let _cachedOwnerVoiceprint = null;
-  let _silentRejectTimer = null;
   let _liveVoiceMatchStreak = 0;
   let _liveVoiceRejectStreak = 0;
-
-  function _xorEncode(str) {
-    const key = "MQ_VP_2026_ACOUSTIC";
-    let out = "";
-    for (let i = 0; i < str.length; i++) {
-      out += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-    }
-    return btoa(unescape(encodeURIComponent(out)));
-  }
-
-  function _xorDecode(b64) {
-    try {
-      const str = decodeURIComponent(escape(atob(b64)));
-      const key = "MQ_VP_2026_ACOUSTIC";
-      let out = "";
-      for (let i = 0; i < str.length; i++) {
-        out += String.fromCharCode(str.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-      }
-      return JSON.parse(out);
-    } catch (_) {
-      return null;
-    }
-  }
+  let _vpFrameSkip = 0;
 
   function getOwnerVoiceprint() {
-    if (_cachedOwnerVoiceprint) return _cachedOwnerVoiceprint;
-    try {
-      const enc = localStorage.getItem(VOICEPRINT_STORAGE_KEY);
-      if (enc) {
-        const parsed = _xorDecode(enc);
-        if (parsed && parsed.pitchHz && Array.isArray(parsed.bands)) {
-          _cachedOwnerVoiceprint = parsed;
-          return parsed;
-        }
-      }
-      const legacy = JSON.parse(localStorage.getItem("mq_owner_voiceprint") || "null");
-      if (legacy && legacy.centroidHz) {
-        _cachedOwnerVoiceprint = legacy;
-        return legacy;
-      }
-    } catch (_) {}
-    return null;
+    return window.JokerVoiceprint ? window.JokerVoiceprint.getOwnerVoiceprint() : null;
   }
-
   async function saveOwnerVoiceprint(profile) {
     _cachedOwnerVoiceprint = profile;
-    const encrypted = _xorEncode(JSON.stringify(profile));
-    try {
-      localStorage.setItem(VOICEPRINT_STORAGE_KEY, encrypted);
-      localStorage.setItem("mq_owner_voiceprint", JSON.stringify({
-        owner: profile.owner,
-        pitchHz: profile.pitchHz,
-        centroidHz: profile.centroidHz,
-        strictMode: profile.strictMode !== false,
-        enrolledAt: profile.enrolledAt,
-      }));
-    } catch (_) {}
-    // مزامنة البصمة المشفرة مع Supabase
-    try {
-      await fetch(`${API_BASE}/api/joker-evolve`, {
-        method: "POST",
-        headers: getSessionAuthHeaders(),
-        body: JSON.stringify({ action: "save_voiceprint", voiceprintEnc: encrypted, summary: { pitchHz: profile.pitchHz, centroidHz: profile.centroidHz } }),
-      });
-    } catch (_) {}
+    if (window.JokerVoiceprint) return window.JokerVoiceprint.saveOwnerVoiceprint(profile, API_BASE, getSessionAuthHeaders());
   }
-
-  function estimatePitchAutocorr(buf, sampleRate) {
-    const n = buf.length;
-    let rms = 0;
-    for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
-    rms = Math.sqrt(rms / n);
-    if (rms < 0.015) return { pitchHz: 0, rms };
-
-    const minLag = Math.floor(sampleRate / 380);
-    const maxLag = Math.min(Math.floor(sampleRate / 75), Math.floor(n / 2));
-    let bestLag = 0;
-    let bestCorr = 0;
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      let corr = 0;
-      for (let i = 0; i < n - lag; i += 2) corr += buf[i] * buf[i + lag];
-      if (corr > bestCorr) {
-        bestCorr = corr;
-        bestLag = lag;
-      }
-    }
-    const pitchHz = bestLag > 0 ? sampleRate / bestLag : 0;
-    return { pitchHz: pitchHz >= 75 && pitchHz <= 380 ? pitchHz : 0, rms };
-  }
-
   function extractAcousticFeatures(floatSamples, sampleRate) {
-    const { pitchHz, rms } = estimatePitchAutocorr(floatSamples, sampleRate);
-    if (rms < 0.015) return null;
-
-    // Zero-Crossing Rate (مؤشر حدة الصوت)
-    let zc = 0;
-    for (let i = 1; i < floatSamples.length; i++) {
-      if ((floatSamples[i - 1] >= 0) !== (floatSamples[i] >= 0)) zc++;
-    }
-    const zcr = zc / floatSamples.length;
-
-    // 8-Band Log Spectral Energy (Timbre / MFCC-like fingerprint via Goertzel/DFT bins)
-    const freqs = [120, 220, 380, 620, 1000, 1600, 2500, 3800];
-    const N = Math.min(floatSamples.length, 1024);
-    const rawBands = [];
-    let num = 0, den = 0;
-    for (let b = 0; b < freqs.length; b++) {
-      const f = freqs[b];
-      const w = (2 * Math.PI * f) / sampleRate;
-      let re = 0, im = 0;
-      for (let i = 0; i < N; i += 2) {
-        const s = floatSamples[i];
-        re += s * Math.cos(w * i);
-        im -= s * Math.sin(w * i);
-      }
-      const mag = Math.sqrt(re * re + im * im) / (N / 2);
-      const logE = Math.log1p(mag * 100);
-      rawBands.push(logE);
-      num += f * mag;
-      den += mag;
-    }
-    const norm = Math.sqrt(rawBands.reduce((a, v) => a + v * v, 0)) || 1;
-    const bands = rawBands.map((v) => v / norm);
-    const centroidHz = den > 0 ? num / den : 900;
-
-    return { pitchHz, centroidHz, zcr, rms, bands };
+    return window.JokerVoiceprint ? window.JokerVoiceprint.extractAcousticFeatures(floatSamples, sampleRate) : null;
   }
-
   function scoreAcousticVoiceMatch(liveFeat, owner) {
-    if (!liveFeat || !owner) return 1;
-    let score = 0;
-    let weightSum = 0;
-
-    // 1) Cosine Similarity على متجه النبرة (Timbre 8-Band Vector)
-    if (Array.isArray(owner.bands) && Array.isArray(liveFeat.bands) && owner.bands.length === liveFeat.bands.length) {
-      let dot = 0;
-      for (let i = 0; i < owner.bands.length; i++) dot += owner.bands[i] * liveFeat.bands[i];
-      score += Math.max(0, Math.min(1, dot)) * 0.5;
-      weightSum += 0.5;
-    }
-    // 2) تقارب التردد الأساسي (Fundamental Frequency / Pitch)
-    if (owner.pitchHz > 0 && liveFeat.pitchHz > 0) {
-      const diff = Math.abs(liveFeat.pitchHz - owner.pitchHz);
-      const pitchSim = Math.exp(-(diff * diff) / (2 * 52 * 52));
-      score += pitchSim * 0.3;
-      weightSum += 0.3;
-    }
-    // 3) تقارب مركز الطيف (Spectral Centroid)
-    if (owner.centroidHz > 0 && liveFeat.centroidHz > 0) {
-      const cDiff = Math.abs(liveFeat.centroidHz - owner.centroidHz);
-      const cSim = Math.exp(-(cDiff * cDiff) / (2 * 450 * 450));
-      score += cSim * 0.2;
-      weightSum += 0.2;
-    }
-    return weightSum > 0 ? score / weightSum : 1;
+    return window.JokerVoiceprint ? window.JokerVoiceprint.scoreAcousticVoiceMatch(liveFeat, owner) : 1;
   }
-
   function showSilentAcousticRejectBadge(scorePct) {
-    let pill = document.getElementById("jokerSilentRejectPill");
-    if (!pill) {
-      pill = document.createElement("div");
-      pill.id = "jokerSilentRejectPill";
-      pill.style.cssText =
-        "position:fixed;bottom:14px;right:14px;z-index:2147483644;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,0.92);border:1px solid rgba(245,158,11,0.55);color:#fde68a;font-family:'Cairo',sans-serif;font-size:0.76rem;font-weight:800;direction:rtl;box-shadow:0 8px 24px rgba(0,0,0,0.45);transition:opacity 0.3s ease;pointer-events:none;";
-      document.body.appendChild(pill);
-    }
-    pill.textContent = `🔇 تم تجاهل صوت غير مصرح به (تطابق ${scorePct}%)`;
-    pill.style.opacity = "1";
-    clearTimeout(_silentRejectTimer);
-    _silentRejectTimer = setTimeout(() => {
-      if (pill) pill.style.opacity = "0";
-    }, 2600);
+    if (window.JokerVoiceprint) window.JokerVoiceprint.showSilentAcousticRejectBadge(scorePct);
   }
-
   async function verifyRecordedBlobMatchesOwner(blob) {
-    const owner = getOwnerVoiceprint();
-    if (!isCrmPage || !owner || owner.strictMode === false) return { allowed: true, score: 1 };
-    try {
-      const arrBuf = await blob.arrayBuffer();
-      const tmpCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const decoded = await tmpCtx.decodeAudioData(arrBuf.slice(0));
-      const ch = decoded.getChannelData(0);
-      const sr = decoded.sampleRate || 16000;
-      const frameSize = 2048;
-      let bestScore = 0;
-      let validFrames = 0;
-      for (let off = 0; off + frameSize <= ch.length; off += frameSize) {
-        const feat = extractAcousticFeatures(ch.subarray(off, off + frameSize), sr);
-        if (feat) {
-          validFrames++;
-          const sc = scoreAcousticVoiceMatch(feat, owner);
-          if (sc > bestScore) bestScore = sc;
-        }
-      }
-      try { tmpCtx.close(); } catch (_) {}
-      if (validFrames === 0) return { allowed: true, score: 1 };
-      const threshold = Number(owner.threshold || 0.72);
-      return { allowed: bestScore >= threshold, score: bestScore };
-    } catch (_) {
-      return { allowed: true, score: 1 };
-    }
+    return window.JokerVoiceprint ? window.JokerVoiceprint.verifyRecordedBlobMatchesOwner(blob, isCrmPage) : { allowed: true, score: 1 };
   }
 
   function getSessionAuthHeaders() {
@@ -1668,7 +1485,11 @@ create table if not exists public.projects (
     `;
     modal.style.display = "flex";
 
-    document.getElementById("jokerViewerCloseBtn").onclick = () => { modal.style.display = "none"; };
+    document.getElementById("jokerViewerCloseBtn").onclick = () => {
+      const f = document.getElementById("jokerLivePageFrame");
+      if (f) f.src = "about:blank";
+      modal.style.display = "none";
+    };
     const rel = document.getElementById("jokerViewerReloadBtn");
     if (rel) rel.onclick = () => {
       const f = document.getElementById("jokerLivePageFrame");
@@ -2865,7 +2686,11 @@ create table if not exists public.projects (
       });
     });
 
-    document.getElementById("jokerMeetCloseBtn").onclick = () => overlay.classList.remove("open");
+    document.getElementById("jokerMeetCloseBtn").onclick = () => {
+      const df = document.getElementById("jokerMeetDesignFrame");
+      if (df) df.srcdoc = "";
+      overlay.classList.remove("open");
+    };
     document.getElementById("jokerMeetPdfBtn").onclick = () => generatePdfReport();
     document.getElementById("jokerMeetRefreshBtn").onclick = () => loadMeetingDashboardData();
     document.getElementById("jokerMeetPresentBtn").onclick = () => presentMeetingReportAloud();
@@ -4221,9 +4046,9 @@ create table if not exists public.projects (
     liveMicProcessor.onaudioprocess = (ev) => {
       if (!liveWs || liveWs.readyState !== WebSocket.OPEN || !liveSetupComplete || isVoiceMuted) return;
       const inputData = ev.inputBuffer.getChannelData(0);
-      // بوابة البصمة الصوتية الفيزيائية (Silent Acoustic Rejection): رفض صامت وفوري لأي صوت غير بصمة المهندس محمود
+      // بوابة البصمة الصوتية الفيزيائية (Silent Acoustic Rejection): فحص كل إطارين لتقليل استهلاك المعالج
       const ownerVp = getOwnerVoiceprint();
-      if (isCrmPage && ownerVp && ownerVp.strictMode !== false) {
+      if (isCrmPage && ownerVp && ownerVp.strictMode !== false && (++_vpFrameSkip % 2 === 0)) {
         const liveFeat = extractAcousticFeatures(inputData, inputSampleRate);
         if (liveFeat && liveFeat.rms >= 0.022) {
           const sim = scoreAcousticVoiceMatch(liveFeat, ownerVp);

@@ -1347,7 +1347,7 @@
 
     /* ================= LEADS (SALES) ================= */
     async function loadLeads() {
-      const res = await sbFetch("/rest/v1/leads?select=*&order=created_at.desc");
+      const res = await sbFetch("/rest/v1/leads?select=*&order=created_at.desc&limit=50");
       if (res.status === 401) { logout(); showAlert("authMessage", "انتهت الجلسة، سجّل الدخول مجدداً.", "err"); return; }
       if (!res.ok) return;
       allLeads = await res.json();
@@ -1437,7 +1437,7 @@
 
     /* ================= OPERATIONS (PROJECTS) ================= */
     async function loadProjects() {
-      const res = await sbFetch("/rest/v1/projects?select=*&order=created_at.desc");
+      const res = await sbFetch("/rest/v1/projects?select=*&order=created_at.desc&limit=50");
       if (!res.ok) return;
       allProjects = await res.json();
       document.getElementById("cntOps").textContent = allProjects.length;
@@ -1491,7 +1491,7 @@
 
     /* ================= CUSTOMER SUPPORT (TICKETS) ================= */
     async function loadTickets() {
-      const res = await sbFetch("/rest/v1/support_tickets?select=*&order=created_at.desc");
+      const res = await sbFetch("/rest/v1/support_tickets?select=*&order=created_at.desc&limit=50");
       if (!res.ok) return;
       allTickets = await res.json();
       document.getElementById("cntSupport").textContent = allTickets.length;
@@ -1542,7 +1542,7 @@
 
     /* ================= TEAM & ROLES ================= */
     async function loadTeam() {
-      const res = await sbFetch("/rest/v1/crm_users?select=*&order=created_at.desc");
+      const res = await sbFetch("/rest/v1/crm_users?select=*&order=created_at.desc&limit=50");
       if (!res.ok) return;
       teamUsers = await res.json();
       document.getElementById("cntTeam").textContent = teamUsers.length;
@@ -2063,7 +2063,8 @@
       }
     }
   </script>
-  <script src="mr-joker-live.js?v=20261206_v33_acoustic_voiceprint"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261206_v34_perf"></script>
+  <script defer src="mr-joker-live.js?v=20261206_v34_perf"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {
