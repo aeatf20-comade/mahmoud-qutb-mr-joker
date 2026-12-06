@@ -1,6 +1,6 @@
 {
-  "status": "building_apk",
-  "statusLabel": "يبني APK الآن 📦",
+  "status": "done",
+  "statusLabel": "اكتمل بناء APK بنجاح ✅",
   "projectDir": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile",
   "files": [
     {
@@ -50,9 +50,25 @@
       "sizeLabel": "1.50 KB",
       "mtime": "2026-12-06T20:25:06.102Z",
       "exists": true
+    },
+    {
+      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\build\\app\\outputs\\flutter-apk\\app-release.apk",
+      "fileName": "app-release.apk",
+      "bytes": 46109526,
+      "sizeLabel": "45028.83 KB",
+      "mtime": "2026-12-06T20:45:20.660Z",
+      "exists": true
+    },
+    {
+      "fullPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk",
+      "fileName": "Mr-Joker-App.apk",
+      "bytes": 46109526,
+      "sizeLabel": "45028.83 KB",
+      "mtime": "2026-12-06T20:45:20.660Z",
+      "exists": true
     }
   ],
-  "apkPath": "",
+  "apkPath": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\build\\app\\outputs\\flutter-apk\\app-release.apk",
   "terminalLogs": [
     "> [build_flutter_app_now] إنشاء مجلد مشروع Flutter الحقيقي: C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile",
     "✅ [VERIFIED ON DISK] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\pubspec.yaml (363 B)",
@@ -96,8 +112,9 @@
     "10 packages have newer versions incompatible with dependency constraints.",
     "Try `flutter pub outdated` for more information.",
     "Running Gradle task 'assembleRelease'...",
-    "16.0s",
-    "√ Built build\\app\\outputs\\flutter-apk\\app-release.apk (44.0MB)"
+    "5.0s",
+    "√ Built build\\app\\outputs\\flutter-apk\\app-release.apk (44.0MB)",
+    "🎉 [APK READY] C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile\\build\\app\\outputs\\flutter-apk\\app-release.apk"
   ],
-  "updatedAt": "2026-12-06T20:43:36.908Z"
+  "updatedAt": "2026-12-06T20:45:22.070Z"
 }
