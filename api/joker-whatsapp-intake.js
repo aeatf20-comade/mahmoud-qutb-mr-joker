@@ -1,0 +1,105 @@
+// ============================================================================
+// 📥 POST / GET /api/joker-whatsapp-intake
+// يستلم أحدث صورة مستخرجة من واتساب ويب (message-in أو message-out خاصة شات (You))
+// ويحفظها محلياً في uploads/whatsapp-latest.<ext> + uploads/whatsapp-latest.json
+// لتمريرها فوراً إلى محرك التصميم والهندسة (api/joker-engineer.js / Gemini Vision)
+// ============================================================================
+import fs from "node:fs";
+import path from "node:path";
+
+const UPLOADS_DIR = path.join(process.cwd(), "uploads");
+const META_PATH = path.join(UPLOADS_DIR, "whatsapp-latest.json");
+
+function ensureUploadsDir() {
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+}
+
+function extFromMime(mime) {
+  const m = String(mime || "image/jpeg").toLowerCase();
+  if (m.includes("png")) return "png";
+  if (m.includes("webp")) return "webp";
+  if (m.includes("gif")) return "gif";
+  return "jpg";
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+
+  if (req.method === "OPTIONS") return res.status(200).end();
+
+  try {
+    if (req.method === "GET") {
+      if (!fs.existsSync(META_PATH)) {
+        return res.status(200).json({ ok: false, hasImage: false, error: "لم يتم استلام أي صورة من واتساب ويب بعد." });
+      }
+      const meta = JSON.parse(fs.readFileSync(META_PATH, "utf8"));
+      return res.status(200).json({ ok: true, hasImage: Boolean(meta?.imageBase64), ...meta });
+    }
+
+    if (req.method === "POST") {
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+      let rawBase64 = String(body.imageBase64 || body.dataUrl || "").trim();
+      let mimeType = String(body.mimeType || "image/jpeg").trim();
+
+      if (!rawBase64) {
+        return res.status(400).json({ ok: false, error: "imageBase64 مطلوب." });
+      }
+
+      const dataUrlMatch = rawBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+      if (dataUrlMatch) {
+        mimeType = dataUrlMatch[1];
+        rawBase64 = dataUrlMatch[2];
+      }
+
+      const buf = Buffer.from(rawBase64, "base64");
+      if (!buf.length) {
+        return res.status(400).json({ ok: false, error: "بيانات الصورة غير صالحة." });
+      }
+
+      ensureUploadsDir();
+      const ext = extFromMime(mimeType);
+      const fileName = `whatsapp-latest.${ext}`;
+      const fullPath = path.join(UPLOADS_DIR, fileName);
+      fs.writeFileSync(fullPath, buf);
+
+      const record = {
+        receivedAt: new Date().toISOString(),
+        chatTitle: String(body.chatTitle || "Message yourself (+20 11 46132295)").slice(0, 160),
+        isSelfChat: Boolean(body.isSelfChat),
+        messageClass: String(body.messageClass || "message-out").slice(0, 40),
+        caption: String(body.caption || "").slice(0, 1000),
+        source: String(body.source || "whatsapp-web").slice(0, 60),
+        mimeType,
+        bytes: buf.length,
+        width: Number(body.width || 0),
+        height: Number(body.height || 0),
+        url: `/uploads/${fileName}?t=${Date.now()}`,
+        filePath: fullPath,
+        imageBase64: rawBase64,
+      };
+
+      fs.writeFileSync(META_PATH, JSON.stringify(record, null, 2), "utf8");
+
+      return res.status(200).json({
+        ok: true,
+        saved: true,
+        url: record.url,
+        filePath: fullPath,
+        bytes: buf.length,
+        mimeType,
+        chatTitle: record.chatTitle,
+        messageClass: record.messageClass,
+        caption: record.caption,
+        receivedAt: record.receivedAt,
+      });
+    }
+
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "WhatsApp intake error" });
+  }
+}

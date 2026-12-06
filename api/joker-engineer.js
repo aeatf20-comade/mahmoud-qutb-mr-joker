@@ -5,6 +5,9 @@
 // باستخدام استدعاءين متوازيين على Gemini Free Tier لضمان السرعة وعدم حدوث Timeout على Vercel أبداً
 // ============================================================================
 
+import fs from "node:fs";
+import path from "node:path";
+
 function sanitizeText(v, fallback = "") {
   return String(v || fallback).replace(/[<>]/g, "").trim();
 }
@@ -978,6 +981,81 @@ function diagnoseTechnicalIssue(issueText) {
   };
 }
 
+async function buildUiFromVisionImage(imageBase64, mimeType, instruction, activeRules = []) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !imageBase64) return null;
+
+  const cleanB64 = String(imageBase64).replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
+  const cleanMime = String(mimeType || "image/jpeg").trim();
+  const rulesText = activeRules.length ? `\nقواعد إضافية:\n${activeRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}` : "";
+
+  const systemPrompt = `أنت كبير مهندسي واجهات المستخدم (Senior Principal UI/UX Engineer) في منظومة المهندس محمود قطب (Mr. Joker AI).
+مهمتك: حلّل الصورة المرفقة بدقة بصرية فائقة (الألوان، التخطيط، البطاقات، الأزرار، القوائم، الأيقونات، النصوص، هوية تطبيق MR. JOKER أو أي تصميم ظاهر في الصورة) ثم ابنِ نسخة ويب تفاعلية كاملة ومتقنة مطابقة تماماً للتصميم الظاهر في الصورة!
+شروط صارمة:
+1. استخدم HTML5 كامل مع Tailwind CSS CDN و Lucide Icons CDN و IBM Plex Sans Arabic (dir="rtl" لو التصميم عربي أو مزدوج).
+2. ممنوع منعاً باتاً استخدام window.prompt() أو prompt() أو confirm() لأن النظام يعمل داخل Electron — استخدم Custom HTML Modals فقط.
+3. اجعل كل الأزرار والتابات والتفاعلات شغالة حقيقياً بـ JavaScript نظيف داخل نفس الصفحة.
+4. أرجع النتيجة بالصيغة التالية حرفياً:
+<<<VISION_SUMMARY>>>
+ملخص مصري واضح في 2-3 جمل يشرح ما رأيته في الصورة وما تم بناؤه.
+<<<END_VISION_SUMMARY>>>
+<<<PREVIEW_HTML>>>
+<!DOCTYPE html>
+...الكود الكامل هنا...
+</html>
+<<<END_PREVIEW_HTML>>>${rulesText}`;
+
+  const userPrompt = instruction
+    ? `حلّل التصميم الموجود في هذه الصورة المستلمة من واتساب ويب وابنِ واجهته الكاملة التفاعلية فوراً مع تنفيذ ملاحظة المهندس محمود: ${instruction}`
+    : `حلّل تصميم تطبيق MR. JOKER / الواجهة الظاهرة في هذه الصورة المستلمة من واتساب ويب وابنِ واجهتها التفاعلية الكاملة المطابقة للتصميم فوراً بأعلى جودة بصرية!`;
+
+  const modelsToTry = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+  for (const modelName of modelsToTry) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 32000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { inlineData: { mimeType: cleanMime, data: cleanB64 } },
+                  { text: userPrompt },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.25,
+              maxOutputTokens: 6000,
+            },
+          }),
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
+      const raw = String(textPart?.text || "").trim();
+      const previewHtml = extractBlock(raw, "PREVIEW_HTML");
+      const visionSummary = extractBlock(raw, "VISION_SUMMARY") || "تم تحليل التصميم المستلم من واتساب ويب وبناء الواجهة التفاعلية الكاملة بنجاح.";
+      if (previewHtml && previewHtml.length > 200) {
+        return { model: modelName, previewHtml, visionSummary };
+      }
+    } catch (_) {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -1042,6 +1120,54 @@ export default async function handler(req, res) {
         model: iterated.model,
         previewHtml: iterated.html,
         summaryAr: `تم تطبيق التعديل الحي على الواجهة بنجاح: ${instruction.slice(0, 90)}`,
+      });
+    }
+
+    if (action === "build_from_image") {
+      let imgB64 = String(body.imageBase64 || "").trim();
+      let imgMime = String(body.mimeType || "image/jpeg").trim();
+      let caption = sanitizeText(body.prompt || body.instruction || body.caption || "");
+      let metaInfo = null;
+
+      if (!imgB64 && body.useLatestWhatsAppImage !== false) {
+        const metaFile = path.join(process.cwd(), "uploads", "whatsapp-latest.json");
+        if (fs.existsSync(metaFile)) {
+          metaInfo = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+          imgB64 = String(metaInfo?.imageBase64 || "");
+          imgMime = String(metaInfo?.mimeType || "image/jpeg");
+          if (!caption && metaInfo?.caption) caption = sanitizeText(metaInfo.caption);
+        }
+      }
+
+      if (!imgB64) {
+        return res.status(400).json({ ok: false, error: "لا توجد صورة مستلمة بعد لتحليلها." });
+      }
+
+      const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-10) : [];
+      const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
+      const visionRes = await buildUiFromVisionImage(imgB64, imgMime, caption, [...cloudRules, ...clientRules]);
+
+      if (!visionRes) {
+        return res.status(200).json({
+          ok: true,
+          action,
+          fallback: true,
+          title: "واجهة تطبيق MR. JOKER (معاينة أولية)",
+          previewHtml: buildEnterpriseSandboxPage("تطبيق MR. JOKER الذكي", caption || "واجهة مستخرجة من واتساب ويب", "cyber_navy"),
+          summaryAr: "تم استلام الصورة وتجهيز واجهة مبدئية سريعة، وجاهز لتعديل أي تفصيلة فيها فوراً.",
+          visionAnalysisAr: "تعذر استجابة Gemini Vision حالياً فتم توليد واجهة Enterprise جاهزة للتعديل.",
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        action,
+        model: visionRes.model,
+        title: "تصميم مستخرج من واتساب ويب — MR. JOKER Vision",
+        previewHtml: visionRes.previewHtml,
+        summaryAr: visionRes.visionSummary,
+        visionAnalysisAr: visionRes.visionSummary,
+        chatTitle: metaInfo?.chatTitle || body.chatTitle || "Message yourself",
       });
     }
 

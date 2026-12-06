@@ -1809,6 +1809,10 @@ create table if not exists public.projects (
       await executeBrainAction({ type: "show_board", target: "formulas" }, "فتحتلك لوحة المعادلات وحاسبة العائد قدامك فوراً.");
       return true;
     }
+    if (/(استلمها|استلم الصورة|استلام الصورة|اسحب الصورة|صورة واتساب|صورة من واتساب|الصورة اللي بعتها|شوف الصورة)/i.test(clean)) {
+      receiveAndBuildWhatsAppImage(clean).catch(() => {});
+      return true;
+    }
     if (/(مميزاتك|إيه مميزاتك|ايه مميزاتك|اقتراحاتك|بصمة صوت|بصمه صوت)/i.test(clean)) {
       await executeBrainAction({ type: "show_board", target: "capabilities" }, "عرضتلك كل مميزاتي واقتراحاتي ورابط اجتماع الطلاب والعملاء وبصمة صوتك قدامك حالاً يا هندسة!");
       return true;
@@ -3670,9 +3674,10 @@ create table if not exists public.projects (
 قواعد الصدق والتنفيذ الفوري (صارمة جداً):
 1. حالة الشاشة عند بداية الجلسة: الصفحة=${screen.page}، التاب=${screen.activeTabName}، العملاء=${screen.totalLeads}، المشاريع=${screen.activeProjects}، التذاكر=${screen.openTickets}.
 2. قبل ما تذكر أي أرقام عن العملاء أو المشاريع أو التذاكر، استخدم أداة get_live_crm_status عشان تقرأ الأرقام الحقيقية اللحظية. لو الأرقام صفر (0 عملاء، 0 مشاريع، 0 تذاكر)، قول بصراحة إن السيستم فاضي ونظيف وجاهز لأول عميل أو مشروع حقيقي — ممنوع تألّف أي مشروع أو عميل مش موجود!
-3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، عرض حاسبة ROI، أو تسجيل/إدارة البصمة الصوتية)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.
-4. ميزة البصمة الصوتية الفيزيائية (Acoustic Voiceprint) مدعومة ومتاحة بالكامل داخل النظام! حالتها الآن: ${vpStateText}. ممنوع منعاً باتاً تقول إنها "مش مدعومة" أو "مش متاحة" — لو طلب المهندس محمود تسجيل بصمة صوته أو فتح إعداداتها أو تفعيلها أو مسحها، نفّذ أداة manage_voiceprint فوراً!
-5. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل الـ CRM): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى (مثل عمر أو غيره). الاستجابة محصورة حصراً بنبرة صوت المالك (المهندس محمود قطب)؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!${rulesPart}`;
+3. عند أي طلب تنفيذي (فتح قسم، إضافة عميل/مشروع/تذكرة، بناء موقع أو لاندينج بيج أو نظام CRM كامل بالكود والمعاينة الحية، فحص رابط، فحص حالة السيرفرات، دخول اجتماع، تحميل تقرير PDF، فتح واتساب، استلام صورة من واتساب ويب وبناء تصميمها بـ Gemini Vision، عرض حاسبة ROI، أو تسجيل/إدارة البصمة الصوتية)، نفّذ الأداة المناسبة فوراً بدون تردد وبلّغ المهندس محمود بالنتيجة بطلاقة.
+4. عند سماع "استلمها" أو "استلم الصورة" أو "اسحب الصورة من واتساب" أو "شوف التصميم اللي بعته على واتساب"، نفّذ أداة receive_whatsapp_image فوراً لاستخراج أحدث صورة (سواء message-in أو message-out من شات Message yourself) وتحليلها وبناء واجهتها بـ Gemini Vision!
+5. ميزة البصمة الصوتية الفيزيائية (Acoustic Voiceprint) مدعومة ومتاحة بالكامل داخل النظام! حالتها الآن: ${vpStateText}. ممنوع منعاً باتاً تقول إنها "مش مدعومة" أو "مش متاحة" — لو طلب المهندس محمود تسجيل بصمة صوته أو فتح إعداداتها أو تفعيلها أو مسحها، نفّذ أداة manage_voiceprint فوراً!
+6. قاعدة التجاهل الصامت التام وحصرية المالك (صارمة جداً داخل الـ CRM): يُمنع منعاً باتاً سؤال المتحدث عن اسمه أو هويته، ويُمنع الترحيب أو الاعتذار أو الرد على أي صوت ثانوي أو شخص آخر في الغرفة أو نطق أي أسماء أخرى (مثل عمر أو غيره). الاستجابة محصورة حصراً بنبرة صوت المالك (المهندس محمود قطب)؛ عند سماع أي صوت آخر في الخلفية التزم الصمت التام ولا تصدر أي رد صوتي إطلاقاً!${rulesPart}`;
   }
 
   function getLiveToolDeclarations() {
@@ -3802,6 +3807,17 @@ create table if not exists public.projects (
                 board: { type: "STRING", description: "formulas | errors | projects | design | capabilities" },
               },
               required: ["board"],
+            },
+          },
+          {
+            name: "receive_whatsapp_image",
+            description: "استلام أحدث صورة من شات واتساب ويب المفتوح (سواء message-in أو message-out خاصة شات Message yourself (+20 11 46132295 (You)))، تحويلها إلى Base64، وتمريرها فوراً إلى محرك Gemini Vision (joker-engineer) لتحليل التصميم وبناء واجهته التفاعلية.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                instruction: { type: "STRING", description: "ملاحظات أو تعليمات إضافية لبناء التصميم الظاهر في الصورة" },
+              },
             },
           },
           {
@@ -4001,6 +4017,11 @@ create table if not exists public.projects (
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === tab));
         loadMeetingDashboardData().then(() => renderMeetingTab(tab)).catch(() => { });
         return { ok: true, board: tab };
+      }
+
+      if (name === "receive_whatsapp_image") {
+        const res = await receiveAndBuildWhatsAppImage(String(args.instruction || ""));
+        return res;
       }
 
       if (name === "manage_voiceprint") {
@@ -5597,6 +5618,218 @@ create table if not exists public.projects (
     }
   }
 
+  // ============================================================================
+  // 📥 وحدة استلام الصور من واتساب ويب (message-in & message-out) -> Gemini Vision
+  // ============================================================================
+  function buildWhatsAppBookmarkletCode() {
+    return `(async()=>{const m=document.querySelector('#main');if(!m){alert('افتح شات Message yourself أولاً');return;}const h=(m.querySelector('header')?.innerText||'').replace(/\\s+/g,' ').trim();const nodes=[...m.querySelectorAll('.message-in,.message-out,[data-id]')];let img=null,cls='message-out';const ok=i=>{const s=i.getAttribute('src')||i.src||'';return (s.startsWith('blob:')||s.startsWith('data:image'))&&((i.naturalWidth||i.width||0)>=64);};for(let i=nodes.length-1;i>=0&&!img;i--){const a=[...nodes[i].querySelectorAll('img[src^="blob:"],img[src^="data:"]')];for(let j=a.length-1;j>=0;j--){if(ok(a[j])){img=a[j];cls=nodes[i].classList.contains('message-out')?'message-out':'message-in';break;}}}if(!img){alert('لا توجد صورة في الشات المفتوح');return;}let dataUrl=img.src,mime='image/jpeg';if(dataUrl.startsWith('blob:')){const b=await (await fetch(dataUrl)).blob();mime=b.type||'image/jpeg';dataUrl=await new Promise(r=>{const fr=new FileReader();fr.onloadend=()=>r(fr.result);fr.readAsDataURL(b);});}const r=await fetch('http://127.0.0.1:3000/api/joker-whatsapp-intake',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imageBase64:dataUrl,mimeType:mime,chatTitle:h,isSelfChat:/\\(You\\)|46132295/i.test(h),messageClass:cls,source:'chrome-whatsapp-web'})});const d=await r.json();alert(d.ok?'✅ تم إرسال الصورة لمستر جوكر! ارجع لـ CRM واضغط استلامها أو قوله استلمها.':'❌ '+(d.error||'فشل'));})();`;
+  }
+
+  function showVisionPreviewFromHtml(title, html, summaryAr, sourceBadge) {
+    let modal = document.getElementById("jokerLivePageModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "jokerLivePageModal";
+      modal.style.cssText = "position:fixed;inset:0;z-index:2147483642;background:rgba(2,6,23,0.92);backdrop-filter:blur(10px);display:flex;flex-direction:column;padding:16px;";
+      modal.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;background:#0f172a;padding:10px 16px;border-radius:14px;border:1px solid rgba(34,211,238,0.35);">
+          <div>
+            <strong id="jokerLivePageTitle" style="color:#67e8f9;font-size:0.95rem;"></strong>
+            <div id="jokerLivePageSub" style="color:#cbd5e1;font-size:0.78rem;margin-top:2px;"></div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span id="jokerLivePageBadge" style="font-size:0.74rem;padding:4px 10px;border-radius:999px;background:rgba(34,197,94,0.2);color:#86efac;font-weight:800;"></span>
+            <button type="button" id="jokerLivePageClose" style="padding:7px 14px;border-radius:10px;border:none;background:#ef4444;color:#fff;font-weight:900;cursor:pointer;">✕ إغلاق</button>
+          </div>
+        </div>
+        <iframe id="jokerLivePageFrame" style="flex:1;width:100%;border:1px solid rgba(255,255,255,0.12);border-radius:14px;background:#020617;"></iframe>
+      `;
+      document.body.appendChild(modal);
+      modal.querySelector("#jokerLivePageClose").onclick = () => {
+        modal.style.display = "none";
+        const f = modal.querySelector("#jokerLivePageFrame");
+        if (f) { f.srcdoc = ""; f.src = "about:blank"; }
+      };
+    }
+    modal.style.display = "flex";
+    const tEl = modal.querySelector("#jokerLivePageTitle");
+    const sEl = modal.querySelector("#jokerLivePageSub");
+    const bEl = modal.querySelector("#jokerLivePageBadge");
+    const fEl = modal.querySelector("#jokerLivePageFrame");
+    if (tEl) tEl.textContent = title || "واجهة تطبيق MR. JOKER — Gemini Vision";
+    if (sEl) sEl.textContent = summaryAr || "";
+    if (bEl) bEl.textContent = sourceBadge || "Gemini Vision Live";
+    if (fEl) {
+      fEl.removeAttribute("src");
+      fEl.srcdoc = html;
+    }
+  }
+
+  function openWhatsAppImageIntakeModal(statusMsg = "") {
+    let ov = document.getElementById("jokerWaIntakeModal");
+    if (ov) ov.remove();
+    ov = document.createElement("div");
+    ov.id = "jokerWaIntakeModal";
+    ov.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:rgba(2,6,23,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:inherit;";
+    const isDesktop = Boolean(window.MR_JOKER_DESKTOP?.openWhatsAppBridge);
+    ov.innerHTML = `
+      <div style="width:min(600px,95vw);background:linear-gradient(160deg,#0f172a,#0b1120);border:1.5px solid rgba(34,211,238,0.45);border-radius:20px;padding:20px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.65);display:grid;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:1rem;color:#67e8f9;">📥 استلام صورة التصميم من واتساب ويب (message-in &amp; message-out)</strong>
+          <button type="button" id="jwaCloseBtn" style="background:rgba(239,68,68,0.2);color:#fca5a5;border:1px solid rgba(248,113,113,0.4);border-radius:10px;padding:4px 10px;cursor:pointer;font-weight:800;">✕</button>
+        </div>
+        <div id="jwaStatus" style="font-size:0.82rem;color:#fde68a;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:8px 12px;">${escapeHtml(statusMsg || "يدعم شات Message yourself (+20 11 46132295 (You)) ويسحب آخر صورة سواء message-out أو message-in.")}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          ${isDesktop ? `<button type="button" id="jwaOpenBridgeBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22c55e,#14b8a6);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">💬 1. فتح واتساب ويب المدمج</button>
+          <button type="button" id="jwaGrabNowBtn" style="padding:9px 14px;border-radius:11px;border:none;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#04101f;font-weight:900;cursor:pointer;font-size:0.82rem;">📥 2. اسحب آخر صورة وابنِ الواجهة الآن</button>` : ""}
+          <button type="button" id="jwaCopyScriptBtn" style="padding:9px 14px;border-radius:11px;border:1px solid rgba(34,211,238,0.45);background:rgba(34,211,238,0.12);color:#67e8f9;font-weight:800;cursor:pointer;font-size:0.8rem;">📋 نسخ كود الاستخراج لمتصفح Chrome</button>
+        </div>
+        <div style="border:1.5px dashed rgba(168,85,247,0.5);border-radius:14px;padding:14px;text-align:center;background:rgba(168,85,247,0.08);">
+          <div style="font-size:0.82rem;color:#e9d5ff;margin-bottom:8px;">أو الصق الصورة هنا مباشرة (<b>Ctrl + V</b>) أو اختر ملف الصورة:</div>
+          <input type="file" id="jwaFileInput" accept="image/*" style="font-size:0.8rem;color:#cbd5e1;" />
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    const st = ov.querySelector("#jwaStatus");
+    ov.querySelector("#jwaCloseBtn").onclick = () => ov.remove();
+
+    const handleBase64Direct = async (dataUrl, mimeType, sourceLabel) => {
+      if (st) st.textContent = "⏳ جاري حفظ الصورة وتحليل التصميم عبر Gemini Vision لبناء واجهة MR. JOKER...";
+      await fetch(`${API_BASE}/api/joker-whatsapp-intake`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: dataUrl, mimeType, chatTitle: "Message yourself (+20 11 46132295)", isSelfChat: true, messageClass: "message-out", source: sourceLabel }),
+      }).catch(() => {});
+      ov.remove();
+      await runVisionBuildOnImage(dataUrl, mimeType, "", "Message yourself (You)", "message-out");
+    };
+
+    const pasteHandler = (ev) => {
+      const items = ev.clipboardData?.items || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith("image/")) {
+          const file = it.getAsFile();
+          if (file) {
+            const fr = new FileReader();
+            fr.onloadend = () => handleBase64Direct(String(fr.result || ""), file.type || "image/png", "clipboard-paste");
+            fr.readAsDataURL(file);
+            window.removeEventListener("paste", pasteHandler);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", pasteHandler);
+    ov.querySelector("#jwaCloseBtn").addEventListener("click", () => window.removeEventListener("paste", pasteHandler));
+
+    const fileInput = ov.querySelector("#jwaFileInput");
+    if (fileInput) {
+      fileInput.onchange = () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        const fr = new FileReader();
+        fr.onloadend = () => handleBase64Direct(String(fr.result || ""), f.type || "image/png", "file-upload");
+        fr.readAsDataURL(f);
+      };
+    }
+
+    const openBtn = ov.querySelector("#jwaOpenBridgeBtn");
+    if (openBtn) {
+      openBtn.onclick = async () => {
+        await window.MR_JOKER_DESKTOP.openWhatsAppBridge();
+        if (st) st.textContent = "✅ تم فتح واتساب ويب المدمج! افتح شات (+20 11 46132295 (You)) ثم اضغط (اسحب آخر صورة) أو قول لمستر جوكر: استلمها.";
+      };
+    }
+
+    const grabBtn = ov.querySelector("#jwaGrabNowBtn");
+    if (grabBtn) {
+      grabBtn.onclick = async () => {
+        if (st) st.textContent = "⏳ جاري سحب أحدث صورة (message-in / message-out) من #main في واتساب ويب...";
+        ov.remove();
+        await receiveAndBuildWhatsAppImage("");
+      };
+    }
+
+    const copyBtn = ov.querySelector("#jwaCopyScriptBtn");
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try { await navigator.clipboard.writeText(buildWhatsAppBookmarkletCode()); } catch (_) {}
+        if (st) st.textContent = "✅ تم نسخ كود الاستخراج! الصقه في Console صفحة web.whatsapp.com وهيحول آخر صورة message-out/message-in لـ Base64 ويبعتها لمستر جوكر فوراً.";
+      };
+    }
+  }
+
+  async function runVisionBuildOnImage(imageBase64, mimeType, instruction, chatTitle, messageClass) {
+    speakSingleEgyptianVoice("استلمت الصورة يا بشمهندس محمود! بحلل التصميم دلوقتي بـ Gemini Vision وببني الواجهة التفاعلية قدام عينك حالاً.");
+    try {
+      const r = await fetchWithTimeout(`${API_BASE}/api/joker-engineer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
+        body: JSON.stringify({
+          action: "build_from_image",
+          imageBase64,
+          mimeType: mimeType || "image/jpeg",
+          prompt: instruction || "",
+          chatTitle: chatTitle || "Message yourself",
+          trainingNotes: getTrainingNotes(),
+        }),
+      }, 36000);
+      const d = await r.json();
+      if (d?.previewHtml) {
+        showVisionPreviewFromHtml(
+          d.title || "تصميم MR. JOKER — مستلم من واتساب ويب",
+          d.previewHtml,
+          d.visionAnalysisAr || d.summaryAr || "",
+          `${messageClass || "message-out"} • ${d.model || "Gemini Vision"}`
+        );
+        speakSingleEgyptianVoice(d.summaryAr || "تم تحليل الصورة وبناء الواجهة التفاعلية قدامك يا بشمهندس محمود!");
+        return { ok: true, model: d.model, summaryAr: d.summaryAr, messageClass, chatTitle };
+      }
+      return { ok: false, error: d?.error || "تعذر توليد الواجهة من الصورة." };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err) };
+    }
+  }
+
+  async function receiveAndBuildWhatsAppImage(instruction = "") {
+    // 1) أولاً: لو داخل تطبيق سطح المكتب Electron، اسحب الصورة مباشرة من نافذة واتساب ويب المدمجة (message-in & message-out)
+    if (window.MR_JOKER_DESKTOP?.grabLatestWhatsAppImage) {
+      try {
+        const grabbed = await window.MR_JOKER_DESKTOP.grabLatestWhatsAppImage();
+        if (grabbed?.ok && grabbed.imageBase64) {
+          return await runVisionBuildOnImage(
+            grabbed.imageBase64,
+            grabbed.mimeType,
+            instruction || grabbed.caption || "",
+            grabbed.chatTitle,
+            grabbed.messageClass
+          );
+        }
+      } catch (_) {}
+    }
+
+    // 2) ثانياً: تحقق لو فيه صورة محفوظة بالفعل في /api/joker-whatsapp-intake (مثلاً مرسلة من Chrome/Edge)
+    try {
+      const r = await fetch(`${API_BASE}/api/joker-whatsapp-intake`);
+      const d = await r.json();
+      if (d?.ok && d.hasImage && d.imageBase64) {
+        return await runVisionBuildOnImage(
+          d.imageBase64,
+          d.mimeType,
+          instruction || d.caption || "",
+          d.chatTitle,
+          d.messageClass
+        );
+      }
+    } catch (_) {}
+
+    // 3) ثالثاً: افتح نافذة الاستلام الذكية (زر فتح واتساب ويب المدمج + سحب message-out/message-in + لصق Ctrl+V)
+    openWhatsAppImageIntakeModal("افتح واتساب ويب المدمج على شات (+20 11 46132295 (You)) ثم اضغط سحب آخر صورة، أو الصق الصورة هنا مباشرة بـ Ctrl+V.");
+    speakSingleEgyptianVoice("فتحتلك نافذة استلام صورة واتساب يا بشمهندس محمود — افتح شات Message yourself واضغط سحب آخر صورة أو الصقها بـ Ctrl+V وهبني التصميم فوراً.");
+    return { ok: true, waitingForImage: true };
+  }
+
   window.MrJokerLiveEngine = {
     openStudio: (mode, tab) => {
       buildLivingHumanDOM(true);
@@ -5647,6 +5880,7 @@ create table if not exists public.projects (
     runBrainSelfPatch,
     openMeetingBoard: startInteractiveMeetingSession,
     openVoiceprintPanel: (autoEnroll = false) => executeLiveToolCall({ name: "manage_voiceprint", args: { action: autoEnroll ? "enroll_now" : "open_panel" } }),
+    receiveWhatsAppImage: (instruction = "") => receiveAndBuildWhatsAppImage(instruction),
     generatePdfReport,
     explainMyDashboard,
     moveTo: moveJokerToPosition,

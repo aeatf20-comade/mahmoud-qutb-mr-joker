@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, session } = require("electron");
+const { app, BrowserWindow, Menu, shell, session, ipcMain } = require("electron");
 const path = require("node:path");
 const http = require("node:http");
 const https = require("node:https");
@@ -11,6 +11,180 @@ const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
 const LOCAL_ORIGIN = "http://127.0.0.1:3000";
 
 let mainWindow = null;
+let whatsappWindow = null;
+
+function openWhatsAppBridgeWindow() {
+  if (whatsappWindow && !whatsappWindow.isDestroyed()) {
+    if (whatsappWindow.isMinimized()) whatsappWindow.restore();
+    whatsappWindow.show();
+    whatsappWindow.focus();
+    return whatsappWindow;
+  }
+  whatsappWindow = new BrowserWindow({
+    width: 1120,
+    height: 780,
+    title: "WhatsApp Web Bridge — Mr. Joker Image & Command Receiver",
+    backgroundColor: "#0b141a",
+    icon: path.join(__dirname, "icon.png"),
+    webPreferences: {
+      partition: "persist:whatsapp",
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  // استخدام User-Agent متوافق مع Chrome الحديث لتشغيل WhatsApp Web بدون تحذير تحديث المتصفح
+  const chromeUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
+  whatsappWindow.webContents.setUserAgent(chromeUA);
+  whatsappWindow.loadURL("https://web.whatsapp.com/");
+  whatsappWindow.on("closed", () => {
+    whatsappWindow = null;
+  });
+  return whatsappWindow;
+}
+
+async function grabLatestWhatsAppImageFromWindow() {
+  if (!whatsappWindow || whatsappWindow.isDestroyed()) {
+    return {
+      ok: false,
+      needsOpen: true,
+      error: "نافذة واتساب ويب المدمجة غير مفتوحة بعد — افتحها أولاً وافتح شات Message yourself (+20 11 46132295 (You)).",
+    };
+  }
+  const extractScript = `
+    (async () => {
+      try {
+        const main = document.querySelector("#main");
+        if (!main) {
+          return { ok: false, error: "لا يوجد شات مفتوح حالياً في واتساب ويب — افتح شات Message yourself (+20 11 46132295 (You)) أولاً." };
+        }
+        const headerEl = main.querySelector("header");
+        const chatTitle = (headerEl ? headerEl.innerText : "").replace(/\\s+/g, " ").trim().slice(0, 140);
+        const isSelfChat = /\\(You\\)|11\\s*4613\\s*2295|46132295|أنت|نفسك/i.test(chatTitle);
+
+        // البحث في أحدث الرسائل سواء كانت message-in أو message-out (مهم جداً لشات Message yourself!)
+        const msgNodes = Array.from(main.querySelectorAll(".message-in, .message-out, [data-id]"));
+        let bestImg = null;
+        let bestClass = "message-out";
+
+        const isValidDesignImg = (img) => {
+          if (!img) return false;
+          const src = img.getAttribute("src") || img.src || "";
+          if (!src.startsWith("blob:") && !src.startsWith("data:image")) return false;
+          const rect = img.getBoundingClientRect();
+          const w = img.naturalWidth || rect.width || 0;
+          const h = img.naturalHeight || rect.height || 0;
+          return w >= 64 && h >= 64;
+        };
+
+        for (let i = msgNodes.length - 1; i >= 0; i--) {
+          const node = msgNodes[i];
+          const imgs = Array.from(node.querySelectorAll('img[src^="blob:"], img[src^="data:"]'));
+          for (let j = imgs.length - 1; j >= 0; j--) {
+            if (isValidDesignImg(imgs[j])) {
+              bestImg = imgs[j];
+              bestClass = node.classList.contains("message-out")
+                ? "message-out"
+                : node.classList.contains("message-in")
+                  ? "message-in"
+                  : (node.closest(".message-out") ? "message-out" : "message-in");
+              break;
+            }
+          }
+          if (bestImg) break;
+        }
+
+        // مسار احتياطي عام داخل #main لو واتساب غيّر أسماء الكلاسات
+        if (!bestImg) {
+          const allImgs = Array.from(main.querySelectorAll('img[src^="blob:"], img[src^="data:"]'));
+          for (let i = allImgs.length - 1; i >= 0; i--) {
+            if (isValidDesignImg(allImgs[i])) {
+              bestImg = allImgs[i];
+              bestClass = bestImg.closest(".message-out") ? "message-out" : "message-in";
+              break;
+            }
+          }
+        }
+
+        if (!bestImg) {
+          return { ok: false, chatTitle, isSelfChat, error: "لم أجد صورة محمّلة داخل #main في الشات المفتوح حالياً (message-in / message-out)." };
+        }
+
+        // استخراج آخر نص/تعليق مرافق في الشات
+        let caption = "";
+        try {
+          const texts = Array.from(main.querySelectorAll("span.selectable-text")).map((el) => (el.innerText || "").trim()).filter(Boolean);
+          if (texts.length) caption = texts[texts.length - 1].slice(0, 600);
+        } catch (_) {}
+
+        const src = bestImg.src;
+        let dataUrl = "";
+        let mimeType = "image/jpeg";
+
+        if (src.startsWith("data:image")) {
+          dataUrl = src;
+          const mm = src.match(/^data:(image\\/[a-zA-Z0-9.+-]+);base64,/);
+          if (mm) mimeType = mm[1];
+        } else if (src.startsWith("blob:")) {
+          try {
+            const resp = await fetch(src);
+            const blob = await resp.blob();
+            mimeType = blob.type || "image/jpeg";
+            dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(String(reader.result || ""));
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+          } catch (_) {
+            const c = document.createElement("canvas");
+            c.width = bestImg.naturalWidth || bestImg.width || 800;
+            c.height = bestImg.naturalHeight || bestImg.height || 600;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(bestImg, 0, 0, c.width, c.height);
+            dataUrl = c.toDataURL("image/jpeg", 0.92);
+            mimeType = "image/jpeg";
+          }
+        }
+
+        if (!dataUrl) {
+          return { ok: false, error: "تعذر تحويل رابط الصورة blob إلى Base64." };
+        }
+
+        return {
+          ok: true,
+          chatTitle,
+          isSelfChat,
+          messageClass: bestClass,
+          caption,
+          mimeType,
+          width: bestImg.naturalWidth || bestImg.width || 0,
+          height: bestImg.naturalHeight || bestImg.height || 0,
+          imageBase64: dataUrl,
+        };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message ? e.message : e) };
+      }
+    })();
+  `;
+
+  const extracted = await whatsappWindow.webContents.executeJavaScript(extractScript, true);
+  if (!extracted || !extracted.ok) return extracted || { ok: false, error: "فشل استخراج الصورة." };
+
+  // حفظ الصورة فوراً في السيرفر المحلي لمستر جوكر
+  try {
+    await fetch(`${LOCAL_ORIGIN}/api/joker-whatsapp-intake`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...extracted,
+        source: "electron-whatsapp-bridge",
+      }),
+    });
+  } catch (_) {}
+
+  return extracted;
+}
 
 function checkUrlReachable(urlStr, timeoutMs = 4500) {
   return new Promise((resolve) => {
@@ -78,6 +252,16 @@ function buildAppMenu() {
         { label: "📊 لوحة تحكم الـ CRM (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/crm`) },
         { label: "🌐 الموقع الرئيسي (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/`) },
         { label: "🚀 صفحة الهبوط (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/landing`) },
+        { type: "separator" },
+        { label: "💬 فتح واتساب ويب (استلام الصور والأوامر)", click: () => openWhatsAppBridgeWindow() },
+        {
+          label: "📥 استلام أحدث صورة من واتساب ويب الآن",
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.executeJavaScript("window.MrJokerLiveEngine && window.MrJokerLiveEngine.receiveWhatsAppImage && window.MrJokerLiveEngine.receiveWhatsAppImage()").catch(() => {});
+            }
+          },
+        },
         { type: "separator" },
         { label: "☁️ السيرفر السحابي الاحتياطي (Vercel)", click: () => mainWindow?.loadURL(`${CLOUD_ORIGIN}/crm`) },
         { label: "🔄 تحديث وجلب آخر نسخة", accelerator: "F5", click: () => mainWindow?.webContents.reloadIgnoringCache() },
@@ -186,6 +370,13 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    ipcMain.handle("joker:open-whatsapp", () => {
+      openWhatsAppBridgeWindow();
+      return { ok: true };
+    });
+    ipcMain.handle("joker:grab-whatsapp-image", async () => {
+      return await grabLatestWhatsAppImageFromWindow();
+    });
     buildAppMenu();
     createWindow();
   });
