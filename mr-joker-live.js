@@ -10,6 +10,9 @@
  * ============================================================================
  */
 (function () {
+  if (typeof window !== "undefined" && typeof window.activeTtsAudio === "undefined") {
+    window.activeTtsAudio = null;
+  }
   if (window.MrJokerLiveEngine) return;
 
   const CFG = window.SITE_CONFIG || {};
@@ -698,6 +701,7 @@
         activeAudioElement.src = "";
       } catch (_) { }
       activeAudioElement = null;
+      window.activeTtsAudio = null;
     }
     if (activeAudioBlobUrl) {
       try { URL.revokeObjectURL(activeAudioBlobUrl); } catch (_) { }
@@ -764,6 +768,7 @@
       activeAudioBlobUrl = blobUrl;
       const audio = new Audio(blobUrl);
       activeAudioElement = audio;
+      window.activeTtsAudio = audio;
       let doneOnce = false;
       const endChunk = () => {
         if (doneOnce) return;
@@ -4332,7 +4337,7 @@ create table if not exists public.projects (
       const nowTs = Date.now();
 
       // 1) كتم المايك تماماً أثناء نطق مستر جوكر (Mute Mic During TTS Playback + 350ms ذيل صدى) لمنع التقاط صوته لنفسه
-      if (isJokerSpeaking || activeTtsAudio) {
+      if (isJokerSpeaking || window.activeTtsAudio || activeAudioElement) {
         _ttsMuteUntilTs = nowTs + 350;
         return;
       }
