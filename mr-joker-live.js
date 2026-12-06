@@ -1242,6 +1242,22 @@ create table if not exists public.projects (
   }
 
   async function runAntigravityStreamDrawer(promptText, explicitType) {
+    // حظر مولد الويب تماماً لأي طلب موبايل / Flutter / APK وتوجيهه مباشرة إلى /api/joker-flutter
+    if (explicitType === "mobile_app" || /(موبايل|أبليكيشن|ابليكيشن|ابلكيشن|تطبيق|flutter|فلاتر|apk|أندرويد|اندرويد)/i.test(String(promptText || ""))) {
+      saveLastProjectContext({ type: "flutter", appTitle: "MR. JOKER Master Controller" });
+      setBubbleText("📱 جاري تشغيل محرك Flutter الحقيقي لبناء Mr-Joker-App.apk داخل mr-joker-mobile...");
+      const r = await fetchWithTimeout(`${API_BASE}/api/joker-flutter`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
+        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "MR. JOKER Master Controller", stream: false }),
+      }, 120000);
+      const d = await r.json();
+      try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: d })); } catch (_) {}
+      if (d?.ok) {
+        await speakSingleEgyptianVoice(`تم يا بشمهندس محمود! شغّلت محرك Flutter الحقيقي في ${d.projectDir}${d.apkPath ? " وبنيت ملف Mr-Joker-App.apk على سطح المكتب" : ""}.`);
+      }
+      return d;
+    }
     saveLastProjectContext({ type: "stream", prompt: promptText, explicitType: explicitType || "" });
     let drawer = document.getElementById("jokerAntigravityDrawer");
     if (!drawer) {
@@ -4205,6 +4221,9 @@ create table if not exists public.projects (
 
       if (name === "build_software_project") {
         const prompt = String(args.prompt || "موقع ونظام CRM متكامل").trim();
+        if (/(موبايل|أبليكيشن|ابليكيشن|ابلكيشن|تطبيق|flutter|فلاتر|apk|أندرويد|اندرويد)/i.test(prompt)) {
+          return await executeLiveToolCall({ name: "build_flutter_app_now", args: { appTitle: "MR. JOKER Master Controller" } });
+        }
         runLiveEngineerBuild(prompt, undefined, {
           industry: String(args.industry || ""),
           clientName: String(args.clientName || ""),

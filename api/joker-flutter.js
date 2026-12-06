@@ -502,16 +502,36 @@ export default async function handler(req, res) {
 
       const fileSpecs = buildFlutterProjectFiles(appTitle);
       const writtenPaths = [];
+      const hasMasterController = fs.existsSync(path.join(projectDir, "lib", "screens", "remote_controller_tab.dart"));
 
-      for (const spec of fileSpecs) {
-        const fullPath = path.join(projectDir, spec.rel);
-        ensureDir(path.dirname(fullPath));
-        fs.writeFileSync(fullPath, spec.content, "utf8");
-        if (fs.existsSync(fullPath)) {
-          writtenPaths.push(fullPath);
-          const verifiedNow = verifyFilesOnDisk(writtenPaths);
-          const sz = fs.statSync(fullPath).size;
-          emit("writing", "يكتب كود الآن ✍️", `✅ [WRITTEN & VERIFIED] ${fullPath} (${formatBytes(sz)})`, { files: verifiedNow });
+      if (hasMasterController) {
+        // الحفاظ على شاشات MR. JOKER Remote Master Controller الكاملة وعدم الكتابة فوقها بقالب أولي
+        const masterPaths = [
+          path.join(projectDir, "pubspec.yaml"),
+          path.join(projectDir, "lib", "main.dart"),
+          path.join(projectDir, "lib", "screens", "remote_controller_tab.dart"),
+          path.join(projectDir, "lib", "screens", "crm_formulas_tab.dart"),
+          path.join(projectDir, "lib", "screens", "sites_controller_tab.dart"),
+          path.join(projectDir, "lib", "services", "supabase_crm_service.dart"),
+        ];
+        for (const mp of masterPaths) {
+          if (fs.existsSync(mp)) {
+            writtenPaths.push(mp);
+            const sz = fs.statSync(mp).size;
+            emit("writing", "يتحقق من ملفات Flutter Master Controller ✍️", `✅ [VERIFIED ON DISK] ${mp} (${formatBytes(sz)})`, { files: verifyFilesOnDisk(writtenPaths) });
+          }
+        }
+      } else {
+        for (const spec of fileSpecs) {
+          const fullPath = path.join(projectDir, spec.rel);
+          ensureDir(path.dirname(fullPath));
+          fs.writeFileSync(fullPath, spec.content, "utf8");
+          if (fs.existsSync(fullPath)) {
+            writtenPaths.push(fullPath);
+            const verifiedNow = verifyFilesOnDisk(writtenPaths);
+            const sz = fs.statSync(fullPath).size;
+            emit("writing", "يكتب كود الآن ✍️", `✅ [WRITTEN & VERIFIED] ${fullPath} (${formatBytes(sz)})`, { files: verifiedNow });
+          }
         }
       }
 

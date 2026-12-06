@@ -1174,6 +1174,33 @@ export default async function handler(req, res) {
     const clientName = sanitizeText(body.clientName || "");
     const projectType = detectProjectType(prompt, body.projectType);
 
+    // توجيه إجباري لأي طلب تطبيق موبايل / Flutter / APK إلى محرك Flutter الحقيقي (/api/joker-flutter) بدلاً من مولد الويب!
+    if (projectType === "mobile_app" && process.env.LOCAL_DEV_SERVER === "1") {
+      try {
+        const flMod = await import("./joker-flutter.js");
+        let captured = null;
+        const fakeRes = {
+          setHeader() {},
+          status() { return this; },
+          json(obj) { captured = obj; return this; },
+          end() {},
+        };
+        await flMod.default({ method: "POST", body: { action: "build_flutter_app_now", appTitle: clientName || "MR. JOKER Master Controller", stream: false } }, fakeRes);
+        if (captured?.ok) {
+          return res.status(200).json({
+            ok: true,
+            projectType: "mobile_app",
+            engine: "local-flutter-apk-builder",
+            title: "تطبيق MR. JOKER للموبايل (Flutter APK)",
+            summary: `تم البناء الفعلي عبر محرك Flutter داخل ${captured.projectDir}${captured.apkPath ? ` ونسخ ملف APK إلى C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk` : ""}`,
+            projectDir: captured.projectDir,
+            apkPath: captured.apkPath,
+            files: (captured.files || []).map((f) => ({ path: f.fullPath, language: "dart", content: `// Verified on disk: ${f.fullPath} (${f.sizeLabel})` })),
+          });
+        }
+      } catch (_) {}
+    }
+
     const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-20) : [];
     const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
     const activeRules = Array.from(
