@@ -28,13 +28,14 @@ function checkUrlReachable(urlStr, timeoutMs = 4500) {
 }
 
 async function resolveTargetUrl(route = "/crm") {
+  // الأولوية المطلقة للسيرفر المحلي (localhost:3000) لضمان أحدث نسخة وصلاحيات كاملة وبصمة الصوت
+  const localUrl = `${LOCAL_ORIGIN}${route}`;
+  if (await checkUrlReachable(`${LOCAL_ORIGIN}/`, 1800)) {
+    return localUrl;
+  }
   const cloudUrl = `${CLOUD_ORIGIN}${route}`;
   if (await checkUrlReachable(`${CLOUD_ORIGIN}/api/joker-brain`, 4500)) {
     return cloudUrl;
-  }
-  const localUrl = `${LOCAL_ORIGIN}${route}`;
-  if (await checkUrlReachable(`${LOCAL_ORIGIN}/`, 1500)) {
-    return localUrl;
   }
   return null;
 }
@@ -73,11 +74,12 @@ function buildAppMenu() {
     {
       label: "🃏 Mr. Joker",
       submenu: [
-        { label: "📊 لوحة تحكم الـ CRM (السيرفر الحي)", click: () => mainWindow?.loadURL(`${CLOUD_ORIGIN}/crm`) },
-        { label: "🌐 الموقع الرئيسي (السيرفر الحي)", click: () => mainWindow?.loadURL(`${CLOUD_ORIGIN}/`) },
-        { label: "🚀 صفحة الهبوط (Landing)", click: () => mainWindow?.loadURL(`${CLOUD_ORIGIN}/landing`) },
+        { label: "⚡ مركز القيادة الموحّد (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/command-center`) },
+        { label: "📊 لوحة تحكم الـ CRM (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/crm`) },
+        { label: "🌐 الموقع الرئيسي (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/`) },
+        { label: "🚀 صفحة الهبوط (محلي)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/landing`) },
         { type: "separator" },
-        { label: "💻 الوضع المحلي (localhost:3000)", click: () => mainWindow?.loadURL(`${LOCAL_ORIGIN}/crm`) },
+        { label: "☁️ السيرفر السحابي الاحتياطي (Vercel)", click: () => mainWindow?.loadURL(`${CLOUD_ORIGIN}/crm`) },
         { label: "🔄 تحديث وجلب آخر نسخة", accelerator: "F5", click: () => mainWindow?.webContents.reloadIgnoringCache() },
         { type: "separator" },
         { label: "🚪 خروج نهائي", accelerator: "Alt+F4", click: () => app.quit() },
