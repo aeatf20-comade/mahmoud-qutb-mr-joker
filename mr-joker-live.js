@@ -1954,6 +1954,14 @@ create table if not exists public.projects (
       await executeBrainAction({ type: "show_board", target: "formulas" }, "فتحتلك لوحة المعادلات وحاسبة العائد قدامك فوراً.");
       return true;
     }
+    if (/(ابني تطبيق الموبايل|ابني تطبيق فلاتر|ابني تطبيق flutter|اعمل apk|بناء apk|build flutter|build_flutter_app_now)/i.test(clean)) {
+      executeLiveToolCall({ name: "build_flutter_app_now", args: { appTitle: "MR. JOKER AI" } }).then((res) => {
+        if (res?.ok) {
+          speakSingleEgyptianVoice(`تم يا بشمهندس محمود! أنشأت فعلياً ${res.filesCount} ملفات حقيقية لتطبيق Flutter في ${res.projectDir}${res.apkPath ? " وبنيت ملف APK الجاهز" : ""}، وتقدر تفتح المجلد فوراً من سجل العمليات الحية.`);
+        }
+      }).catch(() => {});
+      return true;
+    }
     if (/(استلمها|استلم الصورة|استلام الصورة|اسحب الصورة|صورة واتساب|صورة من واتساب|الصورة اللي بعتها|شوف الصورة|نفذه|نفّذه|نفذ التصميم|حوّل التصميم|حول التصميم)/i.test(clean)) {
       receiveAndBuildWhatsAppImage(clean, false).catch(() => {});
       return true;
@@ -3860,7 +3868,8 @@ create table if not exists public.projects (
 1. أجب مباشرة وبوضوح ودقة على سؤال المستخدم الحالي فقط باللهجة المصرية الطبيعية (ar-XA / عامية مصرية قاهرية)، ولا تخرج عن الموضوع ولا تفترض أوامر لم تُطلب.
 2. ممنوع منعاً باتاً التحدث بأي لغة غير العربية المصرية في ردودك الصوتية.
 3. ردودك تكون قصيرة، مركزة، وطبيعية جداً (جملة إلى جملتين) إلا لو طلب المستخدم شرحاً تفصيلياً.
-4. لا تنفّذ أي أداة برمجية أو تبني كود إلا إذا طلب المهندس محمود ذلك صراحةً في سؤاله الحالي.
+4. حظر الوعود الزمنية والكلام الوهمي نهائياً (Anti-Hallucination Guardrail): ممنوع منعاً باتاً قول "في خلال أسبوع" أو "قريباً" أو "سأقوم لاحقاً" أو إعطاء أي وعود مستقبلية. أي طلب لبناء تطبيق موبايل (Flutter) أو تصميم أو تعديل كود يجب أن يبدأ تنفيذه البرمجي فوراً في نفس اللحظة عبر استدعاء أدوات كتابة الملفات الحقيقية (build_flutter_app_now أو build_software_project)، والرد فقط بالمسار الفعلي للملفات التي تم إنشاؤها للتو على الهارد ديسك.
+5. لا تنفّذ أي أداة برمجية أو تبني كود إلا إذا طلب المهندس محمود ذلك صراحةً في سؤاله الحالي.
 
 أنت "مستر جوكر" — المساعد الشخصي والذراع الأيمن للمهندس محمود قطب داخل منظومة محمود قطب للأنظمة (الصفحة الحالية: ${screen.page}، التاب: ${screen.activeTabName}).
 - لو المتحدث على صفحة CRM ناديه "يا بشمهندس محمود" أو "يا هندسة"، ولو زائر على الموقع ناديه "يا فندم".
@@ -3996,6 +4005,17 @@ create table if not exists public.projects (
                 board: { type: "STRING", description: "formulas | errors | projects | design | capabilities" },
               },
               required: ["board"],
+            },
+          },
+          {
+            name: "build_flutter_app_now",
+            description: "أداة بناء فورية على الهارد ديسك تنشئ مشروع Flutter حقيقي كامل (pubspec.yaml, lib/main.dart, neural_core_hud.dart, supabase_crm_service.dart) في C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile وتشغّل flutter pub get و flutter build apk --release وترجع المسار الفعلي للملفات.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                appTitle: { type: "STRING", description: "اسم التطبيق مثل MR. JOKER AI" },
+              },
             },
           },
           {
@@ -4206,6 +4226,17 @@ create table if not exists public.projects (
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === tab));
         loadMeetingDashboardData().then(() => renderMeetingTab(tab)).catch(() => { });
         return { ok: true, board: tab };
+      }
+
+      if (name === "build_flutter_app_now") {
+        const r = await fetchWithTimeout(`${API_BASE}/api/joker-flutter`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
+          body: JSON.stringify({ action: "build_flutter_app_now", appTitle: String(args.appTitle || "MR. JOKER AI"), stream: false }),
+        }, 60000);
+        const d = await r.json();
+        try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: d })); } catch (_) {}
+        return d;
       }
 
       if (name === "receive_whatsapp_image") {
