@@ -10,7 +10,32 @@ import path from "node:path";
 import { spawn, execSync } from "node:child_process";
 
 const DEFAULT_FLUTTER_DIR = "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile";
+const DESKTOP_APK_COPY = "C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk";
 const POW_STATE_PATH = path.join(process.cwd(), "uploads", "proof-of-work-state.json");
+
+function getFlutterEnv() {
+  const javaHome = process.env.JAVA_HOME || (fs.existsSync("C:\\Program Files\\Android\\Android Studio\\jbr") ? "C:\\Program Files\\Android\\Android Studio\\jbr" : "");
+  const androidHome = process.env.ANDROID_HOME || path.join(process.env.LOCALAPPDATA || "C:\\Users\\Hp\\AppData\\Local", "Android", "Sdk");
+  const extraPaths = [
+    "C:\\flutter\\bin",
+    "C:\\src\\flutter\\bin",
+    javaHome ? path.join(javaHome, "bin") : "",
+    path.join(androidHome, "platform-tools"),
+  ].filter((p) => p && fs.existsSync(p));
+  return {
+    ...process.env,
+    ...(javaHome ? { JAVA_HOME: javaHome } : {}),
+    ...(fs.existsSync(androidHome) ? { ANDROID_HOME: androidHome } : {}),
+    PATH: `${extraPaths.join(";")};${process.env.PATH || ""}`,
+  };
+}
+
+function resolveFlutterExe() {
+  for (const p of ["C:\\flutter\\bin\\flutter.bat", "C:\\src\\flutter\\bin\\flutter.bat"]) {
+    if (fs.existsSync(p)) return p;
+  }
+  return "flutter";
+}
 
 function ensureDir(dirPath) {
   if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
@@ -392,7 +417,7 @@ class SupabaseCrmService {
 
 function runShellStep(cmd, args, cwd, onLine) {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, shell: true });
+    const child = spawn(cmd, args, { cwd, shell: true, env: getFlutterEnv() });
     child.stdout.on("data", (d) => {
       for (const l of String(d).split(/\r?\n/)) {
         if (l.trim()) onLine(l.trim(), "stdout");
@@ -494,10 +519,12 @@ export default async function handler(req, res) {
       emit("verifying", "يفحص البناء 🧪", `> التحقق من توفر Flutter SDK على الجهاز لتشغيل flutter pub get && flutter build apk --release...`, { files: verifiedFiles });
 
       let hasFlutter = false;
+      const flutterBin = resolveFlutterExe();
+      const flutterEnv = getFlutterEnv();
       try {
-        const ver = execSync("flutter --version", { stdio: "pipe", timeout: 8000 }).toString("utf8").split("\n")[0];
+        const ver = execSync(`"${flutterBin}" --version`, { stdio: "pipe", timeout: 20000, env: flutterEnv }).toString("utf8").split("\n")[0];
         hasFlutter = true;
-        emit("verifying", "يفحص البناء 🧪", `✅ تم رصد Flutter SDK: ${ver.trim()}`, { files: verifiedFiles });
+        emit("verifying", "يفحص البناء 🧪", `✅ تم رصد Flutter SDK (${flutterBin}): ${ver.trim()}`, { files: verifiedFiles });
       } catch (_) {
         hasFlutter = false;
         emit(
@@ -511,8 +538,8 @@ export default async function handler(req, res) {
       let apkPath = "";
       if (hasFlutter) {
         if (!fs.existsSync(path.join(projectDir, "android"))) {
-          emit("verifying", "تجهيز مشروع Android...", `> flutter create . --org com.mahmoudqutb --project-name mr_joker_mobile`, { files: verifiedFiles });
-          await runShellStep("flutter", ["create", ".", "--org", "com.mahmoudqutb", "--project-name", "mr_joker_mobile"], projectDir, (l) => {
+          emit("verifying", "تجهيز مشروع Android...", `> flutter create . --org com.mahmoudqutb --project-name mr_joker_mobile --platforms android`, { files: verifiedFiles });
+          await runShellStep(`"${flutterBin}"`, ["create", ".", "--org", "com.mahmoudqutb", "--project-name", "mr_joker_mobile", "--platforms", "android"], projectDir, (l) => {
             emit("verifying", "تجهيز مشروع Android...", l, { files: verifiedFiles });
           });
           // إعادة كتابة ملفاتنا المخصصة لضمان عدم استبدالها بقالب افتراضي
@@ -523,12 +550,12 @@ export default async function handler(req, res) {
         }
 
         emit("verifying", "يفحص البناء (flutter pub get) 🧪", `> flutter pub get`, { files: verifiedFiles });
-        await runShellStep("flutter", ["pub", "get"], projectDir, (l) => {
+        await runShellStep(`"${flutterBin}"`, ["pub", "get"], projectDir, (l) => {
           emit("verifying", "يفحص البناء (flutter pub get) 🧪", l, { files: verifiedFiles });
         });
 
         emit("building_apk", "يبني APK الآن 📦", `> flutter build apk --release`, { files: verifiedFiles });
-        await runShellStep("flutter", ["build", "apk", "--release"], projectDir, (l) => {
+        await runShellStep(`"${flutterBin}"`, ["build", "apk", "--release"], projectDir, (l) => {
           emit("building_apk", "يبني APK الآن 📦", l, { files: verifiedFiles });
         });
 
@@ -536,6 +563,10 @@ export default async function handler(req, res) {
         if (fs.existsSync(candidate)) {
           apkPath = candidate;
           writtenPaths.push(candidate);
+          try {
+            fs.copyFileSync(candidate, DESKTOP_APK_COPY);
+            if (fs.existsSync(DESKTOP_APK_COPY)) writtenPaths.push(DESKTOP_APK_COPY);
+          } catch (_) {}
         }
       }
 
