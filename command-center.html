@@ -2,6 +2,29 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // Electron-Safe Global Override for window.prompt & window.confirm
+    (function () {
+      const nativePrompt = typeof window.prompt === "function" ? window.prompt.bind(window) : null;
+      const nativeConfirm = typeof window.confirm === "function" ? window.confirm.bind(window) : null;
+      const isElectron = /Electron/i.test(navigator.userAgent || "");
+      window.prompt = function (msg, defVal) {
+        if (!isElectron && nativePrompt) {
+          try { return nativePrompt(msg, defVal); } catch (_) {}
+        }
+        if (typeof window.jokerCustomPrompt === "function") {
+          window.jokerCustomPrompt(String(msg || "أدخل القيمة:"), String(defVal ?? ""));
+        }
+        return defVal !== undefined ? String(defVal) : "";
+      };
+      window.confirm = function (msg) {
+        if (!isElectron && nativeConfirm) {
+          try { return nativeConfirm(msg); } catch (_) {}
+        }
+        return true;
+      };
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مركز القيادة الموحّد — Mahmoud Qutb Systems Developer &amp; Mr. Joker AI</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />

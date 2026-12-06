@@ -141,7 +141,8 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
 3. استخدم تصميم Enterprise Dark UI نظيف: Bento Grid منظّم بحدود دقيقة 1px (border-white/10) + Glassmorphism هادئ (bg-slate-900/70 backdrop-blur-xl) + مسافات مريحة للعين (p-6 / gap-5).
 4. استخدم صور حقيقية عالية الدقة من Unsplash متوافقة مع مجال (${industry}) مع دمج هوية (Mahmoud Qutb Systems Developer) بوضوح في الهيدر والفوتر.
 5. أضف رسم بياني حقيقي تفاعلي باستخدام Chart.js (Line/Bar) مع أزرار تبديل (يومي / أسبوعي / شهري) + شريط بحث ذكي فوري يفلتر البيانات والجدول.
-6. مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (إضافة، تعديل، حذف، حفظ localStorage + مزامنة /api/app)، واستدعِ lucide.createIcons() في نهاية السكربت.`;
+6. مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (إضافة، تعديل، حذف، حفظ localStorage + مزامنة /api/app)، واستدعِ lucide.createIcons() في نهاية السكربت.
+7. ممنوع منعاً باتاً استخدام window.prompt() أو prompt() أو confirm() أو alert() في أي كود مولّد (لأن التطبيق يعمل داخل Electron الذي يمنعها) — استخدم دائماً نوافذ HTML مخصصة (Custom Modals) داخل الصفحة!`;
 
   const backendSystem = `أنت كبير مهندسي Backend & Supabase في Mahmoud Qutb Systems.
 اكتب 3 ملفات حقيقية كاملة ومضغوطة لمشروع في مجال (${industry}) باستخدام العلامات التالية بالضبط بدون أي شرح خارجها:
@@ -189,6 +190,10 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
 
   const mainPath = projectType === "crm" ? "crm.html" : "index.html";
   let finalHtml = html || fallback.previewHtml;
+  const electronSafeGuard = `<script>(function(){var oP=window.prompt,oC=window.confirm;window.prompt=function(m,d){try{if(!/Electron/i.test(navigator.userAgent)&&oP)return oP(m,d);}catch(_){}return d!==undefined?String(d):"";};window.confirm=function(m){try{if(!/Electron/i.test(navigator.userAgent)&&oC)return oC(m);}catch(_){}return true;};})();</script>`;
+  if (finalHtml && !finalHtml.includes("oP=window.prompt") && /<head>/i.test(finalHtml)) {
+    finalHtml = finalHtml.replace(/<head>/i, `<head>\n  ${electronSafeGuard}`);
+  }
   if (finalHtml && !finalHtml.includes("liveReportsStudio") && /<\/body>/i.test(finalHtml)) {
     finalHtml = finalHtml.replace(/<\/body>/i, `${buildLiveAnalyticsAndDesignModule(brand, industry)}\n</body>`);
   }
@@ -538,6 +543,7 @@ async function iterateUiWithGemini(currentHtml, instruction, industry, brand, ac
 - ارجع ملف HTML كامل جاهز للعرض الفوري فقط (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>) بدون أي شرح خارجه.
 - حافظ على Tailwind CSS + Lucide Icons + Chart.js + خط IBM Plex Sans Arabic + صور Unsplash حقيقية عالية الدقة.
 - ممنوع أي مربعات فارغة أو رسومات SVG كرتونية/بدائية (Wireframes).
+- ممنوع منعاً باتاً استخدام window.prompt() أو prompt() أو confirm() أو alert() لأن التطبيق يعمل داخل Electron — استخدم Custom HTML Modals فقط.
 - استدعِ lucide.createIcons() في نهاية السكربت.${rulesPart}`;
 
   const userMsg = `المشروع: ${brand || "Mahmoud Qutb Systems"} (${industry || "عام"})

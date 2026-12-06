@@ -135,6 +135,28 @@
   window.jokerCustomPrompt = jokerCustomPrompt;
   window.jokerCustomConfirm = jokerCustomConfirm;
 
+  // تجاوز عام آمن لـ Electron حتى لا يرمي أي كود ديناميكي "prompt() is not supported" أبداً
+  (function installElectronDialogGuard() {
+    if (window.__mqElectronDialogGuarded) return;
+    window.__mqElectronDialogGuarded = true;
+    const isElectron = /Electron/i.test(navigator.userAgent || "");
+    const origPrompt = typeof window.prompt === "function" ? window.prompt.bind(window) : null;
+    const origConfirm = typeof window.confirm === "function" ? window.confirm.bind(window) : null;
+    window.prompt = function (msg, defVal) {
+      if (!isElectron && origPrompt) {
+        try { return origPrompt(msg, defVal); } catch (_) {}
+      }
+      jokerCustomPrompt(String(msg || "أدخل القيمة:"), String(defVal ?? ""));
+      return defVal !== undefined ? String(defVal) : "";
+    };
+    window.confirm = function (msg) {
+      if (!isElectron && origConfirm) {
+        try { return origConfirm(msg); } catch (_) {}
+      }
+      return true;
+    };
+  })();
+
   function getSessionAuthHeaders() {
     const h = { "Content-Type": "application/json" };
     try {
