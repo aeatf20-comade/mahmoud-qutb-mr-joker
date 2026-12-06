@@ -404,10 +404,20 @@ function buildEnterpriseSandboxPage(brand, industry, themePreset = "cyber_navy")
     }
     window.filterRows = function(q){ renderOps(String(q || '').trim()); };
     window.openQuickModal = function(){
-      var n = prompt('اسم العملية أو العميل الجديد:');
-      if (!n) return;
-      ops.unshift({ title: n, client: 'عميل مباشر', val: '25,000 ج.م', status: 'جديد', ok: true });
-      renderOps('');
+      var ex = document.getElementById('mqQuickAddModal');
+      if (ex) ex.remove();
+      var m = document.createElement('div');
+      m.id = 'mqQuickAddModal';
+      m.className = 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4';
+      m.innerHTML = '<div class="glass rounded-2xl p-5 w-full max-w-sm space-y-3"><div class="font-bold text-sm text-white">إضافة عملية / عميل جديد</div><input id="mqQuickInp" type="text" placeholder="اكتب اسم العملية أو العميل..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white focus:outline-none" /><div class="flex justify-end gap-2"><button id="mqQuickCan" class="px-3 py-1.5 rounded-lg text-xs border border-white/15 text-slate-300">إلغاء</button><button id="mqQuickOk" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-950" style="background:var(--accent);">إضافة ✓</button></div></div>';
+      document.body.appendChild(m);
+      var inp = document.getElementById('mqQuickInp'); inp.focus();
+      document.getElementById('mqQuickCan').onclick = function(){ m.remove(); };
+      document.getElementById('mqQuickOk').onclick = function(){
+        var n = inp.value.trim(); if (!n) return;
+        ops.unshift({ title: n, client: 'عميل مباشر', val: '25,000 ج.م', status: 'جديد', ok: true });
+        renderOps(''); m.remove();
+      };
     };
     renderOps('');
 

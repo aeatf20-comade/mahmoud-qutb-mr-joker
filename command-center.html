@@ -315,10 +315,34 @@
         : '<div class="text-xs text-slate-400">لا توجد مشاريع مسجلة — اضغط «+ مشروع» لإضافة Mr. Speak أو Movie Night Let\'s English.</div>';
     }
 
+    function ccCustomPrompt(title, defaultVal = "") {
+      if (typeof window.jokerCustomPrompt === "function") return window.jokerCustomPrompt(title, defaultVal);
+      return new Promise((resolve) => {
+        const el = document.createElement("div");
+        el.style.cssText = "position:fixed;inset:0;z-index:999999;background:rgba(2,6,23,0.8);display:grid;place-items:center;padding:16px;";
+        el.innerHTML = `<div style="width:100%;max-width:420px;background:#0c172a;border:1px solid #22d3ee;border-radius:16px;padding:18px;display:grid;gap:10px;color:#fff;"><strong>${title}</strong><input id="_ccPInp" value="${String(defaultVal).replace(/"/g, "&quot;")}" style="padding:9px;border-radius:10px;background:#050b16;color:#fff;border:1px solid #334155;"/><div style="display:flex;gap:8px;justify-content:flex-end;"><button id="_ccPCan" style="padding:6px 14px;border-radius:8px;background:#1e293b;color:#fff;border:none;cursor:pointer;">إلغاء</button><button id="_ccPOk" style="padding:6px 16px;border-radius:8px;background:#22d3ee;color:#04101f;font-weight:900;border:none;cursor:pointer;">تأكيد</button></div></div>`;
+        document.body.appendChild(el);
+        const inp = el.querySelector("#_ccPInp"); inp.focus();
+        el.querySelector("#_ccPOk").onclick = () => { el.remove(); resolve(inp.value); };
+        el.querySelector("#_ccPCan").onclick = () => { el.remove(); resolve(null); };
+      });
+    }
+    function ccCustomConfirm(title) {
+      if (typeof window.jokerCustomConfirm === "function") return window.jokerCustomConfirm(title);
+      return new Promise((resolve) => {
+        const el = document.createElement("div");
+        el.style.cssText = "position:fixed;inset:0;z-index:999999;background:rgba(2,6,23,0.8);display:grid;place-items:center;padding:16px;";
+        el.innerHTML = `<div style="width:100%;max-width:380px;background:#0c172a;border:1px solid #f59e0b;border-radius:16px;padding:18px;display:grid;gap:12px;color:#fff;"><strong>${title}</strong><div style="display:flex;gap:8px;justify-content:flex-end;"><button id="_ccCNo" style="padding:6px 14px;border-radius:8px;background:#1e293b;color:#fff;border:none;cursor:pointer;">إلغاء</button><button id="_ccCYes" style="padding:6px 16px;border-radius:8px;background:#22c55e;color:#04101f;font-weight:900;border:none;cursor:pointer;">نعم</button></div></div>`;
+        document.body.appendChild(el);
+        el.querySelector("#_ccCYes").onclick = () => { el.remove(); resolve(true); };
+        el.querySelector("#_ccCNo").onclick = () => { el.remove(); resolve(false); };
+      });
+    }
+
     async function quickAddLead() {
-      const name = prompt("اسم العميل:"); if (!name) return;
-      const phone = prompt("رقم الواتساب:", "010"); if (!phone) return;
-      const service = prompt("الخدمة المطلوبة:", "نظام CRM وموقع متكامل") || "نظام مخصص";
+      const name = await ccCustomPrompt("اسم العميل:"); if (!name) return;
+      const phone = await ccCustomPrompt("رقم الواتساب:", "010"); if (!phone) return;
+      const service = (await ccCustomPrompt("الخدمة المطلوبة:", "نظام CRM وموقع متكامل")) || "نظام مخصص";
       const { error } = await sbClient.from("leads").insert([{ full_name: name, whatsapp_number: phone, service_type: service, status: "new" }]);
       pushStreamLog("INSERT LEAD", error ? `خطأ: ${error.message}` : `تمت إضافة ${name}`, error ? "text-rose-300" : "text-emerald-300");
       await loadAllSupabaseData();
@@ -328,13 +352,13 @@
       pushStreamLog("UPDATE LEAD", error ? error.message : `تحديث الحالة -> ${status}`, error ? "text-rose-300" : "text-cyan-300");
     }
     async function deleteLeadRow(id) {
-      if (!confirm("حذف هذا العميل؟")) return;
+      if (!(await ccCustomConfirm("حذف هذا العميل؟"))) return;
       const { error } = await sbClient.from("leads").delete().eq("id", id);
       pushStreamLog("DELETE LEAD", error ? error.message : `تم الحذف (${id.slice(0, 6)})`, error ? "text-rose-300" : "text-amber-300");
       await loadAllSupabaseData();
     }
     async function quickAddProject() {
-      const name = prompt("اسم المشروع:", "Movie Night Let's English"); if (!name) return;
+      const name = await ccCustomPrompt("اسم المشروع:", "Movie Night Let's English"); if (!name) return;
       const { error } = await sbClient.from("projects").insert([{ project_name: name, stage: "in_progress", progress: 25 }]);
       pushStreamLog("INSERT PROJECT", error ? error.message : `تمت إضافة مشروع ${name}`, error ? "text-rose-300" : "text-violet-300");
       await loadAllSupabaseData();
@@ -345,7 +369,7 @@
       await loadAllSupabaseData();
     }
     async function deleteProjectRow(id) {
-      if (!confirm("حذف هذا المشروع؟")) return;
+      if (!(await ccCustomConfirm("حذف هذا المشروع؟"))) return;
       await sbClient.from("projects").delete().eq("id", id);
       pushStreamLog("DELETE PROJECT", `تم حذف المشروع (${id.slice(0, 6)})`, "text-amber-300");
       await loadAllSupabaseData();

@@ -1642,7 +1642,10 @@
       openModal("addProjectModal");
     }
     async function cleanupTestProjects() {
-      if (!confirm("هل تريد مسح كل المشاريع التجريبية والاختبارية القديمة من جدول الأوبريشن ليرجع نظيفاً 0؟")) return;
+      const ok = typeof window.jokerCustomConfirm === "function"
+        ? await window.jokerCustomConfirm("هل تريد مسح كل المشاريع التجريبية والاختبارية القديمة من جدول الأوبريشن ليرجع نظيفاً 0؟")
+        : true;
+      if (!ok) return;
       try {
         const res = await sbFetch("/rest/v1/projects?id=not.is.null", { method: "DELETE" });
         if (!res.ok) throw new Error("تعذر حذف المشاريع — تأكد من تسجيل الدخول.");
@@ -2037,7 +2040,7 @@
       }
     }
   </script>
-  <script src="mr-joker-live.js?v=20261205_v31_senior_ui_sandbox"></script>
+  <script src="mr-joker-live.js?v=20261206_v32_electron_modals"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {

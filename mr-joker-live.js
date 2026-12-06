@@ -69,6 +69,72 @@
     }
   }
 
+  // ==========================================================================
+  // بديل Electron-Safe لدوال prompt() و confirm() (Custom HTML Glass Modal)
+  // ==========================================================================
+  function jokerCustomPrompt(message, defaultValue = "", placeholder = "") {
+    return new Promise((resolve) => {
+      const existing = document.getElementById("jokerElectronModal");
+      if (existing) existing.remove();
+      const backdrop = document.createElement("div");
+      backdrop.id = "jokerElectronModal";
+      backdrop.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,0.78);backdrop-filter:blur(10px);display:grid;place-items:center;padding:16px;direction:rtl;font-family:'Cairo','IBM Plex Sans Arabic',sans-serif;";
+      backdrop.innerHTML = `
+        <div style="width:100%;max-width:460px;background:#0c172a;border:1.5px solid rgba(34,211,238,0.5);border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,0.8);display:grid;gap:12px;color:#f8fafc;">
+          <strong style="color:#22d3ee;font-size:0.96rem;">🃏 مستر جوكر — إدخال سريع</strong>
+          <div style="font-size:0.86rem;color:#cbd5e1;line-height:1.6;">${String(message || "").replace(/</g, "&lt;")}</div>
+          <input id="jokerElectronInput" type="text" style="width:100%;padding:10px 12px;border-radius:11px;border:1px solid rgba(34,211,238,0.45);background:#050b16;color:#fff;font-family:inherit;font-size:0.88rem;outline:none;" />
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+            <button type="button" id="jokerElectronCancel" style="padding:8px 16px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:#cbd5e1;font-family:inherit;font-weight:700;cursor:pointer;">إلغاء</button>
+            <button type="button" id="jokerElectronOk" style="padding:8px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#22d3ee,#818cf8);color:#04101f;font-family:inherit;font-weight:900;cursor:pointer;">تأكيد ✓</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+      const inp = document.getElementById("jokerElectronInput");
+      inp.value = String(defaultValue ?? "");
+      if (placeholder) inp.placeholder = placeholder;
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      const done = (val) => { backdrop.remove(); resolve(val); };
+      document.getElementById("jokerElectronOk").onclick = () => done(inp.value);
+      document.getElementById("jokerElectronCancel").onclick = () => done(null);
+      backdrop.onclick = (e) => { if (e.target === backdrop) done(null); };
+      inp.onkeydown = (e) => {
+        if (e.key === "Enter") { e.preventDefault(); done(inp.value); }
+        if (e.key === "Escape") { e.preventDefault(); done(null); }
+      };
+    });
+  }
+
+  function jokerCustomConfirm(message) {
+    return new Promise((resolve) => {
+      const existing = document.getElementById("jokerElectronModal");
+      if (existing) existing.remove();
+      const backdrop = document.createElement("div");
+      backdrop.id = "jokerElectronModal";
+      backdrop.style.cssText =
+        "position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,0.78);backdrop-filter:blur(10px);display:grid;place-items:center;padding:16px;direction:rtl;font-family:'Cairo','IBM Plex Sans Arabic',sans-serif;";
+      backdrop.innerHTML = `
+        <div style="width:100%;max-width:430px;background:#0c172a;border:1.5px solid rgba(245,158,11,0.55);border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,0.8);display:grid;gap:14px;color:#f8fafc;">
+          <strong style="color:#fbbf24;font-size:0.96rem;">⚠️ تأكيد الإجراء</strong>
+          <div style="font-size:0.88rem;color:#e2e8f0;line-height:1.6;">${String(message || "").replace(/</g, "&lt;")}</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" id="jokerElectronNo" style="padding:8px 16px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:#cbd5e1;font-family:inherit;font-weight:700;cursor:pointer;">إلغاء</button>
+            <button type="button" id="jokerElectronYes" style="padding:8px 18px;border-radius:10px;border:none;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#04101f;font-family:inherit;font-weight:900;cursor:pointer;">نعم، نفّذ ✓</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+      const done = (v) => { backdrop.remove(); resolve(v); };
+      document.getElementById("jokerElectronYes").onclick = () => done(true);
+      document.getElementById("jokerElectronNo").onclick = () => done(false);
+      backdrop.onclick = (e) => { if (e.target === backdrop) done(false); };
+    });
+  }
+  window.jokerCustomPrompt = jokerCustomPrompt;
+  window.jokerCustomConfirm = jokerCustomConfirm;
+
   function getSessionAuthHeaders() {
     const h = { "Content-Type": "application/json" };
     try {
@@ -3169,10 +3235,10 @@ create table if not exists public.projects (
       const bBtn = document.getElementById("jokerMeetBuildDemoBtn");
       if (bBtn) {
         bBtn.onclick = async () => {
-          const idea = window.prompt("اكتب فكرة المشروع اللي عايز تشوف واجهته الحقيقية التفاعلية الآن:", "منصة إدارة عقارات فاخرة مع تحليلات Chart.js وقسم باقات");
-          if (!idea) return;
+          const idea = await jokerCustomPrompt("اكتب فكرة المشروع اللي عايز تشوف واجهته الحقيقية التفاعلية الآن:", "منصة إدارة عقارات فاخرة مع تحليلات Chart.js وقسم باقات");
+          if (!idea || !idea.trim()) return;
           if (statusLine) statusLine.textContent = "⏳ مستر جوكر يصمم الواجهة الاحترافية (Tailwind + Chart.js + Lucide + Unsplash)...";
-          await runLiveEngineerBuild(idea);
+          await runLiveEngineerBuild(idea.trim());
           renderMeetingTab("design");
         };
       }
@@ -4704,8 +4770,8 @@ create table if not exists public.projects (
     }
 
     if (linkBtn) {
-      linkBtn.addEventListener("click", () => {
-        const customUrl = window.prompt("الصق لينك Zoom أو Google Meet للدخول مع مستر جوكر (أو اتركه فاضياً واضغط OK لإنشاء غرفة جديدة فوراً):", "");
+      linkBtn.addEventListener("click", async () => {
+        const customUrl = await jokerCustomPrompt("الصق لينك Zoom أو Google Meet للدخول مع مستر جوكر (أو اتركه فاضياً واضغط تأكيد لإنشاء غرفة جديدة فوراً):", "", "https://...");
         if (customUrl === null) return;
         startInteractiveMeetingSession(customUrl.trim());
       });
