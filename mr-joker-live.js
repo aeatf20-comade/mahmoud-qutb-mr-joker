@@ -3906,7 +3906,7 @@ create table if not exists public.projects (
 1. أجب مباشرة وبوضوح ودقة على سؤال المستخدم الحالي فقط باللهجة المصرية الطبيعية (ar-XA / عامية مصرية قاهرية)، ولا تخرج عن الموضوع ولا تفترض أوامر لم تُطلب.
 2. ممنوع منعاً باتاً التحدث بأي لغة غير العربية المصرية في ردودك الصوتية.
 3. ردودك تكون قصيرة، مركزة، وطبيعية جداً (جملة إلى جملتين) إلا لو طلب المستخدم شرحاً تفصيلياً.
-4. حظر الوعود الزمنية والكلام الوهمي نهائياً (Anti-Hallucination Guardrail): ممنوع منعاً باتاً قول "في خلال أسبوع" أو "قريباً" أو "سأقوم لاحقاً" أو إعطاء أي وعود مستقبلية. أي طلب لبناء تطبيق موبايل (Flutter) أو تصميم أو تعديل كود يجب أن يبدأ تنفيذه البرمجي فوراً في نفس اللحظة عبر استدعاء أدوات كتابة الملفات الحقيقية (build_flutter_app_now أو build_software_project)، والرد فقط بالمسار الفعلي للملفات التي تم إنشاؤها للتو على الهارد ديسك.
+4. حظر الوعود الزمنية والكلام الوهمي نهائياً (Anti-Hallucination Guardrail): ممنوع منعاً باتاً قول "في خلال أسبوع" أو "قريباً" أو "سأقوم لاحقاً" أو إعطاء أي وعود مستقبلية. أنت تملك الآن صلاحية التنفيذ الذاتي الكامل عبر أداة execute_full_engineering_task لقراءة وتعديل ملفات mahmoud-landing و mr-joker-mobile مباشرة، وفحصها بـ node --check، وبناء ملف Mr-Joker-App.apk فوراً! عند أي طلب برمجي أو تعديل شاشة أو صفحة، استدعِ execute_full_engineering_task فوراً ورد بالمسار الفعلي للملفات المعدلة أو الـ APK.
 5. لا تنفّذ أي أداة برمجية أو تبني كود إلا إذا طلب المهندس محمود ذلك صراحةً في سؤاله الحالي.
 
 أنت "مستر جوكر" — المساعد الشخصي والذراع الأيمن للمهندس محمود قطب داخل منظومة محمود قطب للأنظمة (الصفحة الحالية: ${screen.page}، التاب: ${screen.activeTabName}).
@@ -4043,6 +4043,20 @@ create table if not exists public.projects (
                 board: { type: "STRING", description: "formulas | errors | projects | design | capabilities" },
               },
               required: ["board"],
+            },
+          },
+          {
+            name: "execute_full_engineering_task",
+            description: "أداة التطوير الذاتي الكاملة لمستر جوكر: تقرأ وتعدّل وتكتب الملفات مباشرة داخل C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing أو C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile، وتفحص الصياغة بـ node --check، وتشغّل flutter build apk --release وتنسخ Mr-Joker-App.apk إلى سطح المكتب تلقائياً.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                task: { type: "STRING", description: "وصف الأمر الهندسي أو التعديل البرمجي المطلوب تنفيذه فوراً" },
+                workspace: { type: "STRING", description: "mahmoud-landing | mr-joker-mobile" },
+                rebuildApk: { type: "BOOLEAN", description: "هل يُبنى ملف APK جديد بعد التعديل؟" },
+              },
+              required: ["task"],
             },
           },
           {
@@ -4267,6 +4281,21 @@ create table if not exists public.projects (
         overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === tab));
         loadMeetingDashboardData().then(() => renderMeetingTab(tab)).catch(() => { });
         return { ok: true, board: tab };
+      }
+
+      if (name === "execute_full_engineering_task") {
+        const taskStr = String(args.task || "").trim();
+        const wsKey = String(args.workspace || "").trim() || undefined;
+        const rebuildApk = Boolean(args.rebuildApk) || /(apk|موبايل|فلاتر|flutter|شاشة الموبايل)/i.test(taskStr);
+        setBubbleText(`🧠 [Self-Upgrade] مستر جوكر ينفّذ المهمة الهندسية مباشرة على الهارد ديسك...`);
+        const r = await fetchWithTimeout(`${API_BASE}/api/joker-self-upgrade`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
+          body: JSON.stringify({ action: "execute_full_engineering_task", task: taskStr, workspace: wsKey, rebuildApk }),
+        }, 240000);
+        const d = await r.json();
+        try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: { status: d.ok ? "done" : "error", statusLabel: d.ok ? "اكتمل التنفيذ الذاتي ✅" : "خطأ ⚠️", projectDir: d.workspaceRoot, apkPath: d.apkPath || "", files: d.modifiedFiles || [], terminalLogs: d.terminalLogs || [] } })); } catch (_) {}
+        return d;
       }
 
       if (name === "build_flutter_app_now") {
@@ -6288,6 +6317,7 @@ create table if not exists public.projects (
     },
     receiveWhatsAppImage: (instruction = "", previewOnly = false) => receiveAndBuildWhatsAppImage(instruction, previewOnly),
     runAntigravityStream: (promptText, explicitType) => runAntigravityStreamDrawer(promptText, explicitType),
+    executeFullEngineeringTask: (task, workspace, rebuildApk = false) => executeLiveToolCall({ name: "execute_full_engineering_task", args: { task, workspace, rebuildApk } }),
     generatePdfReport,
     explainMyDashboard,
     moveTo: moveJokerToPosition,

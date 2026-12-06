@@ -133,7 +133,21 @@ async function processSingleRemoteCommand(cmd) {
 
   try {
     const type = String(cmd.command_type || "joker_prompt");
-    if (type === "apply_formula") {
+    if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك)/i.test(cmd.command_text || "")) {
+      const r = await fetch("http://127.0.0.1:3000/api/joker-self-upgrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "execute_full_engineering_task",
+          task: cmd.command_text,
+          workspace: cmd.target_project === "mr-joker-mobile" ? "mr-joker-mobile" : undefined,
+        }),
+      });
+      const d = await r.json();
+      outputLog = d.ok
+        ? `🧠 [Self-Upgrade Done] ${d.summaryAr}\nملفات معدلة: ${(d.modifiedFiles || []).map((f) => f.fullPath).join(" | ")}${d.apkPath ? `\nAPK: ${d.apkPath}` : ""}`
+        : `❌ ${d.error || "فشل التنفيذ الذاتي"}`;
+    } else if (type === "apply_formula") {
       const f = cmd.payload || {};
       const res = await applyCrmFormula(f);
       outputLog = `✅ تم تطبيق المعادلة (${res.expression}) على جدول ${res.table}.${res.field} — تم تحديث ${res.updatedRows} سجل في Supabase فوراً.`;
