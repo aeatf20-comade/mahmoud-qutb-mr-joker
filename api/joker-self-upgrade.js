@@ -70,19 +70,100 @@ function resolveFlutterBin() {
   return "flutter";
 }
 
+const LAST_BACKUP_MANIFEST = path.join(BACKUP_ROOT, "last-backup-manifest.json");
+const IGNORE_SCAN_DIRS = new Set([
+  "node_modules", ".git", ".vercel", "dist", "build",
+  ".self-upgrade-backups", ".evolve-backups", "generated-projects",
+  "bin", "uploads", ".dart_tool", ".gradle", ".idea",
+]);
+const SEARCHABLE_EXTS = new Set([".js", ".mjs", ".cjs", ".html", ".css", ".json", ".dart", ".sql", ".md", ".yaml"]);
+
 function safeResolveInWorkspace(workspaceKey, relPath) {
   const root = WORKSPACES[workspaceKey];
   if (!root) throw new Error(`مساحة عمل غير مصرح بها: ${workspaceKey}`);
-  const cleanRel = String(relPath || "").replace(/^[/\\]+/, "").replace(/\.\./g, "");
+  const cleanRel = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.\./g, "");
   if (!cleanRel) throw new Error("مسار الملف فارغ.");
-  if (/joker-voice\.js$/i.test(cleanRel) || /api[\\/]joker-voice\.js/i.test(cleanRel)) {
-    throw new Error("⛔ ملف api/joker-voice.js محمي ولا يُسمح بتعديله.");
+  if (
+    /joker-voice\.js$/i.test(cleanRel) ||
+    /api\/joker-live-token\.js$/i.test(cleanRel) ||
+    /(^|\/)\.env(\.|$)/i.test(cleanRel) ||
+    /(^|\/)\.git(\/|$)/i.test(cleanRel)
+  ) {
+    throw new Error(`⛔ المسار محمي ولا يُسمح بقراءته أو تعديله: ${cleanRel}`);
   }
   const full = path.resolve(root, cleanRel);
-  if (!full.toLowerCase().startsWith(root.toLowerCase())) {
-    throw new Error("⛔ محاولة كتابة خارج مسار المشروع المسموح.");
+  if (!full.toLowerCase().startsWith(path.resolve(root).toLowerCase())) {
+    throw new Error("⛔ محاولة وصول خارج مسار المشروع المسموح.");
   }
   return { full, rel: cleanRel, root };
+}
+
+function walkWorkspaceFiles(root, maxFiles = 200) {
+  const out = [];
+  if (!root || !fs.existsSync(root)) return out;
+  const walk = (dir) => {
+    if (out.length >= maxFiles) return;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const ent of entries) {
+      if (out.length >= maxFiles) break;
+      if (IGNORE_SCAN_DIRS.has(ent.name)) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+      } else {
+        const ext = path.extname(ent.name).toLowerCase();
+        if (SEARCHABLE_EXTS.has(ext) && !/^\.env/i.test(ent.name)) {
+          out.push(path.relative(root, full).replace(/\\/g, "/"));
+        }
+      }
+    }
+  };
+  walk(root);
+  return out;
+}
+
+function searchCodeInWorkspace(root, query, maxMatches = 30) {
+  const q = String(query || "").trim();
+  if (!q || !root || !fs.existsSync(root)) return [];
+  let rx = null;
+  if (q.startsWith("/") && q.lastIndexOf("/") > 1) {
+    const last = q.lastIndexOf("/");
+    try { rx = new RegExp(q.slice(1, last), q.slice(last + 1) || "i"); } catch (_) {}
+  }
+  if (!rx) {
+    try { rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } catch (_) {}
+  }
+  const files = walkWorkspaceFiles(root, 220);
+  const matches = [];
+  for (const rel of files) {
+    if (matches.length >= maxMatches) break;
+    if (/^\.env/i.test(path.basename(rel))) continue;
+    const full = path.join(root, rel);
+    let text = "";
+    try { text = fs.readFileSync(full, "utf8"); } catch (_) { continue; }
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (rx ? rx.test(line) : line.toLowerCase().includes(q.toLowerCase())) {
+        matches.push({ file: rel, line: i + 1, snippet: line.trim().slice(0, 180) });
+        if (matches.length >= maxMatches) break;
+      }
+    }
+  }
+  return matches;
+}
+
+function readLineWindow(fullPath, startLine = 1, endLine = 140) {
+  try {
+    const lines = fs.readFileSync(fullPath, "utf8").split(/\r?\n/);
+    const s = Math.max(1, Number(startLine || 1));
+    const e = Math.min(lines.length, Math.max(s, Number(endLine || s + 139)));
+    const sliced = lines.slice(s - 1, e).map((l, idx) => `${s + idx}: ${l}`).join("\n");
+    return { totalLines: lines.length, startLine: s, endLine: e, text: sliced };
+  } catch (_) {
+    return null;
+  }
 }
 
 function detectTargetWorkspace(taskText, explicitWorkspace) {
@@ -94,52 +175,85 @@ function detectTargetWorkspace(taskText, explicitWorkspace) {
   return "mahmoud-landing";
 }
 
-function listWorkspaceContextFiles(workspaceKey) {
+function buildSmartContextForTask(workspaceKey, taskText, targetFilesHint = []) {
   const root = WORKSPACES[workspaceKey];
-  if (!root || !fs.existsSync(root)) return [];
-  if (workspaceKey === "mr-joker-mobile") {
-    return [
-      "pubspec.yaml",
-      "lib/main.dart",
-      "lib/services/supabase_crm_service.dart",
-      "lib/screens/remote_controller_tab.dart",
-      "lib/screens/crm_formulas_tab.dart",
-      "lib/screens/sites_controller_tab.dart",
-    ].filter((f) => fs.existsSync(path.join(root, f)));
+  const allFiles = walkWorkspaceFiles(root, 200);
+  const chosenWindows = [];
+  const seenKeys = new Set();
+
+  const addWindow = (rel, start, end, reason) => {
+    if (/joker-voice\.js$/i.test(rel) || /^\.env/i.test(path.basename(rel))) return;
+    const full = path.join(root, rel);
+    if (!fs.existsSync(full)) return;
+    const key = `${rel}:${start}-${end}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    const win = readLineWindow(full, start, end);
+    if (win) {
+      chosenWindows.push(`--- FILE: ${rel} (lines ${win.startLine}-${win.endLine} of ${win.totalLines}) [${reason}] ---\n${win.text}`);
+    }
+  };
+
+  // 1) ملفات محددة من المستخدم أو مذكورة صراحةً في الطلب
+  const explicitlyMentioned = new Set(Array.isArray(targetFilesHint) ? targetFilesHint : []);
+  const filePathMatches = String(taskText || "").match(/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.(?:js|mjs|cjs|html|css|dart|sql|json)/gi) || [];
+  for (const m of filePathMatches) {
+    const matchInRepo = allFiles.find((f) => f.toLowerCase() === m.toLowerCase() || f.toLowerCase().endsWith("/" + m.toLowerCase()));
+    if (matchInRepo) explicitlyMentioned.add(matchInRepo);
   }
-  return [
-    "config.js",
-    "index.html",
-    "landing.html",
-    "crm.html",
-    "command-center.html",
-    "api/joker-remote.js",
-    "api/joker-flutter.js",
-    "api/joker-engineer.js",
-  ].filter((f) => fs.existsSync(path.join(root, f)));
+  for (const rel of Array.from(explicitlyMentioned).slice(0, 5)) {
+    addWindow(rel, 1, 140, "explicit_target");
+  }
+
+  // 2) استخراج كلمات مفتاحية تقنية وبحث فعلي داخل كل ملفات المشروع
+  const stopwords = new Set(["from", "with", "that", "this", "file", "code", "function", "const", "async", "await", "return"]);
+  const engTokens = (String(taskText || "").match(/[a-zA-Z_][a-zA-Z0-9_.-]{2,}/g) || [])
+    .filter((w) => !stopwords.has(w.toLowerCase()))
+    .slice(0, 5);
+  const arKeywords = [];
+  if (/اجتماع|ميتينج/i.test(taskText)) arKeywords.push("create_meeting");
+  if (/صوت|مايك/i.test(taskText)) arKeywords.push("startVoiceListening");
+  if (/عملاء|مبيعات/i.test(taskText)) arKeywords.push("leads");
+  if (/فلاتر|موبايل|apk/i.test(taskText)) arKeywords.push("flutter");
+
+  for (const kw of [...engTokens, ...arKeywords].slice(0, 6)) {
+    const hits = searchCodeInWorkspace(root, kw, 8);
+    for (const h of hits.slice(0, 4)) {
+      const start = Math.max(1, h.line - 45);
+      const end = h.line + 95;
+      addWindow(h.file, start, end, `match:${kw}@L${h.line}`);
+      if (chosenWindows.length >= 10) break;
+    }
+    if (chosenWindows.length >= 10) break;
+  }
+
+  // 3) إضافة نظرة أولى على نقاط الدخول إذا لم تُجمع نوافذ كافية
+  if (chosenWindows.length < 2) {
+    const fallbacks = workspaceKey === "mr-joker-mobile"
+      ? ["pubspec.yaml", "lib/main.dart", "lib/services/supabase_crm_service.dart"]
+      : ["api/joker-brain.js", "mr-joker-live.js", "crm.html", "command-center.html", "dev-server.mjs"];
+    for (const f of fallbacks.slice(0, 4)) {
+      addWindow(f, 1, 140, "entry_context");
+    }
+  }
+
+  return {
+    allFiles,
+    snippetsText: chosenWindows.slice(0, 10).join("\n\n").slice(0, 48000),
+  };
 }
 
-async function generateAutonomousEditsWithGemini(workspaceKey, taskText, targetFilesHint = []) {
+async function generateAutonomousEditsWithGemini(workspaceKey, taskText, smartCtx, repairContext = null) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
   const root = WORKSPACES[workspaceKey];
-  const candidateFiles = targetFilesHint.length ? targetFilesHint : listWorkspaceContextFiles(workspaceKey);
-  const contextSnippets = [];
-
-  for (const rel of candidateFiles.slice(0, 5)) {
-    const full = path.join(root, rel);
-    if (!fs.existsSync(full)) continue;
-    const content = fs.readFileSync(full, "utf8");
-    // للملفات الكبيرة نأخذ مقتطفاً ذكياً لعدم تجاوز السياق
-    const sliced = content.length > 12000 ? content.slice(0, 12000) + "\n/* ...truncated... */" : content;
-    contextSnippets.push(`--- FILE: ${rel} ---\n${sliced}`);
-  }
-
   const systemPrompt = `أنت "مستر جوكر" — كبير مهندسي البرمجيات المستقل بداخل جهاز المهندس محمود قطب.
 مساحة العمل الحالية: ${workspaceKey} (${root}).
-ممنوع منعاً باتاً تعديل api/joker-voice.js أو استخدام window.prompt() أو confirm() في ملفات الويب.
-ممنوع الوعود المستقبلية — نفّذ التعديل البرمجي الكامل مباشرة!
+قواعد صارمة:
+- ممنوع منعاً باتاً تعديل api/joker-voice.js أو api/joker-live-token.js أو .env*.
+- ممنوع استخدام window.prompt() أو window.confirm() أو window.alert() في ملفات الويب (استخدم نوافذ HTML مخصصة داخل الصفحة).
+- ممنوع الوعود المستقبلية — نفّذ التعديل البرمجي الكامل بدقة. في EDIT_REPLACE يجب أن يطابق FIND الكود الموجود حرفياً!
 أرجع ردك بالتنسيق الصارم التالي فقط:
 <<<SUMMARY_AR>>>
 ملخص مصري واضح في سطرين لما تم تعديله فعلياً.
@@ -147,27 +261,32 @@ async function generateAutonomousEditsWithGemini(workspaceKey, taskText, targetF
 <<<RUN_FLUTTER_BUILD>>>
 yes أو no
 <<<END_RUN_FLUTTER_BUILD>>>
-وبعدها لكل ملف تريد كتابته أو تعديله بالكامل (أو استبدال جزء محدد منه):
+لكل تعديل موضعي دقيق (مفضّل لتعديل الملفات الموجودة):
 <<<EDIT_REPLACE:relative/path>>>
 <<<FIND>>>
-النص القديم المطابق حرفياً
+النص القديم المطابق حرفياً كما ظهر في أجزاء الكود أدناه
 <<<END_FIND>>>
 <<<REPLACE>>>
 النص الجديد البديل
 <<<END_REPLACE>>>
 <<<END_EDIT_REPLACE>>>
-أو لكتابة ملف كامل (مفضل لملفات Flutter Dart الصغيرة أو الملفات الجديدة):
+أو لإنشاء ملف جديد بالكامل:
 <<<WRITE_FILE:relative/path>>>
 ...محتوى الملف الكامل...
 <<<END_WRITE_FILE>>>`;
 
-  const userPrompt = `طلب المهندس محمود التنفيذي:\n${taskText}\n\nملفات المشروع المتاحة:\n${candidateFiles.join(", ")}\n\nمحتوى الملفات الحالية:\n${contextSnippets.join("\n\n")}`;
+  const repairSection = repairContext
+    ? `\n\n⚠️ [محاولة إصلاح تلقائي رقم ${repairContext.iteration}] فشلت المحاولة السابقة بسبب الأخطاء التالية — أصلحها فوراً:\n${repairContext.errorReport}\n\nمقاطع محدثة من الملفات التي فشلت:\n${repairContext.failingSnippets}`
+    : "";
 
-  const models = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+  const userPrompt = `طلب المهندس محمود التنفيذي:\n${taskText}\n\nقائمة ملفات المشروع (${smartCtx.allFiles.length} ملف):\n${smartCtx.allFiles.slice(0, 120).join(", ")}\n\nمقتطفات ذكية من مواضع الكود ذات الصلة:\n${smartCtx.snippetsText}${repairSection}`;
+
+  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
   for (const model of models) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 35000);
     try {
+      const thinkingLevel = model === "gemini-3.8-flash" ? "low" : "minimal";
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
@@ -176,7 +295,11 @@ yes أو no
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 7000 },
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: 7000,
+              thinkingConfig: { thinkingLevel },
+            },
           }),
           signal: ctrl.signal,
         }
@@ -294,15 +417,59 @@ export default async function handler(req, res) {
       return res.status(200).json({
         ok: true,
         toolName: "execute_full_engineering_task",
+        agenticLoop: true,
+        maxRepairIterations: 3,
+        supportedActions: [
+          "execute_full_engineering_task",
+          "search_code",
+          "read_file",
+          "rollback_last",
+          "restart_local_server",
+        ],
         autonomousReady: Boolean(process.env.GEMINI_API_KEY),
         workspaces: WORKSPACES,
-        protectedFiles: ["api/joker-voice.js"],
+        protectedFiles: ["api/joker-voice.js", "api/joker-live-token.js", ".env*"],
         recentTasks: Array.isArray(history) ? history.slice(0, 10) : [],
       });
     }
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
     const action = String(body.action || "execute_full_engineering_task").trim();
+
+    if (action === "search_code") {
+      const wsKey = body.workspace && WORKSPACES[body.workspace] ? body.workspace : "mahmoud-landing";
+      const q = String(body.query || "").trim();
+      if (!q) return res.status(400).json({ ok: false, error: "query مطلوب للبحث في الكود." });
+      const matches = searchCodeInWorkspace(WORKSPACES[wsKey], q, Number(body.maxMatches || 30));
+      return res.status(200).json({ ok: true, workspace: wsKey, query: q, count: matches.length, matches });
+    }
+
+    if (action === "read_file") {
+      const wsKey = body.workspace && WORKSPACES[body.workspace] ? body.workspace : "mahmoud-landing";
+      const { full, rel } = safeResolveInWorkspace(wsKey, body.filePath || body.path);
+      if (!fs.existsSync(full)) return res.status(404).json({ ok: false, error: `الملف غير موجود: ${rel}` });
+      const win = readLineWindow(full, body.startLine || 1, body.endLine || 200);
+      return res.status(200).json({ ok: true, workspace: wsKey, filePath: rel, ...win });
+    }
+
+    if (action === "rollback_last") {
+      if (!fs.existsSync(LAST_BACKUP_MANIFEST)) {
+        return res.status(404).json({ ok: false, error: "لا توجد دفعة نسخ احتياطية سابقة للاسترجاع." });
+      }
+      const manifest = JSON.parse(fs.readFileSync(LAST_BACKUP_MANIFEST, "utf8"));
+      const restored = [];
+      for (const b of manifest.backups || []) {
+        if (b.existed === false) {
+          if (fs.existsSync(b.original)) fs.unlinkSync(b.original);
+          restored.push({ path: b.rel, action: "deleted_new_file" });
+        } else if (b.backup && fs.existsSync(b.backup)) {
+          ensureDir(path.dirname(b.original));
+          fs.copyFileSync(b.backup, b.original);
+          restored.push({ path: b.rel, action: "restored_backup" });
+        }
+      }
+      return res.status(200).json({ ok: true, action: "rollback_last", restoredCount: restored.length, restored });
+    }
 
     if (action === "restart_local_server") {
       res.status(200).json({ ok: true, message: "جاري إعادة تشغيل السيرفر المحلي..." });
@@ -324,90 +491,190 @@ export default async function handler(req, res) {
     const workspaceRoot = WORKSPACES[workspaceKey];
     const explicitWrites = Array.isArray(body.writeFiles) ? body.writeFiles : [];
     const explicitEdits = Array.isArray(body.replaceEdits) ? body.replaceEdits : [];
-    const logs = [`> [execute_full_engineering_task] Workspace: ${workspaceKey} (${workspaceRoot})`, `> Task: ${taskText || "Direct file task"}`];
+    const targetFilesHint = Array.isArray(body.targetFiles) ? body.targetFiles : [];
+    const logs = [`> [Agentic Software Engineer] Workspace: ${workspaceKey} (${workspaceRoot})`, `> Task: ${taskText || "Direct file task"}`];
     const checksRun = [];
-    const modifiedFiles = [];
+    const modifiedFilesMap = new Map();
     const backups = [];
+    const backupSeen = new Set();
     let summaryAr = "";
     let wantsFlutterBuild = body.rebuildApk === true || /(apk|بناء التطبيق|طلّع apk|طلع apk|فلاتر|flutter)/i.test(taskText);
 
-    // 1) التخطيط وتوليد التعديلات ذاتياً عبر Gemini إذا لم تُمرر تعديلات جاهزة
-    let writeQueue = [...explicitWrites];
-    let editQueue = [...explicitEdits];
-
-    if (!writeQueue.length && !editQueue.length && taskText) {
-      logs.push("> [AI Architect] تحليل الملفات الحالية وتجهيز التعديل البرمجي...");
-      const aiRes = await generateAutonomousEditsWithGemini(workspaceKey, taskText, Array.isArray(body.targetFiles) ? body.targetFiles : []);
-      if (aiRes) {
-        const plan = parseAutonomousPlan(aiRes.raw);
-        summaryAr = plan.summaryAr;
-        if (plan.wantsFlutterBuild) wantsFlutterBuild = true;
-        writeQueue = plan.writeFiles;
-        editQueue = plan.replaceEdits;
-        logs.push(`> [AI Model: ${aiRes.model}] خطة التنفيذ: ${writeQueue.length} كتابة ملف • ${editQueue.length} تعديل موضعي`);
-      } else {
-        logs.push("> [WARN] تعذر توليد تعديلات AI تلقائية — الانتقال للفحص أو البناء المباشر.");
-      }
-    }
-
-    // 2) تطبيق الكتابة والتعديلات على الهارد ديسك مع نسخ احتياطي آمن
     ensureDir(BACKUP_ROOT);
     const stamp = Date.now();
-
-    for (const w of writeQueue) {
-      const { full, rel } = safeResolveInWorkspace(workspaceKey, w.path);
-      if (fs.existsSync(full)) {
-        const bakPath = path.join(BACKUP_ROOT, `${stamp}_${path.basename(full)}.bak`);
-        fs.copyFileSync(full, bakPath);
-        backups.push({ original: full, backup: bakPath });
-      }
-      ensureDir(path.dirname(full));
-      fs.writeFileSync(full, String(w.content || ""), "utf8");
-      if (fs.existsSync(full)) {
-        const st = fs.statSync(full);
-        modifiedFiles.push({ rel, fullPath: full, bytes: st.size, sizeLabel: formatBytes(st.size), op: "write" });
-        logs.push(`✅ [WRITTEN] ${full} (${formatBytes(st.size)})`);
-      }
-    }
-
-    for (const ed of editQueue) {
-      const { full, rel } = safeResolveInWorkspace(workspaceKey, ed.path);
-      if (!fs.existsSync(full)) {
-        logs.push(`⚠️ [SKIP] الملف غير موجود للتعديل: ${full}`);
-        continue;
-      }
-      const raw = fs.readFileSync(full, "utf8");
-      if (!raw.includes(ed.find)) {
-        logs.push(`⚠️ [NO MATCH] النص المستهدف غير مطابق حرفياً في ${rel}`);
-        continue;
-      }
-      const bakPath = path.join(BACKUP_ROOT, `${stamp}_${path.basename(full)}.bak`);
-      fs.copyFileSync(full, bakPath);
-      backups.push({ original: full, backup: bakPath });
-      const updated = raw.replace(ed.find, ed.replace);
-      fs.writeFileSync(full, updated, "utf8");
-      const st = fs.statSync(full);
-      modifiedFiles.push({ rel, fullPath: full, bytes: st.size, sizeLabel: formatBytes(st.size), op: "replace" });
-      logs.push(`✅ [EDITED] ${full} (${formatBytes(st.size)})`);
-    }
-
-    // 3) فحص الصياغة الفعلي (node --check) لأي ملف JS/MJS/CJS معدل مع Rollback تلقائي عند الخطأ
+    const batchBakDir = path.join(BACKUP_ROOT, String(stamp));
     const buildEnv = getBuildEnv();
-    let syntaxFailed = false;
-    for (const mf of modifiedFiles) {
-      if (/\.(js|mjs|cjs)$/i.test(mf.fullPath)) {
-        checksRun.push(`node --check ${mf.rel}`);
-        const chk = runCommandSyncLogged(`node --check "${mf.fullPath}"`, workspaceRoot, buildEnv, logs, 12000);
-        if (!chk.ok) {
-          syntaxFailed = true;
-          const bak = backups.find((b) => b.original === mf.fullPath);
-          if (bak && fs.existsSync(bak.backup)) {
-            fs.copyFileSync(bak.backup, mf.fullPath);
-            logs.push(`↩️ [ROLLBACK] تم استعادة النسخة السليمة تلقائياً لـ ${mf.rel}`);
+    const smartCtx = buildSmartContextForTask(workspaceKey, taskText, targetFilesHint);
+
+    const recordBackupOnce = (full, rel) => {
+      if (backupSeen.has(full)) return;
+      backupSeen.add(full);
+      if (fs.existsSync(full)) {
+        ensureDir(batchBakDir);
+        const bakPath = path.join(batchBakDir, `${rel.replace(/[\\/]/g, "_")}.bak`);
+        fs.copyFileSync(full, bakPath);
+        backups.push({ rel, original: full, backup: bakPath, existed: true });
+      } else {
+        backups.push({ rel, original: full, backup: "", existed: false });
+      }
+    };
+
+    const restoreAllBackups = () => {
+      for (const b of backups) {
+        try {
+          if (b.existed === false) {
+            if (fs.existsSync(b.original)) fs.unlinkSync(b.original);
+          } else if (b.backup && fs.existsSync(b.backup)) {
+            fs.copyFileSync(b.backup, b.original);
           }
+        } catch (_) {}
+      }
+    };
+
+    const applyQueuesAndVerify = (writeQueue, editQueue) => {
+      const roundModified = [];
+      const roundErrors = [];
+      const failingSnippets = [];
+
+      for (const w of writeQueue) {
+        const { full, rel } = safeResolveInWorkspace(workspaceKey, w.path);
+        recordBackupOnce(full, rel);
+        ensureDir(path.dirname(full));
+        fs.writeFileSync(full, String(w.content || ""), "utf8");
+        if (fs.existsSync(full)) {
+          const st = fs.statSync(full);
+          const info = { rel, fullPath: full, bytes: st.size, sizeLabel: formatBytes(st.size), op: "write" };
+          modifiedFilesMap.set(rel, info);
+          roundModified.push(info);
+          logs.push(`✅ [WRITTEN] ${rel} (${formatBytes(st.size)})`);
         }
       }
+
+      for (const ed of editQueue) {
+        const { full, rel } = safeResolveInWorkspace(workspaceKey, ed.path);
+        if (!fs.existsSync(full)) {
+          const msg = `File not found for EDIT_REPLACE: ${rel}`;
+          roundErrors.push(msg);
+          logs.push(`⚠️ [SKIP] ${msg}`);
+          continue;
+        }
+        const raw = fs.readFileSync(full, "utf8");
+        const usesCrlf = raw.includes("\r\n");
+        const normRaw = raw.replace(/\r\n/g, "\n");
+        const normFind = String(ed.find || "").replace(/\r\n/g, "\n");
+        const normReplace = String(ed.replace ?? "").replace(/\r\n/g, "\n");
+        if (!normFind || !normRaw.includes(normFind)) {
+          const msg = `NO MATCH in ${rel} for FIND snippet (${normFind.slice(0, 90).replace(/\n/g, " ")})`;
+          roundErrors.push(msg);
+          logs.push(`⚠️ [NO MATCH] ${msg}`);
+          const win = readLineWindow(full, 1, 140);
+          if (win) failingSnippets.push(`--- ${rel} (L1-140) ---\n${win.text}`);
+          continue;
+        }
+        recordBackupOnce(full, rel);
+        const normUpdated = normRaw.replace(normFind, normReplace);
+        const finalText = usesCrlf ? normUpdated.replace(/\n/g, "\r\n") : normUpdated;
+        fs.writeFileSync(full, finalText, "utf8");
+        const st = fs.statSync(full);
+        const info = { rel, fullPath: full, bytes: st.size, sizeLabel: formatBytes(st.size), op: "replace" };
+        modifiedFilesMap.set(rel, info);
+        roundModified.push(info);
+        logs.push(`✅ [EDITED] ${rel} (${formatBytes(st.size)})`);
+      }
+
+      // فحص حقيقي على كل ملف معدّل (node --check + فحص قيود Electron للويب)
+      for (const mf of modifiedFilesMap.values()) {
+        if (/\.(js|mjs|cjs)$/i.test(mf.fullPath)) {
+          checksRun.push(`node --check ${mf.rel}`);
+          const chk = runCommandSyncLogged(`node --check "${mf.fullPath}"`, workspaceRoot, buildEnv, logs, 12000);
+          if (!chk.ok) {
+            roundErrors.push(`Syntax error in ${mf.rel}: ${chk.error}`);
+            const lineM = String(chk.error || "").match(/:(\d+)/);
+            const errLine = lineM ? Number(lineM[1]) : 1;
+            const win = readLineWindow(mf.fullPath, Math.max(1, errLine - 40), errLine + 40);
+            if (win) failingSnippets.push(`--- ${mf.rel} around L${errLine} ---\n${win.text}`);
+          }
+        }
+        if (/\.(html|js)$/i.test(mf.fullPath) && !/^api\//i.test(mf.rel)) {
+          const textLines = fs.readFileSync(mf.fullPath, "utf8").split(/\r?\n/);
+          textLines.forEach((line, idx) => {
+            if (/\/\*|^\s*\/\/|electronSafeGuard|oP=window\.prompt/i.test(line)) return;
+            if (/\bwindow\.(prompt|confirm|alert)\s*\(/i.test(line)) {
+              roundErrors.push(`Forbidden Electron dialog in ${mf.rel}:${idx + 1}: ${line.trim().slice(0, 80)}`);
+            }
+          });
+        }
+      }
+
+      return { ok: roundErrors.length === 0, roundModified, roundErrors, failingSnippets };
+    };
+
+    let verificationPassed = true;
+    const isDirectExplicitTask = explicitWrites.length > 0 || explicitEdits.length > 0;
+
+    if (isDirectExplicitTask) {
+      const checkRes = applyQueuesAndVerify(explicitWrites, explicitEdits);
+      verificationPassed = checkRes.ok;
+      if (!verificationPassed) {
+        restoreAllBackups();
+        logs.push("↩️ [ROLLBACK] فشل التحقق في التعديل المباشر وتمت استعادة النسخة السليمة.");
+      }
+    } else if (taskText) {
+      // حلقة مهندس برمجي حقيقية: Plan -> Apply -> Verify -> Repair (حتى 3 محاولات إصلاح تلقائي)
+      const MAX_REPAIR_ITERATIONS = 3;
+      let repairContext = null;
+      verificationPassed = false;
+
+      for (let iter = 1; iter <= MAX_REPAIR_ITERATIONS; iter++) {
+        logs.push(`> [Agentic Loop ${iter}/${MAX_REPAIR_ITERATIONS}] تحليل وتوليد وفحص الكود...`);
+        const aiRes = await generateAutonomousEditsWithGemini(workspaceKey, taskText, smartCtx, repairContext);
+        if (!aiRes) {
+          logs.push(`> [WARN] تعذر رد Gemini في المحاولة ${iter}.`);
+          break;
+        }
+        const plan = parseAutonomousPlan(aiRes.raw);
+        if (plan.summaryAr) summaryAr = plan.summaryAr;
+        if (plan.wantsFlutterBuild) wantsFlutterBuild = true;
+        logs.push(`> [AI Model: ${aiRes.model}] ${plan.writeFiles.length} write • ${plan.replaceEdits.length} replace`);
+
+        if (!plan.writeFiles.length && !plan.replaceEdits.length) {
+          repairContext = {
+            iteration: iter + 1,
+            errorReport: "لم تُنتج أي تعديلات (WRITE_FILE أو EDIT_REPLACE). يجب إرجاع التعديل الفعلي.",
+            failingSnippets: "",
+          };
+          continue;
+        }
+
+        const stepRes = applyQueuesAndVerify(plan.writeFiles, plan.replaceEdits);
+        if (stepRes.ok) {
+          verificationPassed = true;
+          logs.push(`✅ [VERIFIED] نجح التحقق بالكامل في المحاولة ${iter}/${MAX_REPAIR_ITERATIONS}`);
+          break;
+        }
+
+        logs.push(`⚠️ [REPAIR NEEDED] رُصد ${stepRes.roundErrors.length} خطأ في المحاولة ${iter} — جاري الإصلاح الذاتي...`);
+        repairContext = {
+          iteration: iter + 1,
+          errorReport: stepRes.roundErrors.slice(0, 6).join("\n"),
+          failingSnippets: stepRes.failingSnippets.slice(0, 4).join("\n\n"),
+        };
+      }
+
+      if (!verificationPassed && backups.length > 0) {
+        restoreAllBackups();
+        logs.push("↩️ [ROLLBACK] استنفدت محاولات الإصلاح الثلاث — تمت استعادة كل الملفات لحالتها السليمة.");
+      }
     }
+
+    if (verificationPassed && backups.length > 0) {
+      try {
+        fs.writeFileSync(LAST_BACKUP_MANIFEST, JSON.stringify({ stamp, workspace: workspaceKey, backups }, null, 2), "utf8");
+      } catch (_) {}
+    }
+
+    const modifiedFiles = Array.from(modifiedFilesMap.values());
+    const syntaxFailed = !verificationPassed;
 
     // 4) بناء APK حقيقي إذا كان المستهدف تطبيق الموبايل أو طُلب بناء APK
     let apkPath = "";
@@ -447,7 +714,7 @@ export default async function handler(req, res) {
     };
 
     recordHistoryAndPow(result);
-    return res.status(200).json(result);
+    return res.status(syntaxFailed ? 422 : 200).json(result);
   } catch (err) {
     return res.status(500).json({ ok: false, error: err?.message || "Self-upgrade engine error" });
   }

@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync, execSync } from "node:child_process";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
 
 const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
 const DEFAULT_SB_KEY =
@@ -286,10 +287,8 @@ function runVerifyAndDeploy(root, commitMsg, branch = "main", runVercel = true) 
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
 
   const authHeader = req.headers.authorization || "";
   const writable = isWritableLocalEnv();
@@ -301,6 +300,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, writable, source, projects });
     }
     if (action === "tree") {
+      if (!requireLocalExecutionEnv(res)) return;
+      if (!requireAdminSecret(req, res)) return;
       const slug = String(req.query?.project || "mahmoud-qutb");
       const { proj, root } = resolveProjectRoot(projects, slug);
       const files = walkTree(root, root);
@@ -308,6 +309,9 @@ export default async function handler(req, res) {
     }
     return res.status(400).json({ ok: false, error: "Unsupported GET action" });
   }
+
+  if (!requireLocalExecutionEnv(res)) return;
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});

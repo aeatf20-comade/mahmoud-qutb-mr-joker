@@ -618,7 +618,7 @@
     async function loadProjectFileTree() {
       const box = document.getElementById("ccFileTreeBox");
       box.innerHTML = "⏳ جاري قراءة شجرة الملفات...";
-      const r = await fetch("/api/joker-fullstack?action=tree&project=mahmoud-qutb", { headers: getAuthHeaders() });
+      const r = await fetch("/api/joker-fullstack?action=tree&project=mahmoud-qutb", { headers: await getAdminHeaders() });
       const d = await r.json();
       if (!d.ok) { box.innerHTML = `❌ ${d.error}`; return; }
       box.innerHTML = (d.files || []).slice(0, 80).map((f) =>
@@ -630,7 +630,7 @@
     async function triggerFullVerifyDeploy() {
       pushTerminal("🚀 بدء فحص البناء + Git Push + نشر Vercel...");
       const r = await fetch("/api/joker-fullstack", {
-        method: "POST", headers: getAuthHeaders(),
+        method: "POST", headers: await getAdminHeaders(),
         body: JSON.stringify({ action: "verify_and_deploy", project: "mahmoud-qutb" }),
       });
       const d = await r.json();

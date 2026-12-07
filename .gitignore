@@ -1,11 +1,14 @@
 node_modules/
 .vercel/
 .evolve-backups/
+.self-upgrade-backups/
+generated-projects/
+uploads/self-upgrade-history.json
+uploads/proof-of-work-state.json
 .env
 .env.local
 .env*
 *.log
 desktop/node_modules/
 desktop/dist/
-
 bin/

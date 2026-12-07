@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
 
 const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
 const DEFAULT_SB_KEY =
@@ -328,11 +329,8 @@ async function generateEvolutionPatch(prompt, relFile, fileContent, apiKey) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, DELETE, OPTIONS");
+  if (cors.handled) return;
 
   const rootDir = process.cwd();
   const writable = isWritableLocalProject(rootDir);
@@ -377,6 +375,12 @@ export default async function handler(req, res) {
   const explicitTarget = String(body.targetFile || "").trim();
   const requestedMode = String(body.mode || "auto").trim(); // "save_rule" | "code_patch" | "auto"
   const wantStream = Boolean(body.stream);
+
+  // أي إجراء يعدّل الملفات محلياً (أو DELETE) يتطلب تشغيل محلي + مصادقة admin سرية صارمة
+  if (req.method === "DELETE" || requestedMode !== "save_rule") {
+    if (!requireLocalExecutionEnv(res)) return;
+    if (!requireAdminSecret(req, res)) return;
+  }
 
   if (!prompt) {
     return res.status(400).json({ ok: false, error: "برومبت التطوير أو المعادلة مطلوب" });

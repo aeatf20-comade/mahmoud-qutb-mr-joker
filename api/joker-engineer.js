@@ -1039,7 +1039,7 @@ export default async function handler(req, res) {
           : req.body || {}
         : req.query || {};
 
-    const action = String(body.action || "build_project").trim();
+    const action = String(body.action || (req.method === "GET" ? "ping" : "build_project")).trim();
 
     if (action === "ping") {
       return res.status(200).json({

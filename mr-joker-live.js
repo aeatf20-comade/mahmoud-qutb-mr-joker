@@ -5751,7 +5751,7 @@ create table if not exists public.projects (
     try {
       const resp = await fetch(`${API_BASE}/api/joker-evolve`, {
         method: "POST",
-        headers: getSessionAuthHeaders(),
+        headers: await getAdminAuthHeaders(),
         body: JSON.stringify({ prompt, targetFile, stream: true }),
       });
 

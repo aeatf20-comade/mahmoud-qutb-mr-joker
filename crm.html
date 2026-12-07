@@ -1968,12 +1968,17 @@
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script>
-    function _getFsAuthHeaders() {
+    async function _getFsAuthHeaders() {
       const h = { "Content-Type": "application/json" };
       try {
         const s = JSON.parse(localStorage.getItem("mq_crm_session") || "null");
         if (s?.access_token) h.Authorization = "Bearer " + s.access_token;
       } catch (_) {}
+      const jt = await ensureCrmJokerToken();
+      if (jt) {
+        h["x-joker-secret"] = jt;
+        h["x-joker-token"] = jt;
+      }
       return h;
     }
 
@@ -1982,7 +1987,7 @@
       const slug = document.getElementById("fsProjectSelect")?.value || "mahmoud-qutb";
       if (box) box.innerHTML = "⏳ جاري قراءة شجرة ملفات المشروع...";
       try {
-        const r = await fetch(`/api/joker-fullstack?action=tree&project=${encodeURIComponent(slug)}`, { headers: _getFsAuthHeaders() });
+        const r = await fetch(`/api/joker-fullstack?action=tree&project=${encodeURIComponent(slug)}`, { headers: await _getFsAuthHeaders() });
         const d = await r.json();
         if (!d.ok) throw new Error(d.error || "تعذر قراءة الشجرة");
         const list = (d.files || []).slice(0, 60).map((f) =>
@@ -2004,7 +2009,7 @@
       try {
         const r = await fetch("/api/joker-fullstack", {
           method: "POST",
-          headers: _getFsAuthHeaders(),
+          headers: await _getFsAuthHeaders(),
           body: JSON.stringify({ action: "verify_and_deploy", project: slug, commitMessage: "chore(joker-fullstack): verified build & deploy" }),
         });
         const d = await r.json();
