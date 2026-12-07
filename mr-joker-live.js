@@ -2915,6 +2915,13 @@ create table if not exists public.projects (
         background: rgba(10,19,36,0.92); border: 1px solid rgba(168,85,247,0.32);
         border-radius: 18px; padding: 14px 14px 250px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
       }
+      @media (max-width: 768px) {
+        .joker-meet-overlay { padding: 8px 10px; gap: 8px; }
+        .joker-meet-top { padding: 8px 10px; gap: 6px; }
+        .joker-meet-tabs { display: flex; flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: 6px; padding-bottom: 4px; flex-shrink: 0; }
+        .joker-meet-tab { white-space: nowrap; flex-shrink: 0; font-size: 0.78rem; padding: 6px 10px; }
+        .joker-meet-side { padding: 12px !important; }
+      }
       .joker-meet-kpi-grid {
         display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px;
       }
@@ -3248,8 +3255,9 @@ create table if not exists public.projects (
 
   function renderMeetingTab(tabName) {
     const main = document.getElementById("jokerMeetMainPane");
-    const d = lastMeetingReportData;
-    if (!main || !d) return;
+    if (!main) return;
+    const d = lastMeetingReportData || { leads: [], projects: [], tickets: [], errors: [], formulas: [] };
+    main.scrollTop = 0;
 
     if (tabName === "capabilities") {
       const originBase = (location.origin && location.origin.startsWith("http")) ? location.origin : "https://mahmoud-qutb-systems.vercel.app";

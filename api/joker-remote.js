@@ -40,9 +40,48 @@ const LAPTOP_URL_MAP = {
   youtube: "https://www.youtube.com",
 };
 
+function firstExistingPath(candidates) {
+  for (const p of candidates) {
+    try {
+      if (p && fs.existsSync(p)) return p;
+    } catch (_) {}
+  }
+  return null;
+}
+
+const BROWSER_CANDIDATES = [
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+];
+
+const VSCODE_CANDIDATES = [
+  path.join(process.env.LOCALAPPDATA || "C:\\Users\\Hp\\AppData\\Local", "Programs", "Microsoft VS Code", "bin", "code.cmd"),
+  "C:\\Program Files\\Microsoft VS Code\\bin\\code.cmd",
+];
+
 function openTargetOnWindows(target) {
   const clean = String(target || "").trim();
   if (!clean) throw new Error("Empty laptop target");
+  if (/^https?:\/\//i.test(clean)) {
+    const browserExe = firstExistingPath(BROWSER_CANDIDATES);
+    if (browserExe) {
+      const child = spawn(browserExe, ["--new-tab", clean], {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+      return clean;
+    }
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process", "-FilePath", clean],
+      { detached: true, stdio: "ignore", windowsHide: true }
+    );
+    child.unref();
+    return clean;
+  }
   const child = spawn("explorer.exe", [clean], { detached: true, stdio: "ignore" });
   child.unref();
   return clean;
@@ -139,7 +178,8 @@ async function executeLaptopControl(cmd) {
 
   if (action === "open_app") {
     if (targetKey === "vscode" || targetKey === "code") {
-      const child = spawn("cmd.exe", ["/c", "code", WEB_ROOT], {
+      const codePath = firstExistingPath(VSCODE_CANDIDATES) || "code";
+      const child = spawn("cmd.exe", ["/c", codePath, WEB_ROOT], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
