@@ -2,7 +2,6 @@
   "cleanUrls": true,
   "functions": {
     "api/joker-engineer.js": { "maxDuration": 60 },
-    "api/joker-fullstack.js": { "maxDuration": 60 },
     "api/joker-media.js": { "maxDuration": 60 },
     "api/joker-stream.js": { "maxDuration": 60 },
     "api/joker-brain.js": { "maxDuration": 30 },

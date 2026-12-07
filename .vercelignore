@@ -1,3 +1,14 @@
 desktop/
+meeting-bot/
+generated-projects/
+.self-upgrade-backups/
+.evolve-backups/
+uploads/
+bin/
 *.log
 .env*
+api/joker-flutter.js
+api/joker-local-session.js
+api/joker-remote.js
+api/joker-self-upgrade.js
+api/joker-fullstack.js
