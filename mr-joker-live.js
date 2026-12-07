@@ -1241,15 +1241,38 @@ create table if not exists public.projects (
     try { return JSON.parse(localStorage.getItem(LAST_PROJECT_KEY) || "null"); } catch (_) { return null; }
   }
 
+  let _localAdminTokenCache = "";
+  async function getAdminAuthHeaders() {
+    const base = { "Content-Type": "application/json", ...getSessionAuthHeaders() };
+    if (!_localAdminTokenCache) {
+      try {
+        const stored = localStorage.getItem("mq_joker_admin_token") || "";
+        if (stored) _localAdminTokenCache = stored;
+      } catch (_) {}
+    }
+    if (!_localAdminTokenCache && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+      try {
+        const r = await fetch(`${API_BASE}/api/joker-local-session`);
+        const d = await r.json();
+        if (d?.ok && d.token) _localAdminTokenCache = d.token;
+      } catch (_) {}
+    }
+    if (_localAdminTokenCache) {
+      base["x-joker-secret"] = _localAdminTokenCache;
+      base["x-joker-token"] = _localAdminTokenCache;
+    }
+    return base;
+  }
+
   async function runAntigravityStreamDrawer(promptText, explicitType) {
     // حظر مولد الويب تماماً لأي طلب موبايل / Flutter / APK وتوجيهه مباشرة إلى /api/joker-flutter
     if (explicitType === "mobile_app" || /(موبايل|أبليكيشن|ابليكيشن|ابلكيشن|تطبيق|flutter|فلاتر|apk|أندرويد|اندرويد)/i.test(String(promptText || ""))) {
-      saveLastProjectContext({ type: "flutter", appTitle: "MR. JOKER Master Controller" });
+      saveLastProjectContext({ type: "flutter", appTitle: "Mr. Joker AI" });
       setBubbleText("📱 جاري تشغيل محرك Flutter الحقيقي لبناء Mr-Joker-App.apk داخل mr-joker-mobile...");
       const r = await fetchWithTimeout(`${API_BASE}/api/joker-flutter`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
-        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "MR. JOKER Master Controller", stream: false }),
+        headers: await getAdminAuthHeaders(),
+        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: false }),
       }, 120000);
       const d = await r.json();
       try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: d })); } catch (_) {}
@@ -3904,7 +3927,7 @@ create table if not exists public.projects (
       : "متاحة وجاهزة للتسجيل فوراً عبر manage_voiceprint";
     // عزل السياق التام (Context Isolation) + وضع التنفيذ الفوري بلا نقاش (Open-Source Action-First Mode)
     return `🚨 وضع التنفيذ الفوري المباشر — مهندس برمجيات Open Source (عامية مصرية 100% بلا نقاش):
-1. نفّذ فوراً بدون نقاشات ولا محاضرات ولا أسئلة متكررة! عند أي طلب برمجي أو تعديل أو إضافة، استدعِ الأداة المناسبة فوراً أولاً، ثم أبلغ المهندس محمود بالنتيجة في جملة مصرية واحدة قصيرة (أقل من 12 كلمة).
+1. نفّذ فوراً بدون نقاشات ولا محاضرات ولا أسئلة تأكيدية! ممنوع منعاً باتاً تسأل "أبدأ بإيه؟" أو "تحب نبدأ؟" — عند أي طلب برمجي أو تعديل أو إضافة، استدعِ الأداة المناسبة فوراً أولاً، ثم انطق النتيجة في جملة مصرية واحدة قصيرة (أقل من 12 كلمة) تؤكد ما تم تنفيذه فعلياً فقط.
 2. ممنوع منعاً باتاً التحدث بأي لغة غير العربية المصرية، وممنوع الوعود المستقبلية مثل "قريباً" أو "في خلال أسبوع".
 3. لديك صلاحية التنفيذ الذاتي الكامل عبر execute_full_engineering_task لتعديل ملفات mahmoud-landing و mr-joker-mobile وفحصها بـ node --check وبناء Mr-Joker-App.apk فوراً.
 4. لا تؤلّف أرقام عملاء أو مشاريع؛ استخدم get_live_crm_status عند السؤال عن الأرقام.
@@ -4286,22 +4309,30 @@ create table if not exists public.projects (
         setBubbleText(`🧠 [Self-Upgrade] مستر جوكر ينفّذ المهمة الهندسية مباشرة على الهارد ديسك...`);
         const r = await fetchWithTimeout(`${API_BASE}/api/joker-self-upgrade`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
+          headers: await getAdminAuthHeaders(),
           body: JSON.stringify({ action: "execute_full_engineering_task", task: taskStr, workspace: wsKey, rebuildApk }),
         }, 240000);
         const d = await r.json();
         try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: { status: d.ok ? "done" : "error", statusLabel: d.ok ? "اكتمل التنفيذ الذاتي ✅" : "خطأ ⚠️", projectDir: d.workspaceRoot, apkPath: d.apkPath || "", files: d.modifiedFiles || [], terminalLogs: d.terminalLogs || [] } })); } catch (_) {}
+        if (d?.ok) {
+          speakSingleEgyptianVoice(d.summaryAr || `تم التنفيذ يا هندسة على ${d.modifiedFiles?.length || 0} ملفات بنجاح.`);
+        } else {
+          speakSingleEgyptianVoice(d?.error || "تعذر تنفيذ المهمة، راجع سجل الأخطاء.");
+        }
         return d;
       }
 
       if (name === "build_flutter_app_now") {
         const r = await fetchWithTimeout(`${API_BASE}/api/joker-flutter`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...getSessionAuthHeaders() },
-          body: JSON.stringify({ action: "build_flutter_app_now", appTitle: String(args.appTitle || "MR. JOKER AI"), stream: false }),
-        }, 60000);
+          headers: await getAdminAuthHeaders(),
+          body: JSON.stringify({ action: "build_flutter_app_now", appTitle: String(args.appTitle || "Mr. Joker AI"), stream: false }),
+        }, 120000);
         const d = await r.json();
         try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: d })); } catch (_) {}
+        if (d?.ok) {
+          speakSingleEgyptianVoice(d.apkPath ? "تم يا بشمهندس، بنيت ملف التطبيق النهائي وحفظته على سطح المكتب." : `تم تجهيز ملفات تطبيق الموبايل في ${d.projectDir}.`);
+        }
         return d;
       }
 

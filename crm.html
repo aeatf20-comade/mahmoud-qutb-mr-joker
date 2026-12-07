@@ -2068,6 +2068,20 @@
         if (box) box.innerHTML = `<span style="color:#fca5a5;">❌ ${e.message}</span>`;
       }
     }
+    let _crmLocalToken = "";
+    async function getCrmAdminHeaders() {
+      const h = { "Content-Type": "application/json" };
+      if (!_crmLocalToken && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+        try {
+          const r = await fetch("/api/joker-local-session");
+          const d = await r.json();
+          if (d?.ok && d.token) _crmLocalToken = d.token;
+        } catch (_) {}
+      }
+      if (_crmLocalToken) { h["x-joker-secret"] = _crmLocalToken; h["x-joker-token"] = _crmLocalToken; }
+      return h;
+    }
+
     async function runOneClickCrmTask(e) {
       e.preventDefault();
       const inp = document.getElementById("crmOneClickTaskInput");
@@ -2080,7 +2094,7 @@
       try {
         const r = await fetch("/api/joker-self-upgrade", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await getCrmAdminHeaders(),
           body: JSON.stringify({ action: "execute_full_engineering_task", task }),
         });
         const d = await r.json();
@@ -2103,7 +2117,7 @@
       try {
         const r = await fetch("/api/joker-flutter", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await getCrmAdminHeaders(),
           body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: false }),
         });
         const d = await r.json();
@@ -2138,8 +2152,8 @@
       document.body.appendChild(m);
     }
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v50_oss_clean"></script>
-  <script defer src="mr-joker-live.js?v=20261206_v50_oss_clean"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
+  <script defer src="mr-joker-live.js?v=20261207_v51_secured"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {

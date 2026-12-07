@@ -858,11 +858,25 @@
       } catch (_) {}
     }
 
+    let _ccLocalAdminToken = "";
+    async function getAdminHeaders() {
+      const h = getAuthHeaders();
+      if (!_ccLocalAdminToken && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+        try {
+          const r = await fetch("/api/joker-local-session");
+          const d = await r.json();
+          if (d?.ok && d.token) _ccLocalAdminToken = d.token;
+        } catch (_) {}
+      }
+      if (_ccLocalAdminToken) { h["x-joker-secret"] = _ccLocalAdminToken; h["x-joker-token"] = _ccLocalAdminToken; }
+      return h;
+    }
+
     async function openProofOfWorkInExplorer() {
       const target = latestPowApk || latestPowDir;
       await fetch("/api/joker-flutter", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAdminHeaders(),
         body: JSON.stringify({ action: "open_explorer", targetPath: target }),
       }).catch(() => {});
     }
@@ -878,20 +892,20 @@
       renderProofOfWorkState({
         status: "writing",
         statusLabel: "🧠 مستر جوكر ينفّذ المهمة ذاتياً...",
-        projectDir: ws === "mr-joker-mobile" ? "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile" : "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing",
+        projectDir: ws === "mr-joker-mobile" ? "mr-joker-mobile" : "mahmoud-landing",
         files: [],
         terminalLogs: [`> [execute_full_engineering_task] Workspace=${ws}`, `> Task: ${task}`, "> جاري قراءة الملفات وتوليد التعديل وفحصه..."],
       });
       try {
         const r = await fetch("/api/joker-self-upgrade", {
           method: "POST",
-          headers: getAuthHeaders(),
+          headers: await getAdminHeaders(),
           body: JSON.stringify({ action: "execute_full_engineering_task", task, workspace: ws, rebuildApk: ws === "mr-joker-mobile" }),
         });
         const d = await r.json();
         renderProofOfWorkState({
           status: d.ok ? "done" : "error",
-          statusLabel: d.ok ? "اكتمل التنفيذ الذاتي بنجاح ✅" : "فشل الفحص (تم Rollback آمن) ⚠️",
+          statusLabel: d.ok ? "اكتمل التنفيذ الذاتي بنجاح ✅" : "فشل الفحص أو غير مصرح ⚠️",
           projectDir: d.workspaceRoot,
           apkPath: d.apkPath || "",
           files: d.modifiedFiles || [],
@@ -912,8 +926,8 @@
       try {
         const res = await fetch("/api/joker-flutter", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "MR. JOKER AI", stream: true }),
+          headers: await getAdminHeaders(),
+          body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: true }),
         });
         const reader = res.body.getReader();
         const dec = new TextDecoder("utf-8");
@@ -953,7 +967,7 @@
     document.getElementById("ccSandboxFrame").srcdoc =
       "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v50_oss_clean"></script>
-  <script defer src="mr-joker-live.js?v=20261206_v50_oss_clean"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
+  <script defer src="mr-joker-live.js?v=20261207_v51_secured"></script>
 </body>
 </html>

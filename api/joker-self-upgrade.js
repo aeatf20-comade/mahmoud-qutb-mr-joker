@@ -12,12 +12,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync, spawn } from "node:child_process";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
 
-const WORKSPACES = {
-  "mahmoud-landing": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing",
-  "mr-joker-mobile": "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile",
-};
-const DESKTOP_APK_PATH = "C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk";
+function getWorkspaces() {
+  const webRoot = process.env.LOCAL_WORKSPACE_PATH || process.cwd();
+  const mobRoot = process.env.LOCAL_MOBILE_PATH || path.resolve(webRoot, "..", "mr-joker-mobile");
+  return {
+    "mahmoud-landing": webRoot,
+    "mr-joker-mobile": mobRoot,
+  };
+}
+const WORKSPACES = getWorkspaces();
+const DESKTOP_APK_PATH = path.resolve(WORKSPACES["mahmoud-landing"], "..", "Mr-Joker-App.apk");
 const BACKUP_ROOT = path.join(WORKSPACES["mahmoud-landing"], ".self-upgrade-backups");
 const POW_STATE_PATH = path.join(WORKSPACES["mahmoud-landing"], "uploads", "proof-of-work-state.json");
 const HISTORY_PATH = path.join(WORKSPACES["mahmoud-landing"], "uploads", "self-upgrade-history.json");
@@ -274,10 +280,10 @@ function recordHistoryAndPow(entry) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireLocalExecutionEnv(res)) return;
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     if (req.method === "GET") {

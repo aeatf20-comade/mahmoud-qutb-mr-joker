@@ -7,6 +7,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, getConfiguredAdminSecret } from "./_guard.js";
 
 const SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
 const SB_KEY =
@@ -14,10 +15,11 @@ const SB_KEY =
   process.env.SUPABASE_ANON_KEY ||
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
 
+const WEB_ROOT = process.env.LOCAL_WORKSPACE_PATH || process.cwd();
 const PROJECT_DIRS = {
-  "mahmoud-landing": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing",
-  "mr-speak": "C:\\Users\\Hp\\OneDrive\\Desktop\\MrSpeak-Latest-Full-Project 01015",
-  "movie-night-lets-english": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing\\generated-projects\\movie-night-lets-english",
+  "mahmoud-landing": WEB_ROOT,
+  "mr-speak": path.resolve(WEB_ROOT, "..", "MrSpeak-Latest-Full-Project 01015"),
+  "movie-night-lets-english": path.join(WEB_ROOT, "generated-projects", "movie-night-lets-english"),
 };
 
 let _listenerStarted = false;
@@ -26,11 +28,13 @@ let _processedCount = 0;
 let _lastPollAt = null;
 
 function sbHeaders() {
+  const adminToken = getConfiguredAdminSecret();
   return {
     apikey: SB_KEY,
     Authorization: `Bearer ${SB_KEY}`,
     "Content-Type": "application/json",
     Prefer: "return=representation",
+    ...(adminToken ? { "x-joker-token": adminToken, "x-joker-secret": adminToken } : {}),
   };
 }
 
@@ -134,9 +138,13 @@ async function processSingleRemoteCommand(cmd) {
   try {
     const type = String(cmd.command_type || "joker_prompt");
     if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك)/i.test(cmd.command_text || "")) {
+      const adminToken = getConfiguredAdminSecret();
       const r = await fetch("http://127.0.0.1:3000/api/joker-self-upgrade", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(adminToken ? { "x-joker-secret": adminToken, "x-joker-token": adminToken } : {}),
+        },
         body: JSON.stringify({
           action: "execute_full_engineering_task",
           task: cmd.command_text,
@@ -154,10 +162,14 @@ async function processSingleRemoteCommand(cmd) {
     } else if (type === "edit_site_page") {
       outputLog = await executeSitePageEdit(cmd);
     } else if (type === "build_flutter_app_now" || /build_flutter_app_now|ابني تطبيق|apk/i.test(cmd.command_text || "")) {
+      const adminToken = getConfiguredAdminSecret();
       const r = await fetch("http://127.0.0.1:3000/api/joker-flutter", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "MR. JOKER AI", stream: false }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(adminToken ? { "x-joker-secret": adminToken, "x-joker-token": adminToken } : {}),
+        },
+        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: false }),
       });
       const d = await r.json();
       outputLog = d.ok
@@ -217,10 +229,10 @@ export function startRemoteCommandListener() {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireLocalExecutionEnv(res)) return;
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     if (req.method === "GET") {

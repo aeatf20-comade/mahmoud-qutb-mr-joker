@@ -8,10 +8,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, execSync } from "node:child_process";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
 
-const DEFAULT_FLUTTER_DIR = "C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile";
-const DESKTOP_APK_COPY = "C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk";
-const POW_STATE_PATH = path.join(process.cwd(), "uploads", "proof-of-work-state.json");
+const WEB_ROOT = process.env.LOCAL_WORKSPACE_PATH || process.cwd();
+const DEFAULT_FLUTTER_DIR = process.env.LOCAL_MOBILE_PATH || path.resolve(WEB_ROOT, "..", "mr-joker-mobile");
+const DESKTOP_APK_COPY = path.resolve(WEB_ROOT, "..", "Mr-Joker-App.apk");
+const POW_STATE_PATH = path.join(WEB_ROOT, "uploads", "proof-of-work-state.json");
 
 function getFlutterEnv() {
   const javaHome = process.env.JAVA_HOME || (fs.existsSync("C:\\Program Files\\Android\\Android Studio\\jbr") ? "C:\\Program Files\\Android\\Android Studio\\jbr" : "");
@@ -444,10 +446,10 @@ function sseSend(res, event, data) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireLocalExecutionEnv(res)) return;
+  if (req.method !== "GET" && !requireAdminSecret(req, res)) return;
 
   try {
     if (req.method === "GET") {

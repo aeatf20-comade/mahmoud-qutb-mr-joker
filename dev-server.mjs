@@ -214,10 +214,16 @@ async function publishTunnelUrlToSupabase(httpsUrl, lanUrl) {
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+  const adminToken = String(process.env.JOKER_ADMIN_TOKEN || process.env.JOKER_ADMIN_SECRET || "").trim();
   try {
     await fetch(`${sbUrl}/rest/v1/joker_live_tunnel?id=eq.primary`, {
       method: "PATCH",
-      headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, "Content-Type": "application/json" },
+      headers: {
+        apikey: sbKey,
+        Authorization: `Bearer ${sbKey}`,
+        "Content-Type": "application/json",
+        ...(adminToken ? { "x-joker-token": adminToken, "x-joker-secret": adminToken } : {}),
+      },
       body: JSON.stringify({ https_url: httpsUrl || "", lan_url: lanUrl || "", updated_at: new Date().toISOString() }),
     });
   } catch (_) {}
