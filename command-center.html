@@ -389,8 +389,26 @@
         const s = JSON.parse(localStorage.getItem("mq_crm_session") || "null");
         if (s?.access_token) token = s.access_token;
       } catch (_) {}
+      // جلب توكن المصادقة المحلي لتمريره في global.headers حتى تمر سياسات RLS وتظهر البيانات الحقيقية فوراً
+      let jokerToken = "";
+      try { jokerToken = localStorage.getItem("mq_joker_admin_token") || ""; } catch (_) {}
+      if (!jokerToken) {
+        try {
+          const sr = await fetch("/api/joker-local-session");
+          const sd = await sr.json();
+          if (sd?.ok && sd.token) {
+            jokerToken = sd.token;
+            _ccLocalAdminToken = sd.token;
+          }
+        } catch (_) {}
+      }
       sbClient = window.supabase.createClient(SB_URL, SB_ANON, {
-        global: { headers: { Authorization: "Bearer " + token } },
+        global: {
+          headers: {
+            Authorization: "Bearer " + token,
+            ...(jokerToken ? { "x-joker-token": jokerToken, "x-joker-secret": jokerToken } : {}),
+          },
+        },
       });
 
       // قناة واحدة فقط (Single Channel) لتحديث الصف المتغير في الذاكرة بدون إعادة تحميل الصفحة بالكامل

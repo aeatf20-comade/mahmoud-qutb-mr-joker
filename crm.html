@@ -1155,10 +1155,27 @@
       localStorage.removeItem(SESSION_KEY);
     }
 
+    let _crmSbJokerToken = "";
+    async function ensureCrmJokerToken() {
+      if (_crmSbJokerToken) return _crmSbJokerToken;
+      try {
+        const saved = localStorage.getItem("mq_joker_admin_token") || "";
+        if (saved) { _crmSbJokerToken = saved; return _crmSbJokerToken; }
+      } catch (_) {}
+      try {
+        const r = await fetch("/api/joker-local-session");
+        const d = await r.json();
+        if (d?.ok && d.token) _crmSbJokerToken = d.token;
+      } catch (_) {}
+      return _crmSbJokerToken;
+    }
+
     async function sbFetch(path, options = {}, useUserToken = true) {
+      const jt = await ensureCrmJokerToken();
       const headers = {
         "Content-Type": "application/json",
         apikey: SUPABASE_KEY,
+        ...(jt ? { "x-joker-token": jt, "x-joker-secret": jt } : {}),
         ...(options.headers || {}),
       };
       if (useUserToken && session?.access_token) {
