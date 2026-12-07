@@ -7,6 +7,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, getConfiguredAdminSecret } from "./_guard.js";
 
 const SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
@@ -21,6 +22,175 @@ const PROJECT_DIRS = {
   "mr-speak": path.resolve(WEB_ROOT, "..", "MrSpeak-Latest-Full-Project 01015"),
   "movie-night-lets-english": path.join(WEB_ROOT, "generated-projects", "movie-night-lets-english"),
 };
+
+const LAPTOP_URL_MAP = {
+  crm: "http://localhost:3000/crm",
+  dashboard: "http://localhost:3000/crm",
+  "command-center": "http://localhost:3000/command-center",
+  command_center: "http://localhost:3000/command-center",
+  starter: "http://localhost:3000/command-center",
+  website: "http://localhost:3000/",
+  site: "http://localhost:3000/",
+  landing: "http://localhost:3000/",
+  meeting: "http://localhost:3000/meeting",
+  whatsapp: "https://web.whatsapp.com",
+  vercel: "https://vercel.com",
+  supabase: "https://supabase.com/dashboard/project/cdtmqkaxjoslteoodoou",
+  github: "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker",
+  youtube: "https://www.youtube.com",
+};
+
+function openTargetOnWindows(target) {
+  const clean = String(target || "").trim();
+  if (!clean) throw new Error("Empty laptop target");
+  const child = spawn("explorer.exe", [clean], { detached: true, stdio: "ignore" });
+  child.unref();
+  return clean;
+}
+
+async function executeLaptopControl(cmd) {
+  const p = (cmd && typeof cmd.payload === "object" && cmd.payload) || {};
+  const rawAction = String(p.action || "").trim().toLowerCase();
+  let targetRaw = String(p.target || "").trim();
+  let targetKey = targetRaw.toLowerCase();
+  const textLower = String(cmd?.command_text || "").toLowerCase();
+
+  let action = rawAction;
+  if (!action) {
+    if (/(vscode|فيجوال|code)/i.test(textLower)) {
+      action = "open_app";
+      targetRaw = targetRaw || "vscode";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/(مجلد|المشروع|folder)/i.test(textLower)) {
+      action = "open_app";
+      targetRaw = targetRaw || "project_folder";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/(واتساب|whatsapp)/i.test(textLower)) {
+      action = "open_url";
+      targetRaw = targetRaw || "whatsapp";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/(جيت\s*هاب|github)/i.test(textLower)) {
+      action = "open_url";
+      targetRaw = targetRaw || "github";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/(يوتيوب|youtube)/i.test(textLower)) {
+      action = "open_url";
+      targetRaw = targetRaw || "youtube";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/vercel/i.test(textLower)) {
+      action = "open_url";
+      targetRaw = targetRaw || "vercel";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/supabase/i.test(textLower)) {
+      action = "open_url";
+      targetRaw = targetRaw || "supabase";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/(داشبورد|crm|لوحة التحكم|العملاء|لاب\s*توب|لابتوب)/i.test(textLower)) {
+      action = "open_dashboard";
+    } else if (/(ستارتر|starter|command[-_\s]?center|مركز\s*القيادة|الكنترول)/i.test(textLower)) {
+      action = "open_command_center";
+    } else if (/(اجتماع|meeting|قاعة)/i.test(textLower)) {
+      action = "open_meeting";
+    } else if (/(ويب\s*سايت|الموقع|landing|site|website)/i.test(textLower)) {
+      action = "open_website";
+    } else if (/(حالة|status|متصل|شغال)/i.test(textLower)) {
+      action = "laptop_status";
+    } else {
+      action = "open_dashboard";
+    }
+  }
+
+  if (action === "laptop_status") {
+    return `✅ اللابتوب متصل وشغال الآن • المسار: ${WEB_ROOT} • الوقت: ${new Date().toISOString()} • الأوامر المنفذة: ${_processedCount}`;
+  }
+
+  if (action === "open_dashboard" || action === "open_crm") {
+    const url = openTargetOnWindows(LAPTOP_URL_MAP.crm);
+    return `🖥️ تم فتح لوحة تحكم الـ CRM على اللابتوب: ${url}`;
+  }
+
+  if (action === "open_command_center" || action === "open_starter") {
+    const url = openTargetOnWindows(LAPTOP_URL_MAP.starter);
+    return `🖥️ تم فتح مركز القيادة (Starter) على اللابتوب: ${url}`;
+  }
+
+  if (action === "open_website") {
+    const url = openTargetOnWindows(LAPTOP_URL_MAP.website);
+    return `🖥️ تم فتح الموقع الرسمي على اللابتوب: ${url}`;
+  }
+
+  if (action === "open_meeting") {
+    const url = openTargetOnWindows(LAPTOP_URL_MAP.meeting);
+    return `🖥️ تم فتح قاعة الاجتماع على اللابتوب: ${url}`;
+  }
+
+  if (action === "open_url") {
+    const mapped = LAPTOP_URL_MAP[targetKey];
+    if (mapped) {
+      const opened = openTargetOnWindows(mapped);
+      return `🖥️ تم فتح الرابط على اللابتوب: ${opened}`;
+    }
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(targetRaw)) {
+      const opened = openTargetOnWindows(targetRaw);
+      return `🖥️ تم فتح الرابط على اللابتوب: ${opened}`;
+    }
+    throw new Error(`رابط غير مسموح أو غير صالح: ${targetRaw || "(فارغ)"}`);
+  }
+
+  if (action === "open_app") {
+    if (targetKey === "vscode" || targetKey === "code") {
+      const child = spawn("cmd.exe", ["/c", "code", WEB_ROOT], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.unref();
+      return `🖥️ تم فتح VS Code على اللابتوب لمشروع: ${WEB_ROOT}`;
+    }
+    if (targetKey === "explorer" || targetKey === "folder" || targetKey === "project_folder") {
+      const opened = openTargetOnWindows(WEB_ROOT);
+      return `🖥️ تم فتح مجلد المشروع على اللابتوب: ${opened}`;
+    }
+    if (targetKey === "mobile_folder") {
+      const mobileDir = path.resolve(WEB_ROOT, "..", "mr-joker-mobile");
+      const opened = openTargetOnWindows(mobileDir);
+      return `🖥️ تم فتح مجلد تطبيق الموبايل على اللابتوب: ${opened}`;
+    }
+    if (targetKey === "desktop") {
+      const desktopDir = path.resolve(WEB_ROOT, "..");
+      const opened = openTargetOnWindows(desktopDir);
+      return `🖥️ تم فتح سطح المكتب على اللابتوب: ${opened}`;
+    }
+    if (LAPTOP_URL_MAP[targetKey]) {
+      const opened = openTargetOnWindows(LAPTOP_URL_MAP[targetKey]);
+      return `🖥️ تم فتح ${targetKey} على اللابتوب: ${opened}`;
+    }
+    throw new Error(`التطبيق غير مدرج في القائمة المسموحة: ${targetRaw || "(فارغ)"}`);
+  }
+
+  if (action === "run_engineering_task") {
+    const adminToken = getConfiguredAdminSecret();
+    const taskText = targetRaw || String(cmd?.command_text || "").trim();
+    const r = await fetch("http://127.0.0.1:3000/api/joker-self-upgrade", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(adminToken ? { "x-joker-secret": adminToken, "x-joker-token": adminToken } : {}),
+      },
+      body: JSON.stringify({
+        action: "execute_full_engineering_task",
+        task: taskText,
+        workspace: cmd?.target_project === "mr-joker-mobile" ? "mr-joker-mobile" : undefined,
+      }),
+    });
+    const d = await r.json();
+    return d.ok
+      ? `🧠 [Laptop Engineer Done] ${d.summaryAr || "تم التنفيذ بنجاح."}`
+      : `❌ ${d.error || "فشل التنفيذ على اللابتوب"}`;
+  }
+
+  throw new Error(`إجراء تحكم غير معروف: ${action}`);
+}
 
 let _listenerStarted = false;
 let _listenerBusy = false;
@@ -137,7 +307,12 @@ async function processSingleRemoteCommand(cmd) {
 
   try {
     const type = String(cmd.command_type || "joker_prompt");
-    if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك)/i.test(cmd.command_text || "")) {
+    const isNaturalLaptopOpen =
+      /(افتح|شغل|شغّل|وريني|اعرض|open|launch)/i.test(cmd.command_text || "") &&
+      /(لاب\s*توب|لابتوب|داشبورد|crm|ستارتر|starter|مركز\s*القيادة|موقع|ويب\s*سايت|اجتماع|قاعة|واتساب|whatsapp|vscode|code|فيجوال|مجلد|المشروع|جيت\s*هاب|github|يوتيوب|youtube|vercel|supabase)/i.test(cmd.command_text || "");
+    if (type === "laptop_control" || (type === "joker_prompt" && isNaturalLaptopOpen)) {
+      outputLog = await executeLaptopControl(cmd);
+    } else if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك)/i.test(cmd.command_text || "")) {
       const adminToken = getConfiguredAdminSecret();
       const r = await fetch("http://127.0.0.1:3000/api/joker-self-upgrade", {
         method: "POST",
@@ -181,6 +356,7 @@ async function processSingleRemoteCommand(cmd) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: cmd.command_text, screenContext: { page: "crm", remoteMobile: true } }),
+        signal: AbortSignal.timeout(45000),
       });
       const d = await r.json();
       outputLog = `🃏 [Mr. Joker Laptop] ${d.reply || "تم تنفيذ الأمر بنجاح."}${d.details ? "\n" + d.details : ""}`;
@@ -210,7 +386,7 @@ export function startRemoteCommandListener() {
     _lastPollAt = new Date().toISOString();
     try {
       const r = await fetch(
-        `${SB_URL}/rest/v1/joker_remote_commands?status=eq.pending&order=created_at.asc&limit=5`,
+        `${SB_URL}/rest/v1/joker_remote_commands?status=eq.pending&command_type=neq.mobile_control&order=created_at.asc&limit=5`,
         { headers: sbHeaders() }
       );
       if (r.ok) {
@@ -225,7 +401,7 @@ export function startRemoteCommandListener() {
     } finally {
       _listenerBusy = false;
     }
-  }, 2500);
+  }, 1500);
 }
 
 export default async function handler(req, res) {

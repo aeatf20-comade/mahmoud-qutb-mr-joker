@@ -1017,6 +1017,88 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  async function sendLaptopRemoteCommand({
+    commandType = "laptop_control",
+    commandText = "",
+    targetProject = "mahmoud-landing",
+    payload = {},
+  } = {}) {
+    let adminToken = "";
+    try {
+      adminToken = localStorage.getItem("mq_joker_admin_token") || _localAdminTokenCache || "";
+    } catch (_) {}
+
+    const headers = {
+      apikey: DEFAULT_SB_KEY,
+      Authorization: `Bearer ${DEFAULT_SB_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+      ...(adminToken ? { "x-joker-token": adminToken, "x-joker-secret": adminToken } : {}),
+    };
+
+    const postRes = await fetchWithTimeout(`${DEFAULT_SB_URL}/rest/v1/joker_remote_commands`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        command_type: commandType,
+        command_text: String(commandText || payload?.action || commandType).trim(),
+        target_project: targetProject,
+        payload: payload || {},
+        status: "pending",
+      }),
+    }, 10000);
+
+    if (!postRes.ok) {
+      const errBody = await postRes.text().catch(() => "");
+      return { ok: false, status: "error", error: `تعذر إرسال الأمر للابتوب (${postRes.status}): ${errBody}` };
+    }
+
+    const inserted = await postRes.json().catch(() => []);
+    const row = Array.isArray(inserted) ? inserted[0] : inserted;
+    const id = row?.id;
+
+    if (!id) {
+      return {
+        ok: true,
+        queued: true,
+        status: "pending",
+        message: "الأمر اتحفظ بأمان في السحابة وسينفّذ تلقائياً أول ما اللابتوب يفتح.",
+      };
+    }
+
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      try {
+        const pollRes = await fetchWithTimeout(
+          `${DEFAULT_SB_URL}/rest/v1/joker_remote_commands?id=eq.${encodeURIComponent(id)}&select=status,output_log`,
+          { method: "GET", headers },
+          5000
+        );
+        if (pollRes.ok) {
+          const rows = await pollRes.json().catch(() => []);
+          const current = Array.isArray(rows) ? rows[0] : null;
+          if (current && (current.status === "done" || current.status === "error")) {
+            return {
+              ok: current.status !== "error",
+              queued: true,
+              id,
+              status: current.status,
+              outputLog: current.output_log || "",
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
+    return {
+      ok: true,
+      queued: true,
+      status: "pending",
+      id,
+      message: "الأمر اتحفظ بأمان في السحابة وسينفّذ تلقائياً أول ما اللابتوب يفتح.",
+    };
+  }
+
   function findCompetitorSpecialty(queryText) {
     const q = String(queryText || "").toLowerCase();
     for (const item of MARKET_COMPETITORS_DB) {
@@ -3932,7 +4014,8 @@ create table if not exists public.projects (
 3. لديك صلاحية التنفيذ الذاتي الكامل عبر execute_full_engineering_task لتعديل ملفات mahmoud-landing و mr-joker-mobile وفحصها بـ node --check وبناء Mr-Joker-App.apk فوراً.
 4. لا تؤلّف أرقام عملاء أو مشاريع؛ استخدم get_live_crm_status عند السؤال عن الأرقام.
 5. البصمة الصوتية مدعومة (${vpStateText}) عبر manage_voiceprint، وصور واتساب عبر receive_whatsapp_image.
-6. قاعدة حصرية المالك: لا تسأل عن الاسم ولا ترد على أي صوت ثانوي في الخلفية؛ التزم الصمت التام عند وجود صوت آخر غير المهندس محمود.`;
+6. قاعدة حصرية المالك: لا تسأل عن الاسم ولا ترد على أي صوت ثانوي في الخلفية؛ التزم الصمت التام عند وجود صوت آخر غير المهندس محمود.
+7. التحكم عن بُعد في اللابتوب والسحابة: عندك صلاحية كاملة وحازمة للتحكم في السحابة 24/7 (حتى لو اللابتوب مقفول: الـ CRM، المشاريع، المواقع، والمهندس البرمجي) وكمان التحكم المباشر في اللابتوب عبر أداة control_laptop (مثل open_dashboard أو open_command_center أو open_website أو open_meeting أو open_url أو open_app أو run_engineering_task أو laptop_status). لما المهندس يطلب تفتح الداشبورد أو الستارتر أو الموقع أو أي حاجة على اللابتوب، استدعِ control_laptop فوراً وبلاش أبداً تقول "أنا فاتح دلوقتي" أو "معنديش صلاحية" — ولو رجع status: "pending" بلّغه بوضوح إن الأمر اتحفظ في السحابة وهيتنفّذ تلقائياً أول ما اللابتوب يفتح.`;
   }
 
   function getLiveToolDeclarations() {
@@ -4139,6 +4222,33 @@ create table if not exists public.projects (
               },
             },
           },
+          {
+            name: "control_laptop",
+            description: "التحكم الثنائي الفوري بين الموبايل ولابتوب المهندس محمود عبر جسر Supabase: فتح الداشبورد، مركز القيادة/الستارتر، الموقع الرسمي، قاعة الاجتماع، VS Code، مجلد المشروع، أي رابط، أو تنفيذ مهمة برمجية (وللتحكم بالموبايل من اللابتوب مرر device: 'mobile'). ولو اللابتوب مقفول يتحفظ تلقائياً ويتنفذ فور فتحه.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                action: {
+                  type: "STRING",
+                  description: "open_dashboard | open_command_center | open_website | open_meeting | open_url | open_app | run_engineering_task | laptop_status | open_remote",
+                },
+                device: {
+                  type: "STRING",
+                  description: "اختياري: laptop (الافتراضي) أو mobile للتحكم بشاشة الموبايل من اللابتوب",
+                },
+                target: {
+                  type: "STRING",
+                  description: "اختياري: الرابط المطلوب أو اسم التطبيق (vscode | project_folder | mobile_folder | whatsapp | github | vercel | supabase) أو نص المهمة البرمجية",
+                },
+                commandText: {
+                  type: "STRING",
+                  description: "اختياري: نص الأمر بالعربية كما طُلب",
+                },
+              },
+              required: ["action"],
+            },
+          },
         ],
       },
     ];
@@ -4302,10 +4412,46 @@ create table if not exists public.projects (
         return { ok: true, board: tab };
       }
 
+      if (name === "control_laptop") {
+        const action = String(args.action || "open_dashboard").trim();
+        const device = String(args.device || "laptop").trim().toLowerCase() === "mobile" ? "mobile" : "laptop";
+        const target = String(args.target || "").trim();
+        const cmdText = String(args.commandText || target || action).trim();
+        setBubbleText(`📡 جاري إرسال أمر التحكم إلى ${device === "mobile" ? "الموبايل" : "اللابتوب"} (${action})...`);
+        const res = await sendLaptopRemoteCommand({
+          commandType: device === "mobile" ? "mobile_control" : "laptop_control",
+          commandText: cmdText,
+          targetProject: device === "mobile" ? "mr-joker-mobile" : "mahmoud-landing",
+          payload: { action, target },
+        });
+        if (res?.status === "done") {
+          setBubbleText(res.outputLog || `✅ تم التنفيذ على ${device === "mobile" ? "الموبايل" : "اللابتوب"} فوراً.`);
+        } else if (res?.status === "pending") {
+          setBubbleText(`☁️ الأمر اتحفظ بالسحابة وسينفّذ تلقائياً أول ما ${device === "mobile" ? "التطبيق على الموبايل" : "اللابتوب"} يفتح.`);
+        }
+        return res;
+      }
+
       if (name === "execute_full_engineering_task") {
         const taskStr = String(args.task || "").trim();
         const wsKey = String(args.workspace || "").trim() || undefined;
         const rebuildApk = Boolean(args.rebuildApk) || /(apk|موبايل|فلاتر|flutter|شاشة الموبايل)/i.test(taskStr);
+        const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+        if (!isLocalHost) {
+          setBubbleText(`📡 جاري إرسال المهمة الهندسية للابتوب عبر السحابة...`);
+          const res = await sendLaptopRemoteCommand({
+            commandType: "self_upgrade",
+            commandText: taskStr,
+            targetProject: wsKey === "mr-joker-mobile" ? "mr-joker-mobile" : "mahmoud-landing",
+            payload: { task: taskStr, workspace: wsKey || "mahmoud-landing", rebuildApk },
+          });
+          if (res?.status === "done") {
+            speakSingleEgyptianVoice(res.outputLog || "تم تنفيذ المهمة الهندسية على اللابتوب يا هندسة.");
+          } else if (res?.status === "pending") {
+            speakSingleEgyptianVoice("الأمر اتحفظ بأمان في السحابة وهيتنفّذ على اللابتوب أول ما يفتح.");
+          }
+          return res;
+        }
         setBubbleText(`🧠 [Self-Upgrade] مستر جوكر ينفّذ المهمة الهندسية مباشرة على الهارد ديسك...`);
         const r = await fetchWithTimeout(`${API_BASE}/api/joker-self-upgrade`, {
           method: "POST",
@@ -4323,6 +4469,20 @@ create table if not exists public.projects (
       }
 
       if (name === "build_flutter_app_now") {
+        const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+        if (!isLocalHost) {
+          setBubbleText(`📡 جاري إرسال أمر بناء تطبيق الموبايل للابتوب عبر السحابة...`);
+          const res = await sendLaptopRemoteCommand({
+            commandType: "build_flutter_app_now",
+            commandText: "ابني تطبيق الموبايل Mr-Joker-App.apk الآن",
+            targetProject: "mr-joker-mobile",
+            payload: { appTitle: String(args.appTitle || "Mr. Joker AI") },
+          });
+          if (res?.status === "pending") {
+            speakSingleEgyptianVoice("أمر بناء تطبيق الموبايل اتحفظ بالسحابة وهيتنفذ أول ما اللابتوب يفتح.");
+          }
+          return res;
+        }
         const r = await fetchWithTimeout(`${API_BASE}/api/joker-flutter`, {
           method: "POST",
           headers: await getAdminAuthHeaders(),
@@ -4683,7 +4843,16 @@ create table if not exists public.projects (
               if (liveOutputBuf.trim()) pushJokerChat("model", liveOutputBuf.trim());
               // شبكة الأمان التنفيذية الحتمية: لو المستخدم قال أمر تنفيذي صريح والموديل اكتفى بالكلام بدون استدعاء أداة، ننفّذ الأداة فوراً!
               if (spokenUser && !_liveTurnHadToolCall && !content.interrupted) {
-                if (/(استلمها|استلم الصورة|اسحب الصورة|نفذه|نفّذه)/i.test(spokenUser)) {
+                if (/(على\s*ال?لاب\s*توب|في\s*ال?لاب\s*توب|بال?لاب\s*توب|على\s*الجهاز|على\s*الكمبيوتر|لاب\s*توب|لابتوب)/i.test(spokenUser) && /(افتح|شغل|شغّل|وريني|اعرض)/i.test(spokenUser)) {
+                  const laptopAction = /(ستارتر|starter|قيادة|كنترول)/i.test(spokenUser)
+                    ? "open_command_center"
+                    : /(موقع|ويب ?سايت|landing|site)/i.test(spokenUser)
+                      ? "open_website"
+                      : /(اجتماع|meeting|قاعة)/i.test(spokenUser)
+                        ? "open_meeting"
+                        : "open_dashboard";
+                  executeLiveToolCall({ name: "control_laptop", args: { action: laptopAction, commandText: spokenUser } }).catch(() => {});
+                } else if (/(استلمها|استلم الصورة|اسحب الصورة|نفذه|نفّذه)/i.test(spokenUser)) {
                   receiveAndBuildWhatsAppImage(spokenUser, false).catch(() => {});
                 } else if (/(بصمة صوتي|سجل بصمة|سجّل بصمة|بصمه صوت)/i.test(spokenUser)) {
                   executeLiveToolCall({ name: "manage_voiceprint", args: { action: "open_panel" } }).catch(() => {});
