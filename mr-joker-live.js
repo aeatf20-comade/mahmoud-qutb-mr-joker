@@ -1024,31 +1024,53 @@
     payload = {},
   } = {}) {
     let adminToken = "";
+    let authToken = DEFAULT_SB_KEY;
     try {
       adminToken = localStorage.getItem("mq_joker_admin_token") || _localAdminTokenCache || "";
+      const rawSession = localStorage.getItem("mq_crm_session");
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession);
+        if (parsed?.access_token) authToken = parsed.access_token;
+      }
     } catch (_) {}
 
     const headers = {
       apikey: DEFAULT_SB_KEY,
-      Authorization: `Bearer ${DEFAULT_SB_KEY}`,
+      Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/json",
       Prefer: "return=representation",
       ...(adminToken ? { "x-joker-token": adminToken, "x-joker-secret": adminToken } : {}),
     };
 
-    const postRes = await fetchWithTimeout(`${DEFAULT_SB_URL}/rest/v1/joker_remote_commands`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        command_type: commandType,
-        command_text: String(commandText || payload?.action || commandType).trim(),
-        target_project: targetProject,
-        payload: payload || {},
-        status: "pending",
-      }),
-    }, 10000);
+    let postRes;
+    try {
+      postRes = await fetchWithTimeout(`${DEFAULT_SB_URL}/rest/v1/joker_remote_commands`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          command_type: commandType,
+          command_text: String(commandText || payload?.action || commandType).trim(),
+          target_project: targetProject,
+          payload: payload || {},
+          status: "pending",
+        }),
+      }, 10000);
+    } catch (_) {
+      return {
+        ok: false,
+        status: "error",
+        error: "تعذر الوصول إلى خادم Supabase حالياً — تأكد من اتصال الإنترنت على الموبايل وأعد المحاولة.",
+      };
+    }
 
     if (!postRes.ok) {
+      if (postRes.status === 401 || postRes.status === 403) {
+        return {
+          ok: false,
+          status: "error",
+          error: "الاتصال بالإنترنت سليم لكن صلاحية الجلسة غير مفعّلة هنا — اضغط تحديث (↻) أو استخدم تبويب (التحكم واللابتوب) داخل التطبيق.",
+        };
+      }
       const errBody = await postRes.text().catch(() => "");
       return { ok: false, status: "error", error: `تعذر إرسال الأمر للابتوب (${postRes.status}): ${errBody}` };
     }
