@@ -564,7 +564,12 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    if (body.action === "remote_dispatch" || body.action === "remote_status") {
+    if (
+      body.action === "remote_dispatch" ||
+      body.action === "remote_status" ||
+      body.action === "remote_list" ||
+      body.action === "remote_mark"
+    ) {
       const sbUrl = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
       const sbKey =
         process.env.SUPABASE_ANON_KEY ||
@@ -605,6 +610,39 @@ export default async function handler(req, res) {
           row: r.ok ? row : null,
           error: r.ok ? null : (text || `Supabase error (${r.status})`),
         });
+      }
+
+      if (body.action === "remote_list") {
+        const limit = Math.min(Math.max(Number(body.limit || 25), 1), 50);
+        const query = body.pendingMobile
+          ? `command_type=eq.mobile_control&status=eq.pending&order=created_at.asc&limit=${limit}`
+          : `select=*&order=created_at.desc&limit=${limit}`;
+        const r = await fetch(`${sbUrl}/rest/v1/joker_remote_commands?${query}`, {
+          method: "GET",
+          headers: sbHeaders,
+          signal: AbortSignal.timeout(10000),
+        });
+        const rows = r.ok ? await r.json().catch(() => []) : [];
+        return res.status(r.ok ? 200 : r.status).json({
+          ok: r.ok,
+          rows: Array.isArray(rows) ? rows : [],
+        });
+      }
+
+      if (body.action === "remote_mark") {
+        const markId = String(body.id || "").trim();
+        if (!markId) return res.status(400).json({ ok: false, error: "Missing command id" });
+        const r = await fetch(`${sbUrl}/rest/v1/joker_remote_commands?id=eq.${encodeURIComponent(markId)}`, {
+          method: "PATCH",
+          headers: sbHeaders,
+          body: JSON.stringify({
+            status: String(body.status || "done").trim(),
+            output_log: String(body.output_log || ""),
+            updated_at: new Date().toISOString(),
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        return res.status(r.ok ? 200 : r.status).json({ ok: r.ok });
       }
 
       const cmdId = String(body.id || "").trim();
