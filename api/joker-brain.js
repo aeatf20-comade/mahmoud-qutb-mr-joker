@@ -546,7 +546,7 @@ async function loadCloudJokerRules(authHeader) {
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-joker-token, x-joker-secret");
 
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method === "GET") {
@@ -564,6 +564,62 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    if (body.action === "remote_dispatch" || body.action === "remote_status") {
+      const sbUrl = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+      const sbKey =
+        process.env.SUPABASE_ANON_KEY ||
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+      const callerAuth = String(req.headers["authorization"] || "").trim();
+      const callerToken = String(req.headers["x-joker-token"] || "").trim();
+      const callerSecret = String(req.headers["x-joker-secret"] || callerToken).trim();
+      const sbHeaders = {
+        apikey: sbKey,
+        Authorization: callerAuth || `Bearer ${sbKey}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+        ...(callerToken ? { "x-joker-token": callerToken } : {}),
+        ...(callerSecret ? { "x-joker-secret": callerSecret } : {}),
+      };
+
+      if (body.action === "remote_dispatch") {
+        const r = await fetch(`${sbUrl}/rest/v1/joker_remote_commands`, {
+          method: "POST",
+          headers: sbHeaders,
+          body: JSON.stringify({
+            command_type: String(body.command_type || "laptop_control").trim(),
+            command_text: String(body.command_text || body.payload?.action || "laptop_control").trim(),
+            target_project: String(body.target_project || "mahmoud-landing").trim(),
+            payload: body.payload && typeof body.payload === "object" ? body.payload : {},
+            status: "pending",
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const text = await r.text().catch(() => "");
+        let parsed = null;
+        try { parsed = JSON.parse(text); } catch (_) {}
+        const row = Array.isArray(parsed) ? parsed[0] : parsed;
+        return res.status(r.ok ? 200 : r.status).json({
+          ok: r.ok,
+          httpStatus: r.status,
+          id: row?.id || null,
+          row: r.ok ? row : null,
+          error: r.ok ? null : (text || `Supabase error (${r.status})`),
+        });
+      }
+
+      const cmdId = String(body.id || "").trim();
+      if (!cmdId) return res.status(400).json({ ok: false, error: "Missing command id" });
+      const r = await fetch(
+        `${sbUrl}/rest/v1/joker_remote_commands?id=eq.${encodeURIComponent(cmdId)}&select=id,status,output_log`,
+        { method: "GET", headers: sbHeaders, signal: AbortSignal.timeout(8000) }
+      );
+      const rows = r.ok ? await r.json().catch(() => []) : [];
+      return res.status(r.ok ? 200 : r.status).json({
+        ok: r.ok,
+        row: Array.isArray(rows) ? rows[0] || null : null,
+      });
+    }
+
     const message = String(body.message || "").trim();
     const audioBase64 = String(body.audioBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
     const rawMime = String(body.mimeType || "audio/webm").split(";")[0].trim();
