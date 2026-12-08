@@ -38,6 +38,11 @@ const LAPTOP_URL_MAP = {
   supabase: "https://supabase.com/dashboard/project/cdtmqkaxjoslteoodoou",
   github: "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker",
   youtube: "https://www.youtube.com",
+  facebook: "https://www.facebook.com",
+  instagram: "https://www.instagram.com",
+  google: "https://www.google.com",
+  antigravity: "https://antigravity.google.com",
+  chatgpt: "https://chatgpt.com",
 };
 
 function firstExistingPath(candidates) {
@@ -120,6 +125,10 @@ async function executeLaptopControl(cmd) {
       action = "open_url";
       targetRaw = targetRaw || "vercel";
       targetKey = targetRaw.toLowerCase();
+    } else if (/(فيس\s*بوك|facebook)/i.test(textLower)) {
+      action = "open_url";
+      targetRaw = targetRaw || "facebook";
+      targetKey = targetRaw.toLowerCase();
     } else if (/supabase/i.test(textLower)) {
       action = "open_url";
       targetRaw = targetRaw || "supabase";
@@ -169,8 +178,12 @@ async function executeLaptopControl(cmd) {
       const opened = openTargetOnWindows(mapped);
       return `🖥️ تم فتح الرابط على اللابتوب: ${opened}`;
     }
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(targetRaw)) {
-      const opened = openTargetOnWindows(targetRaw);
+    let normalized = targetRaw;
+    if (normalized && !/^https?:\/\//i.test(normalized) && /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(normalized)) {
+      normalized = `https://${normalized}`;
+    }
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(normalized)) {
+      const opened = openTargetOnWindows(normalized);
       return `🖥️ تم فتح الرابط على اللابتوب: ${opened}`;
     }
     throw new Error(`رابط غير مسموح أو غير صالح: ${targetRaw || "(فارغ)"}`);
@@ -347,10 +360,14 @@ async function processSingleRemoteCommand(cmd) {
 
   try {
     const type = String(cmd.command_type || "joker_prompt");
+    const ageMs = cmd?.created_at ? Date.now() - Date.parse(cmd.created_at) : 0;
+    const payloadAction = String(cmd?.payload?.action || "").toLowerCase();
     const isNaturalLaptopOpen =
       /(افتح|شغل|شغّل|وريني|اعرض|open|launch)/i.test(cmd.command_text || "") &&
-      /(لاب\s*توب|لابتوب|داشبورد|crm|ستارتر|starter|مركز\s*القيادة|موقع|ويب\s*سايت|اجتماع|قاعة|واتساب|whatsapp|vscode|code|فيجوال|مجلد|المشروع|جيت\s*هاب|github|يوتيوب|youtube|vercel|supabase)/i.test(cmd.command_text || "");
-    if (type === "laptop_control" || (type === "joker_prompt" && isNaturalLaptopOpen)) {
+      /(لاب\s*توب|لابتوب|داشبورد|crm|ستارتر|starter|مركز\s*القيادة|موقع|ويب\s*سايت|اجتماع|قاعة|واتساب|whatsapp|فيس\s*بوك|facebook|vscode|code|فيجوال|مجلد|المشروع|جيت\s*هاب|github|يوتيوب|youtube|vercel|supabase)/i.test(cmd.command_text || "");
+    if (type === "laptop_control" && payloadAction !== "run_engineering_task" && Number.isFinite(ageMs) && ageMs > 15 * 60 * 1000) {
+      outputLog = "⏭️ تم تخطي أمر فتح نافذة قديم (أكثر من 15 دقيقة)";
+    } else if (type === "laptop_control" || (type === "joker_prompt" && isNaturalLaptopOpen)) {
       outputLog = await executeLaptopControl(cmd);
     } else if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك)/i.test(cmd.command_text || "")) {
       const adminToken = getConfiguredAdminSecret();
@@ -442,6 +459,17 @@ export function startRemoteCommandListener() {
       _listenerBusy = false;
     }
   }, 1500);
+
+  // 30s heartbeat so cloud clients know the laptop bridge is live
+  setInterval(async () => {
+    try {
+      await fetch(`${SB_URL}/rest/v1/joker_live_tunnel?id=eq.primary`, {
+        method: "PATCH",
+        headers: sbHeaders(),
+        body: JSON.stringify({ updated_at: new Date().toISOString() }),
+      });
+    } catch (_) {}
+  }, 30000);
 }
 
 export default async function handler(req, res) {

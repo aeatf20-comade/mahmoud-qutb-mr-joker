@@ -15,6 +15,13 @@ process.env.LOCAL_DEV_SERVER = "1";
 const PORT = Number(process.env.PORT || 3000);
 const PROD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
 
+process.on("uncaughtException", (err) => {
+  console.error("[dev-server] Uncaught exception kept alive:", err?.message || err);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("[dev-server] Unhandled rejection kept alive:", reason?.message || reason);
+});
+
 // Load .env.local or .env if present (ignoring Vercel "[SENSITIVE]" placeholders)
 for (const envFile of [".env.local", ".env"]) {
   const full = path.join(__dirname, envFile);
@@ -248,6 +255,14 @@ function startCloudflareMobileTunnel(lanUrl) {
     cf.stderr.on("data", scan);
   } catch (_) {}
 }
+
+server.on("error", (err) => {
+  if (err && err.code === "EADDRINUSE") {
+    console.error(`[dev-server] Port ${PORT} is already in use. Exiting cleanly.`);
+    process.exit(0);
+  }
+  console.error("[dev-server] Server error:", err?.message || err);
+});
 
 server.listen(PORT, "0.0.0.0", () => {
   const lanIp = getLanIp();
