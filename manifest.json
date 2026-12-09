@@ -13,7 +13,7 @@
   "lang": "ar",
   "icons": [
     {
-      "src": "/assets/logo.png",
+      "src": "/assets/mr_joker_icon_512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
@@ -24,13 +24,13 @@
       "name": "لوحة تحكم الـ CRM",
       "short_name": "CRM",
       "url": "/crm",
-      "icons": [{ "src": "/assets/logo.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [{ "src": "/assets/mr_joker_icon_512.png", "sizes": "512x512", "type": "image/png" }]
     },
     {
       "name": "الموقع الرئيسي",
       "short_name": "الموقع",
       "url": "/",
-      "icons": [{ "src": "/assets/logo.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [{ "src": "/assets/mr_joker_icon_512.png", "sizes": "512x512", "type": "image/png" }]
     }
   ]
 }
