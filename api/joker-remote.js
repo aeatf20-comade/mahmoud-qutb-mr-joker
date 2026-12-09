@@ -101,7 +101,11 @@ async function executeLaptopControl(cmd) {
 
   let action = rawAction;
   if (!action) {
-    if (/(vscode|فيجوال|code)/i.test(textLower)) {
+    if (/(باور\s*شيل|powershell|terminal|تيرمينال|cmd)/i.test(textLower)) {
+      action = "open_app";
+      targetRaw = targetRaw || "powershell";
+      targetKey = targetRaw.toLowerCase();
+    } else if (/(vscode|فيجوال|code)/i.test(textLower)) {
       action = "open_app";
       targetRaw = targetRaw || "vscode";
       targetKey = targetRaw.toLowerCase();
@@ -190,6 +194,16 @@ async function executeLaptopControl(cmd) {
   }
 
   if (action === "open_app") {
+    if (targetKey === "powershell" || targetKey === "terminal" || targetKey === "pwsh") {
+      const child = spawn("cmd.exe", ["/c", "start", "", "powershell.exe", "-NoExit"], {
+        cwd: WEB_ROOT,
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.unref();
+      return `🖥️ تم فتح نافذة PowerShell على اللابتوب في: ${WEB_ROOT}`;
+    }
     if (targetKey === "vscode" || targetKey === "code") {
       const codePath = firstExistingPath(VSCODE_CANDIDATES) || "code";
       const child = spawn("cmd.exe", ["/c", codePath, WEB_ROOT], {
@@ -364,7 +378,7 @@ async function processSingleRemoteCommand(cmd) {
     const payloadAction = String(cmd?.payload?.action || "").toLowerCase();
     const isNaturalLaptopOpen =
       /(افتح|شغل|شغّل|وريني|اعرض|open|launch)/i.test(cmd.command_text || "") &&
-      /(لاب\s*توب|لابتوب|داشبورد|crm|ستارتر|starter|مركز\s*القيادة|موقع|ويب\s*سايت|اجتماع|قاعة|واتساب|whatsapp|فيس\s*بوك|facebook|vscode|code|فيجوال|مجلد|المشروع|جيت\s*هاب|github|يوتيوب|youtube|vercel|supabase)/i.test(cmd.command_text || "");
+      /(لاب\s*توب|لابتوب|داشبورد|crm|ستارتر|starter|مركز\s*القيادة|موقع|ويب\s*سايت|اجتماع|قاعة|واتساب|whatsapp|فيس\s*بوك|facebook|باور\s*شيل|powershell|terminal|تيرمينال|vscode|code|فيجوال|مجلد|المشروع|جيت\s*هاب|github|يوتيوب|youtube|vercel|supabase)/i.test(cmd.command_text || "");
     if (type === "laptop_control" && payloadAction !== "run_engineering_task" && Number.isFinite(ageMs) && ageMs > 15 * 60 * 1000) {
       outputLog = "⏭️ تم تخطي أمر فتح نافذة قديم (أكثر من 15 دقيقة)";
     } else if (type === "laptop_control" || (type === "joker_prompt" && isNaturalLaptopOpen)) {
