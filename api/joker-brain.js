@@ -568,7 +568,8 @@ export default async function handler(req, res) {
       body.action === "remote_dispatch" ||
       body.action === "remote_status" ||
       body.action === "remote_list" ||
-      body.action === "remote_mark"
+      body.action === "remote_mark" ||
+      body.action === "remote_tunnel"
     ) {
       const sbUrl = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
       const sbKey =
@@ -585,6 +586,34 @@ export default async function handler(req, res) {
         ...(callerToken ? { "x-joker-token": callerToken } : {}),
         ...(callerSecret ? { "x-joker-secret": callerSecret } : {}),
       };
+
+      if (body.action === "remote_tunnel") {
+        // التحقق من صلاحية المتصل عبر فحص RLS على joker_remote_commands قبل كشف رابط النفق
+        const authProbe = await fetch(`${sbUrl}/rest/v1/joker_remote_commands?select=id&limit=1`, {
+          method: "GET",
+          headers: sbHeaders,
+          signal: AbortSignal.timeout(6000),
+        });
+        const probeRows = authProbe.ok ? await authProbe.json().catch(() => []) : [];
+        const isAuthorized = Array.isArray(probeRows) && probeRows.length > 0;
+        const tr = await fetch(`${sbUrl}/rest/v1/joker_live_tunnel?id=eq.primary&select=https_url,lan_url,updated_at`, {
+          method: "GET",
+          headers: sbHeaders,
+          signal: AbortSignal.timeout(6000),
+        });
+        const tRows = tr.ok ? await tr.json().catch(() => []) : [];
+        const tRow = Array.isArray(tRows) ? tRows[0] : null;
+        const ageMs = tRow?.updated_at ? Date.now() - Date.parse(tRow.updated_at) : Infinity;
+        const online = Boolean(tRow && Number.isFinite(ageMs) && ageMs < 90000);
+        return res.status(200).json({
+          ok: true,
+          online,
+          authorized: isAuthorized,
+          https_url: online && isAuthorized ? String(tRow.https_url || "") : "",
+          lan_url: online && isAuthorized ? String(tRow.lan_url || "") : "",
+          updated_at: tRow?.updated_at || null,
+        });
+      }
 
       if (body.action === "remote_dispatch") {
         const r = await fetch(`${sbUrl}/rest/v1/joker_remote_commands`, {

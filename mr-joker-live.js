@@ -1017,6 +1017,27 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  let _cachedTunnelUrl = "";
+  let _cachedTunnelAt = 0;
+
+  async function getActiveLaptopTunnelUrl(headers) {
+    if (Date.now() - _cachedTunnelAt < 20000) return _cachedTunnelUrl;
+    try {
+      const r = await fetchWithTimeout(`${API_BASE}/api/joker-brain`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "remote_tunnel" }),
+      }, 4500);
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        _cachedTunnelUrl = d?.online && d?.https_url ? String(d.https_url).replace(/\/$/, "") : "";
+        _cachedTunnelAt = Date.now();
+        return _cachedTunnelUrl;
+      }
+    } catch (_) {}
+    return "";
+  }
+
   async function sendLaptopRemoteCommand({
     commandType = "laptop_control",
     commandText = "",
@@ -1039,6 +1060,41 @@
       ...(sessionJwt ? { Authorization: `Bearer ${sessionJwt}` } : {}),
       ...(adminToken ? { "x-joker-token": adminToken, "x-joker-secret": adminToken } : {}),
     };
+
+    const cleanCmdText = String(commandText || payload?.action || commandType).trim();
+
+    // المسار السريع المباشر (Direct Cloudflare HTTPS Tunnel -> اللابتوب في أقل من ثانية)
+    if (commandType === "laptop_control" && adminToken) {
+      const tunnelUrl = await getActiveLaptopTunnelUrl(headers);
+      if (tunnelUrl) {
+        try {
+          const directRes = await fetchWithTimeout(`${tunnelUrl}/api/joker-remote`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              action: "laptop_control",
+              command_text: cleanCmdText,
+              target_project: targetProject,
+              payload: payload || {},
+            }),
+          }, 5000);
+          if (directRes.ok) {
+            const directData = await directRes.json().catch(() => ({}));
+            if (directData?.ok) {
+              return {
+                ok: true,
+                direct: true,
+                status: "done",
+                outputLog: directData.outputLog || "✅ تم التنفيذ المباشر على اللابتوب.",
+              };
+            }
+          }
+        } catch (_) {
+          _cachedTunnelUrl = "";
+          _cachedTunnelAt = 0;
+        }
+      }
+    }
 
     let postRes;
     try {

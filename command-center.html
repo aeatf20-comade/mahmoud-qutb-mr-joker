@@ -879,6 +879,10 @@
     let _ccLocalAdminToken = "";
     async function getAdminHeaders() {
       const h = getAuthHeaders();
+      try {
+        const stored = localStorage.getItem("mq_joker_admin_token") || "";
+        if (stored) _ccLocalAdminToken = stored;
+      } catch (_) {}
       if (!_ccLocalAdminToken && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
         try {
           const r = await fetch("/api/joker-local-session");
@@ -915,6 +919,30 @@
         terminalLogs: [`> [execute_full_engineering_task] Workspace=${ws}`, `> Task: ${task}`, "> جاري قراءة الملفات وتوليد التعديل وفحصه..."],
       });
       try {
+        const isLocal = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+        if (!isLocal) {
+          const r = await fetch("/api/joker-brain", {
+            method: "POST",
+            headers: await getAdminHeaders(),
+            body: JSON.stringify({
+              action: "remote_dispatch",
+              command_type: "self_upgrade",
+              command_text: task,
+              target_project: ws,
+              payload: { task, workspace: ws, rebuildApk: ws === "mr-joker-mobile" },
+            }),
+          });
+          const d = await r.json();
+          renderProofOfWorkState({
+            status: d.ok ? "done" : "error",
+            statusLabel: d.ok ? "تم إرسال المهمة للابتوب للتنفيذ الفوري ✅" : "تعذر الإرسال ⚠️",
+            projectDir: ws,
+            files: [],
+            terminalLogs: [d.ok ? `> Queued to Laptop Bridge (ID: ${d.id || "ok"})` : `❌ ${d.error || "Failed"}`],
+          });
+          if (d.ok && inp) inp.value = "";
+          return;
+        }
         const r = await fetch("/api/joker-self-upgrade", {
           method: "POST",
           headers: await getAdminHeaders(),
@@ -986,6 +1014,6 @@
       "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
-  <script defer src="mr-joker-live.js?v=20261209_v55_relay"></script>
+  <script defer src="mr-joker-live.js?v=20261209_v56_final"></script>
 </body>
 </html>

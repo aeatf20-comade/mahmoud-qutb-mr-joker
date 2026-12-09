@@ -506,6 +506,31 @@ export default async function handler(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
     const action = String(body.action || "apply_formula").trim();
 
+    if (action === "laptop_control") {
+      const cmdPayload = body.payload && typeof body.payload === "object" ? body.payload : body;
+      const cmdText = String(body.command_text || cmdPayload.action || "laptop_control").trim();
+      const targetProj = String(body.target_project || "mahmoud-landing").trim();
+      const outputLog = await executeLaptopControl({
+        command_text: cmdText,
+        target_project: targetProj,
+        payload: cmdPayload,
+      });
+      _processedCount++;
+      fetch(`${SB_URL}/rest/v1/joker_remote_commands`, {
+        method: "POST",
+        headers: sbHeaders(),
+        body: JSON.stringify({
+          command_type: "laptop_control",
+          command_text: cmdText,
+          target_project: targetProj,
+          payload: cmdPayload,
+          status: "done",
+          output_log: outputLog,
+        }),
+      }).catch(() => {});
+      return res.status(200).json({ ok: true, status: "done", outputLog });
+    }
+
     if (action === "apply_formula") {
       const result = await applyCrmFormula(body);
       return res.status(200).json(result);

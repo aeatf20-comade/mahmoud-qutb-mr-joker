@@ -2093,6 +2093,15 @@
     let _crmLocalToken = "";
     async function getCrmAdminHeaders() {
       const h = { "Content-Type": "application/json" };
+      try {
+        const storedTok = localStorage.getItem("mq_joker_admin_token") || "";
+        if (storedTok) _crmLocalToken = storedTok;
+        const rawSess = localStorage.getItem("mq_crm_session");
+        if (rawSess) {
+          const parsed = JSON.parse(rawSess);
+          if (parsed?.access_token) h["Authorization"] = `Bearer ${parsed.access_token}`;
+        }
+      } catch (_) {}
       if (!_crmLocalToken && /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
         try {
           const r = await fetch("/api/joker-local-session");
@@ -2112,8 +2121,30 @@
       const task = inp?.value.trim() || "";
       if (!task) return;
       if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري التنفيذ..."; }
-      if (st) { st.style.display = "block"; st.textContent = "⚡ مستر جوكر ينفّذ المهمة مباشرة على الهارد ديسك ويفحصها الآن..."; }
+      if (st) { st.style.display = "block"; st.textContent = "⚡ مستر جوكر ينفّذ المهمة الآن..."; }
       try {
+        const isLocal = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname);
+        if (!isLocal) {
+          const r = await fetch("/api/joker-brain", {
+            method: "POST",
+            headers: await getCrmAdminHeaders(),
+            body: JSON.stringify({
+              action: "remote_dispatch",
+              command_type: "self_upgrade",
+              command_text: task,
+              target_project: "mahmoud-landing",
+              payload: { task },
+            }),
+          });
+          const d = await r.json();
+          if (st) {
+            st.textContent = d.ok
+              ? `✅ تم إرسال المهمة الهندسية إلى اللابتوب للتنفيذ الفوري (ID: ${d.id || "queued"})`
+              : `❌ ${d.error || "تعذر الإرسال"}`;
+          }
+          if (d.ok && inp) inp.value = "";
+          return;
+        }
         const r = await fetch("/api/joker-self-upgrade", {
           method: "POST",
           headers: await getCrmAdminHeaders(),
@@ -2175,7 +2206,7 @@
     }
   </script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
-  <script defer src="mr-joker-live.js?v=20261209_v55_relay"></script>
+  <script defer src="mr-joker-live.js?v=20261209_v56_final"></script>
   <script>
     let deferredPwaPrompt = null;
     window.addEventListener("beforeinstallprompt", (e) => {
