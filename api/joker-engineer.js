@@ -7,6 +7,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { applyStrictCors, getConfiguredAdminSecret } from "./_guard.js";
 
 function sanitizeText(v, fallback = "") {
   return String(v || fallback).replace(/[<>]/g, "").trim();
@@ -1025,9 +1027,8 @@ async function buildUiFromVisionImage(imageBase64, mimeType, instruction, active
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  applyStrictCors(req, res, "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-joker-secret, x-joker-token");
 
   if (req.method === "OPTIONS") return res.status(200).end();
 
@@ -1179,22 +1180,46 @@ export default async function handler(req, res) {
       try {
         const flMod = await import("./joker-flutter.js");
         let captured = null;
+        const secret = getConfiguredAdminSecret();
         const fakeRes = {
+          headersSent: false,
+          _status: 200,
           setHeader() {},
-          status() { return this; },
-          json(obj) { captured = obj; return this; },
-          end() {},
+          writeHead() {},
+          write() {},
+          status(code) { this._status = code; return this; },
+          json(obj) { captured = obj; this.headersSent = true; return this; },
+          end() { this.headersSent = true; },
         };
-        await flMod.default({ method: "POST", body: { action: "build_flutter_app_now", appTitle: clientName || "MR. JOKER Master Controller", stream: false } }, fakeRes);
+        const fakeReq = {
+          method: "POST",
+          headers: {
+            ...(req.headers || {}),
+            ...(secret ? { "x-joker-secret": secret, "x-joker-token": secret } : {}),
+          },
+          body: { action: "build_flutter_app_now", appTitle: clientName || "MR. JOKER Master Controller", stream: false },
+        };
+        await flMod.default(fakeReq, fakeRes);
         if (captured?.ok) {
+          const desktopApk = path.join(os.homedir(), "OneDrive", "Desktop", "Mr-Joker-App.apk");
+          const verifiedApk = captured.apkPath || (fs.existsSync(desktopApk) ? desktopApk : "");
           return res.status(200).json({
             ok: true,
             projectType: "mobile_app",
             engine: "local-flutter-apk-builder",
             title: "تطبيق MR. JOKER للموبايل (Flutter APK)",
-            summary: `تم البناء الفعلي عبر محرك Flutter داخل ${captured.projectDir}${captured.apkPath ? ` ونسخ ملف APK إلى C:\\Users\\Hp\\OneDrive\\Desktop\\Mr-Joker-App.apk` : ""}`,
+            summary: `تم البناء الفعلي عبر محرك Flutter داخل ${captured.projectDir}${verifiedApk ? ` وملف APK متاح في ${verifiedApk}` : ""}`,
             projectDir: captured.projectDir,
-            apkPath: captured.apkPath,
+            apkPath: verifiedApk,
+            steps: [
+              { phase: "Analyzing", status: "done", detail: "تم تحديد نوع المشروع كتطبيق موبايل Flutter" },
+              { phase: "Building", status: "done", detail: `استدعاء محرك Flutter المحلي وبناء المشروع في ${captured.projectDir}` },
+              { phase: "Verifying", status: verifiedApk ? "done" : "warn", detail: verifiedApk ? `تم التحقق من وجود APK: ${verifiedApk}` : "تم إنشاء ملفات المشروع" },
+            ],
+            equations: [
+              "Project Detection: detectProjectType(prompt) => mobile_app -> Route to /api/joker-flutter (Strict Local Mode)",
+              "Auth Gate: req.headers['x-joker-secret'] === getConfiguredAdminSecret()",
+            ],
             files: (captured.files || []).map((f) => ({ path: f.fullPath, language: "dart", content: `// Verified on disk: ${f.fullPath} (${f.sizeLabel})` })),
           });
         }

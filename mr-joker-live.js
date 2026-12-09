@@ -1751,34 +1751,236 @@ create table if not exists public.projects (
     }
   }
 
+  window._jokerDesignHtmlMap = window._jokerDesignHtmlMap || {};
+  let pendingCommDesign = null;
   let jokerHistory = [];
   try {
     const savedHist = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || "[]");
-    if (Array.isArray(savedHist)) jokerHistory = savedHist.slice(-16);
+    if (Array.isArray(savedHist)) jokerHistory = savedHist.slice(-36);
   } catch (_) {}
 
-  function pushJokerChat(role, text) {
-    if (!text) return;
-    jokerHistory.push({ role, text: String(text).slice(0, 600), at: Date.now() });
-    if (jokerHistory.length > 20) jokerHistory = jokerHistory.slice(-20);
+  function escapeHtmlSafe(v) {
+    return String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function compactThumbForStorage(dataUrl) {
+    const s = String(dataUrl || "");
+    if (!s || s.length <= 85000) return s;
+    return "";
+  }
+
+  function pushJokerChat(role, text, trace = null) {
+    if (!text && !trace) return;
+    const entry = { role, text: String(text || "").slice(0, 1200), at: Date.now() };
+    if (trace && typeof trace === "object") {
+      entry.trace = {
+        ok: trace.ok !== false,
+        workspace: trace.workspace || "",
+        model: trace.model || "",
+        apkPath: trace.apkPath || "",
+        executedAt: trace.executedAt || new Date().toISOString(),
+        syncId: trace.syncId || "",
+        steps: Array.isArray(trace.steps) ? trace.steps.slice(0, 10) : [],
+        equations: Array.isArray(trace.equations) ? trace.equations.slice(0, 8) : [],
+        files: Array.isArray(trace.files)
+          ? trace.files.slice(0, 16).map((f) => ({
+              rel: f.rel || f.fullPath || "",
+              fullPath: f.fullPath || f.rel || "",
+              sizeLabel: f.sizeLabel || (f.bytes ? `${f.bytes} B` : ""),
+              op: f.op || "write",
+            }))
+          : [],
+        checksRun: Array.isArray(trace.checksRun) ? trace.checksRun.slice(0, 10) : [],
+        terminalLogs: Array.isArray(trace.terminalLogs) ? trace.terminalLogs.slice(-18) : [],
+        designThumb: compactThumbForStorage(trace.designThumb || ""),
+        designHtmlKey: trace.designHtmlKey || "",
+      };
+    }
+    jokerHistory.push(entry);
+    if (jokerHistory.length > 40) jokerHistory = jokerHistory.slice(-40);
     try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(jokerHistory)); } catch (_) {}
     renderCommDrawer();
+    try { window.dispatchEvent(new CustomEvent("joker:history-updated", { detail: { entry, history: jokerHistory } })); } catch (_) {}
+  }
+
+  function buildAntigravityTraceHtml(trace) {
+    if (!trace) return "";
+    const parts = [];
+    if (trace.designThumb) {
+      parts.push(`<div class="joker-trace-block"><img src="${trace.designThumb}" alt="تصميم" style="max-height:115px;max-width:100%;border-radius:8px;border:1px solid rgba(34,211,238,0.45);object-fit:contain;background:#020617;padding:3px;" /></div>`);
+    }
+    if (trace.designHtmlKey && window._jokerDesignHtmlMap?.[trace.designHtmlKey]) {
+      parts.push(`<div class="joker-trace-block"><button type="button" data-open-design="${escapeHtmlSafe(trace.designHtmlKey)}" style="padding:4px 9px;border-radius:7px;border:1px solid #22d3ee;background:rgba(34,211,238,0.16);color:#67e8f9;font-size:0.7rem;font-weight:800;cursor:pointer;">👁️ فتح التصميم التفاعلي لايف</button></div>`);
+    }
+    if (Array.isArray(trace.equations) && trace.equations.length) {
+      parts.push(`<div class="joker-trace-block"><div class="joker-trace-title">📐 المعادلات وطريقة العمل:</div>${trace.equations.map((eq) => `<div class="joker-trace-eq">• ${escapeHtmlSafe(eq)}</div>`).join("")}</div>`);
+    }
+    if (Array.isArray(trace.steps) && trace.steps.length) {
+      parts.push(`<div class="joker-trace-block"><div class="joker-trace-title">⚡ خطوات التنفيذ الفعلية:</div><div style="display:flex;flex-wrap:wrap;gap:4px;">${trace.steps.map((s) => `<span class="joker-trace-step ${s.status === "error" ? "err" : s.status === "warn" ? "warn" : "ok"}">${s.status === "error" ? "❌" : s.status === "warn" ? "⚠️" : "✅"} ${escapeHtmlSafe(s.phase || "")}: ${escapeHtmlSafe(s.detail || "")}</span>`).join("")}</div></div>`);
+    }
+    if (Array.isArray(trace.files) && trace.files.length) {
+      parts.push(`<div class="joker-trace-block"><div class="joker-trace-title">📁 ملفات محققة على الهارد (${trace.files.length}):</div>${trace.files.map((f) => `<div class="joker-trace-file" dir="ltr">✅ ${escapeHtmlSafe(f.fullPath || f.rel)} <span style="color:#34d399;">(${escapeHtmlSafe(f.sizeLabel || f.op)})</span></div>`).join("")}</div>`);
+    }
+    if (trace.apkPath) {
+      parts.push(`<div class="joker-trace-file" dir="ltr" style="color:#67e8f9;">📦 APK: ${escapeHtmlSafe(trace.apkPath)}</div>`);
+    }
+    if (Array.isArray(trace.terminalLogs) && trace.terminalLogs.length) {
+      parts.push(`<details class="joker-trace-details"><summary>💻 السجل الحقيقي (${trace.terminalLogs.length} سطر)</summary><pre dir="ltr">${escapeHtmlSafe(trace.terminalLogs.join("\n"))}</pre></details>`);
+    }
+    if (!parts.length) return "";
+    return `<div class="joker-trace-box">${parts.join("")}</div>`;
+  }
+
+  let _historySyncedOnce = false;
+  async function syncPersistedExecutionHistory(force = false) {
+    if (_historySyncedOnce && !force) return;
+    if (!/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)) return;
+    _historySyncedOnce = true;
+    try {
+      const r = await fetch(`${API_BASE}/api/joker-self-upgrade`, { headers: await getAdminAuthHeaders() });
+      const d = await r.json();
+      const list = Array.isArray(d?.recentHistory) ? d.recentHistory : (Array.isArray(d?.recentTasks) ? d.recentTasks : []);
+      if (!list.length) return;
+      const existingIds = new Set(jokerHistory.map((m) => m.trace?.syncId || m.trace?.executedAt).filter(Boolean));
+      const additions = [];
+      for (const item of list.slice(0, 6).reverse()) {
+        const sid = item.executedAt || "";
+        if (!sid || existingIds.has(sid)) continue;
+        existingIds.add(sid);
+        if (item.task) additions.push({ role: "user", text: item.task, at: new Date(sid).getTime() || Date.now() });
+        additions.push({
+          role: "model",
+          text: item.summaryAr || (item.ok ? "تم التنفيذ الفعلي." : "تعذر التنفيذ."),
+          at: (new Date(sid).getTime() || Date.now()) + 1,
+          trace: {
+            ok: Boolean(item.ok),
+            workspace: item.workspace || "",
+            model: item.model || "",
+            apkPath: item.apkPath || "",
+            executedAt: sid,
+            syncId: sid,
+            steps: item.steps || [],
+            equations: item.equations || [],
+            files: item.modifiedFiles || [],
+            checksRun: item.checksRun || [],
+            terminalLogs: (item.terminalLogs || []).slice(-12),
+          },
+        });
+      }
+      if (additions.length) {
+        jokerHistory = [...additions, ...jokerHistory].slice(-40);
+        try { localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(jokerHistory)); } catch (_) {}
+        renderCommDrawer();
+      }
+    } catch (_) {}
+  }
+
+  function renderPendingCommDesignPreview() {
+    const bar = document.getElementById("jokerPendingDesignBar");
+    if (!bar) return;
+    if (!pendingCommDesign?.dataUrl) {
+      bar.style.display = "none";
+      bar.innerHTML = "";
+      return;
+    }
+    bar.style.display = "flex";
+    bar.innerHTML = `
+      <img src="${pendingCommDesign.dataUrl}" alt="design" style="height:36px;width:36px;border-radius:7px;object-fit:cover;border:1px solid #22d3ee;" />
+      <span style="flex:1;font-size:0.72rem;color:#a5f3fc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🖼️ تصميم مرفق: ${escapeHtmlSafe(pendingCommDesign.fileName || "صورة تصميم")}</span>
+      <button type="button" id="jokerClearPendingDesignBtn" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:900;">✕</button>
+    `;
+    document.getElementById("jokerClearPendingDesignBtn")?.addEventListener("click", () => {
+      pendingCommDesign = null;
+      renderPendingCommDesignPreview();
+    });
+  }
+
+  function attachDesignImageFileToUnifiedBar(file) {
+    if (!file || !String(file.type || "").startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      pendingCommDesign = {
+        dataUrl,
+        imageBase64: dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl,
+        mimeType: file.type || "image/png",
+        fileName: file.name || "design.png",
+      };
+      renderPendingCommDesignPreview();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function runUnifiedExecutiveCommand(rawText, opts = {}) {
+    const clean = String(rawText || "").trim();
+    const attached = opts.design || pendingCommDesign || null;
+    if (!clean && !attached) return null;
+
+    pendingCommDesign = null;
+    renderPendingCommDesignPreview();
+
+    const drawer = document.getElementById("jokerCommDrawer");
+    if (drawer && !opts.silentDrawer) drawer.classList.add("open");
+
+    pushJokerChat("user", clean || "تحليل وبناء التصميم المرفق", attached?.dataUrl ? { designThumb: attached.dataUrl } : null);
+
+    if (attached?.imageBase64) {
+      const res = await runVisionBuildOnImage(attached.imageBase64, attached.mimeType, clean, attached.fileName || "Uploaded Design", "unified-upload");
+      try {
+        window.dispatchEvent(new CustomEvent("joker:pow-updated", {
+          detail: {
+            status: res?.ok ? "done" : "error",
+            statusLabel: res?.ok ? "تم بناء التصميم وحفظه في الهيستوري ✅" : "فشل تحليل التصميم ⚠️",
+            equations: res?.equations || ["Vision-to-Code Pipeline: Design Image -> Gemini Vision -> Live HTML/CSS Preview"],
+            steps: [{ phase: "Vision Build", status: res?.ok ? "done" : "error", detail: res?.summaryAr || res?.error || "Vision build" }],
+            terminalLogs: [`[Vision Build] ${res?.summaryAr || res?.error || ""}`],
+          },
+        }));
+      } catch (_) {}
+      return res;
+    }
+
+    const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+    const isFlutterCmd = /(ابني تطبيق الموبايل|ابني تطبيق فلاتر|ابني تطبيق flutter|اعمل apk|بناء apk|build flutter|build_flutter_app_now|تطبيق الموبايل|طلع apk)/i.test(clean);
+    const isCodeExecCmd = opts.forceExec || /(عدّل|عدل|طوّر|طور|انشئ صفحة|أنشئ صفحة|بناء صفحة|ابني صفحة|برمج|اكتب كود|كود|ملف|هاتلي|صلح|أصلح|movie-night|landing|crm\.html|command-center|mr-joker-mobile)/i.test(clean);
+
+    if (isLocalHost && isFlutterCmd) {
+      return await executeLiveToolCall({ name: "build_flutter_app_now", args: { appTitle: opts.appTitle || "MR. JOKER Master Controller" } });
+    }
+    if (isLocalHost && isCodeExecCmd) {
+      const ws = opts.workspace || (/(flutter|apk|mobile|موبايل|فلاتر|dart)/i.test(clean) ? "mr-joker-mobile" : "mahmoud-landing");
+      return await executeLiveToolCall({ name: "execute_full_engineering_task", args: { task: clean, workspace: ws, rebuildApk: ws === "mr-joker-mobile" } });
+    }
+
+    sendTextToLiveOrBrain(clean, true);
+    return { ok: true, routed: "brain" };
   }
 
   function renderCommDrawer() {
     const msgBox = document.getElementById("jokerCommMessages");
     if (msgBox) {
       if (!jokerHistory.length) {
-        msgBox.innerHTML = '<div style="font-size:0.8rem;color:#94a3b8;text-align:center;padding:12px;">ابدأ الكلام بالصوت أو الكتابة مع مستر جوكر، أو علّمه أي قاعدة جديدة يحفظها للأبد.</div>';
+        msgBox.innerHTML = '<div style="font-size:0.8rem;color:#94a3b8;text-align:center;padding:12px;">مسار موحّد: اكتب أي أمر أو ارفع صورة تصميم (أو اسحب من واتساب) وهيظهر هنا التنفيذ الفعلي + المعادلات + الملفات الحقيقية.</div>';
       } else {
-        msgBox.innerHTML = jokerHistory.slice(-12).map((m) => `
-          <div style="display:flex;justify-content:${m.role === "user" ? "flex-start" : "flex-end"};margin-bottom:7px;">
-            <div style="max-width:86%;padding:7px 11px;border-radius:12px;font-size:0.8rem;line-height:1.5;background:${m.role === "user" ? "rgba(34,211,238,0.16)" : "rgba(15,23,42,0.92)"};border:1px solid ${m.role === "user" ? "rgba(34,211,238,0.4)" : "rgba(168,85,247,0.35)"};color:#f1f5f9;">
-              <strong style="display:block;font-size:0.68rem;color:${m.role === "user" ? "#22d3ee" : "#c084fc"};margin-bottom:2px;">${m.role === "user" ? "م. محمود" : "مستر جوكر"}</strong>
-              ${String(m.text || "").replace(/</g, "&lt;")}
+        msgBox.innerHTML = jokerHistory.slice(-24).map((m) => `
+          <div style="display:flex;justify-content:${m.role === "user" ? "flex-start" : "flex-end"};margin-bottom:8px;">
+            <div style="max-width:94%;padding:8px 11px;border-radius:12px;font-size:0.79rem;line-height:1.5;background:${m.role === "user" ? "rgba(34,211,238,0.14)" : "rgba(15,23,42,0.94)"};border:1px solid ${m.role === "user" ? "rgba(34,211,238,0.42)" : "rgba(168,85,247,0.38)"};color:#f1f5f9;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px;">
+                <strong style="font-size:0.68rem;color:${m.role === "user" ? "#22d3ee" : "#c084fc"};">${m.role === "user" ? "م. محمود" : "مستر جوكر (تنفيذ فعلي)"}</strong>
+                <span style="font-size:0.62rem;color:#64748b;">${m.at ? new Date(m.at).toLocaleTimeString("ar-EG") : ""}</span>
+              </div>
+              <div style="white-space:pre-wrap;word-break:break-word;">${escapeHtmlSafe(m.text || "")}</div>
+              ${buildAntigravityTraceHtml(m.trace)}
             </div>
           </div>
         `).join("");
+        msgBox.querySelectorAll("[data-open-design]").forEach((btn) => {
+          btn.onclick = () => {
+            const k = btn.getAttribute("data-open-design");
+            const rec = window._jokerDesignHtmlMap?.[k];
+            if (rec?.html) showVisionPreviewFromHtml(rec.title || "معاينة التصميم", rec.html, rec.summary || "", rec.meta || "Unified History");
+          };
+        });
         msgBox.scrollTop = msgBox.scrollHeight;
       }
     }
@@ -1786,7 +1988,7 @@ create table if not exists public.projects (
     if (rulesBox) {
       const rules = getTrainingNotes();
       rulesBox.innerHTML = rules.length
-        ? rules.map((r, i) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:8px;background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.22);font-size:0.75rem;color:#e2e8f0;"><span>• ${String(r).replace(/</g, "&lt;")}</span><button type="button" data-del-rule="${i}" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:900;">✕</button></div>`).join("")
+        ? rules.map((r, i) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:8px;background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.22);font-size:0.75rem;color:#e2e8f0;"><span>• ${escapeHtmlSafe(r)}</span><button type="button" data-del-rule="${i}" style="background:none;border:none;color:#f87171;cursor:pointer;font-weight:900;">✕</button></div>`).join("")
         : '<div style="font-size:0.74rem;color:#64748b;">لا توجد قواعد تدريب مخصصة بعد — اكتب أو قول "اتعلم إن..."</div>';
       rulesBox.querySelectorAll("[data-del-rule]").forEach((b) => {
         b.onclick = () => removeTrainingNote(Number(b.getAttribute("data-del-rule")));
@@ -2233,7 +2435,7 @@ create table if not exists public.projects (
     return false;
   }
 
-  async function handleBrainTurn(userText) {
+  async function handleBrainTurn(userText, skipUserPush = false) {
     const t = String(userText || "").trim();
     if (!t) return;
 
@@ -2252,7 +2454,7 @@ create table if not exists public.projects (
 
     // 1) مسار التنفيذ الفوري المحلي (<100ms) للأوامر الشائعة المباشرة بدون انتظار API
     const priorHistory = jokerHistory.slice(-8);
-    pushJokerChat("user", t);
+    if (!skipUserPush) pushJokerChat("user", t);
     setStatusPill(`👂 سمعتك: ${t.slice(0, 46)}`, "idle");
     if (await tryFastLocalCommand(t, screen)) {
       return;
@@ -2910,18 +3112,18 @@ create table if not exists public.projects (
         position: fixed;
         bottom: 205px;
         left: 20px;
-        width: 340px;
-        max-width: calc(100vw - 28px);
-        max-height: 70vh;
+        width: 440px;
+        max-width: calc(100vw - 24px);
+        max-height: 78vh;
         display: none;
         flex-direction: column;
-        gap: 10px;
+        gap: 9px;
         padding: 14px;
         border-radius: 20px;
-        background: rgba(6, 13, 28, 0.96);
+        background: rgba(6, 13, 28, 0.97);
         backdrop-filter: blur(22px);
-        border: 1.5px solid rgba(34, 211, 238, 0.42);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 32px rgba(34, 211, 238, 0.16);
+        border: 1.5px solid rgba(34, 211, 238, 0.45);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82), 0 0 32px rgba(34, 211, 238, 0.18);
         color: #f1f5f9;
         font-family: 'Cairo', sans-serif;
         direction: rtl;
@@ -2933,8 +3135,33 @@ create table if not exists public.projects (
         padding-bottom: 8px; border-bottom: 1px solid rgba(148,163,184,0.16);
       }
       .joker-comm-messages {
-        flex: 1; min-height: 120px; max-height: 220px; overflow-y: auto;
+        flex: 1; min-height: 160px; max-height: 360px; overflow-y: auto;
         padding: 4px 2px;
+      }
+      .joker-trace-box {
+        margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(34,211,238,0.28);
+        display: grid; gap: 5px; font-size: 0.7rem;
+      }
+      .joker-trace-block { display: grid; gap: 3px; }
+      .joker-trace-title { color: #67e8f9; font-weight: 800; font-size: 0.68rem; }
+      .joker-trace-eq {
+        color: #fde68a; background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.28);
+        border-radius: 6px; padding: 3px 6px; font-size: 0.67rem; word-break: break-word;
+      }
+      .joker-trace-step {
+        padding: 2px 6px; border-radius: 999px; font-size: 0.65rem; font-weight: 700;
+        background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.35); color: #a7f3d0;
+      }
+      .joker-trace-step.warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.4); color: #fde68a; }
+      .joker-trace-step.err { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.4); color: #fecaca; }
+      .joker-trace-file {
+        font-family: monospace; font-size: 0.66rem; color: #93c5fd;
+        background: rgba(2,6,23,0.72); border-radius: 5px; padding: 2px 6px; word-break: break-all;
+      }
+      .joker-trace-details summary { cursor: pointer; color: #cbd5e1; font-size: 0.67rem; font-weight: 700; }
+      .joker-trace-details pre {
+        margin: 4px 0 0; max-height: 110px; overflow: auto; background: #020617;
+        color: #6ee7b7; padding: 6px; border-radius: 6px; font-size: 0.63rem; white-space: pre-wrap;
       }
       .joker-comm-row {
         display: flex; gap: 6px; align-items: center;
@@ -4548,7 +4775,20 @@ create table if not exists public.projects (
           body: JSON.stringify({ action: "execute_full_engineering_task", task: taskStr, workspace: wsKey, rebuildApk }),
         }, 240000);
         const d = await r.json();
-        try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: { status: d.ok ? "done" : "error", statusLabel: d.ok ? "اكتمل التنفيذ الذاتي ✅" : "خطأ ⚠️", projectDir: d.workspaceRoot, apkPath: d.apkPath || "", files: d.modifiedFiles || [], terminalLogs: d.terminalLogs || [] } })); } catch (_) {}
+        try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: { status: d.ok ? "done" : "error", statusLabel: d.ok ? "اكتمل التنفيذ الذاتي ✅" : "خطأ ⚠️", projectDir: d.workspaceRoot, apkPath: d.apkPath || "", equations: d.equations || [], steps: d.steps || [], files: d.modifiedFiles || [], terminalLogs: d.terminalLogs || [] } })); } catch (_) {}
+        pushJokerChat("model", d?.ok ? (d.summaryAr || `تم التنفيذ الفعلي على ${d.modifiedFiles?.length || 0} ملف`) : (d?.error || "تعذر التنفيذ الذاتي"), {
+          ok: Boolean(d?.ok),
+          workspace: d?.workspace || wsKey,
+          model: d?.model || "",
+          apkPath: d?.apkPath || "",
+          executedAt: d?.executedAt || new Date().toISOString(),
+          syncId: d?.executedAt || String(Date.now()),
+          equations: d?.equations || [],
+          steps: d?.steps || [],
+          files: d?.modifiedFiles || [],
+          checksRun: d?.checksRun || [],
+          terminalLogs: d?.terminalLogs || [],
+        });
         if (d?.ok) {
           speakSingleEgyptianVoice(d.summaryAr || `تم التنفيذ يا هندسة على ${d.modifiedFiles?.length || 0} ملفات بنجاح.`);
         } else {
@@ -4579,6 +4819,19 @@ create table if not exists public.projects (
         }, 120000);
         const d = await r.json();
         try { window.dispatchEvent(new CustomEvent("joker:pow-updated", { detail: d })); } catch (_) {}
+        pushJokerChat("model", d?.ok ? (d.apkPath ? `تم بناء تطبيق الموبايل وحفظ APK: ${d.apkPath}` : `تم تجهيز ملفات Flutter في ${d.projectDir}`) : (d?.error || "فشل بناء Flutter"), {
+          ok: Boolean(d?.ok),
+          workspace: "mr-joker-mobile",
+          apkPath: d?.apkPath || "",
+          executedAt: new Date().toISOString(),
+          equations: ["Flutter Pipeline: flutter pub get -> flutter build apk --release -> copy Desktop APK"],
+          steps: [
+            { phase: "Scaffold", status: d?.ok ? "done" : "error", detail: `${d?.files?.length || 0} ملف Flutter` },
+            { phase: "APK Build", status: d?.apkPath ? "done" : "warn", detail: d?.apkPath || d?.projectDir || "" },
+          ],
+          files: d?.files || [],
+          terminalLogs: d?.terminalLogs || [],
+        });
         if (d?.ok) {
           speakSingleEgyptianVoice(d.apkPath ? "تم يا بشمهندس، بنيت ملف التطبيق النهائي وحفظته على سطح المكتب." : `تم تجهيز ملفات تطبيق الموبايل في ${d.projectDir}.`);
         }
@@ -5026,17 +5279,17 @@ create table if not exists public.projects (
     }
   }
 
-  function sendTextToLiveOrBrain(text) {
+  function sendTextToLiveOrBrain(text, skipUserPush = false) {
     const clean = String(text || "").trim();
     if (!clean) return;
     if (liveWs && liveWs.readyState === WebSocket.OPEN && liveSetupComplete) {
-      pushJokerChat("user", clean);
+      if (!skipUserPush) pushJokerChat("user", clean);
       try {
         liveWs.send(JSON.stringify({ realtimeInput: { text: clean } }));
         return;
       } catch (_) { }
     }
-    handleBrainTurn(clean);
+    handleBrainTurn(clean, skipUserPush);
   }
 
   // محرك احتياطي (Fallback) فقط في حالة انقطاع اتصال Gemini 3.8 Live المباشر
@@ -5650,6 +5903,7 @@ create table if not exists public.projects (
       commBtn.addEventListener("click", () => {
         commDrawer.classList.toggle("open");
         if (commDrawer.classList.contains("open")) {
+          syncPersistedExecutionHistory();
           renderCommDrawer();
           commInput?.focus();
         }
@@ -5658,13 +5912,39 @@ create table if not exists public.projects (
     if (commCloseBtn && commDrawer) {
       commCloseBtn.addEventListener("click", () => commDrawer.classList.remove("open"));
     }
+    const designFileInput = document.getElementById("jokerCommDesignInput");
+    if (designFileInput) {
+      designFileInput.addEventListener("change", () => {
+        const f = designFileInput.files?.[0];
+        if (f) attachDesignImageFileToUnifiedBar(f);
+        designFileInput.value = "";
+      });
+    }
+    const waGrabDrawerBtn = document.getElementById("jokerCommWaBtn");
+    if (waGrabDrawerBtn) {
+      waGrabDrawerBtn.addEventListener("click", () => {
+        receiveAndBuildWhatsAppImage(commInput?.value.trim() || "", false).catch(() => {});
+      });
+    }
+    if (commInput) {
+      commInput.addEventListener("paste", (ev) => {
+        const items = ev.clipboardData?.items || [];
+        for (const it of items) {
+          if (String(it.type || "").startsWith("image/")) {
+            const file = it.getAsFile();
+            if (file) attachDesignImageFileToUnifiedBar(file);
+            break;
+          }
+        }
+      });
+    }
     if (commForm && commInput) {
       commForm.addEventListener("submit", (e) => {
         e.preventDefault();
         const txt = commInput.value.trim();
-        if (!txt) return;
+        if (!txt && !pendingCommDesign) return;
         commInput.value = "";
-        sendTextToLiveOrBrain(txt);
+        runUnifiedExecutiveCommand(txt);
       });
     }
     if (addRuleForm && addRuleInput) {
@@ -5831,9 +6111,13 @@ create table if not exists public.projects (
         <button type="button" class="joker-quick-chip" id="jokerOpenSelfPatchBtn" style="border-color:#22c55e;color:#86efac;background:rgba(34,197,94,0.16);font-weight:900;">🧬 إضافة معادلات / تعديل ذاتي</button>
       </div>
       <div class="joker-comm-messages" id="jokerCommMessages"></div>
+      <div id="jokerPendingDesignBar" style="display:none;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(34,211,238,0.12);border:1px solid rgba(34,211,238,0.35);"></div>
       <form class="joker-comm-row" id="jokerCommForm">
-        <input type="text" class="joker-comm-input" id="jokerCommInput" placeholder="اكتب أمرك أو اتكلم مباشرة مع مستر جوكر..." />
-        <button type="submit" class="joker-comm-send">إرسال</button>
+        <input type="file" id="jokerCommDesignInput" accept="image/*" style="display:none;" />
+        <label for="jokerCommDesignInput" title="ارفع صورة تصميم في الهيستوري وبنائه" style="padding:7px 9px;border-radius:9px;border:1px solid rgba(34,211,238,0.38);background:rgba(34,211,238,0.12);color:#67e8f9;font-size:0.78rem;cursor:pointer;font-weight:800;">🖼️</label>
+        <button type="button" id="jokerCommWaBtn" title="استلام آخر صورة من واتساب وبناؤها في الهيستوري" style="padding:7px 9px;border-radius:9px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.14);color:#6ee7b7;font-size:0.78rem;cursor:pointer;font-weight:800;">📥</button>
+        <input type="text" class="joker-comm-input" id="jokerCommInput" placeholder="أمر تنفيذي موحّد (كود / APK / تصميم)..." />
+        <button type="submit" class="joker-comm-send">نفّذ</button>
       </form>
       <div class="joker-comm-section">
         <strong style="font-size:0.78rem;color:#c084fc;">🧠 قواعد التطوير الذاتي (تُحفظ للأبد)</strong>
@@ -5854,14 +6138,12 @@ create table if not exists public.projects (
     startHumanAnimationLoop();
     startAutonomousScreenObserver();
 
-    // تنظيف سجل المحادثات النصية القديمة مرة واحدة + إبقاء الشاشة نظيفة تماماً بدون فتح صندوق شات فوق الـ CRM
+    // الحفاظ على سجل الهيستوري الفعلي دائماً بدون مسحه عند إعادة التحميل
     try {
       if (!localStorage.getItem("mq_joker_v17_live_reset")) {
-        localStorage.removeItem(CHAT_HISTORY_KEY);
-        jokerHistory = [];
         localStorage.setItem("mq_joker_v17_live_reset", "1");
-        renderCommDrawer();
       }
+      syncPersistedExecutionHistory();
     } catch (_) { }
 
     // بدء محادثة Gemini 3.8 Live الصوتية البشرية المباشرة تلقائياً فور فتح الـ CRM (بدون تسجيل كلام وبدون شات معرقل للشاشة)
@@ -6494,6 +6776,31 @@ create table if not exists public.projects (
       if (d?.previewHtml) {
         const ccFrame = document.getElementById("ccSandboxFrame");
         if (ccFrame) ccFrame.srcdoc = d.previewHtml;
+        const designKey = `d_${Date.now()}`;
+        window._jokerDesignHtmlMap[designKey] = {
+          title: d.title || "تصميم MR. JOKER",
+          html: d.previewHtml,
+          summary: d.visionAnalysisAr || d.summaryAr || "",
+          meta: `${messageClass || "upload"} • ${d.model || "Gemini Vision"}`,
+        };
+        const thumbUrl = imageBase64.startsWith("data:") ? imageBase64 : `data:${mimeType || "image/jpeg"};base64,${imageBase64}`;
+        pushJokerChat("model", d.summaryAr || "تم تحليل التصميم وبناء الواجهة التفاعلية بنجاح.", {
+          ok: true,
+          workspace: "vision-design",
+          model: d.model || "Gemini Vision",
+          executedAt: new Date().toISOString(),
+          equations: [
+            `Vision Analysis (${d.model || "Gemini"}): Image -> UI Layout Extraction -> Live Responsive HTML`,
+            d.visionAnalysisAr ? String(d.visionAnalysisAr).slice(0, 140) : "Source: Unified History Design Upload",
+          ],
+          steps: [
+            { phase: "Upload/Intake", status: "done", detail: chatTitle || "تصميم مرفوع" },
+            { phase: "Vision-to-Code", status: "done", detail: d.model || "Gemini Vision" },
+            { phase: "Live Sandbox", status: "done", detail: "تحديث المعاينة التفاعلية مباشرة" },
+          ],
+          designThumb: thumbUrl,
+          designHtmlKey: designKey,
+        });
         showVisionPreviewFromHtml(
           d.title || "تصميم MR. JOKER — مستلم من واتساب ويب",
           d.previewHtml,
@@ -6501,7 +6808,7 @@ create table if not exists public.projects (
           `${messageClass || "message-out"} • ${d.model || "Gemini Vision"}`
         );
         speakSingleEgyptianVoice(d.summaryAr || "تم تحليل الصورة وبناء الواجهة التفاعلية قدامك يا بشمهندس محمود!");
-        return { ok: true, model: d.model, summaryAr: d.summaryAr, previewHtml: d.previewHtml, messageClass, chatTitle };
+        return { ok: true, model: d.model, summaryAr: d.summaryAr, previewHtml: d.previewHtml, messageClass, chatTitle, designHtmlKey: designKey };
       }
       return { ok: false, error: d?.error || "تعذر توليد الواجهة من الصورة." };
     } catch (err) {
@@ -6579,6 +6886,7 @@ create table if not exists public.projects (
       const d = document.getElementById("jokerCommDrawer");
       if (d) {
         d.classList.add("open");
+        syncPersistedExecutionHistory();
         renderCommDrawer();
         document.getElementById("jokerCommInput")?.focus();
       }
@@ -6617,6 +6925,8 @@ create table if not exists public.projects (
     },
     receiveWhatsAppImage: (instruction = "", previewOnly = false) => receiveAndBuildWhatsAppImage(instruction, previewOnly),
     runAntigravityStream: (promptText, explicitType) => runAntigravityStreamDrawer(promptText, explicitType),
+    runUnifiedExecutiveTask: (taskText, opts) => runUnifiedExecutiveCommand(taskText, opts),
+    getUnifiedHistory: () => jokerHistory.slice(),
     executeFullEngineeringTask: (task, workspace, rebuildApk = false) => executeLiveToolCall({ name: "execute_full_engineering_task", args: { task, workspace, rebuildApk } }),
     generatePdfReport,
     explainMyDashboard,

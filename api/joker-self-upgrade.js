@@ -253,11 +253,15 @@ async function generateAutonomousEditsWithGemini(workspaceKey, taskText, smartCt
 قواعد صارمة:
 - ممنوع منعاً باتاً تعديل api/joker-voice.js أو api/joker-live-token.js أو .env*.
 - ممنوع استخدام window.prompt() أو window.confirm() أو window.alert() في ملفات الويب (استخدم نوافذ HTML مخصصة داخل الصفحة).
+- ملاحظة سيرفر مهمة: dev-server.mjs يخدم كل المجلدات الفرعية والملفات الثابتة تلقائياً (مثل movie-night/index.html) — ممنوع تعديل dev-server.mjs عند إنشاء صفحة أو مجلد ثابت جديد!
 - ممنوع الوعود المستقبلية — نفّذ التعديل البرمجي الكامل بدقة. في EDIT_REPLACE يجب أن يطابق FIND الكود الموجود حرفياً!
 أرجع ردك بالتنسيق الصارم التالي فقط:
 <<<SUMMARY_AR>>>
 ملخص مصري واضح في سطرين لما تم تعديله فعلياً.
 <<<END_SUMMARY_AR>>>
+<<<EQUATIONS_AND_LOGIC>>>
+اكتب 2 إلى 4 سطور مختصرة توضح المعادلات الهندسية، قواعد الربط، أو المنطق الذي نُفّذ فعلياً (مثال: Static Route: /folder/ => auto-served via dev-server.mjs).
+<<<END_EQUATIONS_AND_LOGIC>>>
 <<<RUN_FLUTTER_BUILD>>>
 yes أو no
 <<<END_RUN_FLUTTER_BUILD>>>
@@ -281,10 +285,10 @@ yes أو no
 
   const userPrompt = `طلب المهندس محمود التنفيذي:\n${taskText}\n\nقائمة ملفات المشروع (${smartCtx.allFiles.length} ملف):\n${smartCtx.allFiles.slice(0, 120).join(", ")}\n\nمقتطفات ذكية من مواضع الكود ذات الصلة:\n${smartCtx.snippetsText}${repairSection}`;
 
-  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+  const models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
   for (const model of models) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 35000);
+    const timer = setTimeout(() => ctrl.abort(), 60000);
     try {
       const thinkingLevel = model === "gemini-3.8-flash" ? "low" : "minimal";
       const res = await fetch(
@@ -321,6 +325,7 @@ yes أو no
 function parseAutonomousPlan(rawText) {
   const txt = String(rawText || "");
   const sumM = txt.match(/<<<SUMMARY_AR>>>([\s\S]*?)<<<END_SUMMARY_AR>>>/i);
+  const eqM = txt.match(/<<<EQUATIONS_AND_LOGIC>>>([\s\S]*?)<<<END_EQUATIONS_AND_LOGIC>>>/i);
   const flM = txt.match(/<<<RUN_FLUTTER_BUILD>>>([\s\S]*?)<<<END_RUN_FLUTTER_BUILD>>>/i);
 
   const writeFiles = [];
@@ -341,8 +346,13 @@ function parseAutonomousPlan(rawText) {
     }
   }
 
+  const equations = eqM
+    ? eqM[1].split(/\r?\n/).map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim()).filter(Boolean).slice(0, 6)
+    : [];
+
   return {
     summaryAr: sumM ? sumM[1].trim() : "تم تنفيذ التعديل البرمجي بنجاح.",
+    equations,
     wantsFlutterBuild: flM ? /yes|true|نعم/i.test(flM[1]) : false,
     writeFiles,
     replaceEdits,
@@ -384,6 +394,8 @@ function recordHistoryAndPow(entry) {
       statusLabel: entry.ok ? "تم التنفيذ الذاتي والفحص بنجاح ✅" : "توقف عند خطأ فحص ⚠️",
       projectDir: entry.workspaceRoot,
       apkPath: entry.apkPath || "",
+      equations: Array.isArray(entry.equations) ? entry.equations : [],
+      steps: Array.isArray(entry.steps) ? entry.steps : [],
       files: verifiedPaths.map((fp) => {
         const st = fs.statSync(fp);
         return {
@@ -429,7 +441,8 @@ export default async function handler(req, res) {
         autonomousReady: Boolean(process.env.GEMINI_API_KEY),
         workspaces: WORKSPACES,
         protectedFiles: ["api/joker-voice.js", "api/joker-live-token.js", ".env*"],
-        recentTasks: Array.isArray(history) ? history.slice(0, 10) : [],
+        recentTasks: Array.isArray(history) ? history.slice(0, 12) : [],
+        recentHistory: Array.isArray(history) ? history.slice(0, 12) : [],
       });
     }
 
@@ -494,10 +507,13 @@ export default async function handler(req, res) {
     const targetFilesHint = Array.isArray(body.targetFiles) ? body.targetFiles : [];
     const logs = [`> [Agentic Software Engineer] Workspace: ${workspaceKey} (${workspaceRoot})`, `> Task: ${taskText || "Direct file task"}`];
     const checksRun = [];
+    const steps = [{ phase: "Analyzing", status: "done", detail: `تحديد نطاق العمل داخل ${workspaceKey} (${smartCtx.allFiles.length} ملف مرصود)` }];
+    const equations = [];
     const modifiedFilesMap = new Map();
     const backups = [];
     const backupSeen = new Set();
     let summaryAr = "";
+    let aiModelUsed = "";
     let wantsFlutterBuild = body.rebuildApk === true || /(apk|بناء التطبيق|طلّع apk|طلع apk|فلاتر|flutter)/i.test(taskText);
 
     ensureDir(BACKUP_ROOT);
@@ -615,9 +631,15 @@ export default async function handler(req, res) {
     if (isDirectExplicitTask) {
       const checkRes = applyQueuesAndVerify(explicitWrites, explicitEdits);
       verificationPassed = checkRes.ok;
+      steps.push({
+        phase: "Writing & Verifying",
+        status: verificationPassed ? "done" : "error",
+        detail: verificationPassed ? "تطبيق التعديلات المباشرة واجتياز فحص الصياغة" : `رصد ${checkRes.roundErrors.length} أخطاء أثناء الفحص`,
+      });
       if (!verificationPassed) {
         restoreAllBackups();
         logs.push("↩️ [ROLLBACK] فشل التحقق في التعديل المباشر وتمت استعادة النسخة السليمة.");
+        steps.push({ phase: "Rollback", status: "warn", detail: "استعادة النسخ الاحتياطية السليمة تلقائياً" });
       }
     } else if (taskText) {
       // حلقة مهندس برمجي حقيقية: Plan -> Apply -> Verify -> Repair (حتى 3 محاولات إصلاح تلقائي)
@@ -630,12 +652,22 @@ export default async function handler(req, res) {
         const aiRes = await generateAutonomousEditsWithGemini(workspaceKey, taskText, smartCtx, repairContext);
         if (!aiRes) {
           logs.push(`> [WARN] تعذر رد Gemini في المحاولة ${iter}.`);
+          steps.push({ phase: `Attempt ${iter}`, status: "error", detail: "تعذر استجابة نموذج التحليل البرمجي" });
           break;
         }
+        aiModelUsed = aiRes.model || aiModelUsed;
         const plan = parseAutonomousPlan(aiRes.raw);
         if (plan.summaryAr) summaryAr = plan.summaryAr;
+        if (Array.isArray(plan.equations) && plan.equations.length) {
+          plan.equations.forEach((eq) => { if (!equations.includes(eq)) equations.push(eq); });
+        }
         if (plan.wantsFlutterBuild) wantsFlutterBuild = true;
         logs.push(`> [AI Model: ${aiRes.model}] ${plan.writeFiles.length} write • ${plan.replaceEdits.length} replace`);
+        steps.push({
+          phase: `Planning #${iter}`,
+          status: plan.writeFiles.length || plan.replaceEdits.length ? "done" : "warn",
+          detail: `${aiRes.model}: ${plan.writeFiles.length} إنشاء • ${plan.replaceEdits.length} تعديل موضعي`,
+        });
 
         if (!plan.writeFiles.length && !plan.replaceEdits.length) {
           repairContext = {
@@ -650,10 +682,12 @@ export default async function handler(req, res) {
         if (stepRes.ok) {
           verificationPassed = true;
           logs.push(`✅ [VERIFIED] نجح التحقق بالكامل في المحاولة ${iter}/${MAX_REPAIR_ITERATIONS}`);
+          steps.push({ phase: `Verifying #${iter}`, status: "done", detail: `نجاح فحص الكود على ${stepRes.roundModified.length} ملف بدون أخطاء` });
           break;
         }
 
         logs.push(`⚠️ [REPAIR NEEDED] رُصد ${stepRes.roundErrors.length} خطأ في المحاولة ${iter} — جاري الإصلاح الذاتي...`);
+        steps.push({ phase: `Repairing #${iter}`, status: "warn", detail: stepRes.roundErrors[0] || "إعادة المحاولة لإصلاح أخطاء الفحص" });
         repairContext = {
           iteration: iter + 1,
           errorReport: stepRes.roundErrors.slice(0, 6).join("\n"),
@@ -691,8 +725,15 @@ export default async function handler(req, res) {
           apkPath = DESKTOP_APK_PATH;
           const st = fs.statSync(DESKTOP_APK_PATH);
           logs.push(`🎉 [APK BUILT & COPIED] ${DESKTOP_APK_PATH} (${formatBytes(st.size)})`);
+          steps.push({ phase: "Building APK", status: "done", detail: `بناء ونسخ ${DESKTOP_APK_PATH} (${formatBytes(st.size)})` });
+        } else {
+          steps.push({ phase: "Building APK", status: "error", detail: apkRes.error || "فشل بناء APK" });
         }
       }
+    }
+
+    if (!equations.length) {
+      equations.push(`Execution Pipeline: Task(${workspaceKey}) -> Write/Replace(${modifiedFiles.length} files) -> Verify(${checksRun.length} checks) => ${verificationPassed ? "PASS" : "ROLLBACK"}`);
     }
 
     const result = {
@@ -700,12 +741,15 @@ export default async function handler(req, res) {
       toolName: "execute_full_engineering_task",
       workspace: workspaceKey,
       workspaceRoot,
+      model: aiModelUsed || "direct-fs",
       task: taskText,
       summaryAr:
         summaryAr ||
         (apkPath
           ? `تم التنفيذ الذاتي وبناء ملف APK النهائي في ${apkPath}`
           : `تم تنفيذ المهمة الهندسية على ${modifiedFiles.length} ملف داخل ${workspaceKey}`),
+      equations,
+      steps,
       modifiedFiles,
       checksRun,
       apkPath,
