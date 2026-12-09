@@ -62,8 +62,8 @@ const BROWSER_CANDIDATES = [
 ];
 
 const VSCODE_CANDIDATES = [
-  path.join(process.env.LOCALAPPDATA || "C:\\Users\\Hp\\AppData\\Local", "Programs", "Microsoft VS Code", "bin", "code.cmd"),
-  "C:\\Program Files\\Microsoft VS Code\\bin\\code.cmd",
+  path.join(process.env.LOCALAPPDATA || "C:\\Users\\Hp\\AppData\\Local", "Programs", "Microsoft VS Code", "Code.exe"),
+  "C:\\Program Files\\Microsoft VS Code\\Code.exe",
 ];
 
 function openTargetOnWindows(target) {
@@ -205,13 +205,22 @@ async function executeLaptopControl(cmd) {
       return `🖥️ تم فتح نافذة PowerShell على اللابتوب في: ${WEB_ROOT}`;
     }
     if (targetKey === "vscode" || targetKey === "code") {
-      const codePath = firstExistingPath(VSCODE_CANDIDATES) || "code";
-      const child = spawn("cmd.exe", ["/c", codePath, WEB_ROOT], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      child.unref();
+      const codeExe = firstExistingPath(VSCODE_CANDIDATES);
+      if (codeExe) {
+        const child = spawn(codeExe, [WEB_ROOT], {
+          detached: true,
+          stdio: "ignore",
+        });
+        child.unref();
+      } else {
+        const child = spawn("cmd.exe", ["/c", "start", "", "code", WEB_ROOT], {
+          cwd: WEB_ROOT,
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+        });
+        child.unref();
+      }
       return `🖥️ تم فتح VS Code على اللابتوب لمشروع: ${WEB_ROOT}`;
     }
     if (targetKey === "explorer" || targetKey === "folder" || targetKey === "project_folder") {
