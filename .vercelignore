@@ -12,3 +12,8 @@ api/joker-local-session.js
 api/joker-remote.js
 api/joker-self-upgrade.js
 api/joker-fullstack.js
+api/joker-gdrive.js
+scripts/
+credentials.json
+gdrive-token.json
+client_secret*.json

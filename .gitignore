@@ -13,3 +13,6 @@ uploads/proof-of-work-state.json
 desktop/node_modules/
 desktop/dist/
 bin/
+credentials.json
+gdrive-token.json
+client_secret*.json
