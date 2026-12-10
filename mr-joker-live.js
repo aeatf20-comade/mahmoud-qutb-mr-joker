@@ -1559,9 +1559,21 @@ create table if not exists public.projects (
       }
 
       if (finalDone?.ok) {
+        if (finalDone.liveUrl) {
+          const crmFrame = document.getElementById("jokerEngPreviewFrame");
+          if (crmFrame) crmFrame.src = finalDone.liveUrl;
+          const ccFrame = document.getElementById("ccSandboxFrame");
+          if (ccFrame) ccFrame.src = finalDone.liveUrl;
+        }
         if (latestHtml) {
           showVisionPreviewFromHtml(latestTitle, latestHtml, finalDone.summary || "تم البناء والفحص الذاتي بنجاح", "Verification Passed ✅");
         }
+        pushJokerChat("model", finalDone.summary || `تم بناء وفحص ${finalDone.filesCount} ملفات بنجاح.`, {
+          ok: true,
+          workspace: finalDone.liveUrl || "generated-projects",
+          equations: [`Dynamic Pipeline -> ${finalDone.liveUrl || "Live Sandbox"}`],
+          steps: [{ phase: "Verified Build", status: "done", detail: `${finalDone.filesCount} files • Verification Passed` }],
+        });
         await speakSingleEgyptianVoice(`تم يا بشمهندس محمود! بنيت وفحصت ${finalDone.filesCount} ملفات بنجاح عبر البث الحي والتصحيح الذاتي، والمعاينة شغالة قدامك الآن.`);
       }
       return finalDone;
@@ -1646,8 +1658,9 @@ create table if not exists public.projects (
           }
         }
       }
-      if (previewFrame && data.previewHtml) {
-        previewFrame.srcdoc = data.previewHtml;
+      if (previewFrame) {
+        if (data.previewUrl) previewFrame.src = data.previewUrl;
+        else if (data.previewHtml) previewFrame.srcdoc = data.previewHtml;
       }
       if (filesBox && Array.isArray(data.files)) {
         filesBox.innerHTML =

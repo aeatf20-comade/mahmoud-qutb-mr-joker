@@ -10,6 +10,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { getConfiguredAdminSecret } from "./_guard.js";
+
+function toSmartProjectSlug(prompt) {
+  const p = String(prompt || "").toLowerCase();
+  if (/(movie.?night|let'?s.?english|رغ[اآ]ي)/i.test(p)) return "movie-night-lets-english";
+  if (/(mr.?speak|مستر\s*سبيك)/i.test(p)) return "mr-speak-platform";
+  const ascii = p.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
+  if (ascii && ascii !== "chart-js") return ascii;
+  return `joker-project-${Date.now().toString(36)}`;
+}
 
 function sseSend(res, event, data) {
   try {
@@ -131,10 +141,15 @@ export default async function handler(req, res) {
       sseSend(res, "step", { id: 1, title: "تحويل الطلب مباشرة إلى محرك Flutter الحقيقي (/api/joker-flutter)", status: "running" });
       sseSend(res, "terminal", { line: `📱 [Flutter Router] تم حظر مولد الويب وتوجيه الطلب مباشرة إلى C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile` });
 
+      const adminSecret = getConfiguredAdminSecret();
       const flRes = await fetch(`${selfOrigin}/api/joker-flutter`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(authHeader ? { Authorization: authHeader } : {}) },
-        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "MR. JOKER Master Controller", stream: false }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(authHeader ? { Authorization: authHeader } : {}),
+          ...(adminSecret ? { "x-joker-secret": adminSecret, "x-joker-token": adminSecret } : {}),
+        },
+        body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: false }),
       });
       const flData = await flRes.json();
       if (!flData?.ok) throw new Error(flData?.error || "فشل بناء Flutter APK");
@@ -312,7 +327,7 @@ export default async function handler(req, res) {
     let liveUrl = `${selfOrigin}`;
     let savedDirRel = "";
     if (writable && autoDeploy) {
-      const slug = prompt.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || `project-${Date.now()}`;
+      const slug = engData.slug || toSmartProjectSlug(prompt);
       savedDirRel = `generated-projects/${slug}`;
       const outDir = path.join(process.cwd(), savedDirRel);
       fs.mkdirSync(outDir, { recursive: true });

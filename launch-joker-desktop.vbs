@@ -5,7 +5,7 @@ WshShell.Run "wscript.exe ""c:\Users\Hp\OneDrive\Desktop\mahmoud-landing\start-j
 WScript.Sleep 1200
 chromePath = "C:\Program Files\Google\Chrome\Application\chrome.exe"
 If fso.FileExists(chromePath) Then
-  WshShell.Run """" & chromePath & """ --app=http://localhost:3000/crm", 1, False
+  WshShell.Run """" & chromePath & """ --app=http://localhost:3000/command-center", 1, False
 Else
-  WshShell.Run "cmd /c start """" ""http://localhost:3000/crm""", 0, False
+  WshShell.Run "cmd /c start """" ""http://localhost:3000/command-center""", 0, False
 End If

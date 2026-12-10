@@ -17,21 +17,39 @@ function sanitizeText(v, fallback = "") {
 function detectProjectType(prompt, explicitType) {
   if (explicitType && ["website", "mobile_app", "crm"].includes(explicitType)) return explicitType;
   const p = String(prompt || "").toLowerCase();
-  if (/(موبايل|ابلكيشن|تطبيق|أندرويد|ايفون|flutter|react native|app)/i.test(p)) return "mobile_app";
-  if (/(crm|سي ار ام|عملاء|مبيعات|أوبريشن|ادارة|إدارة|نظام|سيستم|عقار|عيادة|مخازن|كاشير)/i.test(p)) return "crm";
+  if (/(موبايل|ابلكيشن|أبليكيشن|تطبيق|أندرويد|اندرويد|flutter|react native|apk)/i.test(p)) return "mobile_app";
+  if (/(movie.?night|نتفلكس|netflix|أفلام|سينما|موقع|منصة|صفحة|لاندينج|landing|store|متجر)/i.test(p) && !/(crm|سي ار ام)/i.test(p)) {
+    return "website";
+  }
+  if (/(crm|سي ار ام|عملاء|مبيعات|أوبريشن|عيادة|مخازن|كاشير)/i.test(p)) return "crm";
   return "website";
+}
+
+function toDynamicProjectSlug(prompt, brand) {
+  const raw = `${prompt || ""} ${brand || ""}`.toLowerCase();
+  if (/(movie.?night|let'?s.?english|رغ[اآ]ي)/i.test(raw)) return "movie-night-lets-english";
+  if (/(mr.?speak|مستر\s*سبيك)/i.test(raw)) return "mr-speak-hub";
+  const ascii = String(prompt || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 32);
+  if (ascii && ascii !== "chart-js" && ascii.length >= 3) return ascii;
+  return `joker-project-${Date.now().toString(36)}`;
 }
 
 function extractIndustryFromPrompt(prompt, explicitIndustry) {
   const exp = sanitizeText(explicitIndustry, "");
   if (exp && exp !== "شركة أعمال متكاملة") return exp;
   const p = String(prompt || "");
+  if (/(movie|cinema|netflix|أفلام|سينما|مسلسلات|ترفيه|let'?s.?english|رغ[اآ]ي)/i.test(p)) return "منصة بث أفلام وتعليم الإنجليزية";
   if (/(عقار|عقارات|شقق|فلل|تطوير عقاري|وحدات)/i.test(p)) return "شركة عقارات وتطوير عقاري";
+  if (/(عيادة|طبي|مستشفى|أسنان)/i.test(p)) return "عيادة ومركز طبي متكامل";
   if (/(متجر|تجارة|منتجات|سلة|طلبات|ملابس|مطعم|كافيه)/i.test(p)) return "متجر إلكتروني ومبيعات";
   if (/(شحن|توصيل|لوجستيات|مناديب|بوالص)/i.test(p)) return "شركة شحن وتوصيل";
   if (/(أكاديمية|اكاديمية|كورسات|مدرس|تعليم|طلاب)/i.test(p)) return "أكاديمية ومنصة تعليمية";
   if (/(سيارات|معرض|صيانة|قطع غيار)/i.test(p)) return "معرض ومركز سيارات";
-  return "شركة أعمال متكاملة";
+  return "مشروع رقمي مخصص";
 }
 
 // ============================================================================
@@ -209,6 +227,7 @@ async function generateFullProjectWithGemini(prompt, projectType, industry, clie
 
   const files = [
     { path: mainPath, language: "html", content: finalHtml },
+    { path: "assets/cinema-theme.css", language: "css", content: `:root{--bg:#0b0d12;--accent:#22d3ee;--accent2:#a855f7;}body{background:radial-gradient(circle at 20% 10%,rgba(34,211,238,0.14),transparent 42%),var(--bg);}` },
     { path: "supabase/schema.sql", language: "sql", content: finalSql },
     { path: "api/app.js", language: "javascript", content: finalApi },
     { path: "vercel.json", language: "json", content: JSON.stringify({ cleanUrls: true }, null, 2) },
@@ -1249,10 +1268,29 @@ export default async function handler(req, res) {
       }
     }
 
+    const slug = toDynamicProjectSlug(prompt, clientName || industry);
+    let previewUrl = "";
+    if (process.env.LOCAL_DEV_SERVER === "1" && Array.isArray(result?.files) && projectType !== "mobile_app") {
+      try {
+        const outDir = path.join(process.cwd(), "generated-projects", slug);
+        fs.mkdirSync(outDir, { recursive: true });
+        for (const f of result.files) {
+          if (!f?.path || typeof f.content !== "string") continue;
+          const dest = path.join(outDir, f.path);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.writeFileSync(dest, f.content, "utf8");
+        }
+        const entryHtml = result.files.find((f) => /\.html$/i.test(f.path))?.path || "index.html";
+        previewUrl = `/generated-projects/${slug}/${entryHtml}`;
+      } catch (_) {}
+    }
+
     return res.status(200).json({
       ok: true,
       projectType,
       industry,
+      slug,
+      previewUrl,
       ...result,
     });
   } catch (err) {

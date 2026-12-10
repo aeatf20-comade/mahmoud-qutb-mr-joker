@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Movie Night – Let's English | رغّاي إنجليزي</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body { background: #0B0D12; color: #f8fafc; font-family: 'Cairo', sans-serif; }
+    body.stealth-mode .poster-img { filter: grayscale(85%) brightness(0.45); }
+    body.stealth-mode .stealth-hide { opacity: 0.18; }
+    .shelf::-webkit-scrollbar { height: 6px; }
+    .shelf::-webkit-scrollbar-thumb { background: rgba(34,211,238,0.35); border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Navbar -->
+  <header class="sticky top-0 z-40 bg-[#0B0D12]/90 backdrop-blur-xl border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-cyan-400 grid place-items-center font-black text-slate-950">MN</div>
+        <div>
+          <strong class="text-base text-white">Movie Night <span class="text-cyan-400">– Let's English</span></strong>
+          <div class="text-[11px] text-slate-400">منصة رغّاي إنجليزي لتعلّم المحادثة من الأفلام</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 flex-1 max-w-md">
+        <input id="mnSearch" type="search" oninput="renderShelves()" placeholder="ابحث عن فيلم أو مستوى (A1, B1, C1)..." class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-400" />
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="stealthBtn" onclick="toggleStealth()" class="px-3 py-2 rounded-xl text-xs font-bold border border-white/15 bg-slate-900 text-slate-200 hover:border-cyan-400">🕵️ وضع التخفي (Stealth)</button>
+        <a href="/command-center" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-400 text-slate-950">🃏 Mr. Joker</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Banner (Movie of the Week) -->
+  <section class="relative overflow-hidden border-b border-white/10">
+    <div class="absolute inset-0 bg-gradient-to-l from-[#0B0D12] via-[#0B0D12]/80 to-transparent z-10"></div>
+    <img src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1400&q=80" alt="Hero Cinema" class="poster-img w-full h-[360px] object-cover opacity-50" />
+    <div class="max-w-7xl mx-auto px-4 absolute inset-0 z-20 flex flex-col justify-center">
+      <span class="inline-flex w-fit px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold mb-3">🔥 فيلم الأسبوع التفاعلي • B1–B2</span>
+      <h1 class="text-3xl md:text-5xl font-black text-white mb-2">The Pursuit of Fluency</h1>
+      <p class="text-sm text-slate-300 max-w-xl mb-5">اتعلّم أكثر من 18 تعبير أمريكي يومي حقيقي من مشهد المقابلة الأيقوني، مع ترجمة مزدوجة فورية وشرح ذكي من مستر جوكر + اختبار سريع من 3 أسئلة.</p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" onclick="openMoviePlayer('pursuit')" class="px-5 py-2.5 rounded-xl bg-gradient-to-l from-rose-500 to-amber-400 text-slate-950 font-black text-sm">▶ ابدأ المشاهدة التفاعلية</button>
+        <button type="button" onclick="openMoviePlayer('social')" class="px-4 py-2.5 rounded-xl border border-white/20 bg-white/5 text-white font-bold text-sm">⚡ استعراض الحوارات</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 Horizontal Level Shelves -->
+  <main id="shelvesHost" class="max-w-7xl mx-auto px-4 py-8 space-y-8"></main>
+
+  <!-- Interactive Player Modal -->
+  <div id="playerModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md p-4 overflow-y-auto flex items-center justify-center">
+    <div class="w-full max-w-3xl bg-[#111520] border border-cyan-400/40 rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h2 id="pmTitle" class="text-lg font-black text-cyan-300"></h2>
+          <div id="pmMeta" class="text-xs text-slate-400"></div>
+        </div>
+        <button type="button" onclick="closePlayer()" class="px-3 py-1 rounded-lg bg-rose-500/20 text-rose-200 border border-rose-400/40 text-xs font-bold">✕ إغلاق</button>
+      </div>
+
+      <!-- Simulated Interactive Video Stage -->
+      <div class="relative rounded-xl overflow-hidden bg-black border border-white/10">
+        <img id="pmBackdrop" src="" alt="Scene" class="poster-img w-full h-56 object-cover opacity-60" />
+        <div class="absolute inset-0 flex flex-col justify-end p-4 bg-gradient-to-t from-black via-black/60 to-transparent text-center space-y-1.5">
+          <div id="pmSubEn" dir="ltr" class="text-base md:text-lg font-extrabold text-white drop-shadow"></div>
+          <div id="pmSubAr" class="text-sm font-bold text-amber-300"></div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex gap-2">
+          <button type="button" onclick="prevLine()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold">⏮ الجملة السابقة</button>
+          <button type="button" onclick="nextLine()" class="px-3 py-1.5 rounded-lg bg-cyan-400 text-slate-950 text-xs font-bold">الجملة التالية ⏭</button>
+          <button type="button" id="toggleArBtn" onclick="toggleArabicSub()" class="px-3 py-1.5 rounded-lg border border-amber-400/45 bg-amber-500/15 text-amber-200 text-xs font-bold">👁️ إخفاء العربي</button>
+        </div>
+        <button type="button" id="askJokerBtn" onclick="askJokerAboutLine()" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-l from-violet-500 to-cyan-400 text-slate-950 text-xs font-black">🃏 اسأل مستر جوكر عن الجملة</button>
+      </div>
+
+      <div id="jokerExplainBox" class="hidden p-3 rounded-xl bg-slate-950 border border-violet-400/40 text-xs text-cyan-100 leading-relaxed"></div>
+
+      <!-- 3-Question Quick Quiz -->
+      <div class="p-4 rounded-xl bg-slate-900/90 border border-white/10 space-y-3">
+        <strong class="text-xs text-emerald-300">📝 اختبار سريع على المشهد (3 أسئلة)</strong>
+        <div id="quizBox" class="space-y-3 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MOVIES = [
+      {
+        id: "friends_coffee", level: "A1-A2", title: "Coffee Shop Small Talk", ar: "محادثة الكافيه اليومية", duration: "12m",
+        img: "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=800&q=80",
+        lines: [
+          { en: "Hey, can I grab a quick iced latte before we head out?", ar: "ممكن آخد آيس لاتيه سريع قبل ما نطلع؟" },
+          { en: "Sure thing! It's on me today.", ar: "أكيد طبعاً! الحساب عليا النهاردة." },
+          { en: "No way, you always treat me — next round is mine!", ar: "مستحيل، أنت دايماً بتعزمني — المرة الجاية عليا!" }
+        ],
+        quiz: [
+          { q: "معنى 'It's on me today'؟", opts: ["الحساب عليا النهاردة", "أنا مشغول الآن", "القهوة باردة"], ans: 0 },
+          { q: "كلمة 'grab' في المحادثة معناها؟", opts: ["آخد سريعاً", "أرمي", "أكسر"], ans: 0 },
+          { q: "معنى 'next round is mine'؟", opts: ["المرة الجاية عليا", "الساعة متأخرة", "مش عايز أشرب"], ans: 0 }
+        ]
+      },
+      {
+        id: "home_alone", level: "A1-A2", title: "Family Dinner Chaos", ar: "إنجليزي العيلة والبيت", duration: "15m",
+        img: "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=800&q=80",
+        lines: [
+          { en: "Hold on, did anyone double-check the front door?", ar: "استنوا ثانية، حد اتأكد من قفل الباب الأمامي؟" },
+          { en: "Relax, everything is under control.", ar: "اهدى، كل حاجة تحت السيطرة." }
+        ],
+        quiz: [
+          { q: "معنى 'Hold on'؟", opts: ["استنى / انتظر", "افتح الباب", "امشي بسرعة"], ans: 0 },
+          { q: "معنى 'double-check'؟", opts: ["يتأكد مرة تانية", "ينام", "يدفع الحساب"], ans: 0 },
+          { q: "عكس 'under control'؟", opts: ["خارج السيطرة", "ممتاز", "رخيص"], ans: 0 }
+        ]
+      },
+      {
+        id: "pursuit", level: "B1-B2", title: "The Pursuit of Fluency", ar: "مقابلة العمل والثقة بالنفس", duration: "18m",
+        img: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80",
+        lines: [
+          { en: "I'm the kind of person who won't quit until I figure it out.", ar: "أنا النوع اللي مبيستسلمش غير لما يلاقي الحل." },
+          { en: "Honestly, that mindset goes a long way in our team.", ar: "بصراحة، العقلية دي بتفرق كتير جداً في فريقنا." },
+          { en: "Thank you — I'm ready to hit the ground running.", ar: "شكراً لحضرتك — أنا جاهز أبدأ شغل فوراً بكامل طاقتي." }
+        ],
+        quiz: [
+          { q: "معنى 'figure it out'؟", opts: ["يلاقي الحل / يفهمها", "ينسى الموضوع", "يغادر المكان"], ans: 0 },
+          { q: "معنى 'goes a long way'؟", opts: ["بتفرق كتير جداً", "طريق طويل بالسيارة", "مستحيل تحصل"], ans: 0 },
+          { q: "معنى 'hit the ground running'؟", opts: ["يبدأ الشغل فوراً بحماس", "يقع على الأرض", "يمشي ببطء"], ans: 0 }
+        ]
+      },
+      {
+        id: "social", level: "B1-B2", title: "Startup Pitch Night", ar: "مصطلحات البيزنس والتقنية", duration: "20m",
+        img: "https://images.unsplash.com/photo-1524985069026-dd778a71c7b4?auto=format&fit=crop&w=800&q=80",
+        lines: [
+          { en: "Let's cut to the chase: our system automates 90% of manual work.", ar: "خلينا ندخل في المفيد: نظامنا بيؤتمت 90% من الشغل اليدوي." },
+          { en: "That sounds like a game changer for founders.", ar: "ده شكله تغيير جذري لقواعد اللعبة بالنسبة لأصحاب الشركات." }
+        ],
+        quiz: [
+          { q: "معنى 'cut to the chase'؟", opts: ["ندخل في صلب الموضوع", "نوقف الاجتماع", "نغير المشروع"], ans: 0 },
+          { q: "معنى 'game changer'؟", opts: ["نقلة نوعية / مغير لقواعد اللعبة", "لعبة فيديو", "مشكلة صغيرة"], ans: 0 },
+          { q: "معنى 'founders'؟", opts: ["المؤسسين", "المستخدمين", "المنافسين"], ans: 0 }
+        ]
+      },
+      {
+        id: "inception", level: "C1", title: "Deep Tech Debate", ar: "حوارات الذكاء الاصطناعي المتقدمة", duration: "24m",
+        img: "https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=800&q=80",
+        lines: [
+          { en: "Once an idea takes root in your subconscious, it's impossible to eradicate.", ar: "بمجرد ما فكرة تتجذر في عقلك الباطن، بيبقى مستحيل تمحيها." },
+          { en: "Precisely why architectural clarity precedes every line of code.", ar: "وده بالضبط السبب إن وضوح المعمارية بيسبق كل سطر كود." }
+        ],
+        quiz: [
+          { q: "معنى 'takes root'؟", opts: ["تتجذر وتثبت", "تختفي", "تتحرك"], ans: 0 },
+          { q: "معنى 'eradicate'؟", opts: ["يمحي / يقضي تماماً", "يبني", "يشرح"], ans: 0 },
+          { q: "معنى 'precedes'؟", opts: ["يسبق", "يتأخر عن", "يكرر"], ans: 0 }
+        ]
+      }
+    ];
+
+    const LEVELS = [
+      { key: "A1-A2", label: "🟢 المستوى المبتدئ (A1–A2) — جمل الحياة اليومية" },
+      { key: "B1-B2", label: "🟡 المستوى المتوسط (B1–B2) — الشغل والطلاقة" },
+      { key: "C1", label: "🟣 المستوى المتقدم (C1) — المناقشات العميقة" }
+    ];
+
+    let activeMovie = MOVIES[2];
+    let lineIdx = 0;
+    let hideArabic = false;
+
+    function toggleStealth() {
+      document.body.classList.toggle("stealth-mode");
+      document.getElementById("stealthBtn").textContent = document.body.classList.contains("stealth-mode") ? "✅ وضع التخفي مُفعّل" : "🕵️ وضع التخفي (Stealth)";
+    }
+
+    function renderShelves() {
+      const q = (document.getElementById("mnSearch")?.value || "").trim().toLowerCase();
+      const host = document.getElementById("shelvesHost");
+      host.innerHTML = LEVELS.map((lv) => {
+        const items = MOVIES.filter((m) => m.level === lv.key && (!q || m.title.toLowerCase().includes(q) || m.ar.includes(q) || m.level.toLowerCase().includes(q)));
+        if (!items.length) return "";
+        return `
+          <section class="space-y-3">
+            <h2 class="text-base md:text-lg font-extrabold text-cyan-200">${lv.label}</h2>
+            <div class="shelf flex gap-4 overflow-x-auto pb-3">
+              ${items.map((m) => `
+                <article onclick="openMoviePlayer('${m.id}')" class="min-w-[260px] max-w-[260px] rounded-2xl overflow-hidden bg-slate-900 border border-white/10 hover:border-cyan-400/60 transition cursor-pointer group">
+                  <div class="relative h-36 overflow-hidden">
+                    <img src="${m.img}" alt="${m.title}" class="poster-img w-full h-full object-cover group-hover:scale-105 transition" />
+                    <span class="stealth-hide absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-black/75 border border-cyan-400/50 text-cyan-300">${m.level} • ${m.duration}</span>
+                  </div>
+                  <div class="p-3.5 space-y-1">
+                    <strong class="block text-sm text-white">${m.title}</strong>
+                    <span class="block text-xs text-slate-400">${m.ar}</span>
+                  </div>
+                </article>
+              `).join("")}
+            </div>
+          </section>
+        `;
+      }).join("") || '<div class="text-center text-slate-400 py-12">لا توجد نتائج مطابقة للبحث.</div>';
+    }
+
+    function openMoviePlayer(id) {
+      activeMovie = MOVIES.find((m) => m.id === id) || MOVIES[0];
+      lineIdx = 0;
+      document.getElementById("pmTitle").textContent = `${activeMovie.title} — ${activeMovie.ar}`;
+      document.getElementById("pmMeta").textContent = `المستوى: ${activeMovie.level} • ${activeMovie.lines.length} جمل تفاعلية`;
+      document.getElementById("pmBackdrop").src = activeMovie.img;
+      document.getElementById("jokerExplainBox").classList.add("hidden");
+      renderLine();
+      renderQuiz();
+      document.getElementById("playerModal").classList.remove("hidden");
+    }
+
+    function closePlayer() {
+      document.getElementById("playerModal").classList.add("hidden");
+    }
+
+    function renderLine() {
+      const cur = activeMovie.lines[lineIdx] || activeMovie.lines[0];
+      document.getElementById("pmSubEn").textContent = cur.en;
+      const arEl = document.getElementById("pmSubAr");
+      arEl.textContent = cur.ar;
+      arEl.style.display = hideArabic ? "none" : "block";
+    }
+
+    function prevLine() { lineIdx = (lineIdx - 1 + activeMovie.lines.length) % activeMovie.lines.length; renderLine(); }
+    function nextLine() { lineIdx = (lineIdx + 1) % activeMovie.lines.length; renderLine(); }
+    function toggleArabicSub() {
+      hideArabic = !hideArabic;
+      document.getElementById("toggleArBtn").textContent = hideArabic ? "👁️ إظهار العربي" : "👁️ إخفاء العربي";
+      renderLine();
+    }
+
+    function renderQuiz() {
+      document.getElementById("quizBox").innerHTML = activeMovie.quiz.map((q, qi) => `
+        <div class="space-y-1.5">
+          <div class="font-bold text-slate-200">${qi + 1}. ${q.q}</div>
+          <div class="flex flex-wrap gap-2">
+            ${q.opts.map((opt, oi) => `<button type="button" onclick="checkAns(this, ${oi === q.ans})" class="px-2.5 py-1 rounded-lg border border-white/15 bg-slate-800 hover:border-cyan-400">${opt}</button>`).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function checkAns(btn, isCorrect) {
+      btn.className = isCorrect
+        ? "px-2.5 py-1 rounded-lg border border-emerald-400 bg-emerald-500/25 text-emerald-200 font-bold"
+        : "px-2.5 py-1 rounded-lg border border-rose-400 bg-rose-500/25 text-rose-200";
+    }
+
+    async function askJokerAboutLine() {
+      const cur = activeMovie.lines[lineIdx] || activeMovie.lines[0];
+      const box = document.getElementById("jokerExplainBox");
+      const btn = document.getElementById("askJokerBtn");
+      box.classList.remove("hidden");
+      box.textContent = "⏳ مستر جوكر يشرح التعبير ونطقه الآن...";
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/joker-brain", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: `اشرح لي بإيجاز باللهجة المصرية التعبير الإنجليزي التالي ونطقه ومتى يُستخدم: "${cur.en}"` }),
+        });
+        const d = await r.json();
+        box.textContent = d?.reply ? `🃏 ${d.reply}${d.details ? "\n" + d.details : ""}` : `🃏 التعبير "${cur.en}" يعني: ${cur.ar}`;
+      } catch (_) {
+        box.textContent = `🃏 المعنى القريب: ${cur.ar}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    renderShelves();
+  </script>
+</body>
+</html>

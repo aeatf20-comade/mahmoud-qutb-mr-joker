@@ -165,6 +165,25 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // 1.5) Direct Mobile APK download route (/Mr-Joker-App.apk) for 1-tap phone install
+    if (pathname === "/Mr-Joker-App.apk" || pathname === "/download/Mr-Joker-App.apk") {
+      const desktopApk = path.join(os.homedir(), "OneDrive", "Desktop", "Mr-Joker-App.apk");
+      const buildApk = path.join(os.homedir(), "OneDrive", "Desktop", "mr-joker-mobile", "build", "app", "outputs", "flutter-apk", "app-release.apk");
+      const apkSrc = fs.existsSync(desktopApk) ? desktopApk : (fs.existsSync(buildApk) ? buildApk : "");
+      if (!apkSrc) {
+        res.statusCode = 404;
+        res.end("Mr-Joker-App.apk not found yet");
+        return;
+      }
+      const stat = fs.statSync(apkSrc);
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "application/vnd.android.package-archive");
+      res.setHeader("Content-Length", String(stat.size));
+      res.setHeader("Content-Disposition", 'attachment; filename="Mr-Joker-App.apk"');
+      fs.createReadStream(apkSrc).pipe(res);
+      return;
+    }
+
     // 2) Static files + cleanUrls (/crm -> crm.html, /landing -> landing.html)
     let relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
     let filePath = path.join(__dirname, relPath);

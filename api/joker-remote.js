@@ -392,7 +392,7 @@ async function processSingleRemoteCommand(cmd) {
       outputLog = "⏭️ تم تخطي أمر فتح نافذة قديم (أكثر من 15 دقيقة)";
     } else if (type === "laptop_control" || (type === "joker_prompt" && isNaturalLaptopOpen)) {
       outputLog = await executeLaptopControl(cmd);
-    } else if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك)/i.test(cmd.command_text || "")) {
+    } else if (type === "self_upgrade" || type === "execute_full_engineering_task" || /(عدّل شاشة|عدل شاشة|عدّل صفحة|عدل صفحة|طلّع apk|طلع apk|طوّر نفسك|ابني موقع|ابني صفحة|برمج)/i.test(cmd.command_text || "")) {
       const adminToken = getConfiguredAdminSecret();
       const r = await fetch("http://127.0.0.1:3000/api/joker-self-upgrade", {
         method: "POST",
@@ -407,9 +407,14 @@ async function processSingleRemoteCommand(cmd) {
         }),
       });
       const d = await r.json();
-      outputLog = d.ok
-        ? `🧠 [Self-Upgrade Done] ${d.summaryAr}\nملفات معدلة: ${(d.modifiedFiles || []).map((f) => f.fullPath).join(" | ")}${d.apkPath ? `\nAPK: ${d.apkPath}` : ""}`
-        : `❌ ${d.error || "فشل التنفيذ الذاتي"}`;
+      if (d.ok) {
+        const eqBlock = Array.isArray(d.equations) && d.equations.length ? `\n📐 المعادلات والمنطق:\n• ${d.equations.join("\n• ")}` : "";
+        const stBlock = Array.isArray(d.steps) && d.steps.length ? `\n⚡ الخطوات:\n${d.steps.map((s) => `✅ ${s.phase}: ${s.detail}`).join("\n")}` : "";
+        const fBlock = Array.isArray(d.modifiedFiles) && d.modifiedFiles.length ? `\n📁 ملفات محققة:\n${d.modifiedFiles.map((f) => `${f.fullPath} (${f.sizeLabel || ""})`).join("\n")}` : "";
+        outputLog = `🧠 [تم التنفيذ الفعلي ✅] ${d.summaryAr || ""}${eqBlock}${stBlock}${fBlock}${d.apkPath ? `\n📦 APK: ${d.apkPath}` : ""}`;
+      } else {
+        outputLog = `❌ ${d.error || "فشل التنفيذ الذاتي"}`;
+      }
     } else if (type === "apply_formula") {
       const f = cmd.payload || {};
       const res = await applyCrmFormula(f);
