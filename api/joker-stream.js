@@ -337,7 +337,19 @@ export default async function handler(req, res) {
         fs.writeFileSync(dest, String(f.content || ""), "utf8");
       }
       const mainFile = files.find((f) => f.path.endsWith(".html"))?.path || "index.html";
-      liveUrl = `${selfOrigin}/${savedDirRel}/${mainFile}`;
+      const relPreview = `/${savedDirRel}/${mainFile}`;
+      liveUrl = `${selfOrigin}${relPreview}`;
+      try {
+        fs.writeFileSync(path.join(process.cwd(), "project-context.json"), JSON.stringify({
+          activeSlug: slug,
+          activeDir: outDir,
+          previewUrl: relPreview,
+          domain: engData.projectType || projectType || "website",
+          brand: engData.title || prompt,
+          files: files.map((f) => f.path),
+          updatedAt: new Date().toISOString(),
+        }, null, 2), "utf8");
+      } catch (_) {}
       sseSend(res, "terminal", { line: `💾 [Saved Locally] تم حفظ الملفات المفحوصة على جهازك في: ${savedDirRel}` });
       sseSend(res, "terminal", { line: `🌐 [Live Preview URL] ${liveUrl}` });
     }

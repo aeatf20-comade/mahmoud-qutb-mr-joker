@@ -1,103 +1,136 @@
 // ============================================================================
-// 🃏 Vercel Serverless API Route: POST /api/joker-engineer
-// مهندس البرمجيات المستقل (Mr. Joker) — 100% Free Tier Parallel Gemini Builder
-// يبني مشاريع كاملة حقيقية (الواجهة الكاملة + SQL Supabase مع RLS + Vercel API + vercel.json + README)
-// باستخدام استدعاءين متوازيين على Gemini Free Tier لضمان السرعة وعدم حدوث Timeout على Vercel أبداً
+// ⚙️ API Route: /api/joker-engineer
+// محرك الهندسة الذكي المعماري — Mahmoud Qutb Systems / Mr. Joker
+// 1. يقرأ دستور الهوية Founder_DNA.json قبل كل عملية توليد أو تعديل
+// 2. بوابة توجيه صارمة (Strict Domain Router) + فصل كامل (HTML / CSS / JS / assets/)
+// 3. مولد أصول SVG محلية نظيفة داخل assets/ بدون أي صور عشوائية أو Unsplash
+// 4. حارس جودة ومطابقة المجال (Anti-Fake Guardrail + node --check حتى 3 محاولات)
+// 5. تعديل تراكمي آمن + حفظ سياق المشروع النشط في project-context.json
 // ============================================================================
-
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { execSync } from "node:child_process";
 import { applyStrictCors, getConfiguredAdminSecret } from "./_guard.js";
+
+const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
+const DEFAULT_SB_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+
+const IS_LOCAL = process.env.LOCAL_DEV_SERVER === "1";
+const ROOT_DIR = process.cwd();
+const DNA_PATH = path.join(ROOT_DIR, "Founder_DNA.json");
+const CONTEXT_PATH = path.join(ROOT_DIR, "project-context.json");
+const GENERATED_DIR = path.join(ROOT_DIR, "generated-projects");
+const BACKUP_DIR = path.join(ROOT_DIR, ".engineer-backups");
 
 function sanitizeText(v, fallback = "") {
   return String(v || fallback).replace(/[<>]/g, "").trim();
 }
 
-function detectProjectType(prompt, explicitType) {
-  if (explicitType && ["website", "mobile_app", "crm"].includes(explicitType)) return explicitType;
-  const p = String(prompt || "").toLowerCase();
-  if (/(موبايل|ابلكيشن|أبليكيشن|تطبيق|أندرويد|اندرويد|flutter|react native|apk)/i.test(p)) return "mobile_app";
-  if (/(movie.?night|نتفلكس|netflix|أفلام|سينما|موقع|منصة|صفحة|لاندينج|landing|store|متجر)/i.test(p) && !/(crm|سي ار ام)/i.test(p)) {
-    return "website";
-  }
-  if (/(crm|سي ار ام|عملاء|مبيعات|أوبريشن|عيادة|مخازن|كاشير)/i.test(p)) return "crm";
-  return "website";
+function loadFounderDna() {
+  try {
+    if (fs.existsSync(DNA_PATH)) return JSON.parse(fs.readFileSync(DNA_PATH, "utf8"));
+  } catch (_) {}
+  return {
+    founder: "المهندس محمود قطب",
+    organization: "Mahmoud Qutb Systems / Let's English",
+    design_constitution: {
+      style: "واجهات نظيفة بألوان هادئة وتخطيط شبكي احترافي",
+      strict_bans: ["حظر Unsplash والصور العشوائية", "حظر قوالب العقارات والمستشفيات", "حظر Lorem Ipsum"],
+    },
+    domain_guardrails: {},
+  };
 }
 
-function toDynamicProjectSlug(prompt, brand) {
-  const raw = `${prompt || ""} ${brand || ""}`.toLowerCase();
+function loadProjectContext() {
+  try {
+    if (fs.existsSync(CONTEXT_PATH)) return JSON.parse(fs.readFileSync(CONTEXT_PATH, "utf8"));
+  } catch (_) {}
+  return { activeSlug: "", activeDir: "", previewUrl: "", domain: "", brand: "", files: [], updatedAt: null };
+}
+
+function saveProjectContext(ctx) {
+  if (!IS_LOCAL) return ctx;
+  try {
+    fs.writeFileSync(CONTEXT_PATH, JSON.stringify(ctx, null, 2), "utf8");
+  } catch (_) {}
+  return ctx;
+}
+
+function toDynamicSlug(prompt, explicitSlug = "") {
+  const raw = sanitizeText(explicitSlug || prompt).toLowerCase();
   if (/(movie.?night|let'?s.?english|رغ[اآ]ي)/i.test(raw)) return "movie-night-lets-english";
-  if (/(mr.?speak|مستر\s*سبيك)/i.test(raw)) return "mr-speak-hub";
-  const ascii = String(prompt || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 32);
+  if (/(mr.?speak|مستر\s*سبيك)/i.test(raw)) return "mr-speak-platform";
+  const ascii = raw.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 34);
   if (ascii && ascii !== "chart-js" && ascii.length >= 3) return ascii;
-  return `joker-project-${Date.now().toString(36)}`;
+  return `mq-project-${Date.now().toString(36)}`;
 }
 
-function extractIndustryFromPrompt(prompt, explicitIndustry) {
-  const exp = sanitizeText(explicitIndustry, "");
-  if (exp && exp !== "شركة أعمال متكاملة") return exp;
-  const p = String(prompt || "");
-  if (/(movie|cinema|netflix|أفلام|سينما|مسلسلات|ترفيه|let'?s.?english|رغ[اآ]ي)/i.test(p)) return "منصة بث أفلام وتعليم الإنجليزية";
-  if (/(عقار|عقارات|شقق|فلل|تطوير عقاري|وحدات)/i.test(p)) return "شركة عقارات وتطوير عقاري";
-  if (/(عيادة|طبي|مستشفى|أسنان)/i.test(p)) return "عيادة ومركز طبي متكامل";
-  if (/(متجر|تجارة|منتجات|سلة|طلبات|ملابس|مطعم|كافيه)/i.test(p)) return "متجر إلكتروني ومبيعات";
-  if (/(شحن|توصيل|لوجستيات|مناديب|بوالص)/i.test(p)) return "شركة شحن وتوصيل";
-  if (/(أكاديمية|اكاديمية|كورسات|مدرس|تعليم|طلاب)/i.test(p)) return "أكاديمية ومنصة تعليمية";
-  if (/(سيارات|معرض|صيانة|قطع غيار)/i.test(p)) return "معرض ومركز سيارات";
-  return "مشروع رقمي مخصص";
-}
-
-// ============================================================================
-// 1) Gemini Free Tier Fast Raw-Code Caller (Zero JSON-Escaping Failure, Zero Timeout)
-// ============================================================================
-async function callGeminiFreeText(systemPrompt, userPrompt, maxOutputTokens = 3600, timeoutMs = 26000) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return null;
-
-  // 100% Free Tier models — fastest first
-  const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
-
-  for (const modelName of modelsToTry) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-            generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens,
-              thinkingConfig: { thinkingLevel: "minimal" },
-            },
-          }),
-          signal: controller.signal,
-        }
-      );
-      clearTimeout(timer);
-      if (!res.ok) continue;
-
-      const json = await res.json();
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
-      const raw = String(textPart?.text || "").trim();
-      if (raw.length > 150) {
-        return { text: raw, model: modelName };
-      }
-    } catch (_) {
-      clearTimeout(timer);
-    }
+function classifyProjectRequest(prompt, explicitType, projectCtx) {
+  const p = String(prompt || "").trim();
+  if (explicitType === "mobile_app" || /(موبايل|أبليكيشن|ابليكيشن|تطبيق|android|flutter|apk)/i.test(p)) {
+    return { domain: "mobile_app", industry: "تطبيق موبايل Flutter", isEdit: false };
   }
-  return null;
+
+  const hasActive = Boolean(projectCtx?.activeSlug && fs.existsSync(path.join(GENERATED_DIR, projectCtx.activeSlug, "index.html")));
+  const mentionsActiveSlug = hasActive && p.toLowerCase().includes(String(projectCtx.activeSlug).toLowerCase());
+  const isIncrementalEdit =
+    hasActive &&
+    (/^(عدّل|عدل|أضف|اضف|غيّر|غير|حدّث|حدث|صلّح|صلح|احذف|شيل)\b/i.test(p) || mentionsActiveSlug) &&
+    !/(ابني مشروع جديد|أنشئ مشروع جديد|from scratch)/i.test(p);
+
+  if (isIncrementalEdit) {
+    return { domain: projectCtx.domain || "website", industry: projectCtx.brand || projectCtx.activeSlug, isEdit: true, targetSlug: projectCtx.activeSlug };
+  }
+  if (/(movie|cinema|netflix|أفلام|فيلم|سينما|let'?s.?english|رغ[اآ]ي|إنجليزي|انجليزي|تعليم)/i.test(p)) {
+    return { domain: "edu_cinema", industry: "منصة تعليمية سينمائية (Let's English)", isEdit: false };
+  }
+  if (explicitType === "crm" || /(crm|سي ار ام|عملاء|مبيعات|أوبريشن|صفقات|جروبات)/i.test(p)) {
+    return { domain: "crm", industry: "نظام إدارة العمليات والعملاء", isEdit: false };
+  }
+  if (/(متجر|تجارة|منتجات|سلة|طلبات|مطعم|كافيه|store|shop)/i.test(p)) {
+    return { domain: "store", industry: "متجر ومنصة مبيعات رقمية", isEdit: false };
+  }
+  if (/(أداة|اداة|حاسبة|محلل|أتمتة|tool|calculator|converter)/i.test(p)) {
+    return { domain: "tool", industry: "أداة إنتاجية وذكاء اصطناعي", isEdit: false };
+  }
+  return { domain: "website", industry: "منصة رقمية مخصصة — Mahmoud Qutb Systems", isEdit: false };
+}
+
+function generateLocalSvgAssets(domain, brand) {
+  const safeBrand = sanitizeText(brand || "Mahmoud Qutb Systems");
+  const accent = domain === "edu_cinema" ? "#e11d48" : domain === "store" ? "#10b981" : "#22d3ee";
+  const accent2 = domain === "edu_cinema" ? "#22d3ee" : "#a855f7";
+
+  const makePosterSvg = (title, sub, c1, c2) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="${title}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#070a12"/><stop offset="55%" stop-color="${c1}" stop-opacity="0.28"/><stop offset="100%" stop-color="#0b0d12"/></linearGradient>
+    <radialGradient id="glow" cx="75%" cy="25%" r="55%"><stop offset="0%" stop-color="${c2}" stop-opacity="0.35"/><stop offset="100%" stop-color="#0b0d12" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <rect width="800" height="450" fill="url(#glow)"/>
+  <circle cx="620" cy="120" r="88" fill="${c1}" fill-opacity="0.12" stroke="${c2}" stroke-opacity="0.35" stroke-width="2"/>
+  <rect x="44" y="42" width="118" height="28" rx="14" fill="${c2}" fill-opacity="0.16" stroke="${c2}" stroke-opacity="0.45"/>
+  <text x="103" y="61" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">${safeBrand.slice(0, 22)}</text>
+  <text x="48" y="348" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="34" font-weight="800">${title}</text>
+  <text x="48" y="388" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="18">${sub}</text>
+</svg>`;
+
+  const emblemSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${accent}"/><stop offset="100%" stop-color="${accent2}"/></linearGradient></defs>
+  <rect width="96" height="96" rx="24" fill="#0b0d12" stroke="url(#g)" stroke-width="4"/>
+  <path d="M28 66V30l20 18 20-18v36" fill="none" stroke="url(#g)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+  return [
+    { path: "assets/brand-emblem.svg", language: "svg", content: emblemSvg },
+    { path: "assets/hero-backdrop.svg", language: "svg", content: makePosterSvg(safeBrand, "Clean Architecture • Local Vector Backdrop", accent, accent2) },
+    { path: "assets/card-1.svg", language: "svg", content: makePosterSvg("Level A1–A2", "Everyday Fluency", "#22d3ee", "#38bdf8") },
+    { path: "assets/card-2.svg", language: "svg", content: makePosterSvg("Level B1–B2", "Real Conversations", "#f59e0b", "#e11d48") },
+    { path: "assets/card-3.svg", language: "svg", content: makePosterSvg("Level C1", "Executive Debate", "#a855f7", "#22d3ee") },
+  ];
 }
 
 function extractBlock(text, tag) {
@@ -107,899 +140,627 @@ function extractBlock(text, tag) {
   return m[1].trim().replace(/^```[a-z]*\s*/i, "").replace(/```$/i, "").trim();
 }
 
-const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
-const DEFAULT_SB_KEY =
-  process.env.SUPABASE_ANON_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
+async function callGeminiFreeText(systemPrompt, userPrompt, maxOutputTokens = 4800, timeoutMs = 36000) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  const modelsToTry = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 
-async function loadCloudJokerRules(authHeader) {
-  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2200);
-  try {
-    const r1 = await fetch(`${DEFAULT_SB_URL}/rest/v1/joker_rules?select=content&is_active=eq.true&order=created_at.desc&limit=20`, {
-      headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token || DEFAULT_SB_KEY}` },
-      signal: controller.signal,
-    });
-    if (r1.ok) {
-      const rows = await r1.json();
-      if (Array.isArray(rows) && rows.length) {
-        clearTimeout(timer);
-        return rows.map((r) => String(r?.content || "").trim()).filter(Boolean);
-      }
+  for (const modelName of modelsToTry) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const bodyObj = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        generationConfig: { temperature: 0.25, maxOutputTokens },
+      };
+      if (modelName !== "gemini-2.5-flash") bodyObj.generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj), signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
+      const raw = String(textPart?.text || "").trim();
+      if (raw.length > 150) return { text: raw, model: modelName };
+    } catch (_) {
+      clearTimeout(timer);
     }
-    if (token && token !== DEFAULT_SB_KEY) {
-      const r2 = await fetch(`${DEFAULT_SB_URL}/auth/v1/user`, {
-        headers: { apikey: DEFAULT_SB_KEY, Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-      if (r2.ok) {
-        const u = await r2.json();
-        const list = Array.isArray(u?.user_metadata?.joker_rules) ? u.user_metadata.joker_rules : [];
-        clearTimeout(timer);
-        return list.map((r) => String(r?.content || r || "").trim()).filter(Boolean);
-      }
+  }
+  return null;
+}
+
+function validateGeneratedFiles(files, domain, dna) {
+  const errors = [];
+  const checksRun = ["node --check (JS & Inline Scripts)", "Separation Check (HTML/CSS/JS)", "Domain & Anti-Fake Guardrail"];
+
+  const htmlFile = files.find((f) => /\.html$/i.test(f.path));
+  const cssFile = files.find((f) => f.path === "style.css");
+  const jsFile = files.find((f) => f.path === "app.js");
+
+  if (!htmlFile || !/<!doctype\s+html/i.test(htmlFile.content || "")) {
+    errors.push("ملف index.html مفقود أو لا يبدأ بـ <!DOCTYPE html>.");
+  } else {
+    if (!/style\.css/i.test(htmlFile.content)) errors.push("يجب ربط index.html بملف التنسيق المنفصل style.css.");
+    if (!/app\.js/i.test(htmlFile.content)) errors.push("يجب ربط index.html بملف المنطق المنفصل app.js.");
+  }
+  if (!cssFile || cssFile.content.trim().length < 40) errors.push("ملف style.css مفقود أو فارغ.");
+  if (!jsFile || jsFile.content.trim().length < 40) errors.push("ملف app.js مفقود أو فارغ.");
+
+  const domainBanned = dna?.domain_guardrails?.[domain]?.banned_terms || ["عقارات", "شقق", "فلل", "مستشفى", "عيادة طبية", "lorem ipsum", "unsplash.com"];
+  const combined = files.filter((f) => /\.(html|css|js)$/i.test(f.path)).map((f) => f.content).join("\n").toLowerCase();
+
+  for (const term of domainBanned) {
+    if (domain !== "crm" && term && combined.includes(String(term).toLowerCase())) {
+      errors.push(`تسرّب خارج نطاق المشروع (${domain}): تم رصد "${term}" أو رابط صور خارجية ممنوع.`);
     }
-  } catch (_) {}
-  clearTimeout(timer);
-  return [];
+  }
+  if (combined.includes("unsplash.com") || combined.includes("lorem ipsum")) {
+    errors.push("ممنوع روابط unsplash.com أو نصوص Lorem Ipsum — استخدم ملفات assets/*.svg المحلية.");
+  }
+
+  for (const f of files) {
+    if (!/\.(js|mjs|cjs)$/i.test(f.path)) continue;
+    const tmp = path.join(os.tmpdir(), `jq_eng_${Date.now()}_${Math.random().toString(36).slice(2)}.mjs`);
+    try {
+      fs.writeFileSync(tmp, String(f.content || ""), "utf8");
+      execSync(`node --check "${tmp}"`, { stdio: "pipe", timeout: 8000 });
+    } catch (e) {
+      errors.push(`SyntaxError في ${f.path}: ${String(e?.stderr || e?.message).split("\n")[0]}`);
+    } finally {
+      try { fs.unlinkSync(tmp); } catch (_) {}
+    }
+  }
+
+  if (/\bwindow\.(prompt|confirm|alert)\s*\(/i.test(combined)) {
+    errors.push("ممنوع استخدام window.prompt() أو confirm() أو alert() داخل Electron.");
+  }
+  if (jsFile && !/(function\s+|=>|addEventListener)/i.test(jsFile.content)) {
+    errors.push("ملف app.js لا يحتوي على دوال تفاعلية حقيقية.");
+  }
+
+  return { ok: errors.length === 0, errors, checksRun };
 }
 
-async function generateFullProjectWithGemini(prompt, projectType, industry, clientName, activeRules = []) {
-  const brand = clientName || (projectType === "crm" ? `CRM ${industry}` : projectType === "mobile_app" ? `تطبيق ${industry}` : `منظومة ${industry}`);
-  const rulesBlock = activeRules.length
-    ? `\n\n## معادلات وقواعد المهندس محمود المحفوظة (طبّقها بدقة في الحسابات والمنطق البرمجي):\n${activeRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
-    : "";
-
-  const uiSystem = `أنت Senior UI/UX Designer & Frontend Architect عالمي في Mahmoud Qutb Systems Developer.
-اكتب ملف HTML واحد كامل ومتكامل 100% يعمل فوراً بدون أي شرح خارجه (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>).
-معايير التصميم الاحترافي الإلزامية (High-End Enterprise Design System):
-1. استورد داخل <head>:
-   - Tailwind CSS: <script src="https://cdn.tailwindcss.com"></script>
-   - خط عربي هندسي احترافي: Google Fonts (IBM Plex Sans Arabic + Cairo)
-   - Lucide Icons: <script src="https://unpkg.com/lucide@latest"></script>
-   - Chart.js للرسوم البيانية التفاعلية الحقيقية: <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-2. ممنوع منعاً باتاً استخدام مربعات ملونة فارغة أو رسومات SVG كرتونية/بدائية (SVG Wireframes) أو خطوط مرسومة يدوياً!
-3. استخدم تصميم Enterprise Dark UI نظيف: Bento Grid منظّم بحدود دقيقة 1px (border-white/10) + Glassmorphism هادئ (bg-slate-900/70 backdrop-blur-xl) + مسافات مريحة للعين (p-6 / gap-5).
-4. استخدم صور حقيقية عالية الدقة من Unsplash متوافقة مع مجال (${industry}) مع دمج هوية (Mahmoud Qutb Systems Developer) بوضوح في الهيدر والفوتر.
-5. أضف رسم بياني حقيقي تفاعلي باستخدام Chart.js (Line/Bar) مع أزرار تبديل (يومي / أسبوعي / شهري) + شريط بحث ذكي فوري يفلتر البيانات والجدول.
-6. مخصص بالكامل لمجال (${industry}) وبناءً على طلب المستخدم حرفياً (إضافة، تعديل، حذف، حفظ localStorage + مزامنة /api/app)، واستدعِ lucide.createIcons() في نهاية السكربت.
-7. ممنوع منعاً باتاً استخدام window.prompt() أو prompt() أو confirm() أو alert() في أي كود مولّد (لأن التطبيق يعمل داخل Electron الذي يمنعها) — استخدم دائماً نوافذ HTML مخصصة (Custom Modals) داخل الصفحة!`;
-
-  const backendSystem = `أنت كبير مهندسي Backend & Supabase في Mahmoud Qutb Systems.
-اكتب 3 ملفات حقيقية كاملة ومضغوطة لمشروع في مجال (${industry}) باستخدام العلامات التالية بالضبط بدون أي شرح خارجها:
-
-<<<SQL>>>
--- جداول Supabase PostgreSQL كاملة لمجال ${industry} (uuid primary key, created_at, indexes) + ALTER TABLE ENABLE ROW LEVEL SECURITY + CREATE POLICY + 3 صفوف INSERT تجريبية واقعية.
-<<<END_SQL>>>
-
-<<<API>>>
-// ملف api/app.js (Vercel Serverless ESM export default async function handler(req, res)) يتصل فعلياً بـ Supabase REST باستخدام process.env.SUPABASE_URL و process.env.SUPABASE_ANON_KEY ويدعم GET, POST, PATCH, DELETE و CORS.
-<<<END_API>>>
-
-<<<README>>>
-# دليل التشغيل والنشر
-3 خطوات مختصرة بالعربي لتشغيل SQL على Supabase والنشر على Vercel.
-<<<END_README>>>`;
-
-  const userSpec = `الطلب: ${prompt}\nالنوع: ${projectType}\nالمجال: ${industry}\nالاسم: ${brand}${rulesBlock}`;
-
-  // استدعاءان متوازيان بسرعة فائقة (thinkingLevel: minimal + raw blocks بدون JSON escaping)
-  const [uiRes, beRes] = await Promise.all([
-    callGeminiFreeText(uiSystem, userSpec, 4200, 26000),
-    callGeminiFreeText(backendSystem, userSpec, 3200, 26000),
-  ]);
-
-  const rawUi = String(uiRes?.text || "").replace(/^```html\s*/i, "").replace(/```$/i, "").trim();
-  const htmlMatch = rawUi.match(/<!DOCTYPE html>[\s\S]*<\/html>/i);
-  const html = htmlMatch ? htmlMatch[0] : null;
-
-  const sql = extractBlock(beRes?.text, "SQL");
-  const apiCode = extractBlock(beRes?.text, "API");
-  const readme = extractBlock(beRes?.text, "README");
-
-  const validSql = sql && /create\s+table/i.test(sql) ? sql : null;
-  const validApi = apiCode && /handler/i.test(apiCode) ? apiCode : null;
-
-  if (!html && !validSql && !validApi) return null;
-
-  const fallback =
-    projectType === "mobile_app"
-      ? buildMobileAppFiles(industry, clientName, prompt)
-      : projectType === "crm"
-      ? buildCustomCrmFiles(industry, clientName, prompt)
-      : buildWebsiteFiles(industry, clientName, prompt);
-
-  const mainPath = projectType === "crm" ? "crm.html" : "index.html";
-  let finalHtml = html || fallback.previewHtml;
-  const electronSafeGuard = `<script>(function(){var oP=window.prompt,oC=window.confirm;window.prompt=function(m,d){try{if(!/Electron/i.test(navigator.userAgent)&&oP)return oP(m,d);}catch(_){}return d!==undefined?String(d):"";};window.confirm=function(m){try{if(!/Electron/i.test(navigator.userAgent)&&oC)return oC(m);}catch(_){}return true;};})();</script>`;
-  if (finalHtml && !finalHtml.includes("oP=window.prompt") && /<head>/i.test(finalHtml)) {
-    finalHtml = finalHtml.replace(/<head>/i, `<head>\n  ${electronSafeGuard}`);
-  }
-  if (finalHtml && !finalHtml.includes("liveReportsStudio") && /<\/body>/i.test(finalHtml)) {
-    finalHtml = finalHtml.replace(/<\/body>/i, `${buildLiveAnalyticsAndDesignModule(brand, industry)}\n</body>`);
-  }
-  const finalSql = validSql || fallback.files.find((f) => f.path.endsWith(".sql"))?.content || "";
-  const finalApi = validApi || fallback.files.find((f) => f.path.endsWith(".js"))?.content || "";
-  const finalReadme =
-    readme ||
-    `# ${brand}\n\n## خطوات التشغيل والنشر الفوري\n1. افتح Supabase -> SQL Editor وشغّل ملف \`supabase/schema.sql\`.\n2. أضف المتغيرات \`SUPABASE_URL\` و \`SUPABASE_ANON_KEY\` في Vercel Environment Variables.\n3. انشر المشروع عبر الأمر: \`npx vercel --prod --yes\`.\n`;
-
-  const files = [
-    { path: mainPath, language: "html", content: finalHtml },
-    { path: "assets/cinema-theme.css", language: "css", content: `:root{--bg:#0b0d12;--accent:#22d3ee;--accent2:#a855f7;}body{background:radial-gradient(circle at 20% 10%,rgba(34,211,238,0.14),transparent 42%),var(--bg);}` },
-    { path: "supabase/schema.sql", language: "sql", content: finalSql },
-    { path: "api/app.js", language: "javascript", content: finalApi },
-    { path: "vercel.json", language: "json", content: JSON.stringify({ cleanUrls: true }, null, 2) },
-    { path: "README.md", language: "markdown", content: finalReadme },
-  ];
-
-  if (projectType === "mobile_app") {
-    const mobileCode = fallback.files.find((f) => f.path === "App.tsx")?.content;
-    if (mobileCode) files.unshift({ path: "App.tsx", language: "tsx", content: mobileCode });
-  }
-
-  return {
-    engine: `gemini-free (${uiRes?.model || beRes?.model})`,
-    tier: "100% Free Tier",
-    title: `${projectType === "crm" ? "نظام CRM مخصص" : projectType === "mobile_app" ? "تطبيق موبايل" : "منصة إلكترونية"} — ${brand}`,
-    summary: `تم بناء المشروع بالكامل عبر محرك مستر جوكر الذكي (Gemini Free Tier) مخصصاً لمجال (${industry}) شامل الواجهة التفاعلية Dark Navy (${finalHtml.length} حرف)، قاعدة بيانات Supabase مع RLS، مسار Vercel API حقيقي، ودليل النشر.`,
-    previewHtml: finalHtml,
-    files,
+function buildSupabaseApiModule(tableName, brand) {
+  return `// Serverless REST API — ${brand} (Supabase + x-joker-token)
+export default async function handler(req, res) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) return res.status(200).json({ ok: true, localFallback: true, rows: [] });
+  const headers = {
+    apikey: key,
+    Authorization: req.headers.authorization || \`Bearer \${key}\`,
+    "Content-Type": "application/json",
+    ...(req.headers["x-joker-token"] ? { "x-joker-token": req.headers["x-joker-token"] } : {}),
   };
+  if (req.method === "GET") {
+    const r = await fetch(\`\${url}/rest/v1/${tableName}?select=*&limit=50\`, { headers });
+    return res.status(r.status).json(await r.json());
+  }
+  if (req.method === "POST") {
+    const r = await fetch(\`\${url}/rest/v1/${tableName}\`, { method: "POST", headers, body: JSON.stringify(req.body || {}) });
+    return res.status(r.status).json(await r.json());
+  }
+  return res.status(405).json({ ok: false, error: "Method not allowed" });
+}
+`;
 }
 
-// ============================================================================
-// 2) High-End Enterprise UI Design System (Chart.js + Tailwind + Lucide + Unsplash)
-//    ZERO Cartoon SVG Wireframes — Real Interactive Charts & Photography
-// ============================================================================
-function getIndustryUnsplashPhoto(industry) {
-  const s = String(industry || "");
-  if (/(عقار|وحدات|شقق|فلل)/i.test(s)) return "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80";
-  if (/(عيادة|طبي|مستشفى|أسنان)/i.test(s)) return "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1200&q=80";
-  if (/(متجر|تجارة|ملابس|مطعم)/i.test(s)) return "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80";
-  if (/(أكاديمية|تعليم|كورسات)/i.test(s)) return "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80";
-  if (/(سيارات|معرض)/i.test(s)) return "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80";
-  if (/(بث|أفلام|سينما|ترفيه|فيديو)/i.test(s)) return "https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80";
-  return "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80";
-}
-
-function buildEnterpriseSandboxPage(brand, industry, themePreset = "cyber_navy") {
-  const presets = {
-    cyber_navy: {
-      name: "Cyber Navy Enterprise",
-      bg: "#040812",
-      surface: "rgba(15,23,42,0.72)",
-      accent: "#22d3ee",
-      accent2: "#818cf8",
-      badgeBg: "rgba(34,211,238,0.14)",
-      chartLine: "#22d3ee",
-      chartFill: "rgba(34,211,238,0.18)",
-    },
-    luxury_gold: {
-      name: "Luxury Gold Executive",
-      bg: "#0b0906",
-      surface: "rgba(28,22,14,0.78)",
-      accent: "#f59e0b",
-      accent2: "#fbbf24",
-      badgeBg: "rgba(245,158,11,0.16)",
-      chartLine: "#f59e0b",
-      chartFill: "rgba(245,158,11,0.18)",
-    },
-    emerald_saas: {
-      name: "Emerald Growth SaaS",
-      bg: "#030f0c",
-      surface: "rgba(6,32,25,0.78)",
-      accent: "#10b981",
-      accent2: "#34d399",
-      badgeBg: "rgba(16,185,129,0.16)",
-      chartLine: "#10b981",
-      chartFill: "rgba(16,185,129,0.18)",
-    },
-  };
-  const th = presets[themePreset] || presets.cyber_navy;
-  const heroImg = getIndustryUnsplashPhoto(industry);
-  const safeBrand = sanitizeText(brand || `منظومة ${industry}`);
-  const safeInd = sanitizeText(industry || "إدارة الأعمال الذكية");
-
-  return `<!DOCTYPE html>
+function buildCleanSeparatedFallback(domain, brand, prompt, slug) {
+  if (domain === "edu_cinema") {
+    const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${safeBrand} — Mahmoud Qutb Systems Developer</title>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    :root { --bg:${th.bg}; --surface:${th.surface}; --accent:${th.accent}; --accent2:${th.accent2}; }
-    body { font-family:'IBM Plex Sans Arabic',sans-serif; background:radial-gradient(circle at 12% 8%, ${th.badgeBg}, transparent 38%), var(--bg); color:#f8fafc; }
-    .glass { background:var(--surface); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,0.09); }
-  </style>
+  <title>Movie Night – Let's English | رغّاي إنجليزي</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body class="min-h-screen antialiased selection:bg-cyan-400/30">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-    <!-- Enterprise Top Bar -->
-    <header class="glass rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-slate-950" style="background:linear-gradient(135deg,var(--accent),var(--accent2));">MQ</div>
-        <div>
-          <div class="font-bold text-base tracking-tight">${safeBrand}</div>
-          <div class="text-xs text-slate-400">Mahmoud Qutb Systems Developer • ${th.name}</div>
-        </div>
-      </div>
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <div class="relative">
-          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-2.5"></i>
-          <input id="bentoSearch" type="search" placeholder="بحث ذكي في العمليات..." oninput="filterRows(this.value)" class="pr-9 pl-3 py-2 rounded-xl bg-slate-950/80 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 w-52" />
-        </div>
-        <button onclick="openQuickModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-950 flex items-center gap-1.5 transition hover:opacity-90" style="background:linear-gradient(135deg,var(--accent),var(--accent2));">
-          <i data-lucide="plus" class="w-4 h-4"></i> إضافة عملية جديدة
-        </button>
-      </div>
-    </header>
-
-    <!-- Bento Hero + High-Res Photography -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <div class="lg:col-span-7 glass rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6">
-        <div class="space-y-4">
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border border-white/10" style="background:${th.badgeBg};color:var(--accent);">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Enterprise UI • قطاع ${safeInd}
-          </span>
-          <h1 class="text-2xl sm:text-4xl font-bold leading-snug text-white">إدارة متكاملة لقطاع <span style="color:var(--accent);">${safeInd}</span> بتحليلات حية لحظية</h1>
-          <p class="text-sm text-slate-300 leading-relaxed max-w-xl">واجهة تنفيذية مصممة بمعايير عالمية (Bento Grid + Chart.js + Glassmorphism) تمنحك رؤية فورية للمبيعات، الأداء، والنمو مع مزامنة سحابية كاملة.</p>
-        </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div class="rounded-2xl bg-slate-950/70 border border-white/10 p-4">
-            <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>الإيرادات الشهرية</span><i data-lucide="trending-up" class="w-4 h-4 text-emerald-400"></i></div>
-            <div class="text-lg sm:text-xl font-bold text-white" id="kpiRev">148,500 ج.م</div>
-            <div class="text-[11px] text-emerald-400 mt-1">+24.6% هذا الشهر</div>
-          </div>
-          <div class="rounded-2xl bg-slate-950/70 border border-white/10 p-4">
-            <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>العملاء النشطون</span><i data-lucide="users" class="w-4 h-4" style="color:var(--accent);"></i></div>
-            <div class="text-lg sm:text-xl font-bold text-white" id="kpiClients">312</div>
-            <div class="text-[11px] text-cyan-300 mt-1">+18 عميل جديد</div>
-          </div>
-          <div class="rounded-2xl bg-slate-950/70 border border-white/10 p-4">
-            <div class="flex items-center justify-between text-xs text-slate-400 mb-1"><span>معدل التحويل</span><i data-lucide="activity" class="w-4 h-4 text-violet-400"></i></div>
-            <div class="text-lg sm:text-xl font-bold text-white" id="kpiConv">38.4%</div>
-            <div class="text-[11px] text-emerald-400 mt-1">أعلى من المستهدف</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="lg:col-span-5 glass rounded-3xl overflow-hidden relative min-h-[280px] flex items-end">
-        <img src="${heroImg}" alt="${safeInd}" class="absolute inset-0 w-full h-full object-cover opacity-80" />
-        <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent"></div>
-        <div class="relative p-6 space-y-2 w-full">
-          <div class="flex items-center gap-2 text-xs text-emerald-300 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> النظام متصل ومباشر الآن</div>
-          <h2 class="text-lg font-bold text-white">هوية Mahmoud Qutb Systems Developer</h2>
-          <p class="text-xs text-slate-300">صور حقيقية عالية الدقة + رسوم بيانية تفاعلية + استجابة كاملة للموبايل والديسكتوب.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Bento Interactive Chart.js Analytics + Live Operations Table -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <div class="lg:col-span-7 glass rounded-3xl p-6 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="font-bold text-base text-white flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4" style="color:var(--accent);"></i> تقارير الأداء والنمو الحية (Chart.js)</h3>
-            <p class="text-xs text-slate-400">مرّر المؤشر على النقاط لعرض التفاصيل الدقيقة</p>
-          </div>
-          <div class="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-white/10">
-            <button onclick="switchRange('day')" class="px-3 py-1 rounded-lg text-xs font-semibold hover:bg-white/10 text-slate-200">يومي</button>
-            <button onclick="switchRange('week')" class="px-3 py-1 rounded-lg text-xs font-semibold hover:bg-white/10 text-slate-200">أسبوعي</button>
-            <button onclick="switchRange('month')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-950" style="background:var(--accent);">شهري</button>
-          </div>
-        </div>
-        <div class="h-64 w-full"><canvas id="enterpriseMainChart"></canvas></div>
-      </div>
-
-      <div class="lg:col-span-5 glass rounded-3xl p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base text-white flex items-center gap-2"><i data-lucide="layers" class="w-4 h-4" style="color:var(--accent);"></i> أحدث العمليات والصفقات</h3>
-          <span class="text-xs text-slate-400" id="rowCountBadge">4 عمليات</span>
-        </div>
-        <div id="opsList" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
-      </div>
-    </section>
-
-    <footer class="text-center text-xs text-slate-500 py-3 border-t border-white/10">
-      تم التصميم والهندسة بواسطة <strong class="text-slate-300">Mahmoud Qutb Systems Developer</strong> • Mr. Joker Senior UI/UX Architect
-    </footer>
-  </div>
-
-  <script>
-    lucide.createIcons();
-    var ops = [
-      { title: 'عقد تنفيذ نظام ${safeInd} #401', client: 'شركة النيل الحديثة', val: '45,000 ج.م', status: 'مكتمل', ok: true },
-      { title: 'تطوير لوحة تقارير وتحليلات AI', client: 'مجموعة الرواد', val: '32,000 ج.م', status: 'جاري التنفيذ', ok: true },
-      { title: 'ربط CRM مع واتساب والمدفوعات', client: 'أكاديمية المستقبل', val: '28,500 ج.م', status: 'مراجعة', ok: false },
-      { title: 'باقة النمو والتحول الرقمي', client: 'مؤسسة الإبداع', val: '43,000 ج.م', status: 'مكتمل', ok: true }
-    ];
-    function renderOps(q) {
-      var box = document.getElementById('opsList');
-      var filtered = ops.filter(function(o){ return !q || (o.title + ' ' + o.client).indexOf(q) !== -1; });
-      document.getElementById('rowCountBadge').textContent = filtered.length + ' عمليات';
-      box.innerHTML = filtered.map(function(o){
-        return '<div class="p-3.5 rounded-2xl bg-slate-950/75 border border-white/10 flex items-center justify-between gap-3 hover:border-white/25 transition">'
-          + '<div><div class="text-xs font-bold text-white">' + o.title + '</div><div class="text-[11px] text-slate-400 mt-0.5">' + o.client + '</div></div>'
-          + '<div class="text-left"><div class="text-xs font-bold" style="color:var(--accent);">' + o.val + '</div>'
-          + '<span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ' + (o.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300') + '">' + o.status + '</span></div></div>';
-      }).join('');
-    }
-    window.filterRows = function(q){ renderOps(String(q || '').trim()); };
-    window.openQuickModal = function(){
-      var ex = document.getElementById('mqQuickAddModal');
-      if (ex) ex.remove();
-      var m = document.createElement('div');
-      m.id = 'mqQuickAddModal';
-      m.className = 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4';
-      m.innerHTML = '<div class="glass rounded-2xl p-5 w-full max-w-sm space-y-3"><div class="font-bold text-sm text-white">إضافة عملية / عميل جديد</div><input id="mqQuickInp" type="text" placeholder="اكتب اسم العملية أو العميل..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white focus:outline-none" /><div class="flex justify-end gap-2"><button id="mqQuickCan" class="px-3 py-1.5 rounded-lg text-xs border border-white/15 text-slate-300">إلغاء</button><button id="mqQuickOk" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-950" style="background:var(--accent);">إضافة ✓</button></div></div>';
-      document.body.appendChild(m);
-      var inp = document.getElementById('mqQuickInp'); inp.focus();
-      document.getElementById('mqQuickCan').onclick = function(){ m.remove(); };
-      document.getElementById('mqQuickOk').onclick = function(){
-        var n = inp.value.trim(); if (!n) return;
-        ops.unshift({ title: n, client: 'عميل مباشر', val: '25,000 ج.م', status: 'جديد', ok: true });
-        renderOps(''); m.remove();
-      };
-    };
-    renderOps('');
-
-    var chartData = {
-      day: { labels: ['9ص','11ص','1م','3م','5م','7م','9م'], vals: [18,26,22,35,41,38,49] },
-      week: { labels: ['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'], vals: [62,74,68,85,91,88,104] },
-      month: { labels: ['أسبوع 1','أسبوع 2','أسبوع 3','أسبوع 4','أسبوع 5','أسبوع 6'], vals: [95,112,108,134,142,168] }
-    };
-    var ctx = document.getElementById('enterpriseMainChart').getContext('2d');
-    var mainChart = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: chartData.month.labels,
-        datasets: [{
-          label: 'مؤشر الإيرادات والأداء (ألف ج.م)',
-          data: chartData.month.vals,
-          borderColor: '${th.chartLine}',
-          backgroundColor: '${th.chartFill}',
-          borderWidth: 2.5,
-          fill: true,
-          tension: 0.38,
-          pointRadius: 4,
-          pointHoverRadius: 6
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#cbd5e1', font: { family: 'IBM Plex Sans Arabic' } } } },
-        scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-          y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } }
-        }
-      }
-    });
-    window.switchRange = function(r){
-      mainChart.data.labels = chartData[r].labels;
-      mainChart.data.datasets[0].data = chartData[r].vals;
-      mainChart.update();
-    };
-  </script>
-</body>
-</html>`;
-}
-
-function buildLiveAnalyticsAndDesignModule(brand, industry) {
-  const heroImg = getIndustryUnsplashPhoto(industry);
-  return `
-  <section id="liveReportsStudio" style="margin-top:24px;background:rgba(12,23,42,0.78);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:20px;display:grid;gap:18px;font-family:'IBM Plex Sans Arabic','Cairo',sans-serif;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+<body>
+  <header class="mn-nav">
+    <div class="mn-brand">
+      <img src="assets/brand-emblem.svg" alt="Let's English" class="mn-logo" />
       <div>
-        <strong style="font-size:1.05rem;color:var(--cyan,#22d3ee);">تقارير الأداء الحية (Chart.js) — ${brand}</strong>
-        <div style="font-size:0.78rem;color:var(--muted,#94a3b8);">Mahmoud Qutb Systems Developer • قطاع (${industry})</div>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <input id="smartDashSearch" type="search" placeholder="بحث ذكي في التقارير والعمليات..." style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#050b16;color:#fff;font-family:inherit;font-size:0.82rem;min-width:200px;" oninput="filterDashReports(this.value)" />
-        <button type="button" onclick="setChartPeriod('day')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,211,238,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">يومي</button>
-        <button type="button" onclick="setChartPeriod('week')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(168,85,247,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">أسبوعي</button>
-        <button type="button" onclick="setChartPeriod('month')" style="padding:6px 11px;border-radius:9px;border:1px solid rgba(255,255,255,0.14);background:rgba(34,197,94,0.14);color:#e2e8f0;font-size:0.78rem;cursor:pointer;">شهري</button>
+        <strong>Movie Night <span>– Let's English</span></strong>
+        <small>منصة رغّاي إنجليزي • تعلّم المحادثة من المشاهد الحقيقية</small>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:stretch;">
-      <div style="background:rgba(5,11,22,0.82);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:14px;min-height:220px;">
-        <canvas id="mqLiveChartCanvas" style="width:100%;height:210px;"></canvas>
-      </div>
-      <div style="position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);min-height:220px;">
-        <img src="${heroImg}" alt="${industry}" style="width:100%;height:100%;object-fit:cover;display:block;" />
-        <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(5,11,22,0.92),transparent 65%);display:flex;align-items:flex-end;padding:14px;">
-          <div style="font-size:0.8rem;color:#e2e8f0;"><strong>${brand}</strong><br/><span style="color:#94a3b8;">هوية Mahmoud Qutb Systems Developer</span></div>
-        </div>
+    <input id="mnSearch" type="search" class="mn-search" placeholder="ابحث عن مشهد أو مستوى (A1, B1, C1)..." />
+    <div class="mn-actions">
+      <button type="button" id="stealthBtn" class="mn-btn">🕵️ وضع التخفي (Stealth)</button>
+      <a href="/command-center" class="mn-btn mn-btn-accent">🃏 Mr. Joker</a>
+    </div>
+  </header>
+
+  <section class="mn-hero">
+    <img src="assets/hero-backdrop.svg" alt="Movie Night Hero" class="mn-hero-bg poster-art" />
+    <div class="mn-hero-content">
+      <span class="mn-pill">🔥 فيلم الأسبوع التفاعلي • B1–B2</span>
+      <h1>The Pursuit of Fluency</h1>
+      <p>أتقن أهم تعبيرات الإنجليزية اليومية عبر مشاهد سينمائية بترجمة مزدوجة فورية، وشرح ذكي من مستر جوكر، واختبار تفاعلي سريع.</p>
+      <div class="mn-hero-btns">
+        <button type="button" id="heroPlayBtn" class="mn-btn mn-btn-play">▶ ابدأ المشاهدة التفاعلية</button>
+        <button type="button" id="heroBrowseBtn" class="mn-btn">⚡ استعراض الحوارات</button>
       </div>
     </div>
   </section>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script>
-    (function(){
-      var datasets = {
-        day: { labels:['9ص','11ص','1م','3م','5م','7م'], vals:[42,58,53,74,82,91] },
-        week: { labels:['السبت','الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس'], vals:[65,78,72,89,94,108] },
-        month: { labels:['أسبوع 1','أسبوع 2','أسبوع 3','أسبوع 4'], vals:[110,132,126,158] }
-      };
-      var chartInst = null;
-      function initChart(){
-        if (typeof Chart === 'undefined') return setTimeout(initChart, 250);
-        var c = document.getElementById('mqLiveChartCanvas');
-        if (!c) return;
-        chartInst = new Chart(c.getContext('2d'), {
-          type: 'line',
-          data: {
-            labels: datasets.week.labels,
-            datasets: [{ label: 'نمو الأداء والمبيعات', data: datasets.week.vals, borderColor:'#22d3ee', backgroundColor:'rgba(34,211,238,0.16)', fill:true, tension:0.38, borderWidth:2.5 }]
-          },
-          options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:'#cbd5e1' } } }, scales:{ x:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.05)' } }, y:{ ticks:{ color:'#94a3b8' }, grid:{ color:'rgba(255,255,255,0.06)' } } } }
-        });
-      }
-      window.setChartPeriod = function(p){
-        if (!chartInst || !datasets[p]) return;
-        chartInst.data.labels = datasets[p].labels;
-        chartInst.data.datasets[0].data = datasets[p].vals;
-        chartInst.update();
-      };
-      window.filterDashReports = function(q){
-        var s = String(q || '').trim();
-        document.querySelectorAll('table tbody tr').forEach(function(tr){
-          tr.style.display = (!s || tr.textContent.indexOf(s) !== -1) ? '' : 'none';
-        });
-      };
-      initChart();
-    })();
-  </script>`;
+
+  <main id="shelvesHost" class="mn-main"></main>
+
+  <div id="playerModal" class="mn-modal hidden">
+    <div class="mn-modal-card">
+      <div class="mn-modal-head">
+        <div>
+          <h2 id="pmTitle"></h2>
+          <span id="pmMeta"></span>
+        </div>
+        <button type="button" id="closePlayerBtn" class="mn-btn mn-btn-danger">✕ إغلاق</button>
+      </div>
+      <div class="mn-stage">
+        <img id="pmBackdrop" src="assets/hero-backdrop.svg" alt="Scene" class="poster-art" />
+        <div class="mn-subs">
+          <div id="pmSubEn" dir="ltr"></div>
+          <div id="pmSubAr"></div>
+        </div>
+      </div>
+      <div class="mn-controls">
+        <div class="mn-ctrl-group">
+          <button type="button" id="prevLineBtn" class="mn-btn">⏮ الجملة السابقة</button>
+          <button type="button" id="nextLineBtn" class="mn-btn mn-btn-accent">الجملة التالية ⏭</button>
+          <button type="button" id="toggleArBtn" class="mn-btn">👁️ إخفاء العربي</button>
+        </div>
+        <button type="button" id="askJokerBtn" class="mn-btn mn-btn-joker">🃏 اسأل مستر جوكر عن الجملة</button>
+      </div>
+      <div id="jokerExplainBox" class="mn-explain hidden"></div>
+      <div class="mn-quiz">
+        <strong>📝 اختبار سريع على المشهد (3 أسئلة)</strong>
+        <div id="quizBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>`;
+
+    const css = `:root {
+  --bg: #0B0D12;
+  --surface: #121722;
+  --accent: #22D3EE;
+  --rose: #E11D48;
+  --text: #F8FAFC;
+  --muted: #94A3B8;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+body { background: var(--bg); color: var(--text); min-height: 100vh; }
+body.stealth-mode .poster-art { filter: grayscale(90%) brightness(0.42); }
+.mn-nav { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; background: rgba(11,13,18,0.92); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255,255,255,0.08); }
+.mn-brand { display: flex; align-items: center; gap: 10px; }
+.mn-logo { width: 40px; height: 40px; border-radius: 10px; }
+.mn-brand strong { display: block; font-size: 1rem; }
+.mn-brand strong span { color: var(--accent); }
+.mn-brand small { font-size: 0.72rem; color: var(--muted); }
+.mn-search { flex: 1; min-width: 210px; max-width: 380px; padding: 9px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: var(--surface); color: #fff; font-size: 0.82rem; outline: none; }
+.mn-search:focus { border-color: var(--accent); }
+.mn-actions { display: flex; gap: 8px; }
+.mn-btn { padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15); background: var(--surface); color: var(--text); font-size: 0.78rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+.mn-btn:hover { border-color: var(--accent); }
+.mn-btn-accent { background: var(--accent); color: #04101f; border-color: transparent; font-weight: 900; }
+.mn-btn-play { background: linear-gradient(135deg, #e11d48, #f59e0b); color: #090d16; border: none; font-weight: 900; padding: 10px 20px; }
+.mn-btn-joker { background: linear-gradient(135deg, #a855f7, #22d3ee); color: #04101f; border: none; font-weight: 900; }
+.mn-btn-danger { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.45); color: #fecaca; }
+.mn-hero { position: relative; min-height: 310px; overflow: hidden; border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; padding: 36px 24px; }
+.mn-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.78; }
+.mn-hero-content { position: relative; z-index: 2; max-width: 680px; display: grid; gap: 12px; }
+.mn-pill { width: fit-content; padding: 4px 12px; border-radius: 999px; background: rgba(225,29,72,0.22); border: 1px solid rgba(251,113,133,0.45); color: #fecdd3; font-size: 0.75rem; font-weight: 800; }
+.mn-hero-content h1 { font-size: 2.3rem; font-weight: 900; }
+.mn-hero-content p { font-size: 0.9rem; color: #cbd5e1; line-height: 1.7; }
+.mn-hero-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.mn-main { max-width: 1240px; margin: 0 auto; padding: 28px 20px; display: grid; gap: 28px; }
+.mn-shelf-title { font-size: 1.05rem; font-weight: 800; color: #67e8f9; margin-bottom: 10px; }
+.mn-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.mn-card { background: var(--surface); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; overflow: hidden; cursor: pointer; transition: transform 0.2s, border-color 0.2s; }
+.mn-card:hover { transform: translateY(-3px); border-color: rgba(34,211,238,0.55); }
+.mn-card img { width: 100%; height: 140px; object-fit: cover; display: block; }
+.mn-card-body { padding: 12px 14px; }
+.mn-card-body strong { display: block; font-size: 0.92rem; }
+.mn-card-body span { font-size: 0.76rem; color: var(--muted); }
+.mn-modal { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.86); backdrop-filter: blur(8px); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.hidden { display: none !important; }
+.mn-modal-card { width: 100%; max-width: 780px; background: #101521; border: 1px solid rgba(34,211,238,0.4); border-radius: 20px; padding: 20px; display: grid; gap: 14px; }
+.mn-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mn-modal-head span { font-size: 0.76rem; color: var(--muted); }
+.mn-stage { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); height: 220px; }
+.mn-stage img { width: 100%; height: 100%; object-fit: cover; }
+.mn-subs { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px; text-align: center; background: linear-gradient(to top, rgba(0,0,0,0.92), transparent 70%); gap: 4px; }
+#pmSubEn { font-size: 1.08rem; font-weight: 800; color: #fff; }
+#pmSubAr { font-size: 0.88rem; font-weight: 700; color: #fcd34d; }
+.mn-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.mn-ctrl-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.mn-explain { padding: 12px; border-radius: 12px; background: #070b14; border: 1px solid rgba(168,85,247,0.45); font-size: 0.82rem; color: #e0f2fe; white-space: pre-wrap; }
+.mn-quiz { padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); display: grid; gap: 10px; font-size: 0.8rem; }
+.mn-quiz-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mn-opt { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: var(--surface); color: #e2e8f0; cursor: pointer; font-size: 0.76rem; }
+.mn-opt.ok { border-color: #10b981; background: rgba(16,185,129,0.22); color: #a7f3d0; font-weight: 800; }
+.mn-opt.bad { border-color: #ef4444; background: rgba(239,68,68,0.2); color: #fecaca; }`;
+
+    const js = `const MOVIES = [
+  {
+    id: "coffee_chat", level: "A1-A2", title: "Coffee Shop Small Talk", ar: "محادثة الكافيه اليومية", img: "assets/card-1.svg",
+    lines: [
+      { en: "Hey, can I grab an iced latte before we head out?", ar: "ممكن آخد آيس لاتيه سريع قبل ما نطلع؟" },
+      { en: "Sure thing! It's on me today.", ar: "أكيد طبعاً! الحساب عليا النهاردة." },
+      { en: "You always treat me — next round is mine!", ar: "دايماً بتعزمني — المرة الجاية عليا!" }
+    ],
+    quiz: [
+      { q: "معنى 'It's on me today'؟", opts: ["الحساب عليا النهاردة", "أنا مشغول", "الجو حر"], ans: 0 },
+      { q: "معنى 'grab' هنا؟", opts: ["يأخذ سريعاً", "يغلق", "ينام"], ans: 0 },
+      { q: "معنى 'next round is mine'؟", opts: ["المرة الجاية عليا", "مش عايز أشرب", "تأخرنا"], ans: 0 }
+    ]
+  },
+  {
+    id: "pursuit", level: "B1-B2", title: "The Pursuit of Fluency", ar: "مقابلة العمل والثقة بالنفس", img: "assets/card-2.svg",
+    lines: [
+      { en: "I'm the kind of person who won't quit until I figure it out.", ar: "أنا النوع اللي مبيستسلمش غير لما يلاقي الحل." },
+      { en: "Honestly, that mindset goes a long way in our team.", ar: "بصراحة، العقلية دي بتفرق كتير جداً في فريقنا." },
+      { en: "Thank you — I'm ready to hit the ground running.", ar: "شكراً لحضرتك — أنا جاهز أبدأ شغل فوراً بكل طاقتي." }
+    ],
+    quiz: [
+      { q: "معنى 'figure it out'؟", opts: ["يصل للحل", "ينسى", "يخرج"], ans: 0 },
+      { q: "معنى 'goes a long way'؟", opts: ["يؤثر بشكل كبير", "شارع طويل", "مستحيل"], ans: 0 },
+      { q: "معنى 'hit the ground running'؟", opts: ["يبدأ العمل فوراً بحماس", "يتوقف", "يقرأ"], ans: 0 }
+    ]
+  },
+  {
+    id: "deep_debate", level: "C1", title: "Deep Tech Debate", ar: "حوارات الذكاء الاصطناعي المتقدمة", img: "assets/card-3.svg",
+    lines: [
+      { en: "Once an idea takes root, it reshapes every workflow.", ar: "بمجرد ما فكرة تثبت، بتعيد تشكيل كل مسار العمل." },
+      { en: "Architectural clarity precedes every reliable line of code.", ar: "وضوح المعمارية بيسبق كل سطر كود سليم." }
+    ],
+    quiz: [
+      { q: "معنى 'takes root'؟", opts: ["يتجذر ويثبت", "يختفي", "يرحل"], ans: 0 },
+      { q: "معنى 'precedes'؟", opts: ["يسبق", "يعيق", "يمسح"], ans: 0 },
+      { q: "معنى 'reliable'؟", opts: ["موثوق يعتمد عليه", "ضعيف", "قديم"], ans: 0 }
+    ]
+  }
+];
+
+const LEVELS = [
+  { key: "A1-A2", label: "🟢 المستوى المبتدئ (A1–A2) — مواقف الحياة اليومية" },
+  { key: "B1-B2", label: "🟡 المستوى المتوسط (B1–B2) — العمل والطلاقة" },
+  { key: "C1", label: "🟣 المستوى المتقدم (C1) — الحوارات التحليلية" }
+];
+
+let activeMovie = MOVIES[1];
+let lineIdx = 0;
+let hideArabic = false;
+
+function renderShelves() {
+  const q = (document.getElementById("mnSearch")?.value || "").trim().toLowerCase();
+  const host = document.getElementById("shelvesHost");
+  host.innerHTML = LEVELS.map((lv) => {
+    const items = MOVIES.filter((m) => m.level === lv.key && (!q || m.title.toLowerCase().includes(q) || m.ar.includes(q) || m.level.toLowerCase().includes(q)));
+    if (!items.length) return "";
+    return \`<section>
+      <h2 class="mn-shelf-title">\${lv.label}</h2>
+      <div class="mn-shelf">
+        \${items.map((m) => \`<article class="mn-card" data-movie-id="\${m.id}">
+          <img src="\${m.img}" alt="\${m.title}" class="poster-art" />
+          <div class="mn-card-body"><strong>\${m.title}</strong><span>\${m.level} • \${m.ar}</span></div>
+        </article>\`).join("")}
+      </div>
+    </section>\`;
+  }).join("") || "<p>لا توجد نتائج مطابقة.</p>";
+  host.querySelectorAll("[data-movie-id]").forEach((el) => {
+    el.addEventListener("click", () => openMoviePlayer(el.getAttribute("data-movie-id")));
+  });
 }
 
-async function iterateUiWithGemini(currentHtml, instruction, industry, brand, activeRules = []) {
-  const rulesPart = activeRules.length ? `\nقواعد محفوظة:\n${activeRules.slice(0, 8).join("\n")}` : "";
-  const sys = `أنت Senior UI/UX Designer & Frontend Architect في Mahmoud Qutb Systems Developer.
-مهمتك تعديل واجهة HTML التفاعلية الحالية فوراً بناءً على طلب المستخدم باللغة الطبيعية.
-قواعد صارمة:
-- ارجع ملف HTML كامل جاهز للعرض الفوري فقط (ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html>) بدون أي شرح خارجه.
-- حافظ على Tailwind CSS + Lucide Icons + Chart.js + خط IBM Plex Sans Arabic + صور Unsplash حقيقية عالية الدقة.
-- ممنوع أي مربعات فارغة أو رسومات SVG كرتونية/بدائية (Wireframes).
-- ممنوع منعاً باتاً استخدام window.prompt() أو prompt() أو confirm() أو alert() لأن التطبيق يعمل داخل Electron — استخدم Custom HTML Modals فقط.
-- استدعِ lucide.createIcons() في نهاية السكربت.${rulesPart}`;
-
-  const userMsg = `المشروع: ${brand || "Mahmoud Qutb Systems"} (${industry || "عام"})
-التعديل المطلوب بالظبط: ${instruction}
-
-الكود الحالي للواجهة:
-${String(currentHtml || "").slice(0, 32000)}`;
-
-  const res = await callGeminiFreeText(sys, userMsg, 5500, 28000);
-  const raw = String(res?.text || "").replace(/^```html\s*/i, "").replace(/```$/i, "").trim();
-  const m = raw.match(/<!DOCTYPE html>[\s\S]*<\/html>/i);
-  if (!m) return null;
-  return { html: m[0], model: res?.model || "gemini-free" };
+function renderLine() {
+  const cur = activeMovie.lines[lineIdx] || activeMovie.lines[0];
+  document.getElementById("pmSubEn").textContent = cur.en;
+  const arEl = document.getElementById("pmSubAr");
+  arEl.textContent = cur.ar;
+  arEl.style.display = hideArabic ? "none" : "block";
 }
 
-function buildWebsiteFiles(industry, clientName, requirements) {
-  const brand = clientName || `منظومة ${industry}`;
+function renderQuiz() {
+  const box = document.getElementById("quizBox");
+  box.innerHTML = activeMovie.quiz.map((q, qi) => \`<div>
+    <div>\${qi + 1}. \${q.q}</div>
+    <div class="mn-quiz-opts">\${q.opts.map((opt, oi) => \`<button type="button" class="mn-opt" data-ok="\${oi === q.ans ? "1" : "0"}">\${opt}</button>\`).join("")}</div>
+  </div>\`).join("");
+  box.querySelectorAll(".mn-opt").forEach((btn) => {
+    btn.addEventListener("click", () => btn.classList.add(btn.getAttribute("data-ok") === "1" ? "ok" : "bad"));
+  });
+}
+
+function openMoviePlayer(id) {
+  activeMovie = MOVIES.find((m) => m.id === id) || MOVIES[0];
+  lineIdx = 0;
+  document.getElementById("pmTitle").textContent = \`\${activeMovie.title} — \${activeMovie.ar}\`;
+  document.getElementById("pmMeta").textContent = \`المستوى: \${activeMovie.level} • \${activeMovie.lines.length} جمل تفاعلية\`;
+  document.getElementById("pmBackdrop").src = activeMovie.img;
+  document.getElementById("jokerExplainBox").classList.add("hidden");
+  renderLine();
+  renderQuiz();
+  document.getElementById("playerModal").classList.remove("hidden");
+}
+
+async function askJokerAboutLine() {
+  const cur = activeMovie.lines[lineIdx] || activeMovie.lines[0];
+  const box = document.getElementById("jokerExplainBox");
+  const btn = document.getElementById("askJokerBtn");
+  box.classList.remove("hidden");
+  box.textContent = "⏳ مستر جوكر يشرح التعبير الآن...";
+  btn.disabled = true;
+  try {
+    const token = localStorage.getItem("mq_joker_admin_token") || "";
+    const headers = { "Content-Type": "application/json", ...(token ? { "x-joker-token": token } : {}) };
+    const r = await fetch("/api/joker-brain", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message: \`اشرح لي بإيجاز باللهجة المصرية التعبير التالي ونطقه: "\${cur.en}"\` })
+    });
+    const d = await r.json();
+    box.textContent = d?.reply ? \`🃏 \${d.reply}\${d.details ? "\\n" + d.details : ""}\` : \`🃏 \${cur.ar}\`;
+  } catch (_) {
+    box.textContent = \`🃏 المعنى: \${cur.ar}\`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("mnSearch")?.addEventListener("input", renderShelves);
+  document.getElementById("stealthBtn")?.addEventListener("click", () => {
+    document.body.classList.toggle("stealth-mode");
+    document.getElementById("stealthBtn").textContent = document.body.classList.contains("stealth-mode") ? "✅ وضع التخفي مُفعّل" : "🕵️ وضع التخفي (Stealth)";
+  });
+  document.getElementById("heroPlayBtn")?.addEventListener("click", () => openMoviePlayer("pursuit"));
+  document.getElementById("heroBrowseBtn")?.addEventListener("click", () => openMoviePlayer("coffee_chat"));
+  document.getElementById("closePlayerBtn")?.addEventListener("click", () => document.getElementById("playerModal").classList.add("hidden"));
+  document.getElementById("prevLineBtn")?.addEventListener("click", () => { lineIdx = (lineIdx - 1 + activeMovie.lines.length) % activeMovie.lines.length; renderLine(); });
+  document.getElementById("nextLineBtn")?.addEventListener("click", () => { lineIdx = (lineIdx + 1) % activeMovie.lines.length; renderLine(); });
+  document.getElementById("toggleArBtn")?.addEventListener("click", () => {
+    hideArabic = !hideArabic;
+    document.getElementById("toggleArBtn").textContent = hideArabic ? "👁️ إظهار العربي" : "👁️ إخفاء العربي";
+    renderLine();
+  });
+  document.getElementById("askJokerBtn")?.addEventListener("click", askJokerAboutLine);
+  renderShelves();
+});
+`;
+
+    return {
+      engine: "domain-architecture-builder (edu_cinema)",
+      title: "Movie Night – Let's English | رغّاي إنجليزي",
+      summary: "تم بناء منصة Movie Night – Let's English مفصولة الملفات (index.html, style.css, app.js, assets/*.svg) بتصميم سينمائي داكن ومشغّل تفاعلي مربوط بمستر جوكر.",
+      files: [
+        { path: "index.html", language: "html", content: html },
+        { path: "style.css", language: "css", content: css },
+        { path: "app.js", language: "javascript", content: js },
+        { path: "api/app.js", language: "javascript", content: buildSupabaseApiModule("leads", brand) },
+        ...generateLocalSvgAssets(domain, brand),
+      ],
+    };
+  }
+
+  const safeTitle = sanitizeText(brand || prompt || "Mahmoud Qutb Systems");
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${brand} — الحل الرقمي المتكامل</title>
+  <title>${safeTitle} — Mahmoud Qutb Systems</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <style>
-    :root { --bg:#050b16; --card:#0d182d; --cyan:#22d3ee; --purple:#a855f7; --text:#f8fafc; --muted:#94a3b8; }
-    * { box-sizing:border-box; margin:0; padding:0; font-family:'Cairo',sans-serif; }
-    body { background:radial-gradient(circle at 15% 10%, rgba(34,211,238,0.16), transparent 40%), var(--bg); color:var(--text); line-height:1.75; }
-    .wrap { max-width:1120px; margin:0 auto; padding:28px 20px; }
-    nav { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:rgba(13,24,45,0.85); border:1px solid rgba(34,211,238,0.28); border-radius:16px; margin-bottom:28px; }
-    .hero { display:grid; grid-template-columns:1.15fr 0.85fr; gap:26px; background:var(--card); border:1px solid rgba(34,211,238,0.34); border-radius:24px; padding:38px 30px; align-items:center; }
-    .tag { display:inline-block; padding:5px 14px; border-radius:999px; background:rgba(34,211,238,0.14); color:var(--cyan); font-weight:800; font-size:0.84rem; margin-bottom:12px; }
-    h1 { font-size:2.1rem; font-weight:900; line-height:1.35; margin-bottom:12px; }
-    p { color:var(--muted); margin-bottom:18px; }
-    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:26px; }
-    .feat { background:var(--card); border:1px solid rgba(168,85,247,0.3); border-radius:18px; padding:20px; }
-    form { display:grid; gap:12px; background:#071022; padding:22px; border-radius:18px; border:1px solid rgba(34,211,238,0.28); }
-    input, textarea { width:100%; padding:11px 13px; border-radius:10px; border:1px solid rgba(34,211,238,0.3); background:#050b16; color:#fff; font-family:inherit; }
-    button { padding:13px; border:none; border-radius:12px; background:linear-gradient(135deg,var(--cyan),var(--purple)); color:#04101f; font-weight:900; font-size:0.98rem; cursor:pointer; }
-    @media(max-width:820px){ .hero,.grid3{ grid-template-columns:1fr; } }
-  </style>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="wrap">
-    <nav>
-      <strong style="color:var(--cyan);font-size:1.1rem;">${brand}</strong>
-      <a href="#orderForm" style="color:#fff;text-decoration:none;font-weight:800;padding:8px 16px;border-radius:10px;background:rgba(34,211,238,0.18);">اطلب الآن</a>
-    </nav>
-    <section class="hero">
-      <div>
-        <span class="tag">⚡ مبني بواسطة مهندس البرمجيات Mr. Joker — ${industry}</span>
-        <h1>منصة ${brand} المتكاملة لإدارة وتنمية أعمال ${industry}</h1>
-        <p>${requirements || `موقع إلكتروني احترافي سريع ومربوط مباشرة بنظام متابعة العملاء والواتساب لقطاع (${industry}).`}</p>
+  <header class="mq-nav">
+    <div class="mq-brand">
+      <img src="assets/brand-emblem.svg" alt="${safeTitle}" />
+      <strong>${safeTitle}</strong>
+    </div>
+    <input id="mqSearch" type="search" placeholder="ابحث داخل السجلات..." />
+  </header>
+  <main class="mq-main">
+    <section class="mq-hero">
+      <img src="assets/hero-backdrop.svg" alt="${safeTitle}" class="mq-hero-img" />
+      <div class="mq-hero-txt">
+        <span class="mq-badge">⚡ ${safeTitle} • ${domain}</span>
+        <h1>${safeTitle}</h1>
+        <p>${sanitizeText(prompt, "منظومة احترافية مفصولة الملفات ومربوطة بـ Supabase")}</p>
       </div>
-      <form id="orderForm" onsubmit="submitLead(event)">
-        <strong>سجّل بياناتك للتواصل الفوري</strong>
-        <input id="fName" type="text" required placeholder="الاسم بالكامل" />
-        <input id="fPhone" type="tel" required placeholder="رقم الواتساب" />
-        <textarea id="fNotes" rows="3" placeholder="اكتب تفاصيل طلبك في مجال ${industry}..."></textarea>
-        <button type="submit">إرسال الطلب الآن 💬</button>
-        <div id="okMsg" style="display:none;color:#4ade80;font-weight:800;font-size:0.88rem;">✅ تم تسجيل طلبك بنجاح!</div>
+    </section>
+    <section class="mq-grid">
+      <form id="mqEntryForm" class="mq-card">
+        <h3>إضافة سجل جديد</h3>
+        <input id="entryTitle" type="text" required placeholder="الاسم أو العنوان" />
+        <input id="entryDetail" type="text" required placeholder="التفاصيل أو الرقم" />
+        <button type="submit">حفظ فوري في النظام</button>
+        <div id="mqFormStatus" class="mq-status"></div>
       </form>
+      <div class="mq-card">
+        <h3>السجلات النشطة</h3>
+        <div id="mqRecordsList" class="mq-list"></div>
+      </div>
     </section>
-    <section class="grid3">
-      <div class="feat"><h3>🚀 سرعة وأداء فائق</h3><p>تصميم متجاوب 100% للموبايل والكمبيوتر مع أسرع تحميل.</p></div>
-      <div class="feat"><h3>📊 ربط مباشر بالـ CRM</h3><p>كل عميل يسجل على الموقع ينزل فوراً في لوحة المبيعات.</p></div>
-      <div class="feat"><h3>💬 أتمتة واتساب فورية</h3><p>تحويل العميل مباشرة على الواتساب مع رسالة جاهزة بتفاصيله.</p></div>
-    </section>
-    ${buildLiveAnalyticsAndDesignModule(brand, industry)}
-  </div>
-  <script>
-    async function submitLead(e){
-      e.preventDefault();
-      const payload = { full_name: fName.value, whatsapp_number: fPhone.value, notes: fNotes.value };
-      try { await fetch('/api/app', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) }); } catch(_) {}
-      document.getElementById('okMsg').style.display='block';
-      e.target.reset();
-    }
-  </script>
+  </main>
+  <script src="app.js"></script>
 </body>
 </html>`;
 
-  const sql = `-- Database Schema for ${brand} (${industry})
-create table if not exists public.leads (
-  id uuid primary key default gen_random_uuid(),
-  created_at timestamptz not null default now(),
-  full_name text not null,
-  whatsapp_number text not null,
-  industry text not null default '${industry}',
-  notes text,
-  status text not null default 'new'
-);
-alter table public.leads enable row level security;
-create policy "Allow public insert leads" on public.leads for insert to anon, authenticated with check (true);
-create policy "Allow auth read leads" on public.leads for select to authenticated using (true);`;
+  const css = `:root { --bg:#0B0D12; --surface:#121722; --accent:#22D3EE; --text:#F8FAFC; --muted:#94A3B8; }
+* { box-sizing:border-box; margin:0; padding:0; font-family:'Cairo',sans-serif; }
+body { background:var(--bg); color:var(--text); min-height:100vh; }
+.mq-nav { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 24px; background:rgba(18,23,34,0.9); border-bottom:1px solid rgba(255,255,255,0.08); }
+.mq-brand { display:flex; align-items:center; gap:10px; }
+.mq-brand img { width:36px; height:36px; border-radius:9px; }
+.mq-nav input { padding:8px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.14); background:#070a12; color:#fff; width:260px; }
+.mq-main { max-width:1120px; margin:0 auto; padding:24px; display:grid; gap:20px; }
+.mq-hero { position:relative; border-radius:18px; overflow:hidden; border:1px solid rgba(34,211,238,0.28); padding:28px; min-height:200px; display:flex; align-items:center; }
+.mq-hero-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0.65; }
+.mq-hero-txt { position:relative; z-index:2; display:grid; gap:8px; max-width:620px; }
+.mq-badge { width:fit-content; padding:4px 10px; border-radius:999px; background:rgba(34,211,238,0.16); color:var(--accent); font-size:0.74rem; font-weight:800; }
+.mq-grid { display:grid; grid-template-columns:1fr 1.3fr; gap:16px; }
+.mq-card { background:var(--surface); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:18px; display:grid; gap:10px; }
+.mq-card input { padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:#070a12; color:#fff; }
+.mq-card button { padding:11px; border:none; border-radius:10px; background:linear-gradient(135deg,#22d3ee,#a855f7); color:#04101f; font-weight:900; cursor:pointer; }
+.mq-list { display:grid; gap:8px; }
+.mq-item { padding:10px 12px; border-radius:10px; background:#070a12; border:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; font-size:0.84rem; }
+.mq-status { font-size:0.78rem; color:#4ade80; font-weight:700; }
+@media(max-width:760px){ .mq-grid{ grid-template-columns:1fr; } }`;
 
-  const apiCode = buildSupabaseApiTemplate("leads", brand, industry);
+  const js = `const STORE_KEY = "mq_${slug.replace(/[^a-z0-9]/g, "_")}_rows";
+function loadRows() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch (_) { return []; }
+}
+function renderRows() {
+  const q = (document.getElementById("mqSearch")?.value || "").trim().toLowerCase();
+  const host = document.getElementById("mqRecordsList");
+  const rows = loadRows().filter((r) => !q || String(r.title).toLowerCase().includes(q) || String(r.detail).toLowerCase().includes(q));
+  host.innerHTML = rows.length
+    ? rows.map((r) => \`<div class="mq-item"><strong>\${r.title}</strong><span>\${r.detail}</span></div>\`).join("")
+    : "<div style='color:#94a3b8;font-size:0.82rem;'>لا توجد سجلات بعد — أضف أول سجل من النموذج.</div>";
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("mqSearch")?.addEventListener("input", renderRows);
+  document.getElementById("mqEntryForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = document.getElementById("entryTitle").value.trim();
+    const detail = document.getElementById("entryDetail").value.trim();
+    const rows = loadRows();
+    rows.unshift({ title, detail, at: new Date().toISOString() });
+    localStorage.setItem(STORE_KEY, JSON.stringify(rows.slice(0, 50)));
+    document.getElementById("mqFormStatus").textContent = "✅ تم الحفظ بنجاح!";
+    try {
+      const tok = localStorage.getItem("mq_joker_admin_token") || "";
+      await fetch("/api/app", { method: "POST", headers: { "Content-Type": "application/json", ...(tok ? { "x-joker-token": tok } : {}) }, body: JSON.stringify({ full_name: title, notes: detail }) });
+    } catch (_) {}
+    e.target.reset();
+    renderRows();
+  });
+  renderRows();
+});
+`;
 
   return {
-    engine: "template-fallback",
-    tier: "100% Free Tier",
-    title: `موقع إلكتروني متكامل — ${brand}`,
-    summary: `تم بناء موقع ويب احترافي متجاوب بالكامل لقطاع (${industry}) مع نموذج حجز مربوط بقاعدة بيانات Supabase ومسار Vercel API جاهز للنشر.`,
-    previewHtml: html,
+    engine: `domain-architecture-builder (${domain})`,
+    title: `${safeTitle} — Mahmoud Qutb Systems`,
+    summary: `تم بناء مشروع (${safeTitle}) بملفات مفصولة بالكامل (index.html, style.css, app.js, assets/*.svg, api/app.js).`,
     files: [
       { path: "index.html", language: "html", content: html },
-      { path: "supabase/schema.sql", language: "sql", content: sql },
-      { path: "api/app.js", language: "javascript", content: apiCode },
-      { path: "vercel.json", language: "json", content: JSON.stringify({ cleanUrls: true }, null, 2) },
+      { path: "style.css", language: "css", content: css },
+      { path: "app.js", language: "javascript", content: js },
+      { path: "api/app.js", language: "javascript", content: buildSupabaseApiModule("leads", safeTitle) },
+      ...generateLocalSvgAssets(domain, safeTitle),
     ],
   };
 }
 
-function buildSupabaseApiTemplate(defaultTable, brand, industry) {
-  return `// Vercel Serverless API: /api/app.js — ${brand} (${industry})
-export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+async function generateProjectWithGuardrail({ prompt, domain, industry, brand, slug, dna, activeRules, existingFiles }) {
+  const MAX_TRIES = 3;
+  let lastErrors = [];
+  const dnaRules = JSON.stringify(dna?.design_constitution || {});
+  const sysPrompt = `أنت كبير مهندسي البرمجيات في ${dna?.organization || "Mahmoud Qutb Systems / Let's English"}.
+دستور الهوية والهندسة الإلزامي: ${dnaRules}
+المتطلبات الصارمة:
+1. افصل الكود بالكامل إلى <<<HTML>>> (index.html يربط style.css و app.js)، و<<<CSS>>> (style.css)، و<<<JS>>> (app.js).
+2. ممنوع تماماً استخدام صور Unsplash أو روابط خارجية أو عقارات/مستشفيات أو Lorem Ipsum. استخدم الصور المحلية: assets/hero-backdrop.svg, assets/card-1.svg, assets/card-2.svg, assets/card-3.svg, assets/brand-emblem.svg.
+3. ممنوع window.prompt() أو confirm() أو alert().
+${activeRules.length ? `قواعد إضافية:\n${activeRules.slice(0, 8).join("\n")}` : ""}
+أرجع الرد بالعلامات الصارمة فقط:
+<<<HTML>>>
+<!DOCTYPE html>...</html>
+<<<END_HTML>>>
+<<<CSS>>>
+...css...
+<<<END_CSS>>>
+<<<JS>>>
+...js...
+<<<END_JS>>>`;
 
-  const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\\/$/, "");
-  const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-  const table = String(req.query?.table || "${defaultTable}").replace(/[^a-z0-9_]/gi, "");
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+    const repairHint = lastErrors.length ? `\n\n⚠️ فشلت المحاولة السابقة — أصلح هذه المخالفات فوراً:\n- ${lastErrors.join("\n- ")}` : "";
+    const existingCtx = existingFiles
+      ? `\n\nملفات المشروع الحالية (نفّذ التعديل المطلوب فقط بدون هدم المشروع):\nINDEX.HTML:\n${(existingFiles["index.html"] || "").slice(0, 8000)}\nSTYLE.CSS:\n${(existingFiles["style.css"] || "").slice(0, 4000)}\nAPP.JS:\n${(existingFiles["app.js"] || "").slice(0, 6000)}`
+      : "";
+    const userPrompt = `الطلب: ${prompt}\nالمجال المعتمد: ${domain} (${industry})\nالهوية: ${brand}${existingCtx}${repairHint}`;
 
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
-    return res.status(200).json({ ok: true, mode: "local_demo", table, data: [] });
+    const aiRes = await callGeminiFreeText(sysPrompt, userPrompt, 5400, 36000);
+    if (aiRes?.text) {
+      const html = extractBlock(aiRes.text, "HTML");
+      const css = extractBlock(aiRes.text, "CSS");
+      const js = extractBlock(aiRes.text, "JS");
+      if (html && css && js) {
+        const candidateFiles = [
+          { path: "index.html", language: "html", content: html },
+          { path: "style.css", language: "css", content: css },
+          { path: "app.js", language: "javascript", content: js },
+          { path: "api/app.js", language: "javascript", content: buildSupabaseApiModule("leads", brand) },
+          ...generateLocalSvgAssets(domain, brand),
+        ];
+        const v = validateGeneratedFiles(candidateFiles, domain, dna);
+        if (v.ok) {
+          return {
+            ok: true,
+            engine: `gemini-strict (${aiRes.model})`,
+            attempt,
+            checksRun: v.checksRun,
+            title: `${brand} — ${industry}`,
+            summary: `تم البناء والفحص الصارم بالكامل (${aiRes.model} • المحاولة ${attempt}/3 • ملفات مفصولة مع assets محلية).`,
+            files: candidateFiles,
+          };
+        }
+        lastErrors = v.errors;
+        continue;
+      }
+      lastErrors = ["الرد لم يلتزم بفصل <<<HTML>>> و <<<CSS>>> و <<<JS>>>."];
+    } else {
+      break;
+    }
   }
 
-  try {
-    const headers = {
-      "Content-Type": "application/json",
-      apikey: SUPABASE_KEY,
-      Authorization: \`Bearer \${SUPABASE_KEY}\`,
-      Prefer: "return=representation",
-    };
-
-    if (req.method === "GET") {
-      const r = await fetch(\`\${SUPABASE_URL}/rest/v1/\${table}?select=*&order=created_at.desc&limit=100\`, { headers });
-      const data = await r.json();
-      return res.status(r.status).json({ ok: r.ok, data });
-    }
-
-    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
-    if (req.method === "POST") {
-      const r = await fetch(\`\${SUPABASE_URL}/rest/v1/\${table}\`, { method: "POST", headers, body: JSON.stringify(body) });
-      const data = await r.json().catch(() => null);
-      return res.status(r.status).json({ ok: r.ok, data });
-    }
-
-    if (req.method === "PATCH" && req.query?.id) {
-      const r = await fetch(\`\${SUPABASE_URL}/rest/v1/\${table}?id=eq.\${encodeURIComponent(req.query.id)}\`, { method: "PATCH", headers, body: JSON.stringify(body) });
-      const data = await r.json().catch(() => null);
-      return res.status(r.status).json({ ok: r.ok, data });
-    }
-
-    if (req.method === "DELETE" && req.query?.id) {
-      const r = await fetch(\`\${SUPABASE_URL}/rest/v1/\${table}?id=eq.\${encodeURIComponent(req.query.id)}\`, { method: "DELETE", headers });
-      return res.status(r.status).json({ ok: r.ok });
-    }
-
-    return res.status(405).json({ ok: false, error: "Method not allowed" });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
-  }
-}`;
-}
-
-function buildMobileAppFiles(industry, clientName, requirements) {
-  const brand = clientName || "MR. JOKER Remote Master Controller";
-  const mainDart = `// Flutter 3.44+ Dark Obsidian & Cyan Spatial HUD — ${brand}
-import 'package:flutter/material.dart';
-
-void main() => runApp(const MaterialApp(
-  debugShowCheckedModeBanner: false,
-  home: Scaffold(
-    backgroundColor: Color(0xFF04070F),
-    body: Center(
-      child: Text('${brand} — Live Supabase Controller', style: TextStyle(color: Color(0xFF22D3EE), fontSize: 18, fontWeight: FontWeight.bold)),
-    ),
-  ),
-));`;
-
-  const pubspec = `name: mr_joker_mobile
-description: "${brand} — Flutter Spatial HUD Connected to Supabase"
-publish_to: "none"
-version: 1.0.0+1
-environment:
-  sdk: ">=3.2.0 <4.0.0"
-dependencies:
-  flutter:
-    sdk: flutter
-  http: ^1.2.2
-flutter:
-  uses-material-design: true`;
-
-  const sql = `-- Remote Controller & CRM Formulas Tables for ${brand}
-create table if not exists public.joker_remote_commands (
-  id uuid primary key default gen_random_uuid(),
-  command_type text not null default 'joker_prompt',
-  command_text text not null,
-  target_project text default 'mahmoud-landing',
-  payload jsonb default '{}'::jsonb,
-  status text not null default 'pending',
-  output_log text default '',
-  created_at timestamptz default now()
-);
-create table if not exists public.crm_formulas (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  target_table text not null default 'leads',
-  target_field text not null default 'deal_value',
-  expression text not null,
-  is_active boolean default true,
-  created_at timestamptz default now()
-);`;
-
-  const previewHtml = buildEnterpriseSandboxPage(brand, industry || "التحكم عن بُعد والـ CRM", "cyber_navy");
-
+  // Fallback نظيف يلتزم حرفياً بدستور Founder_DNA ويمر عبر نفس فحص الجودة
+  const cleanBuild = buildCleanSeparatedFallback(domain, brand, prompt, slug);
+  const v = validateGeneratedFiles(cleanBuild.files, domain, dna);
   return {
-    engine: "flutter-spatial-hud",
-    tier: "100% Free Tier",
-    title: `تطبيق Flutter أندرويد — ${brand}`,
-    summary: `تم توليد مشروع Flutter فعلي (${brand}) متصل بـ Supabase (${requirements || "جاهز لبناء APK"}).`,
-    previewHtml,
-    files: [
-      { path: "pubspec.yaml", language: "yaml", content: pubspec },
-      { path: "lib/main.dart", language: "dart", content: mainDart },
-      { path: "supabase/schema.sql", language: "sql", content: sql },
-      { path: "api/app.js", language: "javascript", content: buildSupabaseApiTemplate("joker_remote_commands", brand, industry) },
-    ],
-  };
-}
-
-function buildCustomCrmFiles(industry, clientName, requirements) {
-  const brand = clientName || `CRM ${industry}`;
-  const crmHtml = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${brand} — نظام إدارة العملاء والعمليات</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <style>
-    :root { --bg:#050b16; --card:#0c172a; --cyan:#22d3ee; --purple:#a855f7; --text:#f8fafc; --muted:#94a3b8; }
-    * { box-sizing:border-box; margin:0; padding:0; font-family:'Cairo',sans-serif; }
-    body { background:var(--bg); color:var(--text); padding:20px; }
-    .top { display:flex; justify-content:space-between; align-items:center; background:var(--card); padding:16px 22px; border-radius:16px; border:1px solid rgba(34,211,238,0.3); margin-bottom:20px; }
-    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
-    .kpi { background:var(--card); padding:16px; border-radius:14px; border:1px solid rgba(168,85,247,0.3); }
-    .kpi strong { font-size:1.5rem; color:var(--cyan); display:block; }
-    .panel { background:var(--card); padding:18px; border-radius:16px; border:1px solid rgba(34,211,238,0.25); margin-bottom:18px; }
-    .row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
-    input, select { padding:9px 12px; border-radius:10px; border:1px solid #1e293b; background:#050b16; color:#fff; font-family:inherit; }
-    button { padding:9px 18px; border:none; border-radius:10px; background:linear-gradient(135deg,var(--cyan),var(--purple)); color:#04101f; font-weight:900; cursor:pointer; }
-    table { width:100%; border-collapse:collapse; margin-top:10px; }
-    th, td { padding:10px; border-bottom:1px solid #1e293b; text-align:right; font-size:0.88rem; }
-    th { color:var(--cyan); }
-    @media(max-width:780px){ .kpis{ grid-template-columns:1fr 1fr; } }
-  </style>
-</head>
-<body>
-  <div class="top">
-    <div><strong style="font-size:1.15rem;color:var(--cyan);">${brand}</strong><div style="font-size:0.8rem;color:var(--muted);">قطاع ${industry} • تصميم Mr. Joker AI</div></div>
-    <span style="padding:5px 14px;border-radius:999px;background:rgba(34,197,94,0.18);color:#4ade80;font-weight:800;">● جاهز للربط مع Supabase</span>
-  </div>
-  <div class="kpis">
-    <div class="kpi"><span>إجمالي العملاء</span><strong id="kLeads">2</strong></div>
-    <div class="kpi"><span>صفقات متعاقدة</span><strong id="kWon">1</strong></div>
-    <div class="kpi"><span>إجمالي القيمة</span><strong id="kVal">30,000 ج.م</strong></div>
-    <div class="kpi"><span>نسبة التحويل</span><strong id="kConv">50%</strong></div>
-  </div>
-  <div class="panel">
-    <h3 style="margin-bottom:12px;">➕ إضافة عميل / صفقة جديدة</h3>
-    <div class="row">
-      <input id="cName" placeholder="اسم العميل" />
-      <input id="cPhone" placeholder="رقم الواتساب" />
-      <input id="cVal" type="number" placeholder="قيمة الصفقة" />
-      <select id="cStat"><option value="جديد">جديد</option><option value="تفاوض">تفاوض</option><option value="تم التعاقد">تم التعاقد</option></select>
-      <button onclick="addLead()">حفظ العميل ⚡</button>
-    </div>
-    <table><thead><tr><th>العميل</th><th>الواتساب</th><th>القيمة</th><th>الحالة</th></tr></thead>
-      <tbody id="tb"></tbody>
-    </table>
-  </div>
-  ${buildLiveAnalyticsAndDesignModule(brand, industry)}
-  <script>
-    const KEY = 'mq_generated_crm_${brand.replace(/[^a-zA-Z0-9]/g, "") || "app"}';
-    let rows = JSON.parse(localStorage.getItem(KEY) || 'null') || [
-      { name: 'شركة النيل — ${industry}', phone: '01000000001', val: 18000, status: 'تم التعاقد' },
-      { name: 'عميل مهتم #2', phone: '01111111112', val: 12000, status: 'تفاوض' }
-    ];
-    function render() {
-      const tb = document.getElementById('tb');
-      tb.innerHTML = rows.map(r => '<tr><td>'+r.name+'</td><td>'+r.phone+'</td><td>'+Number(r.val).toLocaleString()+' ج.م</td><td style="color:'+(r.status==='تم التعاقد'?'#4ade80':'#22d3ee')+'">'+r.status+'</td></tr>').join('');
-      const won = rows.filter(r => r.status === 'تم التعاقد').length;
-      const sum = rows.reduce((a,b) => a + Number(b.val || 0), 0);
-      document.getElementById('kLeads').textContent = rows.length;
-      document.getElementById('kWon').textContent = won;
-      document.getElementById('kVal').textContent = sum.toLocaleString() + ' ج.م';
-      document.getElementById('kConv').textContent = rows.length ? Math.round((won/rows.length)*100)+'%' : '0%';
-      localStorage.setItem(KEY, JSON.stringify(rows));
-    }
-    async function addLead() {
-      const n = document.getElementById('cName').value.trim();
-      const p = document.getElementById('cPhone').value.trim();
-      const v = Number(document.getElementById('cVal').value || 0);
-      const s = document.getElementById('cStat').value;
-      if (!n || !p) return;
-      rows.unshift({ name: n, phone: p, val: v, status: s });
-      render();
-      try { await fetch('/api/app?table=leads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ full_name:n, whatsapp_number:p, deal_value:v, status:s }) }); } catch(_) {}
-      document.getElementById('cName').value = '';
-      document.getElementById('cPhone').value = '';
-      document.getElementById('cVal').value = '';
-    }
-    render();
-  </script>
-</body>
-</html>`;
-
-  const sql = `-- Full Custom CRM Schema for ${brand} (${industry})
--- Requirements: ${requirements || "Sales, Operations, Support, Role-based Access"}
-create table if not exists public.leads (
-  id uuid primary key default gen_random_uuid(),
-  created_at timestamptz not null default now(),
-  full_name text not null,
-  whatsapp_number text not null,
-  service_type text default '${industry}',
-  deal_value numeric default 0,
-  status text not null default 'new'
-);
-create table if not exists public.operations_projects (
-  id uuid primary key default gen_random_uuid(),
-  lead_id uuid references public.leads(id) on delete set null,
-  project_name text not null,
-  stage text default 'in_progress',
-  progress integer default 25,
-  assigned_engineer text default 'Mr. Joker',
-  created_at timestamptz not null default now()
-);
-alter table public.leads enable row level security;
-alter table public.operations_projects enable row level security;
-create policy "Allow public insert leads" on public.leads for insert to anon, authenticated with check (true);
-create policy "Allow auth manage leads" on public.leads for all to authenticated using (true) with check (true);
-create policy "Allow auth manage projects" on public.operations_projects for all to authenticated using (true) with check (true);`;
-
-  const apiCode = buildSupabaseApiTemplate("leads", brand, industry);
-
-  return {
-    engine: "template-fallback",
-    tier: "100% Free Tier",
-    title: `نظام CRM كامل متكامل — ${brand}`,
-    summary: `تم تصميم وتوليد منظومة CRM شاملة لقطاع (${industry}) تضم واجهة Dark Navy تفاعلية + جداول Supabase مع RLS + ملف Vercel API للتشغيل الفوري.`,
-    previewHtml: crmHtml,
-    files: [
-      { path: "crm.html", language: "html", content: crmHtml },
-      { path: "supabase/schema.sql", language: "sql", content: sql },
-      { path: "api/app.js", language: "javascript", content: apiCode },
-      { path: "vercel.json", language: "json", content: JSON.stringify({ cleanUrls: true }, null, 2) },
-    ],
-  };
-}
-
-function diagnoseTechnicalIssue(issueText) {
-  const txt = String(issueText || "").trim();
-  const lower = txt.toLowerCase();
-
-  if (/(500|cors|fetch|api|supabase|401|403|rls|auth|jwt|token)/i.test(lower)) {
-    return {
-      rootCause: "مشكلة صلاحيات أو اتصال بالـ API / قاعدة البيانات Supabase (تعارض RLS Policy أو Header مفقود أو CORS).",
-      fixSteps: [
-        "التحقق من وجود apikey و Authorization Bearer Token في كل استدعاء REST.",
-        "تفعيل سياسات RLS للقراءة/الكتابة للمستخدم المصادق أو استخدام Service Role داخل السيرفر فقط.",
-        "إضافة Access-Control-Allow-Origin و Allow-Headers في Serverless API routes.",
-      ],
-      patchCode: `res.setHeader("Access-Control-Allow-Origin", "*");\nres.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, apikey");`,
-    };
-  }
-
-  if (/(voice|audio|tts|صوت|ميتنج|زوم|zoom|mic|مايك)/i.test(lower)) {
-    return {
-      rootCause: "تعارض في قناة الصوت أو سياسة المتصفح لمنع التشغيل التلقائي (Autoplay Policy) أو غياب Fallback للصوت.",
-      fixSteps: [
-        "تشغيل الصوت عبر POST /api/joker-voice بعد تفاعل المستخدم دون انتظار audioContext.resume() المعلق.",
-        "تفعيل قناة صوتية موحدة توقف أي صوت قديم فوراً قبل تشغيل الصوت الجديد.",
-        "إضافة مسار Fallback مجاني موحد عبر /api/joker-voice (Gemini 3.8 Studio Egyptian -> Edge ar-EG-ShakirNeural).",
-      ],
-      patchCode: `const res = await fetch("/api/joker-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });`,
-    };
-  }
-
-  return {
-    rootCause: `تحليل هندسي لمشكلة: (${txt.slice(0, 120) || "مراجعة عامة"}) — تحتاج فحص تدفق البيانات، التحقق من المدخلات، ومعالجة الأخطاء في الواجهة والـ Backend.`,
-    fixSteps: [
-      "عزل الخطأ من Network & Console ومتابعة الاستجابة الفعلية من السيرفر.",
-      "إضافة Try/Catch مع رسائل خطأ واضحة للمستخدم وتسجيل التذكرة في الـ CRM.",
-      "اختبار المسار الكامل (End-to-End) قبل النشر المباشر.",
-    ],
-    patchCode: `try {\n  const r = await fetch(endpoint);\n  if (!r.ok) throw new Error("HTTP " + r.status);\n} catch (err) { console.error("Resolved by Mr. Joker:", err); }`,
+    ok: v.ok,
+    ...cleanBuild,
+    attempt: lastErrors.length ? 3 : 1,
+    checksRun: v.checksRun,
+    guardrailNotes: lastErrors,
   };
 }
 
 async function buildUiFromVisionImage(imageBase64, mimeType, instruction, activeRules = []) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || !imageBase64) return null;
-
   const cleanB64 = String(imageBase64).replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
   const cleanMime = String(mimeType || "image/jpeg").trim();
-  const rulesText = activeRules.length ? `\nقواعد إضافية:\n${activeRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}` : "";
+  const rulesText = activeRules.length ? `\nقواعد إضافية:\n${activeRules.slice(0, 8).join("\n")}` : "";
 
-  const systemPrompt = `أنت كبير مهندسي واجهات المستخدم (Senior Principal UI/UX Engineer) في منظومة المهندس محمود قطب (Mr. Joker AI).
-مهمتك: حلّل الصورة المرفقة بدقة بصرية فائقة (الألوان، التخطيط، البطاقات، الأزرار، القوائم، الأيقونات، النصوص، هوية تطبيق MR. JOKER أو أي تصميم ظاهر في الصورة) ثم ابنِ نسخة ويب تفاعلية كاملة ومتقنة مطابقة تماماً للتصميم الظاهر في الصورة!
-شروط صارمة:
-1. استخدم HTML5 كامل مع Tailwind CSS CDN و Lucide Icons CDN و IBM Plex Sans Arabic (dir="rtl" لو التصميم عربي أو مزدوج).
-2. ممنوع منعاً باتاً استخدام window.prompt() أو prompt() أو confirm() لأن النظام يعمل داخل Electron — استخدم Custom HTML Modals فقط.
-3. اجعل كل الأزرار والتابات والتفاعلات شغالة حقيقياً بـ JavaScript نظيف داخل نفس الصفحة.
-4. أرجع النتيجة بالصيغة التالية حرفياً:
+  const systemPrompt = `أنت كبير مهندسي واجهات المستخدم (Senior UI/UX Engineer) في منظومة Mahmoud Qutb Systems / Mr. Joker AI.
+حلّل الصورة المرفقة بدقة وابنِ نسخة ويب تفاعلية مطابقة لها بالكامل (Tailwind + Lucide + Cairo)، بدون window.prompt/confirm/alert.
+أرجع الرد بالصيغة:
 <<<VISION_SUMMARY>>>
-ملخص مصري واضح في 2-3 جمل يشرح ما رأيته في الصورة وما تم بناؤه.
+ملخص مصري واضح في سطرين.
 <<<END_VISION_SUMMARY>>>
 <<<PREVIEW_HTML>>>
-<!DOCTYPE html>
-...الكود الكامل هنا...
-</html>
+<!DOCTYPE html>...</html>
 <<<END_PREVIEW_HTML>>>${rulesText}`;
 
   const userPrompt = instruction
-    ? `حلّل التصميم الموجود في هذه الصورة المستلمة من واتساب ويب وابنِ واجهته الكاملة التفاعلية فوراً مع تنفيذ ملاحظة المهندس محمود: ${instruction}`
-    : `حلّل تصميم تطبيق MR. JOKER / الواجهة الظاهرة في هذه الصورة المستلمة من واتساب ويب وابنِ واجهتها التفاعلية الكاملة المطابقة للتصميم فوراً بأعلى جودة بصرية!`;
+    ? `حلّل التصميم الظاهر في الصورة وابنِ واجهته الكاملة التفاعلية مع تطبيق: ${instruction}`
+    : `حلّل التصميم الظاهر في الصورة وابنِ واجهته التفاعلية الكاملة الآن.`;
 
-  const modelsToTry = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
-  for (const modelName of modelsToTry) {
+  for (const modelName of ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 32000);
     try {
@@ -1010,19 +771,8 @@ async function buildUiFromVisionImage(imageBase64, mimeType, instruction, active
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  { inlineData: { mimeType: cleanMime, data: cleanB64 } },
-                  { text: userPrompt },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.25,
-              maxOutputTokens: 6000,
-            },
+            contents: [{ role: "user", parts: [{ inlineData: { mimeType: cleanMime, data: cleanB64 } }, { text: userPrompt }] }],
+            generationConfig: { temperature: 0.25, maxOutputTokens: 6000 },
           }),
           signal: controller.signal,
         }
@@ -1032,12 +782,9 @@ async function buildUiFromVisionImage(imageBase64, mimeType, instruction, active
       const json = await res.json();
       const parts = json?.candidates?.[0]?.content?.parts || [];
       const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
-      const raw = String(textPart?.text || "").trim();
-      const previewHtml = extractBlock(raw, "PREVIEW_HTML");
-      const visionSummary = extractBlock(raw, "VISION_SUMMARY") || "تم تحليل التصميم المستلم من واتساب ويب وبناء الواجهة التفاعلية الكاملة بنجاح.";
-      if (previewHtml && previewHtml.length > 200) {
-        return { model: modelName, previewHtml, visionSummary };
-      }
+      const previewHtml = extractBlock(textPart?.text || "", "PREVIEW_HTML");
+      const visionSummary = extractBlock(textPart?.text || "", "VISION_SUMMARY") || "تم تحليل التصميم وبناء الواجهة بنجاح.";
+      if (previewHtml && previewHtml.length > 200) return { model: modelName, previewHtml, visionSummary };
     } catch (_) {
       clearTimeout(timer);
     }
@@ -1048,250 +795,188 @@ async function buildUiFromVisionImage(imageBase64, mimeType, instruction, active
 export default async function handler(req, res) {
   applyStrictCors(req, res, "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-joker-secret, x-joker-token");
-
   if (req.method === "OPTIONS") return res.status(200).end();
 
   try {
-    const body =
-      req.method === "POST"
-        ? typeof req.body === "string"
-          ? JSON.parse(req.body || "{}")
-          : req.body || {}
-        : req.query || {};
-
+    const body = req.method === "POST" ? (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {}) : req.query || {};
     const action = String(body.action || (req.method === "GET" ? "ping" : "build_project")).trim();
 
     if (action === "ping") {
       return res.status(200).json({
         ok: true,
-        engine: "mr-joker-engineer-v2-parallel-gemini-free",
-        tier: "100% Free Tier",
+        engine: "mr-joker-engineer-v3-dna-guardrail",
+        dnaLoaded: fs.existsSync(DNA_PATH),
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+        projectContext: loadProjectContext(),
       });
+    }
+
+    if (action === "context") {
+      return res.status(200).json({ ok: true, dna: loadFounderDna(), projectContext: loadProjectContext() });
     }
 
     if (action === "diagnose_issue") {
-      const issue = sanitizeText(body.issue || body.prompt || "");
-      const diagnosis = diagnoseTechnicalIssue(issue);
-      return res.status(200).json({ ok: true, action, ...diagnosis });
+      const txt = sanitizeText(body.issue || body.prompt || "");
+      return res.status(200).json({
+        ok: true,
+        rootCause: `تحليل هندسي لمشكلة: (${txt.slice(0, 120) || "عام"})`,
+        fixSteps: ["فحص الطلب والاستجابة في Network.", "التحقق من الهيدر x-joker-token وnode --check.", "إعادة التحقق التلقائي."],
+      });
     }
 
     if (action === "generate_preset") {
-      const preset = String(body.themePreset || "cyber_navy");
-      const ind = sanitizeText(body.industry || "أنظمة الأعمال والـ CRM");
-      const br = sanitizeText(body.brand || `منظومة ${ind}`);
-      const html = buildEnterpriseSandboxPage(br, ind, preset);
-      return res.status(200).json({ ok: true, action, themePreset: preset, previewHtml: html, title: `${br} (${preset})` });
-    }
-
-    if (action === "iterate_ui") {
-      const instruction = sanitizeText(body.instruction || body.prompt || "");
-      const currentHtml = String(body.currentHtml || "");
-      const ind = sanitizeText(body.industry || "أنظمة الأعمال");
-      const br = sanitizeText(body.brand || "Mahmoud Qutb Systems");
-      if (!instruction) return res.status(400).json({ ok: false, error: "أدخل التعديل المطلوب للواجهة." });
-      const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-10) : [];
-      const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
-      const baseHtml = currentHtml || buildEnterpriseSandboxPage(br, ind, "cyber_navy");
-      const iterated = await iterateUiWithGemini(baseHtml, instruction, ind, br, [...cloudRules, ...clientRules]);
-      if (!iterated) {
-        return res.status(200).json({
-          ok: true,
-          fallback: true,
-          previewHtml: buildEnterpriseSandboxPage(br, instruction.slice(0, 40), "cyber_navy"),
-          summaryAr: "تم توليد واجهة Enterprise جديدة متوافقة مع طلبك.",
-        });
-      }
-      return res.status(200).json({
-        ok: true,
-        action,
-        model: iterated.model,
-        previewHtml: iterated.html,
-        summaryAr: `تم تطبيق التعديل الحي على الواجهة بنجاح: ${instruction.slice(0, 90)}`,
-      });
+      const dna = loadFounderDna();
+      const built = buildCleanSeparatedFallback("website", sanitizeText(body.brand || dna.organization), sanitizeText(body.industry || "لوحة تحكم حديثة"), "preset-preview");
+      const previewHtml = built.files.find((f) => f.path === "index.html")?.content || "";
+      return res.status(200).json({ ok: true, action, previewHtml, title: built.title });
     }
 
     if (action === "fix_code_error") {
-      const filename = sanitizeText(body.filename || "index.html");
+      const filename = sanitizeText(body.filename || "app.js");
       const brokenCode = String(body.code || "");
-      const errorMessage = sanitizeText(body.errorMessage || "Syntax or runtime error");
+      const errorMessage = sanitizeText(body.errorMessage || "Syntax error");
       if (!brokenCode) return res.status(400).json({ ok: false, error: "code مطلوب للتصحيح." });
-
-      const fixSys = `أنت كبير مهندسي التصحيح الذاتي (Self-Correction Engine) في منظومة Mr. Joker AI.
-مهمتك: إصلاح الخطأ المذكور بدقة في الملف (${filename}) وإرجاع الملف الكامل مصححاً 100% بدون أي أخطاء صياغة أو window.prompt()/confirm().
-أرجع الكود المصحح فقط داخل الوسمين التاليين حرفياً:
-<<<FIXED_CODE>>>
-...الكود الكامل المصحح هنا...
-<<<END_FIXED_CODE>>>`;
-      const fixUser = `الملف: ${filename}\nالخطأ المرصود أثناء الفحص:\n${errorMessage}\n\nالكود الحالي:\n${brokenCode.slice(0, 22000)}`;
-      const fixed = await callGeminiFreeText(fixSys, fixUser, 4800, 24000);
-      let repairedCode = fixed ? extractBlock(fixed.text, "FIXED_CODE") : "";
-      if (!repairedCode) {
-        // تصحيح آلي محلي مضمون لأخطاء Electron الشائعة لو تعذر اتصال Gemini
-        repairedCode = brokenCode
-          .replace(/\bwindow\.prompt\s*\(/g, "(async()=>'')(")
-          .replace(/\bwindow\.confirm\s*\(/g, "Boolean(");
-      }
-      return res.status(200).json({
-        ok: true,
-        action,
-        filename,
-        model: fixed?.model || "local-auto-patch",
-        fixedCode: repairedCode,
-      });
+      const fixed = await callGeminiFreeText(
+        `أصلح الخطأ المذكور في (${filename}) وأرجع الكود الكامل داخل <<<FIXED_CODE>>> و <<<END_FIXED_CODE>>> بدون window.prompt/confirm/alert.`,
+        `الخطأ:\n${errorMessage}\n\nالكود:\n${brokenCode.slice(0, 22000)}`,
+        4800,
+        24000
+      );
+      const repairedCode = (fixed ? extractBlock(fixed.text, "FIXED_CODE") : "") ||
+        brokenCode.replace(/\bwindow\.prompt\s*\(/g, "(async()=>'')(").replace(/\bwindow\.confirm\s*\(/g, "Boolean(");
+      return res.status(200).json({ ok: true, action, filename, model: fixed?.model || "local-auto-patch", fixedCode: repairedCode });
     }
 
     if (action === "build_from_image") {
       let imgB64 = String(body.imageBase64 || "").trim();
       let imgMime = String(body.mimeType || "image/jpeg").trim();
       let caption = sanitizeText(body.prompt || body.instruction || body.caption || "");
-      let metaInfo = null;
-
       if (!imgB64 && body.useLatestWhatsAppImage !== false) {
-        const metaFile = path.join(process.cwd(), "uploads", "whatsapp-latest.json");
+        const metaFile = path.join(ROOT_DIR, "uploads", "whatsapp-latest.json");
         if (fs.existsSync(metaFile)) {
-          metaInfo = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+          const metaInfo = JSON.parse(fs.readFileSync(metaFile, "utf8"));
           imgB64 = String(metaInfo?.imageBase64 || "");
           imgMime = String(metaInfo?.mimeType || "image/jpeg");
           if (!caption && metaInfo?.caption) caption = sanitizeText(metaInfo.caption);
         }
       }
-
-      if (!imgB64) {
-        return res.status(400).json({ ok: false, error: "لا توجد صورة مستلمة بعد لتحليلها." });
-      }
-
-      const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-10) : [];
-      const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
-      const visionRes = await buildUiFromVisionImage(imgB64, imgMime, caption, [...cloudRules, ...clientRules]);
-
-      if (!visionRes) {
-        return res.status(200).json({
-          ok: true,
-          action,
-          fallback: true,
-          title: "واجهة تطبيق MR. JOKER (معاينة أولية)",
-          previewHtml: buildEnterpriseSandboxPage("تطبيق MR. JOKER الذكي", caption || "واجهة مستخرجة من واتساب ويب", "cyber_navy"),
-          summaryAr: "تم استلام الصورة وتجهيز واجهة مبدئية سريعة، وجاهز لتعديل أي تفصيلة فيها فوراً.",
-          visionAnalysisAr: "تعذر استجابة Gemini Vision حالياً فتم توليد واجهة Enterprise جاهزة للتعديل.",
-        });
-      }
-
+      if (!imgB64) return res.status(400).json({ ok: false, error: "لا توجد صورة مستلمة بعد لتحليلها." });
+      const visionBuilt = await buildUiFromVisionImage(imgB64, imgMime, caption, Array.isArray(body.trainingNotes) ? body.trainingNotes : []);
+      if (!visionBuilt) return res.status(500).json({ ok: false, error: "تعذر تحليل الصورة." });
       return res.status(200).json({
         ok: true,
         action,
-        model: visionRes.model,
-        title: "تصميم مستخرج من واتساب ويب — MR. JOKER Vision",
-        previewHtml: visionRes.previewHtml,
-        summaryAr: visionRes.visionSummary,
-        visionAnalysisAr: visionRes.visionSummary,
-        chatTitle: metaInfo?.chatTitle || body.chatTitle || "Message yourself",
+        title: caption ? `واجهة مستلمة: ${caption.slice(0, 48)}` : "تصميم تفاعلي — Mr. Joker Vision",
+        summaryAr: visionBuilt.visionSummary,
+        visionAnalysisAr: visionBuilt.visionSummary,
+        model: visionBuilt.model,
+        previewHtml: visionBuilt.previewHtml,
       });
     }
 
-    const prompt = sanitizeText(body.prompt || "نظام CRM متكامل");
-    const industry = extractIndustryFromPrompt(prompt, body.industry);
+    // Main Unified Domain-Routed Project Build / Incremental Modify
+    const prompt = sanitizeText(body.prompt || "منظومة Mahmoud Qutb Systems");
     const clientName = sanitizeText(body.clientName || "");
-    const projectType = detectProjectType(prompt, body.projectType);
+    const dna = loadFounderDna();
+    const currentCtx = loadProjectContext();
+    const route = classifyProjectRequest(prompt, body.projectType, currentCtx);
 
-    // توجيه إجباري لأي طلب تطبيق موبايل / Flutter / APK إلى محرك Flutter الحقيقي (/api/joker-flutter) بدلاً من مولد الويب!
-    if (projectType === "mobile_app" && process.env.LOCAL_DEV_SERVER === "1") {
-      try {
-        const flMod = await import("./joker-flutter.js");
-        let captured = null;
-        const secret = getConfiguredAdminSecret();
-        const fakeRes = {
-          headersSent: false,
-          _status: 200,
-          setHeader() {},
-          writeHead() {},
-          write() {},
-          status(code) { this._status = code; return this; },
-          json(obj) { captured = obj; this.headersSent = true; return this; },
-          end() { this.headersSent = true; },
-        };
-        const fakeReq = {
-          method: "POST",
-          headers: {
-            ...(req.headers || {}),
-            ...(secret ? { "x-joker-secret": secret, "x-joker-token": secret } : {}),
-          },
-          body: { action: "build_flutter_app_now", appTitle: clientName || "MR. JOKER Master Controller", stream: false },
-        };
-        await flMod.default(fakeReq, fakeRes);
-        if (captured?.ok) {
-          const desktopApk = path.join(os.homedir(), "OneDrive", "Desktop", "Mr-Joker-App.apk");
-          const verifiedApk = captured.apkPath || (fs.existsSync(desktopApk) ? desktopApk : "");
-          return res.status(200).json({
-            ok: true,
-            projectType: "mobile_app",
-            engine: "local-flutter-apk-builder",
-            title: "تطبيق MR. JOKER للموبايل (Flutter APK)",
-            summary: `تم البناء الفعلي عبر محرك Flutter داخل ${captured.projectDir}${verifiedApk ? ` وملف APK متاح في ${verifiedApk}` : ""}`,
-            projectDir: captured.projectDir,
-            apkPath: verifiedApk,
-            steps: [
-              { phase: "Analyzing", status: "done", detail: "تم تحديد نوع المشروع كتطبيق موبايل Flutter" },
-              { phase: "Building", status: "done", detail: `استدعاء محرك Flutter المحلي وبناء المشروع في ${captured.projectDir}` },
-              { phase: "Verifying", status: verifiedApk ? "done" : "warn", detail: verifiedApk ? `تم التحقق من وجود APK: ${verifiedApk}` : "تم إنشاء ملفات المشروع" },
-            ],
-            equations: [
-              "Project Detection: detectProjectType(prompt) => mobile_app -> Route to /api/joker-flutter (Strict Local Mode)",
-              "Auth Gate: req.headers['x-joker-secret'] === getConfiguredAdminSecret()",
-            ],
-            files: (captured.files || []).map((f) => ({ path: f.fullPath, language: "dart", content: `// Verified on disk: ${f.fullPath} (${f.sizeLabel})` })),
-          });
-        }
-      } catch (_) {}
-    }
-
-    const clientRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-20) : [];
-    const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
-    const activeRules = Array.from(
-      new Set([...cloudRules, ...clientRules.map((r) => String(r || "").trim())].filter(Boolean))
-    ).slice(0, 24);
-
-    // 1) المحرك الذكي المتوازي (100% Free Tier Gemini): يولّد واجهة مخصصة + SQL + Vercel API في توازي كامل بدون Timeout
-    let result = null;
-    if (body.useTemplateOnly !== true && process.env.GEMINI_API_KEY) {
-      result = await generateFullProjectWithGemini(prompt, projectType, industry, clientName, activeRules);
-    }
-
-    // 2) شبكة الأمان الفورية (Guaranteed Fallback)
-    if (!result) {
-      if (projectType === "mobile_app") {
-        result = buildMobileAppFiles(industry, clientName, prompt);
-      } else if (projectType === "crm") {
-        result = buildCustomCrmFiles(industry, clientName, prompt);
-      } else {
-        result = buildWebsiteFiles(industry, clientName, prompt);
+    if (route.domain === "mobile_app" && IS_LOCAL) {
+      const flMod = await import("./joker-flutter.js");
+      let captured = null;
+      const secret = getConfiguredAdminSecret();
+      const fakeRes = { headersSent: false, status() { return this; }, setHeader() {}, writeHead() {}, write() {}, json(o) { captured = o; this.headersSent = true; return this; }, end() { this.headersSent = true; } };
+      await flMod.default({ method: "POST", headers: { ...(req.headers || {}), ...(secret ? { "x-joker-secret": secret, "x-joker-token": secret } : {}) }, body: { action: "build_flutter_app_now", appTitle: clientName || "Mr. Joker AI", stream: false } }, fakeRes);
+      if (captured?.ok) {
+        return res.status(200).json({
+          ok: true,
+          projectType: "mobile_app",
+          engine: "local-flutter-apk-builder",
+          title: "تطبيق Mr. Joker AI للموبايل (APK)",
+          summary: `تم البناء الفعلي في ${captured.projectDir}`,
+          projectDir: captured.projectDir,
+          apkPath: captured.apkPath || "",
+          files: (captured.files || []).map((f) => ({ path: f.fullPath, language: "dart", content: `// Verified: ${f.fullPath}` })),
+        });
       }
     }
 
-    const slug = toDynamicProjectSlug(prompt, clientName || industry);
-    let previewUrl = "";
-    if (process.env.LOCAL_DEV_SERVER === "1" && Array.isArray(result?.files) && projectType !== "mobile_app") {
-      try {
-        const outDir = path.join(process.cwd(), "generated-projects", slug);
-        fs.mkdirSync(outDir, { recursive: true });
-        for (const f of result.files) {
-          if (!f?.path || typeof f.content !== "string") continue;
-          const dest = path.join(outDir, f.path);
-          fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.writeFileSync(dest, f.content, "utf8");
+    const slug = route.targetSlug || toDynamicSlug(prompt, body.slug || clientName);
+    const outDir = path.join(GENERATED_DIR, slug);
+    let existingFiles = null;
+
+    if (route.isEdit && IS_LOCAL && fs.existsSync(outDir)) {
+      const bakPath = path.join(BACKUP_DIR, slug, String(Date.now()));
+      fs.mkdirSync(bakPath, { recursive: true });
+      existingFiles = {};
+      for (const fname of ["index.html", "style.css", "app.js"]) {
+        const fp = path.join(outDir, fname);
+        if (fs.existsSync(fp)) {
+          fs.copyFileSync(fp, path.join(bakPath, fname));
+          existingFiles[fname] = fs.readFileSync(fp, "utf8");
         }
-        const entryHtml = result.files.find((f) => /\.html$/i.test(f.path))?.path || "index.html";
-        previewUrl = `/generated-projects/${slug}/${entryHtml}`;
-      } catch (_) {}
+      }
+    }
+
+    const activeRules = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-16) : [];
+    const brand = clientName || (route.domain === "edu_cinema" ? "Movie Night – Let's English" : "Mahmoud Qutb Systems");
+
+    let generated = null;
+    if (body.useTemplateOnly === true || !process.env.GEMINI_API_KEY) {
+      const fallback = buildCleanSeparatedFallback(route.domain, brand, prompt, slug);
+      const v = validateGeneratedFiles(fallback.files, route.domain, dna);
+      generated = { ok: v.ok, ...fallback, checksRun: v.checksRun };
+    } else {
+      generated = await generateProjectWithGuardrail({
+        prompt,
+        domain: route.domain,
+        industry: route.industry,
+        brand,
+        slug,
+        dna,
+        activeRules,
+        existingFiles,
+      });
+    }
+
+    const htmlFile = generated.files.find((f) => /\.html$/i.test(f.path));
+    const entryName = htmlFile?.path || "index.html";
+    let previewUrl = "";
+
+    if (IS_LOCAL && generated.ok) {
+      fs.mkdirSync(outDir, { recursive: true });
+      for (const f of generated.files) {
+        const dest = path.join(outDir, f.path);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, String(f.content || ""), "utf8");
+      }
+      previewUrl = `/generated-projects/${slug}/${entryName}`;
+      saveProjectContext({
+        activeSlug: slug,
+        activeDir: outDir,
+        previewUrl,
+        domain: route.domain,
+        brand,
+        files: generated.files.map((f) => f.path),
+        updatedAt: new Date().toISOString(),
+      });
     }
 
     return res.status(200).json({
-      ok: true,
-      projectType,
-      industry,
+      ok: generated.ok,
+      verificationPassed: generated.ok,
+      projectType: route.domain,
+      industry: route.industry,
       slug,
+      incrementalEdit: Boolean(existingFiles),
       previewUrl,
-      ...result,
+      previewHtml: htmlFile?.content || "",
+      checksRun: generated.checksRun || [],
+      engine: generated.engine,
+      title: generated.title,
+      summary: generated.summary,
+      files: generated.files,
+      projectContext: loadProjectContext(),
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err?.message || "Engineer error" });

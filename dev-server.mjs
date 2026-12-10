@@ -43,6 +43,10 @@ for (const envFile of [".env.local", ".env"]) {
     }
   }
 }
+// Ensure pulled `.env.local` VERCEL="1" flags never disable local execution inside dev-server.mjs
+delete process.env.VERCEL;
+delete process.env.VERCEL_ENV;
+process.env.LOCAL_DEV_SERVER = "1";
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",

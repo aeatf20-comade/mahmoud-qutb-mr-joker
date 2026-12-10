@@ -1562,6 +1562,10 @@ create table if not exists public.projects (
         if (finalDone.liveUrl) {
           const crmFrame = document.getElementById("jokerEngPreviewFrame");
           if (crmFrame) crmFrame.src = finalDone.liveUrl;
+          const bdg = document.getElementById("jokerEngActiveUrlBadge");
+          const lnk = document.getElementById("jokerEngOpenLiveLink");
+          if (bdg) bdg.textContent = `✅ معاينة حية: ${finalDone.liveUrl}`;
+          if (lnk) { lnk.href = finalDone.liveUrl; lnk.style.display = "inline-block"; }
           const ccFrame = document.getElementById("ccSandboxFrame");
           if (ccFrame) ccFrame.src = finalDone.liveUrl;
         }
@@ -1659,7 +1663,13 @@ create table if not exists public.projects (
         }
       }
       if (previewFrame) {
-        if (data.previewUrl) previewFrame.src = data.previewUrl;
+        if (data.previewUrl) {
+          previewFrame.src = data.previewUrl;
+          const bdg = document.getElementById("jokerEngActiveUrlBadge");
+          const lnk = document.getElementById("jokerEngOpenLiveLink");
+          if (bdg) bdg.textContent = `✅ معاينة حية: ${data.slug || data.previewUrl}`;
+          if (lnk) { lnk.href = data.previewUrl; lnk.style.display = "inline-block"; }
+        }
         else if (data.previewHtml) previewFrame.srcdoc = data.previewHtml;
       }
       if (filesBox && Array.isArray(data.files)) {

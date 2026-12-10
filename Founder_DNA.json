@@ -1,0 +1,60 @@
+{
+  "founder": "المهندس محمود قطب",
+  "primary_google_account": "aeatf20@gmail.com",
+  "organization": "Mahmoud Qutb Systems / Let's English",
+  "version": "2.0.0",
+  "core_projects": [
+    {
+      "name": "Mahmoud Qutb Systems",
+      "slug": "mahmoud-landing",
+      "description": "منظومة برمجية متكاملة لإدارة الأعمال، الأتمتة، ومساعد التنفيذ الهندسي Mr. Joker."
+    },
+    {
+      "name": "Let's English",
+      "slug": "movie-night-lets-english",
+      "description": "منصة تعليمية تفاعلية لتعلّم اللغة الإنجليزية عبر الأفلام والمشاهد السينمائية للطلاب."
+    },
+    {
+      "name": "Mr. Speak",
+      "slug": "mr-speak",
+      "description": "منصة المحادثة الصوتية وتصحيح النطق بالذكاء الاصطناعي."
+    },
+    {
+      "name": "CRM System",
+      "slug": "crm-system",
+      "description": "نظام إدارة العملاء، المبيعات، الأوبريشن، وجروبات الطلاب عبر Supabase."
+    }
+  ],
+  "design_constitution": {
+    "style": "واجهات نظيفة، ألوان هادئة ومتزنة، تخطيط شبكي احترافي (CSS Grid / Bento)",
+    "palette": {
+      "bg_primary": "#0B0D12",
+      "bg_surface": "#121722",
+      "accent_primary": "#22D3EE",
+      "accent_secondary": "#A855F7",
+      "text_primary": "#F8FAFC",
+      "text_muted": "#94A3B8"
+    },
+    "strict_bans": [
+      "حظر تام للصور العشوائية من الإنترنت أو روابط unsplash.com الخارجية",
+      "حظر تام لقوالب العقارات أو المستشفيات أو العيادات في أي مشروع عام أو تعليمي",
+      "حظر تام لنصوص Lorem Ipsum الوهمية أو الأزرار غير المفعّلة"
+    ]
+  },
+  "code_constitution": {
+    "separation": "فصل كامل في ملفات مستقلة: index.html و style.css و app.js مع مجلد assets/ للأيقونات والخلفيات المحلية SVG",
+    "backend_wiring": "ربط تلقائي عند الحاجة بـ Supabase REST و تمرير هيدر x-joker-token في الطلبات الإدارية",
+    "electron_safety": "ممنوع استخدام window.prompt() أو prompt() أو confirm() أو alert() — استبدالها بنوافذ HTML مخصصة"
+  },
+  "domain_guardrails": {
+    "edu_cinema": {
+      "banned_terms": ["عقارات", "عقار", "شقق", "فلل", "تطوير عقاري", "مستشفى", "عيادة طبية", "أسنان", "lorem ipsum", "unsplash.com"]
+    },
+    "store": {
+      "banned_terms": ["عقارات", "شقق", "مستشفى", "عيادة", "lorem ipsum", "unsplash.com"]
+    },
+    "tool": {
+      "banned_terms": ["عقارات", "شقق", "مستشفى", "عيادة", "lorem ipsum", "unsplash.com"]
+    }
+  }
+}
