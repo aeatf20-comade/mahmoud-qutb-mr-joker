@@ -41,6 +41,10 @@ const LAPTOP_URL_MAP = {
   facebook: "https://www.facebook.com",
   instagram: "https://www.instagram.com",
   google: "https://www.google.com",
+  gmail: "https://mail.google.com/mail/u/0/#inbox",
+  drive: "https://drive.google.com/drive/u/0/my-drive",
+  gdrive: "https://drive.google.com/drive/u/0/my-drive",
+  "movie-night": "http://localhost:3000/generated-projects/movie-night-lets-english/index.html",
   antigravity: "https://antigravity.google.com",
   chatgpt: "https://chatgpt.com",
 };
