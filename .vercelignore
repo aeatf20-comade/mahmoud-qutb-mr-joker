@@ -11,6 +11,7 @@ api/joker-flutter.js
 api/joker-local-session.js
 api/joker-remote.js
 api/joker-self-upgrade.js
+api/joker-engineer.js
 api/joker-fullstack.js
 api/joker-gdrive.js
 scripts/

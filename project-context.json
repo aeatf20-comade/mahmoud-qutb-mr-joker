@@ -1,0 +1,19 @@
+{
+  "activeSlug": "movie-night-lets-english",
+  "activeDir": "/workspace/generated-projects/movie-night-lets-english",
+  "previewUrl": "/generated-projects/movie-night-lets-english/index.html",
+  "domain": "edu_cinema",
+  "brand": "Movie Night – Let's English",
+  "files": [
+    "index.html",
+    "style.css",
+    "app.js",
+    "api/app.js",
+    "assets/brand-emblem.svg",
+    "assets/hero-backdrop.svg",
+    "assets/card-1.svg",
+    "assets/card-2.svg",
+    "assets/card-3.svg"
+  ],
+  "updatedAt": "2026-12-10T23:59:44.576Z"
+}

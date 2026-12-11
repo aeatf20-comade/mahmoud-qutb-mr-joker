@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Level C1">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#070a12"/><stop offset="55%" stop-color="#a855f7" stop-opacity="0.28"/><stop offset="100%" stop-color="#0b0d12"/></linearGradient>
+    <radialGradient id="glow" cx="75%" cy="25%" r="55%"><stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35"/><stop offset="100%" stop-color="#0b0d12" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <rect width="800" height="450" fill="url(#glow)"/>
+  <circle cx="620" cy="120" r="88" fill="#a855f7" fill-opacity="0.12" stroke="#22d3ee" stroke-opacity="0.35" stroke-width="2"/>
+  <rect x="44" y="42" width="118" height="28" rx="14" fill="#22d3ee" fill-opacity="0.16" stroke="#22d3ee" stroke-opacity="0.45"/>
+  <text x="103" y="61" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">Movie Night – Let's En</text>
+  <text x="48" y="348" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="34" font-weight="800">Level C1</text>
+  <text x="48" y="388" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="18">Executive Debate</text>
+</svg>
