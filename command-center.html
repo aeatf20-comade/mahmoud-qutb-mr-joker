@@ -1842,6 +1842,55 @@
           if (ov) { ov.remove(); showUnifiedMode("live"); execLog("🎥 قاعة الاجتماع اتلغت كـ Popup — كل حاجة دلوقتي في الشاشة الموحدة الخارجية."); }
         }).observe(document.body, { childList: true, subtree: true });
       } catch (_) {}
+      // 🔄 تحويل تلقائي كامل: أي توليد/معاينة من شات الـ Live أو حدث اكتمال يظهر هنا فوراً — بلا اختيار يدوي
+      try {
+        var syncUnifiedFromUrl = function (url, label) {
+          if (!url || url === "about:blank") return;
+          var uf = document.getElementById("ccUnifiedFrame");
+          if (!uf) return;
+          var abs = new URL(url, location.href).href;
+          if (uf.src !== abs) {
+            uf.removeAttribute("srcdoc");
+            uf.src = url;
+          }
+          var m = String(url).match(/\/(?:projects|generated-projects)\/([^/]+)\//);
+          if (m) {
+            unifiedActiveSlug = m[1];
+            var sel = document.getElementById("ccUnifiedProjectSelect");
+            if (sel && [...sel.options].some(function (o) { return o.value === m[1]; })) sel.value = m[1];
+            var t = document.getElementById("ccUnifiedLiveTitle");
+            if (t) t.textContent = "👁️ " + m[1] + " — مشروع حي";
+            var z = document.getElementById("ccUnifiedZipLink");
+            if (z) z.href = "/exports/" + m[1] + ".zip";
+          }
+          showUnifiedMode("live");
+          execLog("✔ اتحولت المعاينة تلقائياً: " + (label || url));
+        };
+        var attachLivePreviewSync = function () {
+          var pf = document.getElementById("jokerEngPreviewFrame");
+          if (!pf || pf.__ccUnifiedSyncAttached) return;
+          pf.__ccUnifiedSyncAttached = true;
+          new MutationObserver(function () {
+            var src = pf.getAttribute("src");
+            if (src && src !== "about:blank") syncUnifiedFromUrl(src, "آخر مشروع اتولّد من الشات");
+            else if (pf.srcdoc) {
+              var uf = document.getElementById("ccUnifiedFrame");
+              if (uf) { uf.removeAttribute("src"); uf.srcdoc = pf.srcdoc; showUnifiedMode("live"); execLog("✔ اتحولت المعاينة تلقائياً لآخر واجهة مولّدة من الشات"); }
+            }
+          }).observe(pf, { attributes: true, attributeFilter: ["src", "srcdoc"] });
+        };
+        attachLivePreviewSync();
+        var attachTries = 0;
+        var attachTimer = setInterval(function () {
+          attachLivePreviewSync();
+          if (++attachTries > 40) clearInterval(attachTimer);
+        }, 500);
+        window.addEventListener("joker:pow-updated", function (e) {
+          var d = (e && e.detail) || {};
+          var url = d.previewUrl || d.url || "";
+          if (url) syncUnifiedFromUrl(url, "نتيجة أحدث");
+        });
+      } catch (_) {}
       execLog("🖥️ الشاشة الموحدة جاهزة: معاينة حية · 3 تصميمات · حاسبة معادلات — كلها في نفس الإطار بدون نوافذ منبثقة.");
     }
     window.__jokerUnifiedRedirect = function () {

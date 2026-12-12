@@ -336,6 +336,8 @@ function listProjects() {
       const assets = fs.existsSync(assetsDir)
         ? fs.readdirSync(assetsDir).filter(f => /\.(svg|png|webp|jpe?g)$/i.test(f)).sort().map(f => `/projects/${name}/assets/${f}`)
         : [];
+      let mtimeMs = 0;
+      try { mtimeMs = fs.statSync(path.join(dir, 'index.html')).mtimeMs; } catch (_) { try { mtimeMs = fs.statSync(dir).mtimeMs; } catch (_) {} }
       list.push({
         slug: name,
         name,
@@ -344,6 +346,7 @@ function listProjects() {
         downloadUrl: `/exports/${name}.zip`,
         hasIndex: fs.existsSync(path.join(dir, 'index.html')),
         assets,
+        _mtimeMs: mtimeMs,
       });
     }
   }
@@ -353,6 +356,8 @@ function listProjects() {
     const rootAssets = fs.existsSync(rootAssetsDir)
       ? fs.readdirSync(rootAssetsDir).filter(f => /\.(svg|png|webp|jpe?g)$/i.test(f)).sort().map(f => `/movie-night/assets/${f}`)
       : [];
+    let rootMtimeMs = 0;
+    try { rootMtimeMs = fs.statSync(path.join(ROOT, 'movie-night', 'index.html')).mtimeMs; } catch (_) {}
     list.unshift({
       slug: 'movie-night',
       name: "Movie Night — Let's English",
@@ -361,6 +366,7 @@ function listProjects() {
       downloadUrl: '/exports/movie-night.zip',
       hasIndex: true,
       assets: rootAssets,
+      _mtimeMs: rootMtimeMs,
     });
   }
   let activeSlug = null;
@@ -369,6 +375,9 @@ function listProjects() {
     if (ctx?.activeSlug && list.some(p => p.slug === ctx.activeSlug)) activeSlug = ctx.activeSlug;
   } catch (_) {}
   if (!activeSlug) activeSlug = list.some(p => p.slug === 'mr-speak') ? 'mr-speak' : (list[0]?.slug || null);
+  // الأحدث أولاً: آخر مشروع اتولّد/اتعدّل يتصدر القائمة والاختيار التلقائي
+  list.sort((a, b) => (b._mtimeMs || 0) - (a._mtimeMs || 0));
+  for (const p of list) delete p._mtimeMs;
   steps.push(`Organized: found ${list.length} project(s) in projects/`);
   return { steps, projects: list, activeSlug };
 }
