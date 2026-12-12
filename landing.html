@@ -281,5 +281,31 @@
   <script defer src="js/joker-voiceprint.js?v=20261206_v35_vp"></script>
   <script defer src="mr-joker-live.js?v=20261206_v35_vp"></script>
   <style>body{padding-bottom:180px !important;}</style>
+  <style>#mrJokerHumanStage{width:150px !important;left:10px !important;bottom:10px !important;opacity:.94}#mrJokerHumanStage .joker-character-wrap{width:68px !important;height:68px !important}#mrJokerHumanStage .joker-avatar-portal{width:62px !important;height:62px !important}#mrJokerHumanStage .joker-live-pill,#mrJokerHumanStage .joker-wave-bars{display:none !important}</style>
+  <script>
+  (function () {
+    function stage() { return document.getElementById("mrJokerHumanStage"); }
+    function hideStage() { var s = stage(); if (s) s.style.display = "none"; }
+    function toggleStage() { var s = stage(); if (!s) return; s.style.display = (s.style.display === "none") ? "" : "none"; }
+    document.addEventListener("keydown", function (e) {
+      if (e.ctrlKey && !e.altKey && (e.key === "j" || e.key === "J")) { e.preventDefault(); toggleStage(); }
+    });
+    document.addEventListener("DOMContentLoaded", function () {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "✦";
+      btn.title = "مستر جوكر — اضغط هنا أو Ctrl+J للإظهار والإخفاء";
+      btn.style.cssText = "position:fixed;bottom:16px;left:16px;z-index:2147483640;width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(34,211,238,.7);background:rgba(7,13,31,.88);color:#22d3ee;font-size:20px;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5);backdrop-filter:blur(8px)";
+      btn.addEventListener("click", toggleStage);
+      document.body.appendChild(btn);
+      hideStage();
+      try {
+        var obs = new MutationObserver(function () { if (stage()) { hideStage(); obs.disconnect(); } });
+        obs.observe(document.body, { childList: true });
+        setTimeout(function () { try { obs.disconnect(); } catch (_) {} }, 15000);
+      } catch (_) {}
+    });
+  })();
+  </script>
 </body>
 </html>

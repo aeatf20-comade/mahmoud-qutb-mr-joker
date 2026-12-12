@@ -286,7 +286,10 @@ async function runCustomTask(req, body) {
   }
   const slug = captured.slug;
   // تنفيذ حقيقي فقط: أي رد بلا ملفات مكتوبة على القرص يُرفض كمشروع وهمي
-  if (!slug || !Array.isArray(captured.filesCreated) || !captured.filesCreated.length || !fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
+  const indexOnDisk = slug === 'main-website'
+    ? fs.existsSync(path.join(ROOT, 'index.html'))
+    : fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'));
+  if (!slug || !Array.isArray(captured.filesCreated) || !captured.filesCreated.length || !indexOnDisk) {
     const err = Object.assign(new Error('المحرك لم يكتب ملفات حقيقية على القرص — تم رفض النتيجة الوهمية وسيُعاد التنفيذ الكامل'), { status: 502 });
     err.steps = steps;
     throw err;
@@ -300,16 +303,22 @@ async function runCustomTask(req, body) {
     for (const h of captured.qa.healed || []) steps.push(`File Healed: ${h}`);
   }
   if (captured.action === 'edit_project') steps.push(`Surgical Edit: تم تعديل ${slug} جراحياً بدون إعادة بناء (${(captured.filesEdited || []).join(', ')})`);
+  if (captured.reasoningSummaryAr) steps.push(`🧠 التفكير: ${captured.reasoningSummaryAr}`);
   // مسجل فعلياً في المشاريع النشطة (project-context.json حدّثه الـ Engineer قبل الرد)
   steps.push(`Registered: projects/${slug} مسجل في قائمة المشاريع النشطة ومعاينته ${captured.previewUrl}`);
   // ضغط تلقائي إلى سطح المكتب — أي مشروع مولّد يخرج ZIP جاهزاً فوراً
+  // (الموقع الرئيسي يُنشر من الجذر مباشرة فلا ZIP منفصل له)
   let desktopPath = null;
-  try {
-    const exp = exportDesktop({ slug, targetPath: `projects/${slug}` });
-    steps.push(...exp.steps);
-    desktopPath = exp.desktopPath;
-  } catch (e) {
-    steps.push(`Exported to Desktop: تعذر الضغط التلقائي (${e?.message || e}) — استخدم زر تصدير Desktop`);
+  if (slug === 'main-website') {
+    steps.push('Exported: الموقع الرئيسي يُنشر من جذر المشروع مباشرة — ZIP كامل عند الطلب من زر تصدير Desktop');
+  } else {
+    try {
+      const exp = exportDesktop({ slug, targetPath: `projects/${slug}` });
+      steps.push(...exp.steps);
+      desktopPath = exp.desktopPath;
+    } catch (e) {
+      steps.push(`Exported to Desktop: تعذر الضغط التلقائي (${e?.message || e}) — استخدم زر تصدير Desktop`);
+    }
   }
   return {
     steps,
@@ -323,6 +332,7 @@ async function runCustomTask(req, body) {
     designUrls: captured.designUrls || [],
     filesCreated: captured.filesCreated || [],
     qa: captured.qa || null,
+    reasoningSummaryAr: captured.reasoningSummaryAr || '',
     message: captured.message || '',
   };
 }
@@ -373,6 +383,25 @@ function listProjects() {
       hasIndex: true,
       assets: rootAssets,
       _mtimeMs: rootMtimeMs,
+    });
+  }
+  // الموقع الرئيسي الجذري كمشروع أساسي دائم داخل القائمة (قابل للمعاينة والتعديل الجراحي بالاسم)
+  if (!list.some(p => p.slug === 'main-website') && fs.existsSync(path.join(ROOT, 'index.html'))) {
+    const mainAssetsDir = path.join(ROOT, 'assets');
+    const mainAssets = fs.existsSync(mainAssetsDir)
+      ? fs.readdirSync(mainAssetsDir).filter(f => /\.(svg|png|webp|jpe?g)$/i.test(f)).sort().map(f => `/assets/${f}`)
+      : [];
+    let mainMtimeMs = 0;
+    try { mainMtimeMs = fs.statSync(path.join(ROOT, 'index.html')).mtimeMs; } catch (_) {}
+    list.push({
+      slug: 'main-website',
+      name: 'الموقع الرئيسي — Mahmoud Qutb Systems',
+      dir: '.',
+      previewUrl: '/index.html',
+      downloadUrl: '/exports/main-website.zip',
+      hasIndex: true,
+      assets: mainAssets,
+      _mtimeMs: mainMtimeMs,
     });
   }
   let activeSlug = null;

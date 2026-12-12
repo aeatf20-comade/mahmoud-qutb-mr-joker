@@ -167,26 +167,92 @@
           </div>
           <!-- وضع 3: حاسبة المعادلات والأرقام الحية -->
           <div id="ccModeCalc" class="flex-1 min-h-0 overflow-y-auto p-4" style="display:none">
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
-              <label>تكلفة القطعة (جنيه)<input id="ccCalcCost" data-calc-field type="number" min="0" value="100" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>سعر البيع (جنيه)<input id="ccCalcPrice" data-calc-field type="number" min="0" value="150" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>عدد القطع / الشهر<input id="ccCalcUnits" data-calc-field type="number" min="0" value="200" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>مصاريف الإعلانات (جنيه)<input id="ccCalcAds" data-calc-field type="number" min="0" value="3000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>تشغيل ورواتب (جنيه)<input id="ccCalcOpex" data-calc-field type="number" min="0" value="2000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>زوار الموقع<input id="ccCalcVisitors" data-calc-field type="number" min="0" value="5000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>عملاء اشتروا فعلياً<input id="ccCalcCustomers" data-calc-field type="number" min="0" value="200" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-              <label>عدد الجروبات النشطة<input id="ccCalcGroups" data-calc-field type="number" min="0" value="10" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
-            </div>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 text-center">
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">ربح القطعة</div><strong id="ccCalcMarginUnit" class="text-cyan-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نسبة الهامش</div><strong id="ccCalcMarginPct" class="text-cyan-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">إجمالي الربح قبل المصاريف</div><strong id="ccCalcGross" class="text-emerald-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">صافي الربح بعد المصاريف</div><strong id="ccCalcNet" class="text-emerald-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نقطة التعادل (قطع لتغطية المصاريف)</div><strong id="ccCalcBreakEven" class="text-amber-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نسبة تحويل الزوار</div><strong id="ccCalcConversion" class="text-amber-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">تكلفة اكتساب العميل</div><strong id="ccCalcCpa" class="text-pink-300">—</strong></div>
-              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">متوسط أعضاء جروب العملاء</div><strong id="ccCalcPerGroup" class="text-pink-300">—</strong></div>
-            </div>
+            <details open class="rounded-2xl border border-white/10 bg-white/[.03] p-3 mb-3">
+              <summary class="text-xs font-extrabold text-cyan-300 cursor-pointer select-none">١) البيزنس والتسعير — نقطة التعادل · الهامش الصافي · ROI · قيمة العميل LTV</summary>
+              <p dir="ltr" class="text-left mono text-[11px] text-slate-400 mt-2 mb-3">Break-Even = Fixed ÷ (Price − Variable) · Net Margin = Net ÷ Revenue · ROI = Net ÷ TotalCost · LTV = Revenue ÷ Customers</p>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
+                <label>تكلفة القطعة (جنيه)<input id="ccCalcCost" data-calc-field type="number" min="0" value="100" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>سعر البيع (جنيه)<input id="ccCalcPrice" data-calc-field type="number" min="0" value="150" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>عدد القطع / الشهر<input id="ccCalcUnits" data-calc-field type="number" min="0" value="200" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>مصاريف الإعلانات (جنيه)<input id="ccCalcAds" data-calc-field type="number" min="0" value="3000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>تشغيل ورواتب (جنيه)<input id="ccCalcOpex" data-calc-field type="number" min="0" value="2000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>زوار الموقع<input id="ccCalcVisitors" data-calc-field type="number" min="0" value="5000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>عملاء اشتروا فعلياً<input id="ccCalcCustomers" data-calc-field type="number" min="0" value="200" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>عدد الجروبات النشطة<input id="ccCalcGroups" data-calc-field type="number" min="0" value="10" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3 text-center">
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">ربح القطعة</div><strong id="ccCalcMarginUnit" class="text-cyan-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نسبة هامش البيع</div><strong id="ccCalcMarginPct" class="text-cyan-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">إجمالي الربح قبل المصاريف</div><strong id="ccCalcGross" class="text-emerald-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">صافي الربح بعد المصاريف</div><strong id="ccCalcNet" class="text-emerald-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نقطة التعادل (قطع لتغطية المصاريف)</div><strong id="ccCalcBreakEven" class="text-amber-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نسبة تحويل الزوار</div><strong id="ccCalcConversion" class="text-amber-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">تكلفة اكتساب العميل</div><strong id="ccCalcCpa" class="text-pink-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">متوسط أعضاء جروب العملاء</div><strong id="ccCalcPerGroup" class="text-pink-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">إيرادات الشهر</div><strong id="ccCalcRevenue" class="text-cyan-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">الهامش الصافي Net Margin</div><strong id="ccCalcNetMarginPct" class="text-emerald-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">العائد على الاستثمار ROI</div><strong id="ccCalcRoi" class="text-amber-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">قيمة العميل LTV</div><strong id="ccCalcLtv" class="text-pink-300">—</strong></div>
+              </div>
+            </details>
+            <details class="rounded-2xl border border-white/10 bg-white/[.03] p-3 mb-3">
+              <summary class="text-xs font-extrabold text-emerald-300 cursor-pointer select-none">٢) هندسة الأداء والبرمجة — Latency P95 · Throughput · تكلفة التوكنز</summary>
+              <p dir="ltr" class="text-left mono text-[11px] text-slate-400 mt-2 mb-3">P95 ≈ Mean + 1.645σ · Concurrent = Throughput × Latency(s) · TokenCost = Requests × (In×Pin + Out×Pout) ÷ 1e6</p>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
+                <label>متوسط زمن الاستجابة (ms)<input id="ccCalcLatencyMean" data-calc-field type="number" min="0" value="120" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>الانحراف المعياري (ms)<input id="ccCalcLatencySd" data-calc-field type="number" min="0" value="35" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>الطلبات / الثانية<input id="ccCalcThroughput" data-calc-field type="number" min="0" value="50" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>سعر الدولار (جنيه)<input id="ccCalcFx" data-calc-field type="number" min="0" value="48" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>توكنز إدخال / طلب<input id="ccCalcTokIn" data-calc-field type="number" min="0" value="2000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>توكنز إخراج / طلب<input id="ccCalcTokOut" data-calc-field type="number" min="0" value="500" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>عدد طلبات الـ LLM<input id="ccCalcTokReq" data-calc-field type="number" min="0" value="10000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>سعر الإدخال $/1M توكن<input id="ccCalcTokPriceIn" data-calc-field type="number" min="0" step="any" value="0.15" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>سعر الإخراج $/1M توكن<input id="ccCalcTokPriceOut" data-calc-field type="number" min="0" step="any" value="0.6" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3 text-center">
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">زمن الاستجابة P95</div><strong id="ccPerfP95" class="text-cyan-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">المستخدمون المتزامنون التقديري</div><strong id="ccPerfConcurrent" class="text-emerald-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">تكلفة التوكنز ($)</div><strong id="ccPerfTokUsd" class="text-amber-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">تكلفة التوكنز (جنيه)</div><strong id="ccPerfTokEg" class="text-pink-300">—</strong></div>
+              </div>
+            </details>
+            <details class="rounded-2xl border border-white/10 bg-white/[.03] p-3 mb-3">
+              <summary class="text-xs font-extrabold text-violet-300 cursor-pointer select-none">٣) الذكاء الاصطناعي واتخاذ القرار — Softmax · مؤشر الثقة</summary>
+              <p dir="ltr" class="text-left mono text-[11px] text-slate-400 mt-2 mb-3">Softmax(xi) = e^(xi − max) ÷ Σe^(xj − max) · ConfidenceIndex = 0.7×Accuracy + 0.3×SelfConfidence</p>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
+                <label>درجة النموذج أ (Logit)<input id="ccAiScore1" data-calc-field type="number" step="any" value="2.1" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>درجة النموذج ب (Logit)<input id="ccAiScore2" data-calc-field type="number" step="any" value="0.7" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>درجة النموذج ج (Logit)<input id="ccAiScore3" data-calc-field type="number" step="any" value="-0.4" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>ثقة النموذج الذاتية %<input id="ccAiSelfConf" data-calc-field type="number" min="0" max="100" value="80" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>إجابات صحيحة في اختبار<input id="ccAiCorrect" data-calc-field type="number" min="0" value="84" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>إجمالي أسئلة الاختبار<input id="ccAiTotalQ" data-calc-field type="number" min="0" value="100" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3 text-center">
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3 col-span-2"><div class="text-[11px] text-slate-400">احتمالات Softmax</div><strong id="ccAiSoftmax" class="text-cyan-300 text-[13px]">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">الأعلى احتمالاً</div><strong id="ccAiBest" class="text-emerald-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">دقة الاختبار</div><strong id="ccAiAccuracy" class="text-amber-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">مؤشر الثقة المركّب</div><strong id="ccAiConfidence" class="text-pink-300">—</strong></div>
+              </div>
+            </details>
+            <details class="rounded-2xl border border-white/10 bg-white/[.03] p-3 mb-3">
+              <summary class="text-xs font-extrabold text-amber-300 cursor-pointer select-none">٤) الجداول والسعات — توزيع المجموعات والطلاب · أحجام الأحواض والمساحات</summary>
+              <p dir="ltr" class="text-left mono text-[11px] text-slate-400 mt-2 mb-3">Groups = ⌈Students ÷ MaxPerGroup⌉ · Teachers = ⌈Students ÷ PerTeacher⌉ · Volume = L × W × H (×1000 = Liters)</p>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
+                <label>عدد الطلاب<input id="ccCapStudents" data-calc-field type="number" min="0" value="240" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>الحد الأقصى للمجموعة<input id="ccCapMaxGroup" data-calc-field type="number" min="0" value="20" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>طلاب لكل معلم<input id="ccCapPerTeacher" data-calc-field type="number" min="0" value="25" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>طول الحوض (م)<input id="ccCapLength" data-calc-field type="number" min="0" step="any" value="4" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>عرض الحوض (م)<input id="ccCapWidth" data-calc-field type="number" min="0" step="any" value="2" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+                <label>ارتفاع الحوض (م)<input id="ccCapHeight" data-calc-field type="number" min="0" step="any" value="1.2" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              </div>
+              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3 text-center">
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">المجموعات المطلوبة</div><strong id="ccCapGroups" class="text-cyan-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">المعلمون التقديري</div><strong id="ccCapTeachers" class="text-emerald-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">حجم الحوض (م³)</div><strong id="ccCapVolumeM3" class="text-amber-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">الحجم باللترات</div><strong id="ccCapVolumeL" class="text-pink-300">—</strong></div>
+                <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">مساحة قاع الحوض</div><strong id="ccCapArea" class="text-cyan-300">—</strong></div>
+              </div>
+            </details>
             <div class="flex flex-wrap items-center gap-2 mt-4">
               <button type="button" onclick="adoptUnifiedCalculator()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-400 text-slate-950">💾 حفظ الحاسبة كمشروع كامل على القرص</button>
               <span class="text-[11px] text-slate-500">كل الأرقام بتتحسب فوراً هنا — والحفظ بينفذ مشروع فعلي في projects/ ويصدّره للـ Desktop</span>
@@ -1633,6 +1699,7 @@
       if (!list.length) return null;
       var t = String(text || "").toLowerCase();
       var aliases = [
+        ["main-website", ["الموقع الرئيسي", "الصفحة الرئيسية", "main-website", "لاندينج", "landing", "بورتفوليو", "portfolio"]],
         ["movie-night", ["movie night", "movienight", "موفي نايت"]],
         ["mr-speak", ["mr. speak", "mr speak", "مستر سبيك", "mr-speak"]],
         ["aqar-crm-pro", ["عقارات", "aqar", "أقار"]],
@@ -1790,6 +1857,7 @@
       location.href = "/crm.html?deal=1";
     }
     function calcNum(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) && v > 0 ? v : 0; }
+    function calcRaw(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) ? v : 0; }
     function fmtMoney(v) { return isFinite(v) ? v.toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " جنيه" : "—"; }
     function updateUnifiedCalc() {
       var cost = calcNum("ccCalcCost"), price = calcNum("ccCalcPrice"), units = calcNum("ccCalcUnits"), ads = calcNum("ccCalcAds"), opex = calcNum("ccCalcOpex"), visitors = calcNum("ccCalcVisitors"), customers = calcNum("ccCalcCustomers"), groups = calcNum("ccCalcGroups");
@@ -1810,11 +1878,62 @@
       set("ccCalcConversion", isFinite(conv) ? conv.toFixed(2) + "%" : "—");
       set("ccCalcCpa", fmtMoney(cpa));
       set("ccCalcPerGroup", isFinite(perGroup) ? perGroup.toLocaleString("ar-EG") + " عميل" : "—");
-      return { cost: cost, price: price, units: units, ads: ads, opex: opex, visitors: visitors, customers: customers, groups: groups, marginUnit: marginUnit, marginPct: marginPct, gross: gross, net: net, breakeven: breakeven, conv: conv, cpa: cpa, perGroup: perGroup };
+      // حزمة 1 ممتدة: إيرادات/هامش صافي/ROI/LTV
+      var revenue = price * units;
+      var netMarginPct = revenue > 0 ? (net / revenue) * 100 : NaN;
+      var totalCostAll = cost * units + ads + opex;
+      var roi = totalCostAll > 0 ? (net / totalCostAll) * 100 : NaN;
+      var ltv = customers > 0 ? revenue / customers : NaN;
+      set("ccCalcRevenue", fmtMoney(revenue));
+      set("ccCalcNetMarginPct", isFinite(netMarginPct) ? netMarginPct.toFixed(1) + "%" : "—");
+      set("ccCalcRoi", isFinite(roi) ? roi.toFixed(1) + "%" : "—");
+      set("ccCalcLtv", fmtMoney(ltv));
+      // حزمة 2: أداء وتوكنز
+      var latMean = calcNum("ccCalcLatencyMean"), latSd = calcNum("ccCalcLatencySd"), tps = calcNum("ccCalcThroughput");
+      var tokIn = calcNum("ccCalcTokIn"), tokOut = calcNum("ccCalcTokOut"), tokReq = calcNum("ccCalcTokReq");
+      var tokPin = calcRaw("ccCalcTokPriceIn"), tokPout = calcRaw("ccCalcTokPriceOut"), fx = calcNum("ccCalcFx");
+      var p95 = latMean > 0 ? latMean + 1.645 * latSd : NaN;
+      var concurrent = (tps > 0 && latMean > 0) ? tps * (latMean / 1000) : NaN;
+      var tokUsd = tokReq * (tokIn * tokPin + tokOut * tokPout) / 1e6;
+      var tokEg = fx > 0 ? tokUsd * fx : NaN;
+      set("ccPerfP95", isFinite(p95) ? p95.toLocaleString("ar-EG", { maximumFractionDigits: 0 }) + " ms" : "—");
+      set("ccPerfConcurrent", isFinite(concurrent) ? concurrent.toLocaleString("ar-EG", { maximumFractionDigits: 1 }) + " مستخدم" : "—");
+      set("ccPerfTokUsd", "$" + tokUsd.toLocaleString("en-US", { maximumFractionDigits: 2 }));
+      set("ccPerfTokEg", fmtMoney(tokEg));
+      // حزمة 3: Softmax + مؤشر ثقة
+      var scores = [calcRaw("ccAiScore1"), calcRaw("ccAiScore2"), calcRaw("ccAiScore3")];
+      var mx = Math.max.apply(null, scores);
+      var exps = scores.map(function (s) { return Math.exp(s - mx); });
+      var sumE = exps.reduce(function (a, b) { return a + b; }, 0);
+      var probs = sumE > 0 ? exps.map(function (e) { return (e / sumE) * 100; }) : [NaN, NaN, NaN];
+      var bestIdx = probs.indexOf(Math.max.apply(null, probs));
+      var correct = calcNum("ccAiCorrect"), totalQ = calcNum("ccAiTotalQ"), selfConf = calcNum("ccAiSelfConf");
+      var accuracy = totalQ > 0 ? (correct / totalQ) * 100 : NaN;
+      var confIdx = isFinite(accuracy) ? accuracy * 0.7 + Math.min(selfConf, 100) * 0.3 : NaN;
+      set("ccAiSoftmax", probs.map(function (p, i) { return ["أ", "ب", "ج"][i] + " " + (isFinite(p) ? p.toFixed(1) + "%" : "—"); }).join(" · "));
+      set("ccAiBest", ["النموذج أ", "النموذج ب", "النموذج ج"][bestIdx] || "—");
+      set("ccAiAccuracy", isFinite(accuracy) ? accuracy.toFixed(1) + "%" : "—");
+      set("ccAiConfidence", isFinite(confIdx) ? confIdx.toFixed(1) + "%" : "—");
+      // حزمة 4: سعات وجداول وأحواض
+      var students = calcNum("ccCapStudents"), maxGroup = calcNum("ccCapMaxGroup"), perTeacher = calcNum("ccCapPerTeacher");
+      var capL = calcNum("ccCapLength"), capW = calcNum("ccCapWidth"), capH = calcNum("ccCapHeight");
+      var groupsNeeded = maxGroup > 0 ? Math.ceil(students / maxGroup) : NaN;
+      var teachersNeeded = perTeacher > 0 ? Math.ceil(students / perTeacher) : NaN;
+      var vol = capL * capW * capH;
+      set("ccCapGroups", isFinite(groupsNeeded) ? groupsNeeded.toLocaleString("ar-EG") + " مجموعة" : "—");
+      set("ccCapTeachers", isFinite(teachersNeeded) ? teachersNeeded.toLocaleString("ar-EG") + " معلم" : "—");
+      set("ccCapVolumeM3", fmtMoney(vol).replace("جنيه", "م³"));
+      set("ccCapVolumeL", (vol * 1000).toLocaleString("ar-EG", { maximumFractionDigits: 0 }) + " لتر");
+      set("ccCapArea", (capL * capW).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " م²");
+      return { cost: cost, price: price, units: units, ads: ads, opex: opex, visitors: visitors, customers: customers, groups: groups, marginUnit: marginUnit, marginPct: marginPct, gross: gross, net: net, breakeven: breakeven, conv: conv, cpa: cpa, perGroup: perGroup, revenue: revenue, netMarginPct: netMarginPct, roi: roi, ltv: ltv, perfP95: p95, concurrent: concurrent, tokUsd: tokUsd, tokEg: tokEg, aiProbs: probs, aiAccuracy: accuracy, aiConfidence: confIdx, capGroups: groupsNeeded, capTeachers: teachersNeeded, capVolume: vol };
     }
     function adoptUnifiedCalculator() {
       var c = updateUnifiedCalc();
       var prompt = "ابنِ حاسبة معادلات مالية وتشغيلية عربية كاملة جاهزة للتشغيل باسم \"حاسبة أرباح وتسعير محمود قطب\" بالقيم الحالية: تكلفة القطعة " + c.cost + " جنيه، سعر البيع " + c.price + " جنيه، عدد القطع شهرياً " + c.units + "، مصاريف إعلانات " + c.ads + " جنيه، تشغيل ورواتب " + c.opex + " جنيه، زوار " + c.visitors + "، عملاء " + c.customers + "، عدد الجروبات " + c.groups + ". النتائج المطلوب عرضها وحسابها فوراً في app.js: ربح القطعة " + c.marginUnit + " جنيه، نسبة الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) : "—") + "%، إجمالي الربح " + c.gross + "، صافي الربح " + c.net + "، نقطة التعادل " + c.breakeven + " قطعة، نسبة التحويل " + (isFinite(c.conv) ? c.conv.toFixed(2) : "—") + "%، تكلفة اكتساب العميل " + (isFinite(c.cpa) ? c.cpa : "—") + "، متوسط أعضاء الجروب " + c.perGroup + ". هيكل index.html وstyle.css وapp.js منفصل ببيانات حقيقية، هوية محمود قطب | Dev، بالعربية المصرية، بدون روابط خارجية.";
+      (function () {
+        var t = function (id) { var el = document.getElementById(id); return el ? el.textContent : "—"; };
+        prompt += "\nحزم إضافية بنفس القيم الحالية: أداء (P95=" + t("ccPerfP95") + "، متزامنون=" + t("ccPerfConcurrent") + "، تكلفة توكنز=" + t("ccPerfTokUsd") + " = " + t("ccPerfTokEg") + ")، ذكاء اصطناعي (Softmax=" + t("ccAiSoftmax") + "، الأعلى=" + t("ccAiBest") + "، مؤشر ثقة=" + t("ccAiConfidence") + ")، سعات (مجموعات=" + t("ccCapGroups") + "، معلمون=" + t("ccCapTeachers") + "، حجم حوض=" + t("ccCapVolumeM3") + " = " + t("ccCapVolumeL") + "). اعرض كل حزمة في قسم مستقل بصيغتها الرياضية وحقولها الحية.";
+      })();
       runExecutorAction("run_custom_task", "", prompt);
     }
     async function runUnifiedCommand() {
@@ -1846,7 +1965,7 @@
       if (isCalc) {
         showUnifiedMode("calc");
         var nums = (p.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-        var fields = ["ccCalcCost", "ccCalcPrice", "ccCalcUnits", "ccCalcAds", "ccCalcOpex", "ccCalcVisitors", "ccCalcCustomers", "ccCalcGroups"];
+        var fields = ["ccCalcCost", "ccCalcPrice", "ccCalcUnits", "ccCalcAds", "ccCalcOpex", "ccCalcVisitors", "ccCalcCustomers", "ccCalcGroups", "ccCalcLatencyMean", "ccCalcLatencySd", "ccCalcThroughput", "ccCalcTokIn", "ccCalcTokOut", "ccCalcTokReq", "ccAiScore1", "ccAiScore2", "ccAiScore3", "ccAiCorrect", "ccAiTotalQ", "ccCapStudents", "ccCapMaxGroup", "ccCapLength", "ccCapWidth", "ccCapHeight"];
         nums.slice(0, fields.length).forEach(function (n, i) { var el = document.getElementById(fields[i]); if (el) el.value = n; });
         var c = updateUnifiedCalc();
         execLog("✔ تم الحساب فوراً في الشاشة الموحدة: ربح القطعة " + fmtMoney(c.marginUnit) + " · الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) + "%" : "—") + " · صافي الربح " + fmtMoney(c.net));

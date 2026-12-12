@@ -39,6 +39,126 @@ export function loadFounderDna() {
 }
 
 // Compact DNA summary for LLM prompts (~500 chars instead of raw JSON slice)
+// Deterministic equation solver for Egyptian-Arabic chat requests.
+// Returns {kind, reply, details} with explicit arithmetic steps, or null.
+export function solveEquationIntent(message) {
+  const text = String(message || '');
+  if (!text.trim()) return null;
+  const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  const fmt = (n, d = 2) => { const v = Number(n); return isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '—'; };
+  const pick = (...keys) => {
+    for (const k of keys) {
+      const m = text.match(new RegExp('((?:' + k + '))[^0-9-]{0,25}(-?\\d+(?:\\.\\d+)?)', 'i'));
+      if (m && m[2] != null) return Number(m[2]);
+    }
+    return null;
+  };
+  if (/سوفت\s*ماكس|softmax/i.test(text) && nums.length >= 2) {
+    const scores = nums.slice(0, 6);
+    const mx = Math.max(...scores);
+    const exps = scores.map(s => Math.exp(s - mx));
+    const sum = exps.reduce((a, b) => a + b, 0);
+    const probs = exps.map(e => (e / sum) * 100);
+    const best = probs.indexOf(Math.max(...probs)) + 1;
+    return {
+      kind: 'softmax',
+      reply: `احتمالات السوفت ماكس: ${probs.map((p, i) => `النموذج ${i + 1} = ${p.toFixed(1)}%`).join('، ')} — الأعلى هو النموذج ${best}.`,
+      details: `خطوات التفكير: طرحنا الأعلى ${fmt(mx)} للثبات العددي ← أسسنا كل درجة ← قسمنا على المجموع ${sum.toFixed(4)} ← حولنا لنسب مئوية.`,
+    };
+  }
+  if (/نقطة التعادل|break[\s-]*even/i.test(text)) {
+    const fixed = pick('ثابتة|ثابت|إيجار|مصاريف ثابتة|إعلانات') ?? nums[0];
+    const price = pick('سعر البيع|السعر|سعر') ?? nums[1];
+    const variable = pick('تكلفة القطعة|تكلفة متغيرة|تكلفة الوحدة|تكلفتها') ?? nums[2];
+    if (fixed != null && price != null && variable != null && (price - variable) > 0) {
+      const be = fixed / (price - variable);
+      return {
+        kind: 'break_even',
+        reply: `نقطة التعادل ${fmt(Math.ceil(be), 0)} قطعة — يعني أول ${fmt(Math.ceil(be), 0)} قطعة يغطوا كل المصاريف الثابتة، وبعدها كل قطعة ربح خالص.`,
+        details: `خطوات التفكير: المصاريف الثابتة ${fmt(fixed)} جنيه ÷ هامش القطعة (${fmt(price)} − ${fmt(variable)} = ${fmt(price - variable)}) = ${fmt(be, 1)} ← التقريب للأعلى ${fmt(Math.ceil(be), 0)} قطعة.`,
+      };
+    }
+  }
+  if (/هامش|margin|roi|عائد الاستثمار/i.test(text)) {
+    const cost = pick('تكلفة|كلفتها|التكلفة') ?? nums[0];
+    const price = pick('سعر البيع|بيتباع|يتباع|السعر') ?? nums[1];
+    const invest = pick('استثمار|رأس مال') ?? nums[2];
+    const units = nums[3] ?? 1;
+    if (cost != null && price != null && price > 0) {
+      const unit = price - cost;
+      const margin = (unit / price) * 100;
+      let reply = `ربح القطعة ${fmt(unit)} جنيه، وهامش الربح ${margin.toFixed(1)}%.`;
+      let details = `خطوات التفكير: هامش القطعة = السعر ${fmt(price)} − التكلفة ${fmt(cost)} = ${fmt(unit)} ← نسبة الهامش = ${fmt(unit)} ÷ ${fmt(price)} × 100 = ${margin.toFixed(1)}%.`;
+      if (invest != null && invest > 0) {
+        const roi = ((unit * units) - invest) / invest * 100;
+        reply += ` وعلى استثمار ${fmt(invest)} جنيه لعدد ${fmt(units, 0)} قطعة، العائد ROI = ${roi.toFixed(1)}%.`;
+        details += ` العائد ROI = (الربح − الاستثمار) ÷ الاستثمار = ((${fmt(unit)} × ${fmt(units, 0)}) − ${fmt(invest)}) ÷ ${fmt(invest)} × 100.`;
+      }
+      return { kind: 'margin_roi', reply, details };
+    }
+  }
+  if (/زمن الاستجابة|latency|p95/i.test(text)) {
+    const mean = pick('متوسط|زمن الاستجابة') ?? nums[0];
+    const sd = pick('انحراف') ?? nums[1];
+    if (mean != null && sd != null) {
+      const p95 = mean + 1.645 * sd;
+      return {
+        kind: 'latency_p95',
+        reply: `زمن الاستجابة P95 حوالي ${fmt(p95, 0)} مللي ثانية — يعني 95% من الطلبات أسرع من كده.`,
+        details: `خطوات التفكير: تقدير التوزيع الطبيعي P95 = المتوسط ${fmt(mean)} + 1.645 × الانحراف المعياري ${fmt(sd)} = ${fmt(p95, 0)} مللي ثانية.`,
+      };
+    }
+  }
+  if (/توكن|token|تكلفة النموذج|تكلفة الذكاء/i.test(text)) {
+    const inp = pick('إدخال') ?? nums[0];
+    const out = pick('إخراج') ?? nums[1];
+    const req = pick('طلبات|طلب') ?? nums[2];
+    const pin = nums[3], pout = nums[4];
+    if (inp != null && out != null && req != null && pin != null && pout != null) {
+      const cost = req * (inp * pin + out * pout) / 1e6;
+      return {
+        kind: 'token_cost',
+        reply: `تكلفة التشغيل التقديرية $${fmt(cost)} لعدد ${fmt(req, 0)} طلب.`,
+        details: `خطوات التفكير: كل طلب (${fmt(inp, 0)} توكنز إدخال × $${pin}/1M + ${fmt(out, 0)} توكنز إخراج × $${pout}/1M) × ${fmt(req, 0)} طلب ÷ 1,000,000 = $${fmt(cost)}.`,
+      };
+    }
+  }
+  if (/(حوض|أحواض|حجم)/i.test(text) && nums.length >= 3) {
+    const [l, w, h] = nums;
+    const vol = l * w * h;
+    return {
+      kind: 'tank_volume',
+      reply: `حجم الحوض ${fmt(vol)} متر مكعب، يعني ${fmt(vol * 1000, 0)} لتر، ومساحة قاعه ${fmt(l * w)} متر مربع.`,
+      details: `خطوات التفكير: الحجم = الطول ${fmt(l)} × العرض ${fmt(w)} × الارتفاع ${fmt(h)} = ${fmt(vol)} م³ ← التحويل للترات ×1000 = ${fmt(vol * 1000, 0)} لتر.`,
+    };
+  }
+  if (/(مجموعة|مجموعات|طلاب|طالب)/i.test(text) && nums.length >= 2) {
+    const total = nums[0], per = nums[1];
+    if (per > 0) {
+      const groups = Math.ceil(total / per);
+      return {
+        kind: 'groups',
+        reply: `محتاج ${fmt(groups, 0)} مجموعة لاستيعاب ${fmt(total, 0)} طالب (كل مجموعة حتى ${fmt(per, 0)} طالب).`,
+        details: `خطوات التفكير: عدد المجموعات = السقف(${fmt(total, 0)} ÷ ${fmt(per, 0)}) = ${groups} مجموعة.`,
+      };
+    }
+  }
+  if (/قارن.*تسعير|خطتين|مقارن.*سعر/i.test(text) && nums.length >= 3) {
+    const [cost, p1, p2] = nums;
+    const m1 = p1 > 0 ? ((p1 - cost) / p1) * 100 : NaN;
+    const m2 = p2 > 0 ? ((p2 - cost) / p2) * 100 : NaN;
+    if (isFinite(m1) && isFinite(m2)) {
+      const best = m2 > m1 ? 'الخطة الثانية' : 'الخطة الأولى';
+      return {
+        kind: 'pricing_compare',
+        reply: `بالمقارنة: هامش الخطة الأولى ${m1.toFixed(1)}% وهامش الخطة الثانية ${m2.toFixed(1)}% — الأقوى هامشياً هي ${best}، بس القرار الصح بيوزن حجم المبيعات المتوقع جنب الهامش.`,
+        details: `خطوات التفكير: هامش الأولى = (${fmt(p1)} − ${fmt(cost)}) ÷ ${fmt(p1)} = ${m1.toFixed(1)}% ← هامش الثانية = (${fmt(p2)} − ${fmt(cost)}) ÷ ${fmt(p2)} = ${m2.toFixed(1)}%.`,
+      };
+    }
+  }
+  return null;
+}
+
 export function summarizeFounderDna(dna = loadFounderDna()) {
   const palette = dna?.design_constitution?.palette || {};
   const projects = (dna?.core_projects || []).map((p) => p.name).filter(Boolean).join('، ');
@@ -113,6 +233,11 @@ export const FULLSTACK_EXECUTION_RULE = `أنت مهندس برمجيات كام
 - يُمنع منعاً باتاً قول "غير مدعوم" أو "يحتاج تحديث" أو "لا أستطيع" أو "نموذج تجريبي/وهمي" أو طلب تدخل يدوي من المستخدم.
 - إذا طلب المستخدم أي معادلة أو حسابات (تسعير، أرباح، رواتب، نسب، جدول مواعيد، إلخ)، اكتب منطقها البرمجي الكامل في JavaScript وجهّز لها واجهة تفاعلية حقيقية تحسب النتائج فوراً بدقة.
 - أي مشروع يُطلب منك يجب أن يُكتب كملفات حقيقية كاملة وقابلة للتشغيل الفوري داخل projects/<project-slug>/ (مع index.html وstyle.css وapp.js وأصول SVG مخصصة وبيانات JSON حقيقية) بدون أي اختصار أو تعليقات TODO أو محتوى وهمي.`;
+
+// Deep-reasoning layer (DeepSeek-R1 style chain + Claude engineering rigor):
+// analyze -> verify constraints/risks -> surgical plan -> execute -> self-verify.
+export const REASONING_LAYER_RULE = `طبقة تفكير عميق إلزامية قبل أي تنفيذ (DeepSeek-R1 Reasoning + Claude Engineering Rigor): حلّل المتطلبات ← تحقق من القيود والمخاطر والتبعيات ← خطة التنفيذ الجراحية ← نفّذ وتحقق ذاتياً. لخّص خطوات تفكيرك باختصار في حقل reasoningSummaryAr (أو details) دون عرض سلسلة تفكير خام طويلة.
+توجيه تلقائي حسب نوع المهمة: كود وأنظمة وأمان بأسلوب Claude الصارم (بنية نظيفة وتحقق شامل ولا ثغرات)، حسابات ومعادلات وتحليل عددي بأسلوب DeepSeek (خطوات رياضية صريحة والتحقق من الوحدات والقيم الحدية)، وواجهات بذوق Less is More (بساطة ومساحات ولا زحمة عناصر).`;
 
 // Strip CJK (Chinese/Japanese/Korean) characters and replacement/control junk
 // that occasionally leaks from a model before any reply/design is served.

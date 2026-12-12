@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
 
 async function callFreeLLM(systemPrompt, userPrompt) {
   let lastLlmError = '';
@@ -46,7 +46,7 @@ function qaHeroSvg(slug) {
 function qaAutogenIndex(slug) {
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${slug}</title><link rel="stylesheet" href="style.css"></head><body><main style="font-family:Tahoma,sans-serif;text-align:center;padding:48px 20px"><h1>${slug}</h1><p>مشروع مولّد تلقائياً وتم فحصه ذاتياً.</p><img src="assets/icon-${slug}.svg" alt="${slug}" style="max-width:320px;width:100%"></main><script src="app.js"></script></body></html>`;
 }
-function qaHealFilesMap(filesMap, slug) {
+function qaHealFilesMap(filesMap, slug, existingKeys) {
   const healed = []; const issues = [];
   let hasExternal = false;
   for (const rel of Object.keys(filesMap)) {
@@ -86,6 +86,7 @@ function qaHealFilesMap(filesMap, slug) {
     if (!ref || /^(https?:)?\/\//i.test(ref) || ref.startsWith('data:') || ref.startsWith('#')) continue;
     const clean = ref.replace(/^\.\//, '');
     if (clean in filesMap) continue;
+    if (existingKeys && existingKeys.has(clean)) continue; // موجود أصلاً على القرص — لا Stub فوقه أبداً
     if (/\.css$/i.test(clean)) { filesMap[clean] = `/* ${slug} styles */\n`; healed.push('إنشاء ملف ستايل مفقود: ' + clean); }
     else if (/\.js$/i.test(clean)) { filesMap[clean] = `'use strict';\n// ${slug}\n`; healed.push('إنشاء ملف منطق مفقود: ' + clean); }
     else if (/\.svg$/i.test(clean)) { filesMap[clean] = qaHeroSvg(slug); healed.push('إنشاء أصل SVG مفقود: ' + clean); }
@@ -129,9 +130,13 @@ function listProjectSlugs() {
     }
   } catch (_) {}
   if (!slugs.includes('movie-night') && fs.existsSync(path.join(ROOT, 'movie-night', 'index.html'))) slugs.push('movie-night');
+  if (!slugs.includes('main-website') && fs.existsSync(path.join(ROOT, 'index.html'))) slugs.push('main-website');
   return slugs;
 }
 function resolveProjectDir(slug) {
+  if (slug === 'main-website' && fs.existsSync(path.join(ROOT, 'index.html'))) {
+    return { dir: ROOT, previewUrl: '/index.html' };
+  }
   const pd = path.join(ROOT, 'projects', slug);
   if (fs.existsSync(path.join(pd, 'index.html'))) return { dir: pd, previewUrl: `/projects/${slug}/index.html` };
   if (slug === 'movie-night') {
@@ -146,6 +151,7 @@ function resolveSurgicalTarget(promptText, body) {
   if (wanted && slugs.includes(wanted)) return wanted;
   const t = String(promptText || '').toLowerCase();
   const aliases = [
+    ['main-website', ['الموقع الرئيسي', 'الصفحة الرئيسية', 'main-website', 'لاندينج', 'landing', 'بورتفوليو', 'portfolio']],
     ['movie-night', ['movie night', 'موفي نايت']],
     ['mr-speak', ['mr. speak', 'mr speak', 'مستر سبيك']],
     ['aqar-crm-pro', ['عقارات', 'aqar']],
@@ -161,6 +167,14 @@ function resolveSurgicalTarget(promptText, body) {
     if (ctx?.activeSlug && slugs.includes(ctx.activeSlug)) return ctx.activeSlug;
   } catch (_) {}
   return slugs.includes('mr-speak') ? 'mr-speak' : (slugs[0] || null);
+}
+function pickMainWebsiteFile(promptText) {
+  const t = String(promptText || '').toLowerCase();
+  if (/landing|لاندينج/.test(t)) return 'landing.html';
+  if (/meeting|اجتماع/.test(t)) return 'meeting.html';
+  if (/command-center|مركز القيادة|قيادة/.test(t)) return 'command-center.html';
+  if (/crm|عملاء|العملاء/.test(t)) return 'crm.html';
+  return 'index.html';
 }
 function readProjectFiles(dir) {
   const files = {};
@@ -231,19 +245,22 @@ export default async function handler(req, res) {
     const NEW_PROJECT_RE = /(من الصفر|مشروع جديد|أنشئ مشروع|ابنِ مشروع|create.*project|new project)/i;
     const surgicalSlug = resolveSurgicalTarget(rawPrompt, body);
     const wantsSurgical = Boolean(surgicalSlug) && !body.targetSelf &&
-      (body.action === 'edit_project' || (EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
+      (body.action === 'edit_project' || body.slug === 'main-website' || (EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
     if (wantsSurgical) {
       if (!rawPrompt.trim()) return res.status(400).json({ ok: false, success: false, error: 'اكتب التعديل المطلوب على المشروع النشط' });
       const resolved = resolveProjectDir(surgicalSlug);
       if (!resolved) return res.status(404).json({ ok: false, success: false, error: 'المشروع النشط غير موجود على القرص: ' + surgicalSlug });
-      const existing = readProjectFiles(resolved.dir);
+      const mainFile = surgicalSlug === 'main-website' ? pickMainWebsiteFile(rawPrompt) : null;
+      const existing = mainFile
+        ? { [mainFile]: fs.readFileSync(path.join(ROOT, mainFile), 'utf8') }
+        : readProjectFiles(resolved.dir);
       const contextFiles = Object.entries(existing)
         .filter(([k]) => /\.(html|css|js)$/i.test(k)).slice(0, 12)
-        .map(([k, v]) => `--- ${k} ---\n${String(v).slice(0, 18000)}`).join('\n\n');
+        .map(([k, v]) => `--- ${k} ---\n${String(v).slice(0, 90000)}`).join('\n\n');
       let plan;
       try {
         plan = await callFreeLLM(
-          `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت محرر جراحي (Surgical Edit) لمشروع قائم. عدّل الملفات الحالية فقط كما طلب المستخدم، وحافظ على كل الباقي كما هو حرفياً. أرجع JSON فقط: {"files":{"path/rel":"المحتوى الكامل المحدث للملفات المتغيرة فقط"},"summaryAr":"ملخص التعديل بالعامية المصرية"}\nسياق هوية Founder DNA:\n${summarizeFounderDna()}\n\nالمشروع النشط: ${surgicalSlug}\nالتعديل المطلوب: ${rawPrompt}\n\nالملفات الحالية:\n${contextFiles}`,
+          `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت محرر جراحي (Surgical Edit) لمشروع قائم. ${REASONING_LAYER_RULE} عدّل الملفات الحالية فقط كما طلب المستخدم، وحافظ على كل الباقي كما هو حرفياً. أرجع JSON فقط: {"files":{"path/rel":"المحتوى الكامل المحدث للملفات المتغيرة فقط"},"summaryAr":"ملخص التعديل بالعامية المصرية","reasoningSummaryAr":"خطوات التفكير باختصار"}\nسياق هوية Founder DNA:\n${summarizeFounderDna()}\n\nالمشروع النشط: ${surgicalSlug}\nالتعديل المطلوب: ${rawPrompt}\n\nالملفات الحالية:\n${contextFiles}`,
           'طبّق التعديل الجراحي الآن وارجع الملفات المعدلة كاملة.',
         );
       } catch (e) {
@@ -262,6 +279,13 @@ export default async function handler(req, res) {
       if (!Object.keys(edited).length) {
         return res.status(502).json({ ok: false, success: false, error: 'المحرك لم يرجع أي ملفات معدلة — لم يتم لمس المشروع', qa: { ok: false } });
       }
+      // حارس انكماش: أي ملف يرجع أقصر من 40% من أصله الكبير يعني اقتطاع مدمر — ارفض قبل الكتابة
+      for (const [rel, content] of Object.entries(edited)) {
+        const orig = existing[rel];
+        if (orig && orig.length > 5000 && String(content).length < orig.length * 0.4) {
+          return res.status(502).json({ ok: false, success: false, error: `تم رفض تعديل مدمر: الملف ${rel} رجع ${String(content).length} حرف مقابل ${orig.length} أصلاً — لم يتم لمس المشروع`, qa: { ok: false } });
+        }
+      }
       const backupDir = path.join(ROOT, '.engineer-backups', `${surgicalSlug}-${Date.now()}`);
       fs.mkdirSync(backupDir, { recursive: true });
       for (const rel of Object.keys(edited)) {
@@ -272,7 +296,15 @@ export default async function handler(req, res) {
           fs.copyFileSync(src, bd);
         }
       }
-      const qaPre = qaHealFilesMap(edited, surgicalSlug);
+      // الجراحي يعدّل الملفات القائمة فقط (+ أصول assets جديدة) — أي مسار غريب من النموذج يُرفض
+      for (const rel of Object.keys(edited)) {
+        if (existing[rel] === undefined && !rel.startsWith('assets/')) delete edited[rel];
+      }
+      if (!Object.keys(edited).length) {
+        return res.status(502).json({ ok: false, success: false, error: 'المحرك لم يرجع تعديلات على ملفات المشروع الحالية — لم يتم لمس أي شيء', qa: { ok: false } });
+      }
+      const existingKeys = surgicalSlug === 'main-website' ? new Set(Object.keys(readProjectFiles(ROOT))) : new Set(Object.keys(existing));
+      const qaPre = qaHealFilesMap(edited, surgicalSlug, existingKeys);
       for (const [rel, content] of Object.entries(edited)) {
         const full = path.join(resolved.dir, rel);
         fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -296,6 +328,7 @@ export default async function handler(req, res) {
         qa, proposal: '',
         html: sanitizeArabicOutput(edited['index.html'] || existing['index.html'] || ''),
         summaryAr: sanitizeArabicOutput(String(plan.summaryAr || 'تم التعديل الجراحي بنجاح')),
+        reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
         message: `تم التعديل الجراحي على (${surgicalSlug}) في ${Object.keys(edited).length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`,
       });
     }
@@ -305,11 +338,12 @@ export default async function handler(req, res) {
 
     const systemPrompt = `${EGYPTIAN_ARABIC_LOCK}
 ${FULLSTACK_EXECUTION_RULE}
+${REASONING_LAYER_RULE}
 أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
 اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQLite/JSON عند الحاجة). أدواتك الكاملة: حاسبات تسعير وأرباح بمعادلات عاملة في app.js عند أي سياق تجاري (هامش، ROI، صافي ربح بعد الإعلانات)، طبقة بيانات محلية (JSON في localStorage أو schema.sql لـ SQLite) عند الحاجة، وهوية بصرية SVG مخصصة لكل مشروع. ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
 ${summarizeFounderDna()}
 إذا كان مجال المشروع المطلوب نفسه هو العقارات أو العيادات أو التجارة، ابنِ واجهته الحقيقية الكاملة بهذا المجال (بطاقات وحدات وفلاتر بحث وأسعار للعقارات مثلاً) — حظر القوالب ينطبق فقط على إقحام مجال غريب داخل مشروع من مجال آخر.
-أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
+أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: تحليل ← قيود ومخاطر ← خطة جراحية (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 
     const plan = await callFreeLLM(systemPrompt, prompt);
     const slug = slugify(body.slug || plan.slug || plan.projectName);
@@ -389,6 +423,7 @@ ${summarizeFounderDna()}
       proposal: plan.proposalMarkdown || '',
       filesCreated: Object.keys(filesMap),
       qa,
+      reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
       message: `تم بناء (${plan.projectName || slug}) بالكامل بعدد ${Object.keys(filesMap).length} ملف و ${designUrls.length} تصميم مخصص. فحص ذاتي: ${qa.ok ? 'سليم' : 'يوجد ملفات JS تحتاج مراجعة'}${qa.healed.length ? ' (تم إصلاح: ' + qa.healed.join('، ') + ')' : ''}.`
     });
   } catch (err) {
