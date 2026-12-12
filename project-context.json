@@ -1,52 +1,9 @@
 {
-  "activeSlug": "mahmoud-qutb-clinics-system",
-  "activeDir": "projects/mahmoud-qutb-clinics-system",
-  "previewUrl": "/projects/mahmoud-qutb-clinics-system/index.html",
+  "activeSlug": "qutb-crm-system",
+  "activeDir": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing\\generated-projects\\qutb-crm-system",
+  "previewUrl": "/generated-projects/qutb-crm-system/index.html",
   "domain": "website",
-  "brand": "إنشاء نظام CRM لشركة عقارات يضم لوحة تحكم، إدارة العملاء، إدارة الوحدات والعقارات، ومتابعة المبيعات باللغة العربية.",
+  "brand": "بناء نظام CRM متكامل لشركة كورسات يشمل إدارة الطلاب، الكورسات، ومتابعة المدفوعات.",
   "files": [],
-  "updatedAt": "2026-12-12T20:46:02.687Z",
-  "projects": [
-    {
-      "slug": "mahmoud-qutb-clinics-system",
-      "name": "نظام إدارة العيادات الطبية الشامل",
-      "dir": "projects/mahmoud-qutb-clinics-system",
-      "previewUrl": "/projects/mahmoud-qutb-clinics-system/index.html",
-      "downloadUrl": "/exports/mahmoud-qutb-clinics-system.zip",
-      "designUrls": [
-        "/projects/mahmoud-qutb-clinics-system/assets/logo.svg",
-        "/projects/mahmoud-qutb-clinics-system/assets/screen-1.svg"
-      ],
-      "domain": "saas",
-      "description": "نظام متكامل لإدارة العيادات الطبية، المرضى، المواعيد، الحسابات، والرواتب مع واجهة مصرية بالكامل وتصميم احترافي.",
-      "files": [
-        "index.html",
-        "style.css",
-        "app.js",
-        "assets/logo.svg",
-        "assets/screen-1.svg",
-        "PROPOSAL.md"
-      ]
-    },
-    {
-      "slug": "clinics-management-system",
-      "name": "نظام إدارة العيادات الذكي",
-      "dir": "projects/clinics-management-system",
-      "previewUrl": "/projects/clinics-management-system/index.html",
-      "downloadUrl": "/exports/clinics-management-system.zip",
-      "designUrls": [
-        "/projects/clinics-management-system/assets/screen-1.svg"
-      ],
-      "domain": "custom",
-      "description": "نظام متكامل لإدارة العيادات الطبية، حجز المواعيد، سجلات المرضى، الحسابات اليومية وتقارير الأرباح، مصمم خصيصاً باللهجة المصرية وتحت إشراف المهندس محمود قطب.",
-      "files": [
-        "index.html",
-        "style.css",
-        "app.js",
-        "assets/screen-1.svg",
-        "PROPOSAL.md"
-      ]
-    }
-  ],
-  "downloadUrl": "/exports/mahmoud-qutb-clinics-system.zip"
+  "updatedAt": "2026-12-12T20:56:20.702Z"
 }
