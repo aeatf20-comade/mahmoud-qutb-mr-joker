@@ -2,9 +2,10 @@
 // LOCAL_PROJECTS_GUARD
 // ============================================================================
 // 🃏 Vercel Serverless API Route: POST /api/joker-brain
-// عقل مستر جوكر الذكي (100% Free Tier: Gemini 3.8 Flash + 3.5/3.1/2.5 Flash-Lite)
+// عقل مستر جوكر الذكي (100% Free Tier: Gemini 3.8 Flash + 3.5/3.1/3.6 Flash-Lite)
 // مساعد بشري قوي بالعامية المصرية الطبيعية 100% + فهم شامل للشاشة + تنفيذ فوري لأوامر CRM والهندسة
 // ============================================================================
+import { geminiApiKeys } from "./_shared.js";
 
 const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker — Human Executive & Senior Engineer)
 
@@ -558,7 +559,7 @@ export default async function handler(req, res) {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       primaryModel: "gemini-3.8-flash",
       fastModel: "gemini-3.5-flash-lite",
-      fallbacks: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"],
+      fallbacks: ["gemini-3.1-flash-lite", "gemini-3.6-flash"],
       paidApisUsed: false,
       version: "v4.0-free-human-executive",
     });
@@ -702,7 +703,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Message or audioBase64 is required" });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = geminiApiKeys()[0]; // أول مفتاح متاح من .env (fallback تلقائي بين أسماء المفاتيح)
     if (!apiKey) {
       if (hasAudio && !message) {
         return res.status(200).json({ ok: true, tier: "free", silent: true, heard: "", reply: "" });
@@ -769,7 +770,7 @@ export default async function handler(req, res) {
       if (modelName === "gemini-3.8-flash") {
         return { thinkingLevel: "low" };
       }
-      return undefined; // gemini-2.5-flash-lite: thinking off by default
+      return undefined; // موديلات أخرى نشطة: thinking افتراضي
     };
 
     // سباق متوازي على موديلات Gemini المجانية 100% (لو موديل رجع 503 أو اتأخر، الأسرع يرد فوراً!)
@@ -917,11 +918,11 @@ export default async function handler(req, res) {
       }
     }
 
-    // الجولة 2 (احتياطي متوازي): gemini-3.6-flash + gemini-2.5-flash-lite
+    // الجولة 2 (احتياطي متوازي): gemini-3.6-flash + gemini-3.8-flash
     try {
       const winner2 = await Promise.any([
         tryOneGeminiModel("gemini-3.6-flash", 6000),
-        tryOneGeminiModel("gemini-2.5-flash-lite", 5500),
+        tryOneGeminiModel("gemini-3.8-flash", 5500),
       ]);
       return res.status(200).json({ ok: true, tier: "free", ...winner2 });
     } catch (err2) {

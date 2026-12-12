@@ -21,9 +21,33 @@ export function getAllowedOrigins() {
   return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...parsed]));
 }
 
+function isLoopbackIp(ip) {
+  const v = String(ip || "").trim().toLowerCase();
+  return v === "127.0.0.1" || v === "::1" || v === "::ffff:127.0.0.1" || v === "localhost";
+}
+
+// طلب محلي حقيقي من نفس الجهاز (localhost/127.0.0.1) — صلاحية كاملة فورية.
+// أي مؤشر مرور خارجي (Cloudflare Tunnel / Production / X-Forwarded-For عام)
+// يلغي المحلية مهما كان سوكيت الاتصال، فتبقى الحماية الصارمة للنفق والإنتاج.
+export function isLoopbackLocalRequest(req) {
+  const headers = req?.headers || {};
+  if (headers["cf-connecting-ip"] || headers["true-client-ip"]) return false;
+  const xff = String(headers["x-forwarded-for"] || "").split(",")[0].trim();
+  if (xff && !isLoopbackIp(xff)) return false;
+  const host = String(headers["host"] || "").trim().toLowerCase();
+  const hostName = host.replace(/:\d+$/, "").replace(/^\[/, "").replace(/\]$/, "");
+  if (host && !isLoopbackIp(hostName)) return false;
+  const remote = String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || "").trim();
+  if (remote) return isLoopbackIp(remote);
+  // بدون سوكيت (استدعاءات داخلية بين الـ APIs): نثق فقط بعلامة dev-server
+  // التي يضعها بعد حذف أي نسخة واردة مزوّرة.
+  return headers["x-joker-local"] === "1";
+}
+
 export function isOriginAllowed(origin) {
   if (!origin) return true; // نفس النطاق أو تطبيق موبايل أصلي بدون Origin
   const clean = String(origin).trim().replace(/\/$/, "");
+  try { if (isLoopbackIp(new URL(clean).hostname)) return true; } catch (_) {}
   if (getAllowedOrigins().includes(clean)) return true;
   // السماح بنفق Cloudflare المؤقت للموبايل فقط عند التشغيل المحلي
   if (process.env.LOCAL_DEV_SERVER === "1" && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(clean)) {
@@ -79,6 +103,9 @@ export function getConfiguredAdminSecret() {
 }
 
 export function requireAdminSecret(req, res) {
+  // صلاحية محلية كاملة: طلبات localhost/127.0.0.1 الحقيقية تمر فوراً بدون توكن.
+  // الطلبات الخارجية (Production / Tunnel / LAN) تخضع للفحص الصارم بالأسفل.
+  if (isLoopbackLocalRequest(req)) return true;
   const expected = getConfiguredAdminSecret();
   if (!expected) {
     res.status(503).json({

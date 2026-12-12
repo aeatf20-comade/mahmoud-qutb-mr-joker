@@ -3,6 +3,7 @@
 // محرك تحويل الصوت المصري لنص (Speech-to-Text) مجاني 100% عبر Gemini 3.5 Flash-Lite
 // يعمل داخل تطبيق سطح المكتب (Electron .exe) وكل المتصفحات بدون الاعتماد على Web Speech API
 // ============================================================================
+import { geminiApiKeys } from "./_shared.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -31,12 +32,12 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Empty audio payload", text: "" });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = geminiApiKeys()[0]; // أول مفتاح متاح من .env تلقائياً
     if (!apiKey) {
       return res.status(503).json({ ok: false, error: "GEMINI_API_KEY not configured", text: "" });
     }
 
-    const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"];
+    const modelsToTry = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"];
     for (const modelName of modelsToTry) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 14000);

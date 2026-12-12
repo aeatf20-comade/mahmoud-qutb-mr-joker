@@ -62,6 +62,48 @@ export function psQuote(p) {
   return `'${String(p).replace(/'/g, "''")}'`;
 }
 
+// ---- Gemini: verified-active models + automatic key/model fallback ----
+// Verified live (HTTP 200) for this API key on 2026-12-12. Legacy 2.x/1.5
+// generations and the old bare "pro" name must never be wired: they 404.
+export const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
+
+const GEMINI_KEY_NAMES = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY_2', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY_3'];
+
+export function geminiApiKeys() {
+  const keys = [];
+  for (const name of GEMINI_KEY_NAMES) {
+    const v = String(process.env[name] || '').trim();
+    if (v && v !== '[SENSITIVE]' && !keys.includes(v)) keys.push(v);
+  }
+  return keys;
+}
+
+// Try every available key × model until one generation succeeds.
+// Returns { data, model, keyIndex } — throws the last upstream error otherwise.
+export async function callGeminiGenerate(text, { models = GEMINI_MODELS, generationConfig, timeoutMs = 30000 } = {}) {
+  const keys = geminiApiKeys();
+  if (!keys.length) throw new Error('مفتاح GEMINI_API_KEY غير مضبوط في البيئة');
+  let lastError = '';
+  for (let ki = 0; ki < keys.length; ki++) {
+    for (const model of models) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(keys[ki])}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) return { data, model, keyIndex: ki };
+        lastError = String(data?.error?.message || `Gemini HTTP ${res.status}`).slice(0, 220);
+      } catch (e) {
+        lastError = e?.message || String(e);
+      }
+    }
+  }
+  throw new Error(lastError || 'Gemini generation failed');
+}
+
 // Desktop folder that actually exists on this machine (OneDrive redirect aware)
 export function getDesktopDir() {
   const candidates = [

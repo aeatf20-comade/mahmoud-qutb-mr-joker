@@ -9,6 +9,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isLoopbackLocalRequest } from "./api/_guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.LOCAL_DEV_SERVER = "1";
@@ -122,6 +123,10 @@ async function proxyToProduction(req, res, rawBody) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    // Full local autonomy: strip any spoofed marker, then stamp genuine loopback
+    // requests so socket-less internal API calls (executor -> engineer) inherit it.
+    delete req.headers["x-joker-local"];
+    try { if (isLoopbackLocalRequest(req)) req.headers["x-joker-local"] = "1"; } catch (_) {}
     const parsedUrl = new URL(req.url, `http://localhost:${PORT}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
 

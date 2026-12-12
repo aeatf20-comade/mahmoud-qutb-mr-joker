@@ -66,6 +66,7 @@
       <div class="flex items-center gap-2 flex-wrap">
         <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/25 hover:opacity-95">🗜️ تصدير مضغوط إلى Desktop</button>
         <button type="button" onclick="clearUiMemory()" title="مسح بيانات الواجهة العالقة في localStorage/sessionStorage وإعادة تهيئة الجلسة بنظافة" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-400/50 bg-amber-400/10 text-amber-200 hover:bg-amber-400/25">🧹 تنظيف الذاكرة وفك التزاحم</button>
+        <button type="button" onclick="openDesignGallery()" title="فتح معرض التصميمات: 3 اتجاهات كاملة، اعتماد وحفظ أو تعديل ألوان أو تصدير Desktop" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-amber-300 to-pink-500 text-slate-950 shadow-lg shadow-pink-500/20 hover:opacity-95">🎨 عرض التصميمات</button>
         <a href="/crm" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 hover:opacity-95">📊 لوحة الـ CRM</a>
         <button type="button" class="tab-btn active px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('all', this)">⚡ العرض الموحّد</button>
         <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('data', this)">📋 الداشبورد والبيانات</button>
@@ -1203,6 +1204,34 @@
     document.getElementById("ccSandboxFrame").srcdoc =
       "<!DOCTYPE html><html lang='ar' dir='rtl'><body style='margin:0;height:100vh;display:grid;place-items:center;background:#040812;color:#94a3b8;font-family:Tahoma,sans-serif;text-align:center;'><div><strong style='color:#22d3ee;font-size:15px;'>⚡ وضع الأداء السريع (Lazy Load)</strong><p style='font-size:12px;margin-top:6px;'>اضغط على أي ثيم أعلاه (Cyber Navy / Luxury Gold / Emerald) لتحميل المعاينة التفاعلية الحية فوراً.</p></div></body></html>";
   </script>
+  <!-- DESIGN GALLERY: معرض التصميمات المفتوح (3 اتجاهات + تكبير بالمقاسات) -->
+  <div id="ccDesignGallery" class="fixed inset-0 z-[9999] hidden bg-black/85 overflow-y-auto p-3 sm:p-6">
+    <div class="glass rounded-2xl max-w-[1500px] mx-auto p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-bold text-sm text-pink-300">🎨 معرض التصميمات المفتوح — 3 اتجاهات تصميمية كاملة</h3>
+        <div class="flex items-center gap-2 flex-wrap">
+          <input id="ccGalleryBrief" type="text" value="منصة محمود قطب" placeholder="اسم / وصف المشروع للتصميمات" class="px-3 py-2 rounded-xl bg-slate-950/90 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
+          <button type="button" onclick="buildDesignGallery()" class="px-3 py-2 rounded-xl text-xs font-bold bg-white/10 text-white border border-white/20">🔄 توليد من جديد</button>
+          <button type="button" onclick="closeDesignGallery()" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500/20 text-rose-200 border border-rose-400/40">✖ إغلاق</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-[11px]">
+        <span class="text-slate-400">حجم المعاينة المكبرة:</span>
+        <button type="button" onclick="setGallerySize('100%')" class="px-2.5 py-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
+        <button type="button" onclick="setGallerySize('768px')" class="px-2.5 py-1 rounded-lg border border-white/15 text-slate-200">📟 Tablet</button>
+        <button type="button" onclick="setGallerySize('390px')" class="px-2.5 py-1 rounded-lg border border-white/15 text-slate-200">📱 Mobile</button>
+        <span class="text-slate-500">اضغط «تكبير» على أي تصميم لعرضه بالحجم الكامل في الأسفل</span>
+      </div>
+      <div id="ccGalleryGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
+      <div id="ccGalleryStageWrap" class="hidden space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <strong id="ccGalleryStageTitle" class="text-sm text-cyan-300"></strong>
+          <button type="button" onclick="collapseGalleryStage()" class="px-3 py-1.5 rounded-lg text-[11px] border border-white/20 text-slate-200">تصغير ✖</button>
+        </div>
+        <div id="ccGalleryStageBox" style="width:100%;margin:0 auto" class="transition-all"><div id="ccGalleryStage"></div></div>
+      </div>
+    </div>
+  </div>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
   <script defer src="mr-joker-live.js?v=20261209_v57_antigravity"></script>
   <script>
@@ -1274,6 +1303,7 @@
     function runCustomTaskFromUi() {
       const inp = document.getElementById("ccExecutorPrompt");
       const p = inp ? inp.value.trim() : "";
+      if (p.includes("اعرض التصميمات")) { openDesignGallery(); return; }
       if (!p) { execLog("✖ اكتب الأمر الحر أولاً ثم اضغط نفّذ"); return; }
       runExecutorAction("run_custom_task", "", p);
     }
@@ -1337,6 +1367,115 @@
       } catch (e) { if (dnaEl) dnaEl.textContent = "🧬 Founder DNA: غير محمّل"; }
       loadExecutorProjects();
     }
+    // 🎨 معرض التصميمات المفتوح — 3 اتجاهات + اعتماد/تلوين/تصدير + تكبير بالمقاسات
+    var GALLERY_DESIGNS = [
+      { id: "dark-engineering", name: "هندسي نظيف داكن", bg: "#0B0D12", surface: "#121722", accent: "#22D3EE", accent2: "#A855F7", text: "#F8FAFC", muted: "#94A3B8", radius: "18px" },
+      { id: "light-bold", name: "عصري فاتح عالي التباين", bg: "#F8FAFC", surface: "#FFFFFF", accent: "#0E7490", accent2: "#7C3AED", text: "#0B0D12", muted: "#475569", radius: "14px" },
+      { id: "glass-modern", name: "تفاعلي زجاجي حديث", bg: "linear-gradient(135deg,#0B0D12,#1E1B4B 55%,#0B0D12)", surface: "rgba(255,255,255,0.08)", accent: "#22D3EE", accent2: "#F472B6", text: "#F8FAFC", muted: "#CBD5E1", radius: "24px" },
+    ];
+    var galleryStageIdx = -1;
+    function galleryEscape(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function galleryPreviewHtml(d, brief) {
+      var cards = [1, 2, 3].map(function (n) {
+        return '<div style="background:' + d.surface + ';border:1px solid ' + d.muted + '55;border-radius:' + d.radius + ';padding:12px"><strong style="color:' + d.accent + ';font-size:13px">ميزة ' + n + '</strong><p style="color:' + d.muted + ';font-size:11px;margin:6px 0 0;line-height:1.7">بطاقة تعريفية قصيرة ضمن اتجاه ' + galleryEscape(d.name) + '.</p></div>';
+      }).join("");
+      return '<div style="background:' + d.bg + ';color:' + d.text + ';border-radius:' + d.radius + ';padding:26px;min-height:260px">'
+        + '<span style="display:inline-block;background:' + d.surface + ';color:' + d.accent + ';border:1px solid ' + d.accent + ';border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700">Mahmoud Qutb Systems | Dev</span>'
+        + '<h4 style="font-size:24px;font-weight:900;margin:12px 0 6px">' + galleryEscape(brief) + '</h4>'
+        + '<p style="color:' + d.muted + ';font-size:13px;line-height:1.8;margin:0 0 14px">تصميم ' + galleryEscape(d.name) + ' — واجهة نظيفة سريعة الاستجابة بهوية محمود قطب، بدون أي أصول خارجية عشوائية.</p>'
+        + '<span style="display:inline-block;background:linear-gradient(90deg,' + d.accent + ',' + d.accent2 + ');color:#0B0D12;border-radius:10px;padding:8px 16px;font-weight:800;font-size:12px">ابدأ الآن</span>'
+        + '<span style="display:inline-block;margin-inline-start:8px;border:1px solid ' + d.muted + ';color:' + d.text + ';border-radius:10px;padding:8px 16px;font-weight:700;font-size:12px">اعرف المزيد</span>'
+        + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px">' + cards + '</div></div>';
+    }
+    function buildDesignGallery() {
+      var briefEl = document.getElementById("ccGalleryBrief");
+      var brief = briefEl && briefEl.value.trim() ? briefEl.value.trim() : "منصة محمود قطب";
+      var grid = document.getElementById("ccGalleryGrid");
+      if (!grid) return;
+      grid.innerHTML = GALLERY_DESIGNS.map(function (d, idx) {
+        return '<div class="rounded-2xl overflow-hidden border border-white/15">'
+          + '<div data-gallery-card="' + idx + '">' + galleryPreviewHtml(d, brief) + '</div>'
+          + '<div class="p-3 space-y-2 bg-slate-950/85">'
+          + '<div class="flex items-center justify-between gap-2"><strong class="text-xs text-white">' + galleryEscape(d.name) + '</strong>'
+          + '<span class="text-[10px] text-slate-500">' + d.id + '</span></div>'
+          + '<div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">'
+          + '<label>الأساسي <input type="color" value="' + d.accent + '" onchange="updateGalleryColor(' + idx + ',\'accent\',this.value)" /></label>'
+          + '<label>الثانوي <input type="color" value="' + d.accent2 + '" onchange="updateGalleryColor(' + idx + ',\'accent2\',this.value)" /></label>'
+          + '<label>النص <input type="color" value="' + d.text + '" onchange="updateGalleryColor(' + idx + ',\'text\',this.value)" /></label>'
+          + "</div>"
+          + '<div class="flex flex-wrap gap-1.5">'
+          + '<button type="button" onclick="adoptGalleryDesign(' + idx + ')" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-400 text-slate-950">✅ اعتماد وحفظ كمشروع</button>'
+          + '<button type="button" onclick="expandGalleryDesign(' + idx + ')" class="px-3 py-1.5 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🔍 تكبير</button>'
+          + '<button type="button" onclick="runExecutorAction(\'export_desktop\', (document.getElementById(\'ccExportTarget\')||{}).value || \'\')" class="px-3 py-1.5 rounded-lg text-[11px] border border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-200">🗜️ تصدير Desktop</button>'
+          + "</div></div></div>";
+      }).join("");
+      execLog("🎨 معرض التصميمات: تم توليد 3 اتجاهات («" + brief + "») — هندسي داكن · فاتح عالي التباين · زجاجي حديث");
+    }
+    function openDesignGallery() {
+      var g = document.getElementById("ccDesignGallery");
+      if (!g) return;
+      g.classList.remove("hidden");
+      buildDesignGallery();
+    }
+    function closeDesignGallery() {
+      var g = document.getElementById("ccDesignGallery");
+      if (g) g.classList.add("hidden");
+    }
+    function updateGalleryColor(idx, token, value) {
+      var d = GALLERY_DESIGNS[idx];
+      if (!d) return;
+      d[token] = value;
+      var briefEl = document.getElementById("ccGalleryBrief");
+      var brief = briefEl && briefEl.value.trim() ? briefEl.value.trim() : "منصة محمود قطب";
+      var card = document.querySelector('[data-gallery-card="' + idx + '"]');
+      if (card) card.innerHTML = galleryPreviewHtml(d, brief);
+      if (galleryStageIdx === idx) expandGalleryDesign(idx);
+      execLog("🎨 تعديل لوني فوري: " + d.name + " ← " + token + " = " + value);
+    }
+    function expandGalleryDesign(idx) {
+      var d = GALLERY_DESIGNS[idx];
+      if (!d) return;
+      galleryStageIdx = idx;
+      var briefEl = document.getElementById("ccGalleryBrief");
+      var brief = briefEl && briefEl.value.trim() ? briefEl.value.trim() : "منصة محمود قطب";
+      var wrap = document.getElementById("ccGalleryStageWrap");
+      var stage = document.getElementById("ccGalleryStage");
+      var title = document.getElementById("ccGalleryStageTitle");
+      if (wrap) wrap.classList.remove("hidden");
+      if (stage) stage.innerHTML = galleryPreviewHtml(d, brief);
+      if (title) title.textContent = "🔍 " + d.name + " — " + brief;
+      if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function collapseGalleryStage() {
+      galleryStageIdx = -1;
+      var wrap = document.getElementById("ccGalleryStageWrap");
+      if (wrap) wrap.classList.add("hidden");
+    }
+    function setGallerySize(w) {
+      var box = document.getElementById("ccGalleryStageBox");
+      if (!box) return;
+      box.style.width = w;
+      box.style.maxWidth = w === "100%" ? "100%" : w;
+      box.style.margin = "0 auto";
+      execLog("🎨 حجم معاينة المعرض: " + w);
+    }
+    async function adoptGalleryDesign(idx) {
+      var d = GALLERY_DESIGNS[idx];
+      if (!d) return;
+      var briefEl = document.getElementById("ccGalleryBrief");
+      var brief = briefEl && briefEl.value.trim() ? briefEl.value.trim() : "منصة محمود قطب";
+      var prompt = "ابنِ مشروعاً كاملاً جاهزاً للتشغيل باسم \"" + brief + "\" باتجاه تصميم \"" + d.name + "\" بألوان bg=" + d.bg + " surface=" + d.surface + " accent=" + d.accent + " accent2=" + d.accent2 + " text=" + d.text + " radius=" + d.radius + " — هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، بدون صور خارجية.";
+      execLog("🎨 اعتماد تصميم: " + d.name + " — توليد المشروع الحقيقي الآن…");
+      var res = await runExecutorAction("run_custom_task", "", prompt);
+      if (res && res.ok !== false) closeDesignGallery();
+    }
+    document.addEventListener("input", function (e) {
+      var id = e.target && e.target.id;
+      if ((id === "ccExecutorPrompt" || id === "ccSsePrompt") && String(e.target.value || "").includes("اعرض التصميمات")) openDesignGallery();
+    });
+
     // 🧹 تنظيف الذاكرة وفك التزاحم: مسح بيانات الواجهة العالقة وإعادة تهيئة الجلسة
     async function clearUiMemory() {
       var removed = [];

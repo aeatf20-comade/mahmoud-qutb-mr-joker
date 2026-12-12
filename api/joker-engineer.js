@@ -2,32 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys } from './_shared.js';
 
 async function callFreeLLM(systemPrompt, userPrompt) {
-  const geminiKey = process.env.GEMINI_API_KEY;
   let lastLlmError = '';
-  if (geminiKey) {
-    // موديلات 2.5-flash/2.0-flash أُوقفت من Google (404) — جرّب البدائل الحالية بالترتيب
-    for (const model of ['gemini-3.5-flash-lite', 'gemini-3.8-flash']) {
-      try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: systemPrompt + '\n\n' + userPrompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
-          })
-        });
-        const data = await res.json().catch(() => null);
-        if (res.ok && data) {
-          const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
-          return JSON.parse(text || '{}');
-        }
-        lastLlmError = String(data?.error?.message || `Gemini HTTP ${res.status}`).slice(0, 220);
-      } catch (e) {
-        lastLlmError = e?.message || String(e);
-      }
+  if (geminiApiKeys().length) {
+    try {
+      const { data } = await callGeminiGenerate(systemPrompt + '\n\n' + userPrompt, {
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.5 },
+        timeoutMs: 60000,
+      });
+      const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
+      return JSON.parse(text || '{}');
+    } catch (e) {
+      lastLlmError = e?.message || String(e);
     }
   }
   const orKey = process.env.OPENROUTER_API_KEY;
@@ -36,7 +24,7 @@ async function callFreeLLM(systemPrompt, userPrompt) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${orKey}` },
       body: JSON.stringify({
-        model: 'google/gemini-2.0-flash-exp:free',
+        model: 'google/gemini-3.5-flash-lite',
         messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
         response_format: { type: 'json_object' }
       })
@@ -60,7 +48,7 @@ export default async function handler(req, res) {
     if (!prompt.trim()) return res.status(400).json({ ok: false, error: 'اكتب وصف المشروع أو التعديل المطلوب' });
 
     const systemPrompt = `أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
-اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQL عند الحاجة). ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
+اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQLite/JSON عند الحاجة). أدواتك الكاملة: حاسبات تسعير وأرباح بمعادلات عاملة في app.js عند أي سياق تجاري (هامش، ROI، صافي ربح بعد الإعلانات)، طبقة بيانات محلية (JSON في localStorage أو schema.sql لـ SQLite) عند الحاجة، وهوية بصرية SVG مخصصة لكل مشروع. ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
 ${summarizeFounderDna()}
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 

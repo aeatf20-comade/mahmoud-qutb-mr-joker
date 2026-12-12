@@ -285,7 +285,7 @@ yes أو no
 
   const userPrompt = `طلب المهندس محمود التنفيذي:\n${taskText}\n\nقائمة ملفات المشروع (${smartCtx.allFiles.length} ملف):\n${smartCtx.allFiles.slice(0, 120).join(", ")}\n\nمقتطفات ذكية من مواضع الكود ذات الصلة:\n${smartCtx.snippetsText}${repairSection}`;
 
-  const models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+  const models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
   for (const model of models) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 60000);
