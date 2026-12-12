@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, sanitizeArabicOutput, buildSandboxPresetHtml } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, sanitizeArabicOutput, buildSandboxPresetHtml } from './_shared.js';
 
 async function callFreeLLM(systemPrompt, userPrompt) {
   let lastLlmError = '';
@@ -78,6 +78,7 @@ export default async function handler(req, res) {
     if (!prompt.trim()) return res.status(400).json({ ok: false, error: 'اكتب وصف المشروع أو التعديل المطلوب' });
 
     const systemPrompt = `${EGYPTIAN_ARABIC_LOCK}
+${FULLSTACK_EXECUTION_RULE}
 أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
 اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQLite/JSON عند الحاجة). أدواتك الكاملة: حاسبات تسعير وأرباح بمعادلات عاملة في app.js عند أي سياق تجاري (هامش، ROI، صافي ربح بعد الإعلانات)، طبقة بيانات محلية (JSON في localStorage أو schema.sql لـ SQLite) عند الحاجة، وهوية بصرية SVG مخصصة لكل مشروع. ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
 ${summarizeFounderDna()}

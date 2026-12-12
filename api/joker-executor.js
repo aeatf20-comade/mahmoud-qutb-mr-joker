@@ -285,16 +285,36 @@ async function runCustomTask(req, body) {
     throw err;
   }
   const slug = captured.slug;
+  // تنفيذ حقيقي فقط: أي رد بلا ملفات مكتوبة على القرص يُرفض كمشروع وهمي
+  if (!slug || !Array.isArray(captured.filesCreated) || !captured.filesCreated.length || !fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
+    const err = Object.assign(new Error('المحرك لم يكتب ملفات حقيقية على القرص — تم رفض النتيجة الوهمية وسيُعاد التنفيذ الكامل'), { status: 502 });
+    err.steps = steps;
+    throw err;
+  }
   for (const f of captured.filesCreated || []) steps.push(`File Created: projects/${slug}/${f}`);
   steps.push(`Organized: project "${captured.projectName || slug}" ready — preview ${captured.previewUrl}`);
   const appJs = path.join(ROOT, 'projects', slug, 'app.js');
   if (fs.existsSync(appJs)) steps.push(nodeCheck(appJs) ? 'Verified: app.js node --check OK' : 'Verified: app.js node --check FAILED (راجع الكود المولّد)');
+  // مسجل فعلياً في المشاريع النشطة (project-context.json حدّثه الـ Engineer قبل الرد)
+  steps.push(`Registered: projects/${slug} مسجل في قائمة المشاريع النشطة ومعاينته ${captured.previewUrl}`);
+  // ضغط تلقائي إلى سطح المكتب — أي مشروع مولّد يخرج ZIP جاهزاً فوراً
+  let desktopPath = null;
+  try {
+    const exp = exportDesktop({ slug, targetPath: `projects/${slug}` });
+    steps.push(...exp.steps);
+    desktopPath = exp.desktopPath;
+  } catch (e) {
+    steps.push(`Exported to Desktop: تعذر الضغط التلقائي (${e?.message || e}) — استخدم زر تصدير Desktop`);
+  }
   return {
     steps,
     slug,
     projectName: captured.projectName || slug,
     previewUrl: captured.previewUrl,
+    url: captured.previewUrl,
     downloadUrl: captured.downloadUrl,
+    desktopPath,
+    desktopZip: desktopPath,
     designUrls: captured.designUrls || [],
     filesCreated: captured.filesCreated || [],
     message: captured.message || '',

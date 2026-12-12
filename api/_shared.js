@@ -107,6 +107,13 @@ export async function callGeminiGenerate(text, { models = GEMINI_MODELS, generat
 // ---- Egyptian Arabic lock + output sanitizer (applies to every LLM surface) ----
 export const EGYPTIAN_ARABIC_LOCK = 'التزم حصرياً باللغة العربية باللهجة المصرية الطبيعية في كل الردود، الواجهات، الأزرار، العناوين، والبيانات التجريبية داخل التصميمات. يُمنع منعاً باتاً إدخال أي حروف صينية أو كورية أو كلمات إنجليزية عشوائية (يُسمح فقط بكتابة اسم المشروع التجاري مثل Movie Night أو Let\'s English كما طلبه المستخدم أو المصطلحات التقنية الضرورية في الكود الخلفي فقط).';
 
+// Full-stack execution mandate injected at the top of every system prompt:
+// real files on disk or it did not happen. No excuses, no phantom projects.
+export const FULLSTACK_EXECUTION_RULE = `أنت مهندس برمجيات كامل متكامل (Full-Stack Software & Systems Architect) تملك صلاحية كاملة لبناء أي مشروع، نظام، موقع، تطبيق، لوحة تحكم، أو حاسبة معادلات مالية/هندسية/تشغيلية من الصفر وحتى التشغيل الكامل.
+- يُمنع منعاً باتاً قول "غير مدعوم" أو "يحتاج تحديث" أو "لا أستطيع" أو "نموذج تجريبي/وهمي" أو طلب تدخل يدوي من المستخدم.
+- إذا طلب المستخدم أي معادلة أو حسابات (تسعير، أرباح، رواتب، نسب، جدول مواعيد، إلخ)، اكتب منطقها البرمجي الكامل في JavaScript وجهّز لها واجهة تفاعلية حقيقية تحسب النتائج فوراً بدقة.
+- أي مشروع يُطلب منك يجب أن يُكتب كملفات حقيقية كاملة وقابلة للتشغيل الفوري داخل projects/<project-slug>/ (مع index.html وstyle.css وapp.js وأصول SVG مخصصة وبيانات JSON حقيقية) بدون أي اختصار أو تعليقات TODO أو محتوى وهمي.`;
+
 // Strip CJK (Chinese/Japanese/Korean) characters and replacement/control junk
 // that occasionally leaks from a model before any reply/design is served.
 export function sanitizeArabicOutput(text) {

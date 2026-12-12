@@ -317,6 +317,11 @@
           <button type="button" onclick="loadEnterprisePreset('luxury_gold')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-200">(2) Luxury Gold Executive</button>
           <button type="button" onclick="loadEnterprisePreset('emerald_saas')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">(3) Emerald Growth SaaS</button>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="adoptCurrentSandboxDesign()" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-400 text-slate-950">✅ اعتماد هذا التصميم وحفظه كمشروع كامل</button>
+          <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-200">🗜️ تصدير مضغوط إلى سطح المكتب</button>
+          <span class="text-[11px] text-slate-500">الاعتماد يبني ملفات حقيقية في projects/ ويعرضها في المعاينة الحية</span>
+        </div>
 
         <form onsubmit="runNaturalUiIteration(event)" class="flex gap-2">
           <input id="ccUiIterateInput" type="text" placeholder="تعديل فوري باللغة الطبيعية (مثال: اجعل التصميم بنمط منصة بث أفلام Movie Night Let's English مع قسم باقات)..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950/90 border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-400" />
@@ -725,6 +730,12 @@
         document.getElementById("ccUiStatus").textContent = "✅ اتطبق التعديل محلياً فوراً على المعاينة الحية.";
         inp.value = "";
       } finally { btn.disabled = false; }
+    }
+    function adoptCurrentSandboxDesign() {
+      var presetNames = { cyber_navy: "Cyber Navy Enterprise — هندسي نظيف داكن", luxury_gold: "Luxury Gold Executive — عصري فاتح فاخر", emerald_saas: "Emerald Growth SaaS — زمردي حديث" };
+      var names = { cyber_navy: "هندسي نظيف داكن", luxury_gold: "عصري فاتح عالي التباين", emerald_saas: "زمردي حديث" };
+      var prompt = "ابنِ مشروعاً كاملاً جاهزاً للتشغيل باسم \"" + currentSandboxBrief + "\" باتجاه تصميم \"" + (names[currentSandboxPreset] || currentSandboxPreset) + "\" (" + (presetNames[currentSandboxPreset] || currentSandboxPreset) + ") — نفس ألوان وبنية المعاينة الحالية المحقونة في الـ Sandbox، هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، كل الواجهات والأزرار بالعربية المصرية، بدون روابط خارجية.";
+      runExecutorAction("run_custom_task", "", prompt);
     }
     function downloadApprovedUi() {
       if (!currentSandboxHtml) return;
