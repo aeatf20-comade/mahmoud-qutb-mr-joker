@@ -16,7 +16,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync, execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 
 const ZIP_EXCLUDED_SEGMENTS = new Set([
@@ -28,17 +28,6 @@ function isSecretFileName(name) {
   return name === 'credentials.json' || name === 'gdrive-token.json'
     || /^client_secret.*\.json$/i.test(name) || /^\.env($|\.)/i.test(name)
     || /\.pem$/i.test(name);
-}
-
-function getDesktopDir() {
-  const candidates = [
-    path.join(os.homedir(), 'OneDrive', 'Desktop'),
-    path.join(os.homedir(), 'Desktop'),
-  ];
-  for (const c of candidates) {
-    try { if (fs.existsSync(c) && fs.statSync(c).isDirectory()) return c; } catch (_) {}
-  }
-  return candidates[0];
 }
 
 // Resolve a user-supplied target inside the project root only (no traversal).

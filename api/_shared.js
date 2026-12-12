@@ -5,6 +5,7 @@
 // ============================================================================
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -59,4 +60,16 @@ export function nodeCheck(filePath) {
 
 export function psQuote(p) {
   return `'${String(p).replace(/'/g, "''")}'`;
+}
+
+// Desktop folder that actually exists on this machine (OneDrive redirect aware)
+export function getDesktopDir() {
+  const candidates = [
+    path.join(os.homedir(), 'OneDrive', 'Desktop'),
+    path.join(os.homedir(), 'Desktop'),
+  ];
+  for (const c of candidates) {
+    try { if (fs.existsSync(c) && fs.statSync(c).isDirectory()) return c; } catch (_) {}
+  }
+  return candidates[0];
 }
