@@ -1,0 +1,6 @@
+body{margin:0;font-family:'Segoe UI',Tahoma,sans-serif;background:#080B11;color:#F8FAFC;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center}
+  .card{max-width:600px;padding:36px;background:#0F1520;border:1px solid #22D3EE44;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+  h1{color:#22D3EE;margin:10px 0}p{color:#94A3B8;line-height:1.8}
+  .badge{display:inline-block;background:#22D3EE22;color:#22D3EE;padding:5px 14px;border-radius:99px;font-size:13px;font-weight:700}
+
+body{font-family:Cairo,sans-serif;background:#0B0D12;color:#F8FAFC;margin:0;padding:24px}header{background:#121722;border-bottom:1px solid #22D3EE;padding:20px;border-radius:12px}main{max-width:700px;margin:30px auto}button{background:linear-gradient(135deg,#22D3EE,#A855F7);border:none;color:#04101f;padding:14px 28px;border-radius:10px;font-weight:900;cursor:pointer;font-size:16px}

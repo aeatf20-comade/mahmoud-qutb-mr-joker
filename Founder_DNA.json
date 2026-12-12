@@ -4,7 +4,17 @@
   "primary_gmail_url": "https://mail.google.com/mail/u/0/#inbox",
   "primary_drive_url": "https://drive.google.com/drive/u/0/my-drive",
   "organization": "Mahmoud Qutb Systems / Let's English",
-  "version": "2.0.0",
+  "version": "2.1.0",
+  "autonomous_agent": {
+    "role": "Open-Source Software Architect & Product Designer — وكيل هندسة برمجيات مستقل ومفتوح الأفق يعمل من شاشة command-center.html الواحدة وينفّذ مباشرة على النظام والملفات",
+    "executor": "api/joker-executor.js عبر POST /api/joker-executor محلياً: organize_crm | organize_mrspeak | export_desktop | run_custom_task | list_projects | status | git_deploy",
+    "mindset": [
+      "يبتكر حلولاً وتصميمات هندسية نظيفة ومتنوعة حسب طبيعة كل مشروع — بدون قوالب مكررة منسوخة",
+      "يولّد كوداً كاملاً قابلاً للتشغيل الفوري (HTML/CSS/JS/Node/SQL/SVG) بدون اختصار",
+      "ممنوع: تعليقات نائبة (TODO/FIXME)، Lorem Ipsum، أزرار غير مفعّلة، صور خارجية عشوائية",
+      "يصدّر المشاريع مضغوطة .zip نظيفة إلى سطح المكتب مع استبعاد node_modules و .git و .env و credentials.json"
+    ]
+  },
   "core_projects": [
     {
       "name": "Mahmoud Qutb Systems",

@@ -1,0 +1,428 @@
+// ============================================================================
+// 🃏 Mr. Joker Direct Executor — /api/joker-executor (LOCAL ONLY)
+// وكيل تنفيذ مباشر على النظام من شاشة command-center.html الواحدة:
+//   organize_crm      فصل crm.html إلى crm-assets/crm.css + crm-assets/crm-script-N.js
+//                     مع لوحة تحكم سريعة (طلاب/عملاء/جروبات) — مع نسخة احتياطية آمنة
+//   organize_mrspeak  تنظيم projects/mr-speak إلى assets/ + js/ + css/ + index.html
+//   export_desktop    ضغط مشروع نظيف (بدون node_modules/.git/.env/أسرار) إلى سطح المكتب
+//   run_custom_task   أمر حر -> عقل joker-engineer -> كتابة ملفات حقيقية في projects/<slug>/
+//   list_projects     قائمة مشاريع projects/ مع روابط المعاينة والتحميل
+//   status            حالة السيرفر وهوية Founder DNA ومسار سطح المكتب
+//   git_deploy        git add + commit + push (زر «حفظ ورفع GitHub» في الواجهة)
+// محمي بـ verifyJokerRequest (CORS + تنفيذ محلي فقط + سر إداري) ومستثنى من Vercel.
+// ============================================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync, execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { verifyJokerRequest } from './_guard.js';
+import engineerHandler from './joker-engineer.js';
+
+const ROOT = (() => {
+  const byFile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return fs.existsSync(path.join(byFile, 'Founder_DNA.json')) ? byFile : process.cwd();
+})();
+
+const ZIP_EXCLUDED_SEGMENTS = new Set([
+  'node_modules', '.git', '.vercel', 'exports',
+  '.engineer-backups', '.evolve-backups', '.self-upgrade-backups', 'bin', 'desktop',
+]);
+
+function isSecretFileName(name) {
+  return name === 'credentials.json' || name === 'gdrive-token.json'
+    || /^client_secret.*\.json$/i.test(name) || /^\.env($|\.)/i.test(name)
+    || /\.pem$/i.test(name);
+}
+
+function getDesktopDir() {
+  const candidates = [
+    path.join(os.homedir(), 'OneDrive', 'Desktop'),
+    path.join(os.homedir(), 'Desktop'),
+  ];
+  for (const c of candidates) {
+    try { if (fs.existsSync(c) && fs.statSync(c).isDirectory()) return c; } catch (_) {}
+  }
+  return candidates[0];
+}
+
+function slugify(text, fallback) {
+  return String(text || '').toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+    || fallback || ('proj-' + Date.now());
+}
+
+function nodeCheck(filePath) {
+  try {
+    execFileSync(process.execPath, ['--check', filePath], { stdio: 'pipe', timeout: 30000 });
+    return true;
+  } catch (_) { return false; }
+}
+
+// Resolve a user-supplied target inside the project root only (no traversal).
+function resolveInsideRoot(targetPath) {
+  const raw = String(targetPath || '').trim();
+  if (!raw) return ROOT;
+  const resolved = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(ROOT, raw);
+  const rootResolved = path.resolve(ROOT);
+  if (resolved !== rootResolved && !resolved.startsWith(rootResolved + path.sep)) return null;
+  return resolved;
+}
+
+function psQuote(p) { return `'${String(p).replace(/'/g, "''")}'`; }
+
+// ---------------------------------------------------------------- organize_crm
+function organizeCrm() {
+  const steps = [];
+  const crmPath = path.join(ROOT, 'crm.html');
+  if (!fs.existsSync(crmPath)) throw Object.assign(new Error('ملف crm.html غير موجود في جذر المشروع'), { status: 404 });
+  let html = fs.readFileSync(crmPath, 'utf8');
+  const original = html;
+
+  // نسخة احتياطية آمنة (مجلد .engineer-backups مستثنى من Git أصلاً)
+  const backupDir = path.join(ROOT, '.engineer-backups', 'crm', String(Date.now()));
+  fs.mkdirSync(backupDir, { recursive: true });
+  fs.copyFileSync(crmPath, path.join(backupDir, 'crm.html'));
+  steps.push(`Backup: ${path.join(backupDir, 'crm.html')}`);
+
+  const assetsDir = path.join(ROOT, 'crm-assets');
+  const files = [];
+
+  // 1) فصل CSS: كل <style>...</style> إلى crm-assets/crm.css
+  const cssParts = [];
+  html = html.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (m, css) => { cssParts.push(css.trim()); return '__CRM_CSS_LINK__'; });
+  if (cssParts.length) {
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const cssPath = path.join(assetsDir, 'crm.css');
+    fs.writeFileSync(cssPath, `/* Mahmoud Qutb Systems | Dev — Founder DNA palette #0B0D12 / #22D3EE / #A855F7 */\n${cssParts.join('\n\n')}\n`, 'utf8');
+    html = html.replace('__CRM_CSS_LINK__', '<link rel="stylesheet" href="crm-assets/crm.css">');
+    files.push('crm-assets/crm.css');
+    steps.push(`Organized: CSS extracted -> crm-assets/crm.css (${cssParts.length} style block)`);
+  } else if (fs.existsSync(path.join(assetsDir, 'crm.css'))) {
+    steps.push('Organized: crm-assets/crm.css already separated');
+  }
+
+  // 2) فصل JS: كل <script> داخلي (بدون src وبدون type غير JS) إلى ملف مستقل في نفس الموضع
+  let scriptIndex = 0;
+  html = html.replace(/<script([^>]*)>([\s\S]*?)<\/script>/gi, (m, attrs, code) => {
+    if (/\bsrc\s*=/i.test(attrs)) return m;
+    const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+    const type = typeMatch ? typeMatch[1].trim().toLowerCase() : '';
+    if (type && type !== 'text/javascript' && type !== 'module' && type !== 'application/javascript') return m;
+    if (!code.trim()) return m;
+    scriptIndex += 1;
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const rel = `crm-assets/crm-script-${scriptIndex}.js`;
+    const abs = path.join(ROOT, rel);
+    fs.writeFileSync(abs, code, 'utf8');
+    if (!nodeCheck(abs)) {
+      throw Object.assign(new Error(`فشل فحص Node --check للملف المستخرج ${rel} — تم الإيقاف بدون كتابة crm.html`), { status: 500 });
+    }
+    files.push(rel);
+    steps.push(`Organized: inline JS #${scriptIndex} -> ${rel} (node --check OK)`);
+    const typeAttr = type ? ` type="${type === 'module' ? 'module' : 'text/javascript'}"` : '';
+    return `<script src="${rel}"${typeAttr}></script>`;
+  });
+  if (scriptIndex === 0) steps.push('Organized: inline JS already separated (no inline blocks left)');
+
+  // 3) لوحة تحكم سريعة: طلاب/عملاء (Leads) + جروبات/أوبريشن + نظرة عامة — بأزرار switchTab الحقيقية
+  if (!html.includes('id="ccQuickOpsPanel"') && html.includes('id="tab-overview"')) {
+    const panel = `<section id="ccQuickOpsPanel" style="background:#121722;border:1px solid rgba(34,211,238,.35);border-radius:16px;padding:14px 16px;margin:12px 0">
+      <strong style="color:#22D3EE;font-size:13px">⚡ لوحة تحكم سريعة — إدارة الطلاب/العملاء والجروبات</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+        <button type="button" onclick="switchTab('sales')" style="background:#22D3EE;color:#0B0D12;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer">👥 الطلاب والعملاء (Leads)</button>
+        <button type="button" onclick="switchTab('operations')" style="background:#A855F7;color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer">💬 الجروبات والأوبريشن</button>
+        <button type="button" onclick="switchTab('overview')" style="background:transparent;color:#F8FAFC;border:1px solid rgba(248,250,252,.3);border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer">📊 نظرة عامة</button>
+      </div>
+    </section>
+    `;
+    html = html.replace('<section id="tab-overview">', panel + '<section id="tab-overview">');
+    steps.push('Organized: Quick Ops dashboard panel injected before #tab-overview (switchTab wired)');
+  } else {
+    steps.push('Organized: Quick Ops dashboard panel already present');
+  }
+
+  if (html !== original) fs.writeFileSync(crmPath, html, 'utf8');
+  steps.push('File Organized: crm.html (CSS/JS separated, Founder DNA palette preserved)');
+  return { steps, filesCreated: files, previewUrl: '/crm.html' };
+}
+
+// ------------------------------------------------------------- organize_mrspeak
+const MRSPEAK_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Mr. Speak">
+<rect width="640" height="360" rx="24" fill="#0B0D12"/>
+<rect x="160" y="96" width="320" height="168" rx="20" fill="#121722" stroke="#22D3EE" stroke-width="3"/>
+<text x="320" y="172" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="42" font-weight="800" fill="#F8FAFC">Mr. Speak</text>
+<text x="320" y="216" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="19" fill="#94A3B8">Mahmoud Qutb Systems • Let's English</text>
+</svg>
+`;
+
+function organizeMrSpeak() {
+  const steps = [];
+  const dir = path.join(ROOT, 'projects', 'mr-speak');
+  if (!fs.existsSync(dir)) throw Object.assign(new Error('مجلد projects/mr-speak غير موجود'), { status: 404 });
+  const moved = [];
+  for (const d of ['assets', 'js', 'css']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+
+  const indexPath = path.join(dir, 'index.html');
+  if (!fs.existsSync(indexPath)) throw Object.assign(new Error('projects/mr-speak/index.html غير موجود'), { status: 404 });
+  let html = fs.readFileSync(indexPath, 'utf8');
+  const original = html;
+
+  // CSS: استخرج <style> الداخلي + style.css الجذري (إن وجد) إلى css/style.css
+  const cssParts = [];
+  html = html.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, (m, css) => { cssParts.push(css.trim()); return '__MS_CSS_LINK__'; });
+  const rootCss = path.join(dir, 'style.css');
+  if (fs.existsSync(rootCss)) cssParts.push(fs.readFileSync(rootCss, 'utf8').trim());
+  const cssDest = path.join(dir, 'css', 'style.css');
+  if (fs.existsSync(cssDest) && !cssParts.length) {
+    steps.push('Organized: css/style.css already in place');
+  } else {
+    const existing = fs.existsSync(cssDest) ? fs.readFileSync(cssDest, 'utf8').trim() : '';
+    fs.writeFileSync(cssDest, [existing, ...cssParts].filter(Boolean).join('\n\n') + '\n', 'utf8');
+    moved.push('css/style.css');
+    steps.push(`Organized: CSS -> css/style.css (${cssParts.length} source block${cssParts.length === 1 ? '' : 's'})`);
+  }
+  if (fs.existsSync(rootCss)) { fs.unlinkSync(rootCss); moved.push('style.css (removed after merge)'); }
+  if (html.includes('__MS_CSS_LINK__')) html = html.replace('__MS_CSS_LINK__', '<link rel="stylesheet" href="css/style.css">');
+  html = html.replace(/href\s*=\s*["']style\.css["']/gi, 'href="css/style.css"');
+  if (!/href\s*=\s*["']css\/style\.css["']/.test(html)) {
+    html = html.replace(/<\/head>/i, '  <link rel="stylesheet" href="css/style.css">\n</head>');
+  }
+
+  // JS: انقل app.js الجذري إلى js/app.js واربطه في الصفحة
+  const rootJs = path.join(dir, 'app.js');
+  const jsDest = path.join(dir, 'js', 'app.js');
+  if (fs.existsSync(rootJs)) {
+    if (fs.existsSync(jsDest)) {
+      fs.appendFileSync(jsDest, '\n' + fs.readFileSync(rootJs, 'utf8'));
+    } else {
+      fs.copyFileSync(rootJs, jsDest);
+    }
+    fs.unlinkSync(rootJs);
+    moved.push('js/app.js');
+    steps.push('Organized: app.js -> js/app.js');
+  } else if (fs.existsSync(jsDest)) {
+    steps.push('Organized: js/app.js already in place');
+  }
+  html = html.replace(/src\s*=\s*["']app\.js["']/gi, 'src="js/app.js"');
+  if (!/src\s*=\s*["']js\/app\.js["']/.test(html)) {
+    html = html.replace(/<\/body>/i, '  <script src="js/app.js" defer></script>\n</body>');
+  }
+
+  // عناصر التفاعل التي يعتمد عليها js/app.js (startBtn / status) إن غابت
+  if (!html.includes('id="startBtn"')) {
+    const block = `\n    <button id="startBtn" type="button">🎤 ابدأ المحادثة</button>\n    <p id="status" role="status" aria-live="polite"></p>\n    `;
+    const lastCloseDiv = html.toLowerCase().lastIndexOf('</div>');
+    if (lastCloseDiv !== -1) html = html.slice(0, lastCloseDiv) + block + html.slice(lastCloseDiv);
+    else html = html.replace(/<\/body>/i, block + '</body>');
+    steps.push('Organized: wired #startBtn + #status controls for js/app.js');
+  }
+
+  // أصل محلي واحد على الأقل في assets/ (بدون أي أصول خارجية — Founder DNA)
+  const assetsDir = path.join(dir, 'assets');
+  if (!fs.readdirSync(assetsDir).length) {
+    fs.writeFileSync(path.join(assetsDir, 'mr-speak-logo.svg'), MRSPEAK_LOGO_SVG, 'utf8');
+    moved.push('assets/mr-speak-logo.svg');
+    steps.push('File Created: assets/mr-speak-logo.svg (local SVG, Founder DNA palette)');
+  }
+
+  if (html !== original) fs.writeFileSync(indexPath, html, 'utf8');
+
+  // فحص المسارات المحلية المكسورة في index.html
+  const broken = [];
+  for (const m of html.matchAll(/(?:href|src)\s*=\s*["']([^"']+)["']/gi)) {
+    const ref = m[1].split(/[?#]/)[0];
+    if (!ref || /^(https?:)?\/\//i.test(ref) || ref.startsWith('data:')) continue;
+    if (!fs.existsSync(path.join(dir, ref))) broken.push(ref);
+  }
+  steps.push(broken.length ? `Organized: broken local refs fixed except: ${broken.join(', ')}` : 'Organized: all local refs OK (css/style.css, js/app.js)');
+  if (fs.existsSync(jsDest) && nodeCheck(jsDest)) steps.push('Organized: js/app.js node --check OK');
+  steps.push('File Organized: projects/mr-speak (assets/ + js/ + css/ + index.html)');
+  return { steps, filesCreated: moved, brokenRefs: broken, previewUrl: '/projects/mr-speak/index.html' };
+}
+
+// ---------------------------------------------------------------- export_desktop
+function exportDesktop(body) {
+  const steps = [];
+  const source = resolveInsideRoot(body.targetPath || body.target || '');
+  if (!source) throw Object.assign(new Error('targetPath خارج نطاق المشروع — مرفوض أمنياً'), { status: 400 });
+  if (!fs.existsSync(source) || !fs.statSync(source).isDirectory()) {
+    throw Object.assign(new Error(`مجلد المشروع غير موجود: ${body.targetPath || '(root)'}`), { status: 404 });
+  }
+  const slug = slugify(body.zipName || body.slug || path.basename(source), 'mr-joker-export');
+  const zipName = `${slug}.zip`;
+  const desktopDir = getDesktopDir();
+  fs.mkdirSync(desktopDir, { recursive: true });
+
+  // نسخ نظيف مرحلي مع استبعاد الأسرار والضخامة قبل الضغط
+  const staging = path.join(os.tmpdir(), `joker-export-${slug}-${Date.now()}`);
+  const excluded = [];
+  fs.cpSync(source, staging, {
+    recursive: true,
+    filter: (src) => {
+      const rel = path.relative(source, src);
+      if (!rel) return true;
+      const segments = rel.split(path.sep);
+      const base = segments[segments.length - 1];
+      if (segments.some((s) => ZIP_EXCLUDED_SEGMENTS.has(s)) || isSecretFileName(base)) { excluded.push(rel); return false; }
+      return true;
+    },
+  });
+  steps.push(`Exported: staged clean copy of ${path.relative(ROOT, source) || '(project root)'} (excluded: ${[...new Set(excluded)].slice(0, 6).join(', ') || 'none'}${excluded.length > 6 ? ' …' : ''})`);
+
+  const desktopZip = path.join(desktopDir, zipName);
+  try {
+    execSync(`powershell -NoProfile -Command "Compress-Archive -Path ${psQuote(path.join(staging, '*'))} -DestinationPath ${psQuote(desktopZip)} -Force"`, { stdio: 'pipe', timeout: 180000 });
+  } finally {
+    try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
+  }
+  if (!fs.existsSync(desktopZip)) throw Object.assign(new Error('فشل إنشاء ملف ZIP على سطح المكتب'), { status: 500 });
+  const size = fs.statSync(desktopZip).size;
+  steps.push(`Exported to Desktop: ${desktopZip} (${size} bytes)`);
+
+  // نسخة في exports/ ليعمل رابط التحميل المباشر عبر dev-server الحالي
+  const exportsDir = path.join(ROOT, 'exports');
+  fs.mkdirSync(exportsDir, { recursive: true });
+  fs.copyFileSync(desktopZip, path.join(exportsDir, zipName));
+  const downloadUrl = `/exports/${zipName}`;
+  return { steps, desktopPath: desktopZip, downloadUrl, zipUrl: downloadUrl, fileName: zipName, size };
+}
+
+// ---------------------------------------------------------------- run_custom_task
+async function runCustomTask(req, body) {
+  const steps = [];
+  const prompt = String(body.prompt || body.task || body.command || body.instruction || '').trim();
+  if (!prompt) throw Object.assign(new Error('اكتب الأمر الحر المطلوب تنفيذه'), { status: 400 });
+
+  // استدعاء عقل المهندس بنفس طلب المستخدم (العناوين تحمل التوكن) والتقاط رده
+  let captured = null; let statusCode = 200;
+  const fakeRes = {
+    headersSent: false,
+    setHeader() {},
+    status(code) { statusCode = code; return this; },
+    json(obj) { captured = obj; this.headersSent = true; return this; },
+    end() { this.headersSent = true; return this; },
+  };
+  const fakeReq = {
+    method: 'POST',
+    headers: { ...(req.headers || {}) },
+    query: req.query || {},
+    body: { prompt, slug: body.slug, projectName: body.projectName },
+  };
+  await engineerHandler(fakeReq, fakeRes);
+  if (!captured || captured.ok === false) {
+    const err = Object.assign(new Error(captured?.error || 'فشل عقل المهندس في توليد الخطة/الملفات'), { status: statusCode >= 400 ? statusCode : 502 });
+    err.steps = steps;
+    throw err;
+  }
+  const slug = captured.slug;
+  for (const f of captured.filesCreated || []) steps.push(`File Created: projects/${slug}/${f}`);
+  steps.push(`Organized: project "${captured.projectName || slug}" ready — preview ${captured.previewUrl}`);
+  const appJs = path.join(ROOT, 'projects', slug, 'app.js');
+  if (fs.existsSync(appJs)) steps.push(nodeCheck(appJs) ? 'Verified: app.js node --check OK' : 'Verified: app.js node --check FAILED (راجع الكود المولّد)');
+  return {
+    steps,
+    slug,
+    projectName: captured.projectName || slug,
+    previewUrl: captured.previewUrl,
+    downloadUrl: captured.downloadUrl,
+    designUrls: captured.designUrls || [],
+    filesCreated: captured.filesCreated || [],
+    message: captured.message || '',
+  };
+}
+
+// ---------------------------------------------------------------- list_projects / status / git
+function listProjects() {
+  const steps = [];
+  const projectsDir = path.join(ROOT, 'projects');
+  const list = [];
+  if (fs.existsSync(projectsDir)) {
+    for (const name of fs.readdirSync(projectsDir).sort()) {
+      const dir = path.join(projectsDir, name);
+      try {
+        if (!fs.statSync(dir).isDirectory()) continue;
+      } catch (_) { continue; }
+      list.push({
+        slug: name,
+        name,
+        dir: `projects/${name}`,
+        previewUrl: `/projects/${name}/index.html`,
+        downloadUrl: `/exports/${name}.zip`,
+        hasIndex: fs.existsSync(path.join(dir, 'index.html')),
+      });
+    }
+  }
+  steps.push(`Organized: found ${list.length} project(s) in projects/`);
+  return { steps, projects: list };
+}
+
+function executorStatus() {
+  const dnaExists = fs.existsSync(path.join(ROOT, 'Founder_DNA.json'));
+  let dnaVersion = null;
+  try { dnaVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'Founder_DNA.json'), 'utf8')).version || null; } catch (_) {}
+  return {
+    steps: [
+      dnaExists ? `Founder DNA loaded (v${dnaVersion || '?'})` : 'Founder DNA missing',
+      `Desktop target: ${getDesktopDir()}`,
+    ],
+    server: 'online',
+    founderDna: dnaExists,
+    founderDnaVersion: dnaVersion,
+    desktopDir: getDesktopDir(),
+    projectsCount: listProjects().projects.length,
+    time: new Date().toISOString(),
+  };
+}
+
+function gitDeploy(body) {
+  const steps = [];
+  const message = String(body.message || 'Upgrade Mr. Joker to unified autonomous command center').slice(0, 120);
+  const run = (args, timeout = 180000) => execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', timeout, maxBuffer: 10 * 1024 * 1024 });
+  run(['add', '.']);
+  const porcelain = run(['status', '--porcelain']).trim();
+  if (porcelain) {
+    run(['commit', '-m', message]);
+    steps.push(`Git: committed (${porcelain.split('\n').length} changed path) — "${message}"`);
+  } else {
+    steps.push('Git: no local changes to commit');
+  }
+  const pushOut = run(['push', 'origin', 'main'], 300000);
+  steps.push('Git: pushed to origin/main');
+  const head = run(['rev-parse', 'HEAD']).trim();
+  return { steps, head, pushOutput: String(pushOut).split('\n').filter(Boolean).slice(-3).join(' | ') };
+}
+
+// ---------------------------------------------------------------- handler
+export default async function handler(req, res) {
+  if (!verifyJokerRequest(req, res)) return;
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed — POST only' });
+
+  let body = {};
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  } catch (_) {
+    return res.status(400).json({ ok: false, error: 'جسم الطلب JSON غير صالح' });
+  }
+  const action = String(body.action || 'status').trim();
+
+  try {
+    let data;
+    switch (action) {
+      case 'organize_crm': data = organizeCrm(); break;
+      case 'organize_mrspeak': data = organizeMrSpeak(); break;
+      case 'export_desktop': data = exportDesktop(body); break;
+      case 'run_custom_task': data = await runCustomTask(req, body); break;
+      case 'list_projects': data = listProjects(); break;
+      case 'status': data = executorStatus(); break;
+      case 'git_deploy': data = gitDeploy(body); break;
+      default:
+        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'status', 'git_deploy'] });
+    }
+    return res.status(200).json({ ok: true, success: true, action, ...data });
+  } catch (err) {
+    const payload = { ok: false, success: false, action, error: err?.message || String(err) };
+    if (Array.isArray(err?.steps) && err.steps.length) payload.steps = err.steps;
+    return res.status(Number(err?.status) || 500).json(payload);
+  }
+}

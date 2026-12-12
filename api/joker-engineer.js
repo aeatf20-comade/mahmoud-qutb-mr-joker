@@ -29,18 +29,28 @@ function slugify(text) {
 
 async function callFreeLLM(systemPrompt, userPrompt) {
   const geminiKey = process.env.GEMINI_API_KEY;
+  let lastLlmError = '';
   if (geminiKey) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: systemPrompt + '\n\n' + userPrompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    // موديلات 2.5-flash/2.0-flash أُوقفت من Google (404) — جرّب البدائل الحالية بالترتيب
+    for (const model of ['gemini-3.5-flash-lite', 'gemini-3.8-flash']) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: systemPrompt + '\n\n' + userPrompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
+          return JSON.parse(text || '{}');
+        }
+        lastLlmError = String(data?.error?.message || `Gemini HTTP ${res.status}`).slice(0, 220);
+      } catch (e) {
+        lastLlmError = e?.message || String(e);
+      }
     }
   }
   const orKey = process.env.OPENROUTER_API_KEY;
@@ -59,6 +69,7 @@ async function callFreeLLM(systemPrompt, userPrompt) {
       return JSON.parse(data.choices[0].message.content);
     }
   }
+  if (lastLlmError) throw new Error('تعذر توليد الخطة من نموذج الذكاء الاصطناعي: ' + lastLlmError);
   throw new Error('مفتاح GEMINI_API_KEY أو OPENROUTER_API_KEY غير مضبوط في .env.local');
 }
 
@@ -72,8 +83,11 @@ export default async function handler(req, res) {
     if (!prompt.trim()) return res.status(400).json({ ok: false, error: 'اكتب وصف المشروع أو التعديل المطلوب' });
 
     const dna = loadFounderDnaRaw();
-    const systemPrompt = `أنت "مستر جوكر" — مهندس برمجيات شامل ومعماري أنظمة في Mahmoud Qutb Systems.
-لا يوجد أي حد أقصى لعدد الملفات أو الشاشات أو التصميمات؛ أنشئ العدد الذي يحتاجه المشروع أو الذي يطلبه المستخدم بالضبط بدون اختصار أو قوالب ثابتة.
+    const systemPrompt = `أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev، عقل مفتوح الأفق يعمل من شاشة command-center.html الواحدة وينفّذ مباشرة على نظام الملفات.
+عقليتك: تبتكر حلولاً وتصميمات هندسية نظيفة ومتنوعة حسب طبيعة كل مشروع وثقافة جمهوره — لا قوالب مكررة منسوخة بين المشاريع. ادرس مجال المشروع (تعليمي/CRM/تجاري/أداة) ثم صمّم هوية بصرية وخطة ملفات خاصة به.
+لا يوجد أي حد أقصى لعدد الملفات أو الشاشات أو التصميمات؛ أنشئ العدد الذي يحتاجه المشروع أو الذي يطلبه المستخدم بالضبط.
+اكتب كوداً كاملاً وقابلاً للتشغيل الفوري (HTML/CSS/JS/Node/SQL/SVG) لكل ملف — ممنوع منعاً باتاً: التعليقات النائبة مثل // TODO أو FIXME أو «أضف الكود هنا»، نصوص Lorem Ipsum، أزرار غير مربوطة بدالة في app.js، روابط صور خارجية عشوائية. كل زر يعمل، كل نموذج يعالج إرساله في app.js، وكل صفحة مربوطة فعلياً بملفات CSS/JS الخاصة بها.
+قواعد التنفيذ: فصل كامل index.html + style.css + app.js + assets/*.svg محلية عند الحاجة؛ كود Node/API داخل files عند طلب Backend؛ التزم بألوان وهوية دستور Founder_DNA بالأسفل دون نسخ قالب مشروع سابق حرفياً رغم تشابه المجال.
 أرجع كائن JSON فقط بالهيكل التالي:
 {
   "slug": "english-kebab-case-name",

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Mr. Speak">
+<rect width="640" height="360" rx="24" fill="#0B0D12"/>
+<rect x="160" y="96" width="320" height="168" rx="20" fill="#121722" stroke="#22D3EE" stroke-width="3"/>
+<text x="320" y="172" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="42" font-weight="800" fill="#F8FAFC">Mr. Speak</text>
+<text x="320" y="216" text-anchor="middle" font-family="Segoe UI, Tahoma, sans-serif" font-size="19" fill="#94A3B8">Mahmoud Qutb Systems • Let's English</text>
+</svg>

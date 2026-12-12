@@ -1,7 +1,23 @@
 {
-  "activeSlug": "movie-night",
-  "activeDir": "projects/movie-night",
+  "activeSlug": "car-service-landing",
+  "activeDir": "projects/car-service-landing",
   "projects": [
+    {
+      "slug": "car-service-landing",
+      "name": "الورشة السريعة - صيانة سيارات متنقلة",
+      "dir": "projects/car-service-landing",
+      "previewUrl": "/projects/car-service-landing/index.html",
+      "downloadUrl": "/exports/car-service-landing.zip",
+      "designUrls": [],
+      "domain": "landing",
+      "description": "منصة خدمات صيانة السيارات المتنقلة مع حجز فوري ومتابعة حالة الخدمة.",
+      "files": [
+        "index.html",
+        "style.css",
+        "app.js",
+        "PROPOSAL.md"
+      ]
+    },
     {
       "slug": "movie-night",
       "name": "Movie Night - Let's English",
@@ -27,7 +43,7 @@
       "domain": "landing"
     }
   ],
-  "updatedAt": "2026-12-11T01:53:52.552Z",
-  "previewUrl": "/projects/movie-night/index.html",
-  "downloadUrl": "/exports/movie-night.zip"
+  "updatedAt": "2026-12-12T19:34:19.128Z",
+  "previewUrl": "/projects/car-service-landing/index.html",
+  "downloadUrl": "/exports/car-service-landing.zip"
 }

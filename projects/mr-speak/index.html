@@ -4,18 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Mr. Speak AI — مدرب المحادثة الإنجليزية</title>
-<style>
-  body{margin:0;font-family:'Segoe UI',Tahoma,sans-serif;background:#080B11;color:#F8FAFC;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center}
-  .card{max-width:600px;padding:36px;background:#0F1520;border:1px solid #22D3EE44;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
-  h1{color:#22D3EE;margin:10px 0}p{color:#94A3B8;line-height:1.8}
-  .badge{display:inline-block;background:#22D3EE22;color:#22D3EE;padding:5px 14px;border-radius:99px;font-size:13px;font-weight:700}
-</style>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div class="card">
     <span class="badge">Mahmoud Qutb Systems • Live App</span>
     <h1>Mr. Speak AI</h1>
     <p>تطبيق تدريب المحادثة الإنجليزية بالذكاء الاصطناعي والصوت التفاعلي والمزامنة الكاملة مع نظام الـ CRM.</p>
+    <button id="startBtn" type="button">🎤 ابدأ المحادثة</button>
+    <p id="status" role="status" aria-live="polite"></p>
   </div>
+  <script src="js/app.js" defer></script>
 </body>
 </html>
