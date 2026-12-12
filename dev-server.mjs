@@ -188,6 +188,59 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+
+    // 1.6) Project exports: /exports/<slug>.zip
+    if (pathname.startsWith("/exports/") && pathname.endsWith(".zip")) {
+      const slug = pathname.slice("/exports/".length, -".zip".length);
+      const zipPath = path.join(__dirname, "exports", `${slug}.zip`);
+      if (/^[a-z0-9][a-z0-9-_]*$/i.test(slug) && fs.existsSync(zipPath)) {
+        const stat = fs.statSync(zipPath);
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/zip");
+        res.setHeader("Content-Length", String(stat.size));
+        res.setHeader("Content-Disposition", `attachment; filename=${slug}.zip`);
+        fs.createReadStream(zipPath).pipe(res);
+      } else {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(JSON.stringify({ ok: false, error: `Export not found: ${slug}.zip` }));
+      }
+      return;
+    }
+
+    // 1.7) Project static files: /projects/<slug>/*  (served only from projects/)
+    if (pathname.startsWith("/projects/")) {
+      const projectsRoot = path.join(__dirname, "projects");
+      let filePath = path.join(projectsRoot, pathname.slice("/projects/".length));
+      if (!filePath.startsWith(projectsRoot + path.sep)) {
+        res.statusCode = 403;
+        res.end("Forbidden");
+        return;
+      }
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        if (fs.existsSync(`${filePath}.html`)) filePath = `${filePath}.html`;
+        else if (fs.existsSync(path.join(filePath, "index.html"))) filePath = path.join(filePath, "index.html");
+        else {
+          res.statusCode = 404;
+          res.setHeader("Content-Type", "text/plain; charset=utf-8");
+          res.end(`404 Not Found: ${pathname}`);
+          return;
+        }
+      }
+      res.setHeader("Content-Type", MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+
+    // 1.8) Never serve secrets / VCS / dependencies through the static handler (LAN + tunnel safe)
+    if (/(^|\/)(\.[^/]+|node_modules|\.git|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(pathname)
+        && !pathname.startsWith("/.well-known/")) {
+      res.statusCode = 404;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end(`404 Not Found: ${pathname}`);
+      return;
+    }
     // 2) Static files + cleanUrls (/crm -> crm.html, /landing -> landing.html)
     let relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
     let filePath = path.join(__dirname, relPath);

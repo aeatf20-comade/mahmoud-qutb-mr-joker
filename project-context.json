@@ -1,19 +1,33 @@
 {
-  "activeSlug": "movie-night-lets-english",
-  "activeDir": "/workspace/generated-projects/movie-night-lets-english",
-  "previewUrl": "/generated-projects/movie-night-lets-english/index.html",
-  "domain": "edu_cinema",
-  "brand": "Movie Night – Let's English",
-  "files": [
-    "index.html",
-    "style.css",
-    "app.js",
-    "api/app.js",
-    "assets/brand-emblem.svg",
-    "assets/hero-backdrop.svg",
-    "assets/card-1.svg",
-    "assets/card-2.svg",
-    "assets/card-3.svg"
+  "activeSlug": "movie-night",
+  "activeDir": "projects/movie-night",
+  "projects": [
+    {
+      "slug": "movie-night",
+      "name": "Movie Night - Let's English",
+      "dir": "projects/movie-night",
+      "previewUrl": "/projects/movie-night/index.html",
+      "downloadUrl": "/exports/movie-night.zip",
+      "domain": "edu_cinema"
+    },
+    {
+      "slug": "mr-speak",
+      "name": "Mr. Speak AI",
+      "dir": "projects/mr-speak",
+      "previewUrl": "/projects/mr-speak/index.html",
+      "downloadUrl": "/exports/mr-speak.zip",
+      "domain": "mobile_app"
+    },
+    {
+      "slug": "mahmoud-qutb",
+      "name": "Mahmoud Qutb Systems",
+      "dir": ".",
+      "previewUrl": "/index.html",
+      "downloadUrl": "/exports/mahmoud-qutb.zip",
+      "domain": "landing"
+    }
   ],
-  "updatedAt": "2026-12-10T23:59:44.576Z"
+  "updatedAt": "2026-12-11T01:53:52.552Z",
+  "previewUrl": "/projects/movie-night/index.html",
+  "downloadUrl": "/exports/movie-night.zip"
 }

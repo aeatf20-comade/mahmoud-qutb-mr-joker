@@ -249,7 +249,8 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="font-bold text-sm text-cyan-300 flex items-center gap-2"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> استوديو التصميم التفاعلي الحقيقي (Live Interactive UI Sandbox)</h2>
-            <div id="ccUiStatus" class="text-[11px] text-slate-400">Tailwind CSS + Lucide + Chart.js + Unsplash — بدون أي رسومات SVG كرتونية</div>
+            <div id="ccUiStatus" class="text-[11px] text-slate-400">Tailwind CSS + Lucide + Chart.js — هوية Founder DNA: ملفات SVG محلية نظيفة، بدون صور عشوائية أو قوالب مكررة</div>
+            <div id="ccFounderDnaStatus" class="text-[11px] text-cyan-300/80">🧬 Founder DNA: جاري تحميل دستور الهوية…</div>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button type="button" onclick="setSandboxSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
@@ -1152,5 +1153,22 @@
   </script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
   <script defer src="mr-joker-live.js?v=20261209_v57_antigravity"></script>
+  <script>
+    // Founder DNA — تحميل دستور هوية «محمود قطب» وعرض المشاريع المرجعية (Let's English / Mr. Speak / CRM)
+    (function () {
+      fetch("Founder_DNA.json", { cache: "no-cache" })
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (dna) {
+          window.__founderDna = dna;
+          var projects = (dna.core_projects || []).map(function (p) { return p.name; }).join(" · ");
+          var el = document.getElementById("ccFounderDnaStatus");
+          if (el) el.textContent = "🧬 Founder DNA v" + (dna.version || "?") + " — " + (dna.founder || "") + " | " + projects + " | أصول SVG محلية فقط، بدون قوالب عشوائية";
+        })
+        .catch(function () {
+          var el = document.getElementById("ccFounderDnaStatus");
+          if (el) el.textContent = "🧬 Founder DNA: تعذّر التحميل (سيتم استخدام الهوية الافتراضية)";
+        });
+    })();
+  </script>
 </body>
 </html>

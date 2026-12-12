@@ -14,6 +14,28 @@
       "build_cmd": "",
       "default_branch": "main",
       "is_active": true
+    },
+    {
+      "slug": "movie-night",
+      "name": "Movie Night - Let's English (CRM + Landing)",
+      "local_path": "projects/movie-night",
+      "preview_url": "/projects/movie-night/index.html",
+      "download_url": "/exports/movie-night.zip",
+      "github_repo": "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker",
+      "build_cmd": "",
+      "default_branch": "main",
+      "is_active": true
+    },
+    {
+      "slug": "mr-speak",
+      "name": "Mr. Speak AI (Voice Conversation & Pronunciation)",
+      "local_path": "projects/mr-speak",
+      "preview_url": "/projects/mr-speak/index.html",
+      "download_url": "/exports/mr-speak.zip",
+      "github_repo": "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker",
+      "build_cmd": "",
+      "default_branch": "main",
+      "is_active": true
     }
   ]
 }

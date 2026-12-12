@@ -6,6 +6,7 @@ generated-projects/
 uploads/
 bin/
 *.log
+.env
 .env*
 api/joker-flutter.js
 api/joker-local-session.js

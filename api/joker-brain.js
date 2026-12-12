@@ -1,3 +1,5 @@
+
+// LOCAL_PROJECTS_GUARD
 // ============================================================================
 // 🃏 Vercel Serverless API Route: POST /api/joker-brain
 // عقل مستر جوكر الذكي (100% Free Tier: Gemini 3.8 Flash + 3.5/3.1/2.5 Flash-Lite)

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Movie Night – Let's English | رغّاي إنجليزي</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="mn-nav">
+    <div class="mn-brand">
+      <img src="assets/brand-emblem.svg" alt="Let's English" class="mn-logo" />
+      <div>
+        <strong>Movie Night <span>– Let's English</span></strong>
+        <small>منصة رغّاي إنجليزي • تعلّم المحادثة من المشاهد الحقيقية</small>
+      </div>
+    </div>
+    <input id="mnSearch" type="search" class="mn-search" placeholder="ابحث عن مشهد أو مستوى (A1, B1, C1)..." />
+    <div class="mn-actions">
+      <button type="button" id="stealthBtn" class="mn-btn">🕵️ وضع التخفي (Stealth)</button>
+      <a href="/command-center" class="mn-btn mn-btn-accent">🃏 Mr. Joker</a>
+    </div>
+  </header>
+
+  <section class="mn-hero">
+    <img src="assets/hero-backdrop.svg" alt="Movie Night Hero" class="mn-hero-bg poster-art" />
+    <div class="mn-hero-content">
+      <span class="mn-pill">🔥 فيلم الأسبوع التفاعلي • B1–B2</span>
+      <h1>The Pursuit of Fluency</h1>
+      <p>أتقن أهم تعبيرات الإنجليزية اليومية عبر مشاهد سينمائية بترجمة مزدوجة فورية، وشرح ذكي من مستر جوكر، واختبار تفاعلي سريع.</p>
+      <div class="mn-hero-btns">
+        <button type="button" id="heroPlayBtn" class="mn-btn mn-btn-play">▶ ابدأ المشاهدة التفاعلية</button>
+        <button type="button" id="heroBrowseBtn" class="mn-btn">⚡ استعراض الحوارات</button>
+      </div>
+    </div>
+  </section>
+
+  <main id="shelvesHost" class="mn-main"></main>
+
+  <div id="playerModal" class="mn-modal hidden">
+    <div class="mn-modal-card">
+      <div class="mn-modal-head">
+        <div>
+          <h2 id="pmTitle"></h2>
+          <span id="pmMeta"></span>
+        </div>
+        <button type="button" id="closePlayerBtn" class="mn-btn mn-btn-danger">✕ إغلاق</button>
+      </div>
+      <div class="mn-stage">
+        <img id="pmBackdrop" src="assets/hero-backdrop.svg" alt="Scene" class="poster-art" />
+        <div class="mn-subs">
+          <div id="pmSubEn" dir="ltr"></div>
+          <div id="pmSubAr"></div>
+        </div>
+      </div>
+      <div class="mn-controls">
+        <div class="mn-ctrl-group">
+          <button type="button" id="prevLineBtn" class="mn-btn">⏮ الجملة السابقة</button>
+          <button type="button" id="nextLineBtn" class="mn-btn mn-btn-accent">الجملة التالية ⏭</button>
+          <button type="button" id="toggleArBtn" class="mn-btn">👁️ إخفاء العربي</button>
+        </div>
+        <button type="button" id="askJokerBtn" class="mn-btn mn-btn-joker">🃏 اسأل مستر جوكر عن الجملة</button>
+      </div>
+      <div id="jokerExplainBox" class="mn-explain hidden"></div>
+      <div class="mn-quiz">
+        <strong>📝 اختبار سريع على المشهد (3 أسئلة)</strong>
+        <div id="quizBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

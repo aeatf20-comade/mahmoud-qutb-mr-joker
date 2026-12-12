@@ -102,3 +102,15 @@ export function requireAdminSecret(req, res) {
   }
   return true;
 }
+
+// Consolidated guard used by joker-engineer.js / export-zip.js:
+// strict CORS -> local-only execution -> admin secret (when configured).
+// Local dev (dev-server.mjs sets LOCAL_DEV_SERVER=1) without a configured
+// secret stays usable on localhost; production without a secret fails closed.
+export function verifyJokerRequest(req, res) {
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return false;
+  if (!requireLocalExecutionEnv(res)) return false;
+  if (!getConfiguredAdminSecret() && process.env.LOCAL_DEV_SERVER === "1") return true;
+  return requireAdminSecret(req, res);
+}
