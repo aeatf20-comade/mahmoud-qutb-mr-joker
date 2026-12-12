@@ -220,7 +220,13 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith("/projects/")) {
       const projectsRoot = path.join(__dirname, "projects");
       let filePath = path.join(projectsRoot, pathname.slice("/projects/".length));
-      if (!filePath.startsWith(projectsRoot + path.sep)) {
+      // Movie Night canonical copy lives at repo-root movie-night/ — serve it under
+      // /projects/movie-night/* too (single source, no duplicated folder on disk)
+      if (!fs.existsSync(filePath) && (pathname.startsWith("/projects/movie-night/") || pathname === "/projects/movie-night")) {
+        const aliasPath = path.join(__dirname, "movie-night", pathname.slice("/projects/movie-night".length));
+        if (aliasPath.startsWith(path.join(__dirname, "movie-night") + path.sep) || aliasPath === path.join(__dirname, "movie-night")) filePath = aliasPath;
+      }
+      if (!filePath.startsWith(projectsRoot + path.sep) && !filePath.startsWith(path.join(__dirname, "movie-night") + path.sep)) {
         res.statusCode = 403;
         res.end("Forbidden");
         return;

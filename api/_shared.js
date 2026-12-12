@@ -139,7 +139,7 @@ export function buildSandboxPresetHtml(presetKey, briefRaw) {
     emerald_saas: { title: 'Emerald Growth SaaS', bg: '#052E2B', surface: 'rgba(255,255,255,0.07)', accent: '#34D399', accent2: '#22D3EE', text: '#ECFDF5', muted: '#A7F3D0', radius: '18px', badge: 'نمو سريع بأدوات ذكية' },
   };
   const p = PRESETS[presetKey] || PRESETS.cyber_navy;
-  const brief = escHtml(sanitizeArabicOutput(String(briefRaw || 'منصة محمود قطب').replace(/[<>&"]/g, ' ').trim()).slice(0, 90)) || 'منصة محمود قطب';
+  const brief = escHtml(sanitizeArabicOutput(String(briefRaw || 'المشروع الحالي').replace(/[<>&"]/g, ' ').trim()).slice(0, 90)) || 'المشروع الحالي';
   const services = [
     ['خدمات متكاملة', 'كل اللي محتاجه مشروعك في مكان واحد: تصميم وتطوير وتشغيل بمتابعة مصرية كاملة.'],
     ['أسعار واضحة', 'باقات معلنة بلا مفاجآت، ومعادلات ربح وتكلفة محسوبة لك بوضوح من أول يوم.'],

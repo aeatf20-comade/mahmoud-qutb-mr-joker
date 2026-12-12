@@ -528,7 +528,7 @@
       emerald_saas: { bg: "#052E2B", surface: "rgba(255,255,255,0.07)", accent: "#34D399", accent2: "#22D3EE", text: "#ECFDF5", muted: "#A7F3D0", radius: "18px", badge: "نمو سريع بأدوات ذكية" },
     };
     var p = PRESETS[presetKey] || PRESETS.cyber_navy;
-    var brief = jokerSanitizeBrief(briefRaw) || "منصة محمود قطب الذكية";
+    var brief = jokerSanitizeBrief(briefRaw) || "المشروع الحالي";
     var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
     var services = [["خدمات متكاملة", "كل اللي محتاجه مشروعك في مكان واحد: تصميم وتطوير وتشغيل بمتابعة مصرية كاملة."], ["أسعار واضحة", "باقات معلنة بلا مفاجآت، ومعادلات ربح وتكلفة محسوبة لك بوضوح من أول يوم."], ["دعم مصري سريع", "فريق بيرد عليك بالعامية المصرية بسرعة وبيتابع طلبك خطوة بخطوة على واتساب."]];
     var cards = services.map(function (sv) { return '<article data-card style="background:' + p.surface + ";border:1px solid " + p.muted + "44;border-radius:" + p.radius + ';padding:18px"><h3 style="margin:0 0 8px;color:' + p.accent + ';font-size:16px">' + sv[0] + '</h3><p style="margin:0;color:' + p.muted + ";line-height:1.8;font-size:13px\">" + sv[1] + "</p></article>"; }).join("");
@@ -549,7 +549,7 @@
   function jokerShowSandboxDesigns(topicRaw) {
     var raw = String(topicRaw || "");
     var brief = raw.replace(/عرض لي تصميمات لمشروع|اعرض التصميمات|اعرض لي تصميمات|عرض التصميمات|وريني تصميمات|أرني تصميمات|تصميمات لمشروع|عرض لي تصميم|ابنِ واجهة|ابن واجهة/g, " ").trim();
-    if (brief.length < 3) brief = /Movie Night/i.test(raw) ? "منصة Movie Night التفاعلية لتعلم الإنجليزية عبر الأفلام" : "منصة محمود قطب الذكية";
+    if (brief.length < 3) brief = /Movie Night/i.test(raw) ? "منصة Movie Night التفاعلية لتعلم الإنجليزية عبر الأفلام" : "المشروع الحالي";
     var designs = {
       cyber_navy: jokerBuildPresetHtml("cyber_navy", brief),
       luxury_gold: jokerBuildPresetHtml("luxury_gold", brief),
@@ -4024,7 +4024,7 @@ create table if not exists public.projects (
 
       const loadPresetHtml = async (presetKey, briefOverride) => {
         // حقن فوري محلي: HTML ذاتي الاكتفاء (بلا CDN وبلا انتظار شبكة) — المعاينة لا تبقى سوداء أبداً
-        const brief = briefOverride || window.__jokerSandboxBrief || "منصة محمود قطب الذكية";
+        const brief = briefOverride || window.__jokerSandboxBrief || "المشروع الحالي";
         const html = jokerBuildPresetHtml(presetKey, brief);
         lastBlueprint = { title: brief, preset: presetKey, html };
         if (fr) fr.srcdoc = html;

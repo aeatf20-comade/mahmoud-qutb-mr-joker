@@ -117,6 +117,7 @@
           <!-- وضع 1: المعاينة الحية -->
           <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col">
             <div class="flex flex-wrap items-center gap-2 p-2.5 border-b border-white/10">
+              <select id="ccUnifiedProjectSelect" onchange="setUnifiedProject(this.value)" title="اختر مشروعاً حقيقياً من projects/ للمعاينة الفورية" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-slate-900 border border-cyan-400/40 text-cyan-100 max-w-[220px]"><option value="">📂 اختر مشروعاً حقيقياً…</option></select>
               <strong id="ccUnifiedLiveTitle" class="text-xs text-emerald-300">👁️ Mr. Speak — مشروع حي</strong>
               <span class="flex-1"></span>
               <button type="button" onclick="setUnifiedSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
@@ -134,9 +135,8 @@
               <button type="button" onclick="showUnifiedDesign('luxury_gold')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-400/40 bg-amber-400/10 text-amber-200">Luxury Gold (2)</button>
               <button type="button" onclick="showUnifiedDesign('emerald_saas')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-emerald-400/40 bg-emerald-400/10 text-emerald-200">Emerald SaaS (3)</button>
               <span class="flex-1"></span>
-              <label class="text-[11px] text-slate-300">الأساسي <input type="color" id="ccUnifiedColorAccent" value="#22D3EE" onchange="rebuildUnifiedDesign()" /></label>
-              <label class="text-[11px] text-slate-300">الثانوي <input type="color" id="ccUnifiedColorAccent2" value="#818CF8" onchange="rebuildUnifiedDesign()" /></label>
-              <label class="text-[11px] text-slate-300">الخلفية <input type="color" id="ccUnifiedColorBg" value="#040812" onchange="rebuildUnifiedDesign()" /></label>
+              <span id="ccUnifiedActiveProjectLabel" class="text-[11px] text-cyan-200">المشروع النشط: —</span>
+              <button type="button" onclick="regenerateUnifiedDesigns()" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/20 text-slate-200">🔄 توليد 3 اتجاهات للمشروع النشط</button>
             </div>
             <div class="flex-1 min-h-0 overflow-auto p-2">
               <div id="ccUnifiedDesignBox" style="width:100%;margin:0 auto" class="transition-all"><div id="ccUnifiedDesignStage"></div></div>
@@ -511,7 +511,7 @@
     let projectsCache = [];
     let sandboxLoaded = false;
     let currentSandboxPreset = "cyber_navy";
-    let currentSandboxBrief = "منصة محمود قطب الذكية";
+    let currentSandboxBrief = "المشروع الحالي";
 
     // 🎨 بانٍ تصاميم Sandbox فوري: HTML ذاتي الاكتفاء (CSS+JS مدمج، بلا أي CDN) لحقن srcdoc فوراً
     function buildSandboxPresetHtml(presetKey, briefRaw, overrides) {
@@ -521,7 +521,7 @@
         emerald_saas: { bg: "#052E2B", surface: "rgba(255,255,255,0.07)", accent: "#34D399", accent2: "#22D3EE", text: "#ECFDF5", muted: "#A7F3D0", radius: "18px", badge: "نمو سريع بأدوات ذكية" },
       };
       var p = Object.assign({}, PRESETS[presetKey] || PRESETS.cyber_navy, overrides || {});
-      var brief = String(briefRaw || "منصة محمود قطب الذكية").replace(/[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7AF\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFFEF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uAFFF\uA960-\uA97F\uD7B0-\uD7FB]/g, "").replace(/[<>&"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90) || "منصة محمود قطب الذكية";
+      var brief = String(briefRaw || "المشروع الحالي").replace(/[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7AF\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFFEF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uAFFF\uA960-\uA97F\uD7B0-\uD7FB]/g, "").replace(/[<>&"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90) || "المشروع الحالي";
       var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
       var services = [["خدمات متكاملة", "كل اللي محتاجه مشروعك في مكان واحد: تصميم وتطوير وتشغيل بمتابعة مصرية كاملة."], ["أسعار واضحة", "باقات معلنة بلا مفاجآت، ومعادلات ربح وتكلفة محسوبة لك بوضوح من أول يوم."], ["دعم مصري سريع", "فريق بيرد عليك بالعامية المصرية بسرعة وبيتابع طلبك خطوة بخطوة على واتساب."]];
       var cards = services.map(function (sv) { return '<article data-card style="background:' + p.surface + ";border:1px solid " + p.muted + "44;border-radius:" + p.radius + ';padding:18px"><h3 style="margin:0 0 8px;color:' + p.accent + ';font-size:16px">' + sv[0] + '</h3><p style="margin:0;color:' + p.muted + ";line-height:1.8;font-size:13px\">" + sv[1] + "</p></article>"; }).join("");
@@ -542,7 +542,7 @@
     function showSandboxDesignsForTopic(topicRaw) {
       var raw = String(topicRaw || "");
       var brief = raw.replace(/عرض لي تصميمات لمشروع|اعرض التصميمات|اعرض لي تصميمات|عرض التصميمات|وريني تصميمات|أرني تصميمات|تصميمات لمشروع|عرض لي تصميم/g, " ").trim();
-      if (brief.length < 3) brief = /Movie Night/i.test(raw) ? "منصة Movie Night التفاعلية لتعلم الإنجليزية عبر الأفلام" : "منصة محمود قطب الذكية";
+      if (brief.length < 3) brief = /Movie Night/i.test(raw) ? "منصة Movie Night التفاعلية لتعلم الإنجليزية عبر الأفلام" : "المشروع الحالي";
       currentSandboxBrief = brief;
       window.__ccSandboxDesigns = {
         cyber_navy: buildSandboxPresetHtml("cyber_navy", brief),
@@ -809,7 +809,7 @@
     }
     function loadEnterprisePreset(preset, briefOverride) {
       // حقن فوري محلي (بلا شبكة وبلا CDN): المعاينة جاهزة في نفس اللحظة ولا تبقى سوداء أبداً
-      const brief = briefOverride || currentSandboxBrief || "منصة محمود قطب الذكية";
+      const brief = briefOverride || currentSandboxBrief || "المشروع الحالي";
       currentSandboxPreset = ["cyber_navy", "luxury_gold", "emerald_saas"].includes(preset) ? preset : "cyber_navy";
       currentSandboxBrief = brief;
       const html = buildSandboxPresetHtml(currentSandboxPreset, brief);
@@ -824,6 +824,14 @@
       const btn = document.getElementById("ccUiIterateBtn");
       const instruction = inp.value.trim();
       if (!instruction) return;
+      const existingProj = (typeof findExistingProject === "function") ? findExistingProject(instruction) : null;
+      if (existingProj && typeof setUnifiedProject === "function") {
+        setUnifiedProject(existingProj.slug, true);
+        showUnifiedMode(/تصميم/i.test(instruction) ? "designs" : "live");
+        document.getElementById("zoneUnified")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        inp.value = "";
+        return;
+      }
       if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(instruction)) {
         showSandboxDesignsForTopic(instruction);
         inp.value = "";
@@ -1387,7 +1395,7 @@
     loadProofOfWorkMonitor();
     loadUnifiedExecutionHistory();
     // المعاينة الافتراضية تُحقن فوراً عند فتح الصفحة (تصميم cyber_navy كامل مدمج) — لا شاشة سوداء أبداً
-    loadEnterprisePreset("cyber_navy", "منصة محمود قطب الذكية");
+    loadEnterprisePreset("cyber_navy", "المشروع الحالي");
   </script>
   <!-- DESIGN GALLERY: معرض التصميمات المفتوح (3 اتجاهات + تكبير بالمقاسات) -->
   <div id="ccDesignGallery" class="fixed inset-0 z-[9999] hidden bg-black/85 overflow-y-auto p-3 sm:p-6">
@@ -1466,13 +1474,14 @@
       const r = await fetch("/api/joker-executor", { method: "POST", headers: headers, body: JSON.stringify(payload) });
       return { status: r.status, data: await r.json().catch(function () { return { ok: false, error: "رد غير صالح من السيرفر" }; }) };
     }
-    async function runExecutorAction(action, targetPath, prompt) {
+    async function runExecutorAction(action, targetPath, prompt, extraBody) {
       const tgt = targetPath !== undefined ? targetPath : ((document.getElementById("ccExportTarget") || {}).value || "");
       execLog("⏳ " + action + (tgt ? " ← " + tgt : "") + " جاري التنفيذ…");
       try {
         const body = { action: action };
         if (tgt) body.targetPath = tgt;
         if (prompt) body.prompt = prompt;
+        if (extraBody) Object.assign(body, extraBody);
         const res = await executorPost(body);
         const d = res.data;
         if (Array.isArray(d.steps)) d.steps.forEach(function (s) { execLog("✔ " + s); });
@@ -1527,17 +1536,29 @@
         const res = await executorPost({ action: "list_projects" });
         const d = res.data;
         if (!d.ok) return;
+        window.__ccProjectsList = d.projects || [];
+        window.__ccActiveSlug = d.activeSlug || null;
         const sel = document.getElementById("ccExportTarget");
         const box = document.getElementById("ccExecutorProjects");
+        const usel = document.getElementById("ccUnifiedProjectSelect");
         if (sel) sel.querySelectorAll("option[data-proj]").forEach(function (o) { o.remove(); });
+        if (usel) usel.querySelectorAll("option[data-proj]").forEach(function (o) { o.remove(); });
         if (box) box.innerHTML = "";
         (d.projects || []).forEach(function (p) {
+          const optVal = p.dir || ("projects/" + p.slug);
           if (sel) {
             const o = document.createElement("option");
-            o.value = "projects/" + p.slug;
-            o.textContent = p.name + " — projects/" + p.slug;
+            o.value = optVal;
+            o.textContent = p.name + " — " + optVal;
             o.setAttribute("data-proj", "1");
             sel.appendChild(o);
+          }
+          if (usel) {
+            const uo = document.createElement("option");
+            uo.value = p.slug;
+            uo.textContent = "📂 " + p.name + " (" + p.slug + ")";
+            uo.setAttribute("data-proj", "1");
+            usel.appendChild(uo);
           }
           if (box) {
             const b = document.createElement("button");
@@ -1549,7 +1570,8 @@
               const f = document.getElementById("ccExecutorFrame");
               if (f) f.src = p.previewUrl;
               const s2 = document.getElementById("ccExportTarget");
-              if (s2) s2.value = "projects/" + p.slug;
+              if (s2) s2.value = p.dir || ("projects/" + p.slug);
+              if (typeof setUnifiedProject === "function") setUnifiedProject(p.slug, true);
               const z = document.getElementById("ccExecutorZipLink");
               if (z) z.href = p.downloadUrl;
             };
@@ -1557,6 +1579,7 @@
           }
         });
         execLog("📂 المشاريع في projects/: " + (d.projects || []).map(function (p) { return p.slug; }).join(" · "));
+        if (typeof setUnifiedProject === "function" && d.activeSlug) setUnifiedProject(d.activeSlug, true);
       } catch (e) {}
     }
     // 🖥️ الشاشة الموحدة: تبديل أوضاع العرض (معاينة حية / تصميمات / معادلات) داخل نفس الإطار
@@ -1570,6 +1593,7 @@
         if (tab) tab.classList.toggle("active", k === mode);
       });
       window.__ccUnifiedMode = mode;
+      if (mode === "designs" && typeof renderUnifiedDesigns === "function") renderUnifiedDesigns(unifiedDesignPreset);
     }
     function setUnifiedSize(w) {
       var b = document.getElementById("ccUnifiedLiveBox");
@@ -1586,36 +1610,175 @@
       luxury_gold: { accent: "#B45309", accent2: "#D97706", bg: "#FFF8EC" },
       emerald_saas: { accent: "#34D399", accent2: "#22D3EE", bg: "#052E2B" },
     };
-    function renderUnifiedDesign() {
+    // 📂 المشاريع الحقيقية: اختيار فعلي من projects/ (أو بديل Movie Night الجذري) + مطابقة بالاسم
+    var unifiedActiveSlug = null;
+    function getUnifiedProject() {
+      return (window.__ccProjectsList || []).find(function (p) { return p.slug === unifiedActiveSlug; }) || null;
+    }
+    function setUnifiedProject(slug, keepMode) {
+      var proj = (window.__ccProjectsList || []).find(function (p) { return p.slug === slug; });
+      if (!proj) return false;
+      unifiedActiveSlug = slug;
+      window.__ccActiveSlug = slug;
+      currentSandboxBrief = proj.name;
+      var sel = document.getElementById("ccUnifiedProjectSelect");
+      if (sel) sel.value = slug;
+      var fr = document.getElementById("ccUnifiedFrame");
+      if (fr) fr.src = proj.previewUrl;
+      var t = document.getElementById("ccUnifiedLiveTitle");
+      if (t) t.textContent = "👁️ " + proj.name + " — مشروع حي";
+      var z = document.getElementById("ccUnifiedZipLink");
+      if (z) z.href = proj.downloadUrl;
+      var lbl = document.getElementById("ccUnifiedActiveProjectLabel");
+      if (lbl) lbl.textContent = "المشروع النشط: " + proj.name + " (" + proj.slug + ")";
+      var es = document.getElementById("ccExportTarget");
+      if (es) es.value = proj.dir || ("projects/" + proj.slug);
+      if (!keepMode) showUnifiedMode("live");
+      return true;
+    }
+    function findExistingProject(text) {
+      var list = window.__ccProjectsList || [];
+      if (!list.length) return null;
+      var t = String(text || "").toLowerCase();
+      var aliases = [
+        ["movie-night", ["movie night", "movienight", "موفي نايت"]],
+        ["mr-speak", ["mr. speak", "mr speak", "مستر سبيك", "mr-speak"]],
+        ["aqar-crm-pro", ["عقارات", "aqar", "أقار"]],
+        ["car-service-landing", ["صيانة سيارات", "ورشة سيارات", "car service"]],
+      ];
+      for (var i = 0; i < aliases.length; i++) {
+        var slug = aliases[i][0];
+        var found = list.find(function (p) { return p.slug === slug; });
+        if (found && aliases[i][1].some(function (k) { return t.includes(k); })) return found;
+      }
+      return list.find(function (p) { return t.includes(p.slug.toLowerCase()) || (p.name && t.includes(String(p.name).toLowerCase())); }) || null;
+    }
+    // 🎨 وضع التصميمات من أصول المشروع النشط الحقيقية (SVG/شاشات داخل projects/<slug>/assets/)
+    // أو من اتجاهات مولّدة حديثاً عبر joker-engineer generate_preset باسم المشروع النشط — بلا قالب ثابت
+    function renderUnifiedDesigns(featuredPreset) {
       var stage = document.getElementById("ccUnifiedDesignStage");
-      if (stage) stage.innerHTML = buildSandboxPresetHtml(unifiedDesignPreset, currentSandboxBrief, unifiedColorOverrides());
+      if (!stage) return;
+      var proj = getUnifiedProject();
+      var brief = proj ? proj.name : (currentSandboxBrief && currentSandboxBrief !== "المشروع الحالي" ? currentSandboxBrief : "المشروع الحالي");
+      var generated = window.__ccUnifiedGeneratedDesigns || {};
+      var assets = (proj && proj.assets) || [];
+      var dirs = [
+        { preset: "cyber_navy", name: "هندسي نظيف داكن" },
+        { preset: "luxury_gold", name: "عصري فاتح فاخر" },
+        { preset: "emerald_saas", name: "زمردي حديث" },
+      ];
+      stage.innerHTML = "";
+      var grid = document.createElement("div");
+      grid.className = "grid grid-cols-1 md:grid-cols-3 gap-3";
+      dirs.forEach(function (d, idx) {
+        var card = document.createElement("div");
+        card.className = "rounded-2xl border p-3 space-y-2 " + (d.preset === featuredPreset ? "border-cyan-300 bg-white/10" : "border-white/15 bg-white/5");
+        var head = document.createElement("div");
+        head.className = "flex items-center gap-2";
+        head.innerHTML = '<span style="width:10px;height:10px;border-radius:50%;background:' + UNIFIED_PRESET_COLORS[d.preset].accent + '"></span><strong class="text-xs">' + d.name + '</strong><span class="text-[10px] text-slate-400">' + (proj ? proj.slug : "") + "</span>";
+        card.appendChild(head);
+        var body = document.createElement("div");
+        var asset = assets.length ? assets[idx % assets.length] : null;
+        if (generated[d.preset]) {
+          var f = document.createElement("iframe");
+          f.style.cssText = "width:100%;height:220px;border:0;border-radius:12px;background:#fff";
+          f.srcdoc = generated[d.preset];
+          body.appendChild(f);
+        } else if (asset) {
+          var img = document.createElement("img");
+          img.src = asset;
+          img.alt = d.name + " — " + brief;
+          img.title = "اضغط للتكبير";
+          img.style.cssText = "width:100%;height:220px;object-fit:contain;background:#fff;border-radius:12px;cursor:zoom-in;padding:8px";
+          img.onclick = function () { expandUnifiedAsset(asset, brief + " — " + d.name); };
+          body.appendChild(img);
+        } else {
+          var f2 = document.createElement("iframe");
+          f2.style.cssText = "width:100%;height:220px;border:0;border-radius:12px;background:#fff";
+          f2.srcdoc = buildSandboxPresetHtml(d.preset, brief);
+          body.appendChild(f2);
+        }
+        card.appendChild(body);
+        var foot = document.createElement("div");
+        foot.className = "flex gap-1.5 flex-wrap";
+        var b1 = document.createElement("button");
+        b1.type = "button";
+        b1.className = "px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-400 text-slate-950";
+        b1.textContent = "✅ اعتماد كمشروع";
+        b1.onclick = function () { adoptUnifiedDesignFor(d.preset); };
+        foot.appendChild(b1);
+        var b2 = document.createElement("button");
+        b2.type = "button";
+        b2.className = "px-2.5 py-1.5 rounded-lg text-[11px] border border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-200";
+        b2.textContent = "🗜️ تصدير Desktop";
+        b2.onclick = function () { runExecutorAction("export_desktop", proj ? (proj.dir || ("projects/" + proj.slug)) : ""); };
+        foot.appendChild(b2);
+        card.appendChild(foot);
+        grid.appendChild(card);
+      });
+      stage.appendChild(grid);
+      var lbl = document.getElementById("ccUnifiedActiveProjectLabel");
+      if (lbl) lbl.textContent = "المشروع النشط: " + (proj ? proj.name + " (" + proj.slug + ")" : "— افتح مشروعاً حقيقياً من المعاينة أولاً");
+    }
+    function expandUnifiedAsset(src, title) {
+      var stage = document.getElementById("ccUnifiedDesignStage");
+      if (!stage) return;
+      stage.innerHTML = "";
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "mb-2 px-3 py-1.5 rounded-lg text-[11px] border border-white/20 text-slate-100";
+      back.textContent = "↩ رجوع للاتجاهات الثلاثة";
+      back.onclick = function () { renderUnifiedDesigns(unifiedDesignPreset); };
+      stage.appendChild(back);
+      var cap = document.createElement("div");
+      cap.className = "text-xs text-cyan-200 mb-2";
+      cap.textContent = title;
+      stage.appendChild(cap);
+      var img = document.createElement("img");
+      img.src = src;
+      img.alt = title;
+      img.style.cssText = "width:100%;max-height:440px;object-fit:contain;background:#fff;border-radius:14px;padding:10px";
+      stage.appendChild(img);
+    }
+    async function regenerateUnifiedDesigns() {
+      var proj = getUnifiedProject();
+      var brief = proj ? proj.name : (currentSandboxBrief || "المشروع الحالي");
+      execLog("🎨 بيولّد 3 اتجاهات حقيقية للمشروع النشط «" + brief + "» عبر محرك المهندس…");
+      window.__ccUnifiedGeneratedDesigns = {};
+      var presets = ["cyber_navy", "luxury_gold", "emerald_saas"];
+      for (var i = 0; i < presets.length; i++) {
+        try {
+          var r = await fetch("/api/joker-engineer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "generate_preset", themePreset: presets[i], brief: brief }) });
+          var d = await r.json();
+          if (d && d.ok && d.previewHtml) window.__ccUnifiedGeneratedDesigns[presets[i]] = d.previewHtml;
+        } catch (_) {}
+      }
+      renderUnifiedDesigns(unifiedDesignPreset);
+      execLog("✔ تم توليد 3 اتجاهات حقيقية للمشروع النشط «" + brief + "» وعرضها في نفس الشاشة");
     }
     function showUnifiedDesign(preset) {
       unifiedDesignPreset = ["cyber_navy", "luxury_gold", "emerald_saas"].includes(preset) ? preset : "cyber_navy";
       currentSandboxPreset = unifiedDesignPreset;
-      var cols = UNIFIED_PRESET_COLORS[unifiedDesignPreset];
-      var setCol = function (id, v) { var el = document.getElementById(id); if (el) el.value = v; };
-      setCol("ccUnifiedColorAccent", cols.accent);
-      setCol("ccUnifiedColorAccent2", cols.accent2);
-      setCol("ccUnifiedColorBg", cols.bg);
-      renderUnifiedDesign();
       showUnifiedMode("designs");
-      execLog("🎨 تصميم موحد معروض الآن: " + unifiedDesignPreset);
+      execLog("🎨 اتجاه معروض الآن: " + unifiedDesignPreset + " — من أصول المشروع النشط");
     }
-    function rebuildUnifiedDesign() {
-      renderUnifiedDesign();
-      execLog("🎨 اتعدلت ألوان التصميم فوراً داخل الشاشة الموحدة");
-    }
+    function rebuildUnifiedDesign() { renderUnifiedDesigns(unifiedDesignPreset); }
     function setUnifiedDesignSize(w) {
       var b = document.getElementById("ccUnifiedDesignBox");
       if (b) { b.style.width = w; b.style.maxWidth = w; b.style.margin = "0 auto"; }
     }
-    function adoptUnifiedDesign() {
+    function adoptUnifiedDesignFor(preset) {
+      unifiedDesignPreset = ["cyber_navy", "luxury_gold", "emerald_saas"].includes(preset) ? preset : "cyber_navy";
+      currentSandboxPreset = unifiedDesignPreset;
       var names = { cyber_navy: "هندسي نظيف داكن", luxury_gold: "عصري فاتح عالي التباين", emerald_saas: "زمردي حديث" };
-      var ov = unifiedColorOverrides();
-      var prompt = "ابنِ مشروعاً كاملاً جاهزاً للتشغيل باسم \"" + currentSandboxBrief + "\" باتجاه تصميم \"" + (names[unifiedDesignPreset] || unifiedDesignPreset) + "\" بألوان أساسي=" + ov.accent + " ثانوي=" + ov.accent2 + " خلفية=" + ov.bg + " — نفس بنية معاينة الشاشة الموحدة الحالية، هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، كل الواجهات بالعربية المصرية، بدون روابط خارجية.";
-      runExecutorAction("run_custom_task", "", prompt);
+      var cols = UNIFIED_PRESET_COLORS[unifiedDesignPreset];
+      var proj = getUnifiedProject();
+      var brief = proj ? proj.name : currentSandboxBrief;
+      var prompt = "ابنِ نسخة تصميم كاملة جاهزة للتشغيل من المشروع النشط \"" + brief + "\" باتجاه \"" + (names[unifiedDesignPreset] || unifiedDesignPreset) + "\" بألوان أساسي=" + cols.accent + " ثانوي=" + cols.accent2 + " خلفية=" + cols.bg + " — حافظ على محتوى وهوية المشروع الحقيقي نفسه (نفس الاسم والخدمات والبيانات)، هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، كل الواجهات بالعربية المصرية، بدون روابط خارجية.";
+      var extra = proj && proj.slug !== "movie-night" ? { slug: proj.slug } : {};
+      runExecutorAction("run_custom_task", "", prompt, extra);
     }
+    function adoptUnifiedDesign() { adoptUnifiedDesignFor(unifiedDesignPreset); }
     function calcNum(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) && v > 0 ? v : 0; }
     function fmtMoney(v) { return isFinite(v) ? v.toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " جنيه" : "—"; }
     function updateUnifiedCalc() {
@@ -1648,14 +1811,29 @@
       var inp = document.getElementById("ccUnifiedPrompt");
       var p = inp ? inp.value.trim() : "";
       if (!p) { execLog("✖ اكتب أمر الأول وبعدين نفّذ"); return; }
-      if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(p)) {
+      var isDesignShow = /(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(p);
+      var isCalc = /(احسب|حساب|معادلة|هامش|تسعير|أرباح|ارباح|حاسبة|رواتب|تحويل|\bربح\b)/i.test(p);
+      var existing = typeof findExistingProject === "function" ? findExistingProject(p) : null;
+      // مشروع حقيقي موجود بالاسم/الـ slug: افتح ملفاته الفعلية — لا قالب بديل أبداً
+      if (existing && (isDesignShow || /(افتح|اعرض|عرض|شوف|وريني|أرني|معاينة|مشروع)/i.test(p)) && !isCalc) {
+        setUnifiedProject(existing.slug, true);
+        if (isDesignShow) {
+          showUnifiedMode("designs");
+          execLog("✔ فتحت المشروع الحقيقي «" + existing.name + "» — دي أصوله وشاشاته الفعلية في وضع التصميمات");
+        } else {
+          showUnifiedMode("live");
+          execLog("✔ فتحت المشروع الحقيقي «" + existing.name + "» (" + existing.previewUrl + ") في المعاينة الحية");
+        }
+        return;
+      }
+      if (isDesignShow) {
         showSandboxDesignsForTopic(p);
         showUnifiedMode("designs");
         showUnifiedDesign("cyber_navy");
         execLog("✔ تم توليد 3 تصميمات كاملة في وضع التصميمات داخل الشاشة الموحدة");
         return;
       }
-      if (/(احسب|حساب|معادلة|هامش|تسعير|أرباح|ارباح|حاسبة|رواتب|تحويل|\bربح\b)/i.test(p)) {
+      if (isCalc) {
         showUnifiedMode("calc");
         var nums = (p.match(/\d+(?:\.\d+)?/g) || []).map(Number);
         var fields = ["ccCalcCost", "ccCalcPrice", "ccCalcUnits", "ccCalcAds", "ccCalcOpex", "ccCalcVisitors", "ccCalcCustomers", "ccCalcGroups"];
@@ -1664,6 +1842,8 @@
         execLog("✔ تم الحساب فوراً في الشاشة الموحدة: ربح القطعة " + fmtMoney(c.marginUnit) + " · الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) + "%" : "—") + " · صافي الربح " + fmtMoney(c.net));
         return;
       }
+      // مشروع جديد (عقارات/عيادة/متجر/أي فكرة): توليد فعلي عبر المهندس وحفظ على القرص ثم عرض فوري
+      execLog("🏗️ مشروع جديد — بيتبني فعلياً ملفات حقيقية في projects/ وبعدين بيظهر هنا في المعاينة…");
       await runExecutorAction("run_custom_task", "", p);
     }
     function initUnifiedViewport() {

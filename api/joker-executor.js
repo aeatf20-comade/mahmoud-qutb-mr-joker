@@ -332,6 +332,10 @@ function listProjects() {
       try {
         if (!fs.statSync(dir).isDirectory()) continue;
       } catch (_) { continue; }
+      const assetsDir = path.join(dir, 'assets');
+      const assets = fs.existsSync(assetsDir)
+        ? fs.readdirSync(assetsDir).filter(f => /\.(svg|png|webp|jpe?g)$/i.test(f)).sort().map(f => `/projects/${name}/assets/${f}`)
+        : [];
       list.push({
         slug: name,
         name,
@@ -339,11 +343,34 @@ function listProjects() {
         previewUrl: `/projects/${name}/index.html`,
         downloadUrl: `/exports/${name}.zip`,
         hasIndex: fs.existsSync(path.join(dir, 'index.html')),
+        assets,
       });
     }
   }
+  // Movie Night canonical copy lives at repo-root movie-night/ — expose it as a real project too
+  if (!list.some(p => p.slug === 'movie-night') && fs.existsSync(path.join(ROOT, 'movie-night', 'index.html'))) {
+    const rootAssetsDir = path.join(ROOT, 'movie-night', 'assets');
+    const rootAssets = fs.existsSync(rootAssetsDir)
+      ? fs.readdirSync(rootAssetsDir).filter(f => /\.(svg|png|webp|jpe?g)$/i.test(f)).sort().map(f => `/movie-night/assets/${f}`)
+      : [];
+    list.unshift({
+      slug: 'movie-night',
+      name: "Movie Night — Let's English",
+      dir: 'movie-night',
+      previewUrl: '/movie-night/index.html',
+      downloadUrl: '/exports/movie-night.zip',
+      hasIndex: true,
+      assets: rootAssets,
+    });
+  }
+  let activeSlug = null;
+  try {
+    const ctx = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8'));
+    if (ctx?.activeSlug && list.some(p => p.slug === ctx.activeSlug)) activeSlug = ctx.activeSlug;
+  } catch (_) {}
+  if (!activeSlug) activeSlug = list.some(p => p.slug === 'mr-speak') ? 'mr-speak' : (list[0]?.slug || null);
   steps.push(`Organized: found ${list.length} project(s) in projects/`);
-  return { steps, projects: list };
+  return { steps, projects: list, activeSlug };
 }
 
 function executorStatus() {
