@@ -6,6 +6,10 @@ node_modules/
 generated-projects/
 uploads/self-upgrade-history.json
 uploads/proof-of-work-state.json
+uploads/whatsapp-latest.json
+uploads/whatsapp-latest.jpg
+uploads/whatsapp-inbox/
+_archive/
 .env
 .env.local
 .env*

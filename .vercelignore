@@ -4,6 +4,7 @@ generated-projects/
 .self-upgrade-backups/
 .evolve-backups/
 uploads/
+_archive/
 bin/
 *.log
 .env

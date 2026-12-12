@@ -237,7 +237,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 1.8) Never serve secrets / VCS / dependencies through the static handler (LAN + tunnel safe)
-    if (/(^|\/)(\.[^/]+|node_modules|\.git|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(pathname)
+    if (/(^|\/)(\.[^/]+|node_modules|\.git|_archive|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(pathname)
         && !pathname.startsWith("/.well-known/")) {
       res.statusCode = 404;
       res.setHeader("Content-Type", "text/plain; charset=utf-8");

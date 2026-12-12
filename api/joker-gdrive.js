@@ -7,8 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
-
-const ROOT_DIR = process.cwd();
+import { ROOT_DIR } from "./_shared.js";
 const DEFAULT_CREDS_PATH = process.env.GDRIVE_CREDENTIALS_PATH || path.join(ROOT_DIR, "credentials.json");
 const DNA_PATH = path.join(ROOT_DIR, "Founder_DNA.json");
 

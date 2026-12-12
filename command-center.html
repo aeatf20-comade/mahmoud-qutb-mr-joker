@@ -65,6 +65,7 @@
 
       <div class="flex items-center gap-2 flex-wrap">
         <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/25 hover:opacity-95">🗜️ تصدير مضغوط إلى Desktop</button>
+        <button type="button" onclick="clearUiMemory()" title="مسح بيانات الواجهة العالقة في localStorage/sessionStorage وإعادة تهيئة الجلسة بنظافة" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-400/50 bg-amber-400/10 text-amber-200 hover:bg-amber-400/25">🧹 تنظيف الذاكرة وفك التزاحم</button>
         <a href="/crm" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 hover:opacity-95">📊 لوحة الـ CRM</a>
         <button type="button" class="tab-btn active px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('all', this)">⚡ العرض الموحّد</button>
         <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('data', this)">📋 الداشبورد والبيانات</button>
@@ -1335,6 +1336,35 @@
         if (dnaEl) dnaEl.textContent = "🧬 Founder DNA v" + (dna.version || "?") + " — " + (dna.founder || "");
       } catch (e) { if (dnaEl) dnaEl.textContent = "🧬 Founder DNA: غير محمّل"; }
       loadExecutorProjects();
+    }
+    // 🧹 تنظيف الذاكرة وفك التزاحم: مسح بيانات الواجهة العالقة وإعادة تهيئة الجلسة
+    async function clearUiMemory() {
+      var removed = [];
+      try { sessionStorage.clear(); removed.push("sessionStorage"); } catch (e) {}
+      var prefixes = ["mq_", "joker", "cc", "x-joker"];
+      var keys = [];
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (!k || k === "mq_crm_session") continue; // احتفظ بجلسة تسجيل الدخول
+          var lk = k.toLowerCase();
+          if (prefixes.some(function (p) { return lk.indexOf(p) === 0; })) keys.push(k);
+        }
+      } catch (e) {}
+      keys.forEach(function (k) { try { localStorage.removeItem(k); removed.push(k); } catch (e) {} });
+      var cachesCleared = 0;
+      if ("caches" in window) {
+        try {
+          var ks = await caches.keys();
+          for (var j = 0; j < ks.length; j++) {
+            if (/joker|mahmoud|mq/i.test(ks[j]) && await caches.delete(ks[j])) cachesCleared++;
+          }
+        } catch (e) {}
+      }
+      execLog("🧹 تنظيف الذاكرة وفك التزاحم: " + removed.join(" · ") + (cachesCleared ? " · " + cachesCleared + " cache" : ""));
+      try { initExecutorConsole(); } catch (e) {}
+      try { if (typeof checkServerHealth === "function") checkServerHealth(); } catch (e) {}
+      execLog("✅ أُعيدت تهيئة حالة الجلسة بنظافة (التوكن يُجلب من جديد عند الحاجة)");
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initExecutorConsole);
     else initExecutorConsole();

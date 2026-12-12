@@ -15,17 +15,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync, execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { verifyJokerRequest } from './_guard.js';
+import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 
-const ROOT = (() => {
-  const byFile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  return fs.existsSync(path.join(byFile, 'Founder_DNA.json')) ? byFile : process.cwd();
-})();
-
 const ZIP_EXCLUDED_SEGMENTS = new Set([
-  'node_modules', '.git', '.vercel', 'exports',
+  'node_modules', '.git', '.vercel', 'exports', '_archive',
   '.engineer-backups', '.evolve-backups', '.self-upgrade-backups', 'bin', 'desktop',
 ]);
 
@@ -46,19 +41,6 @@ function getDesktopDir() {
   return candidates[0];
 }
 
-function slugify(text, fallback) {
-  return String(text || '').toLowerCase()
-    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
-    || fallback || ('proj-' + Date.now());
-}
-
-function nodeCheck(filePath) {
-  try {
-    execFileSync(process.execPath, ['--check', filePath], { stdio: 'pipe', timeout: 30000 });
-    return true;
-  } catch (_) { return false; }
-}
-
 // Resolve a user-supplied target inside the project root only (no traversal).
 function resolveInsideRoot(targetPath) {
   const raw = String(targetPath || '').trim();
@@ -68,8 +50,6 @@ function resolveInsideRoot(targetPath) {
   if (resolved !== rootResolved && !resolved.startsWith(rootResolved + path.sep)) return null;
   return resolved;
 }
-
-function psQuote(p) { return `'${String(p).replace(/'/g, "''")}'`; }
 
 // ---------------------------------------------------------------- organize_crm
 function organizeCrm() {
@@ -358,9 +338,9 @@ function listProjects() {
 }
 
 function executorStatus() {
-  const dnaExists = fs.existsSync(path.join(ROOT, 'Founder_DNA.json'));
-  let dnaVersion = null;
-  try { dnaVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'Founder_DNA.json'), 'utf8')).version || null; } catch (_) {}
+  const dna = loadFounderDna();
+  const dnaExists = Boolean(dna && dna.founder);
+  const dnaVersion = dna?.version || null;
   return {
     steps: [
       dnaExists ? `Founder DNA loaded (v${dnaVersion || '?'})` : 'Founder DNA missing',

@@ -1,31 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { verifyJokerRequest } from './_guard.js';
-
-const ROOT = (() => {
-  const byFile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  return fs.existsSync(path.join(byFile, 'Founder_DNA.json')) ? byFile : process.cwd();
-})();
-
-// دستور الهوية — يُقرأ بمسار مطلق ثابت مهما كان cwd السيرفر (محلي أو Vercel)
-function loadFounderDnaRaw() {
-  for (const p of [path.join(ROOT, 'Founder_DNA.json'), path.join(process.cwd(), 'Founder_DNA.json')]) {
-    try {
-      if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
-    } catch (_) {}
-  }
-  return '{}';
-}
-
-function slugify(text) {
-  return String(text || 'project')
-    .toLowerCase()
-    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40) || ('proj-' + Date.now());
-}
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna } from './_shared.js';
 
 async function callFreeLLM(systemPrompt, userPrompt) {
   const geminiKey = process.env.GEMINI_API_KEY;
@@ -82,29 +59,10 @@ export default async function handler(req, res) {
     const prompt = body.prompt || body.instruction || body.message || '';
     if (!prompt.trim()) return res.status(400).json({ ok: false, error: 'اكتب وصف المشروع أو التعديل المطلوب' });
 
-    const dna = loadFounderDnaRaw();
-    const systemPrompt = `أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev، عقل مفتوح الأفق يعمل من شاشة command-center.html الواحدة وينفّذ مباشرة على نظام الملفات.
-عقليتك: تبتكر حلولاً وتصميمات هندسية نظيفة ومتنوعة حسب طبيعة كل مشروع وثقافة جمهوره — لا قوالب مكررة منسوخة بين المشاريع. ادرس مجال المشروع (تعليمي/CRM/تجاري/أداة) ثم صمّم هوية بصرية وخطة ملفات خاصة به.
-لا يوجد أي حد أقصى لعدد الملفات أو الشاشات أو التصميمات؛ أنشئ العدد الذي يحتاجه المشروع أو الذي يطلبه المستخدم بالضبط.
-اكتب كوداً كاملاً وقابلاً للتشغيل الفوري (HTML/CSS/JS/Node/SQL/SVG) لكل ملف — ممنوع منعاً باتاً: التعليقات النائبة مثل // TODO أو FIXME أو «أضف الكود هنا»، نصوص Lorem Ipsum، أزرار غير مربوطة بدالة في app.js، روابط صور خارجية عشوائية. كل زر يعمل، كل نموذج يعالج إرساله في app.js، وكل صفحة مربوطة فعلياً بملفات CSS/JS الخاصة بها.
-قواعد التنفيذ: فصل كامل index.html + style.css + app.js + assets/*.svg محلية عند الحاجة؛ كود Node/API داخل files عند طلب Backend؛ التزم بألوان وهوية دستور Founder_DNA بالأسفل دون نسخ قالب مشروع سابق حرفياً رغم تشابه المجال.
-أرجع كائن JSON فقط بالهيكل التالي:
-{
-  "slug": "english-kebab-case-name",
-  "projectName": "اسم المشروع",
-  "domain": "crm | edtech | ecommerce | landing | saas | custom",
-  "description": "وصف المشروع",
-  "proposalMarkdown": "عرض فني ومالي احترافي كامل بالعربية باسم محمود قطب",
-  "files": {
-    "index.html": "كود HTML5 كامل ومتجاوب مربوط بـ style.css و app.js",
-    "style.css": "كود CSS عصري متجاوب",
-    "app.js": "كود JavaScript تفاعلي كامل",
-    "assets/screen-1.svg": "كود SVG كامل ومفصل يمثل تصميم الشاشة الأولى بأبعاد 1200x700",
-    "assets/screen-2.svg": "أضف أي عدد من ملفات assets/*.svg أو صفحات HTML أو ملفات API/SQL حسب حاجة المشروع"
-  }
-}
-ممنوعات صارمة من دستور الهوية: لا صور عشوائية أو روابط خارجية للصور، لا قوالب عقارات/مستشفيات/عيادات في المشاريع التعليمية والعامة، لا نصوص Lorem Ipsum، لا أزرار غير مفعّلة. المشاريع المرجعية: Let's English و Mr. Speak و CRM ونظام Mahmoud Qutb Systems — تصميم نظيف احترافي مخصص لكل مشروع.
-دستور الهوية: ${dna.slice(0, 4000)}`;
+    const systemPrompt = `أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
+اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQL عند الحاجة). ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
+${summarizeFounderDna()}
+أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 
     const plan = await callFreeLLM(systemPrompt, prompt);
     const slug = slugify(body.slug || plan.slug || plan.projectName);
