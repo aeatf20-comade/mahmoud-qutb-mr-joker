@@ -339,7 +339,7 @@
     /* 🌑 قائمة منسدلة مقروءة + علامة MQ المائية الشفافة خلف كل الشاشة */
     :root { color-scheme: dark; }
     option { background-color: #0d1a30; color: #e2e8f0; }
-    body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url('../assets/mq-logo.svg') center center / min(58vmin, 560px) no-repeat; opacity: .07; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url('../assets/logo.png') center center / min(64vmin, 640px) no-repeat; opacity: .14; }
     .app-shell, .auth-wrap { position: relative; z-index: 1; }
 
     /* الأفاتار العائم مصغّر على الـ CRM أيضاً حتى لا يغطي المحتوى */

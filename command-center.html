@@ -51,7 +51,7 @@
     /* 🌑 قائمة منسدلة مقروءة + علامة MQ المائية الشفافة خلف كل الشاشة */
     :root { color-scheme: dark; }
     option { background-color: #0d1a30; color: #e2e8f0; }
-    body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url('assets/mq-logo.svg') center center / min(58vmin, 560px) no-repeat; opacity: .06; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url('assets/logo.png') center center / min(64vmin, 640px) no-repeat; opacity: .13; }
     body > div:first-of-type { position: relative; z-index: 1; }
     /* 🎨 التصميم الزجاجي الهادئ (اختيار المستخدم): هيدر ولوحة موحدة زجاجية بلا زحمة */
     header.glass { background:rgba(255,255,255,.05) !important; border:1px solid rgba(255,255,255,.14); backdrop-filter:blur(14px); }
@@ -1913,7 +1913,41 @@
         window.addEventListener("joker:pow-updated", function (e) {
           var d = (e && e.detail) || {};
           var url = d.previewUrl || d.url || "";
+          if (!url && d.projectDir) {
+            var pm = String(d.projectDir).match(/\/(generated-projects|projects)\/([^/]+)/);
+            if (pm) url = "/" + pm[1] + "/" + pm[2] + "/index.html";
+          }
+          if (!url && d.slug) url = "/projects/" + d.slug + "/index.html";
           if (url) syncUnifiedFromUrl(url, "نتيجة أحدث");
+        });
+        // 🔄 مزامنة دورية من كل مسارات الـ Live: إطار المعاينة، إطار المودال، ونص ناتج بث ReAct —
+        // أي توليد من الشات يظهر هنا فوراً بدون Refresh وبدون اختيار يدوي
+        var lastLiveSrc = "";
+        var pollLivePreviews = function () {
+          try {
+            var url = "";
+            // أولوية لناتج البث الأحدث (نص الـ Drawer فيه رابط الاكتمال) على إطارات قديمة
+            var drawer = document.getElementById("jokerAntigravityDrawer");
+            var txt = drawer ? drawer.textContent : "";
+            var m = txt.match(/(?:^|[\s"'(/])((?:generated-projects|projects)\/[^\s"'<>]+\/index\.html)/);
+            if (m) url = m[1];
+            if (!url) {
+              var fids = ["jokerLivePageFrame", "jokerEngPreviewFrame"];
+              for (var i = 0; i < fids.length; i++) {
+                var f = document.getElementById(fids[i]);
+                var s = f && f.getAttribute("src");
+                if (s && s !== "about:blank") { url = s; break; }
+              }
+            }
+            if (url && url !== lastLiveSrc) {
+              lastLiveSrc = url;
+              syncUnifiedFromUrl(url, "آخر مشروع اتولّد من الشات");
+            }
+          } catch (_) {}
+        };
+        setInterval(pollLivePreviews, 1200);
+        document.addEventListener("click", function (e) {
+          if (e.target && e.target.id === "jagOpenPreviewBtn") setTimeout(pollLivePreviews, 400);
         });
       } catch (_) {}
       execLog("🖥️ الشاشة الموحدة جاهزة: معاينة حية · 3 تصميمات · حاسبة معادلات — كلها في نفس الإطار بدون نوافذ منبثقة.");

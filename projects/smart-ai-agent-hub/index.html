@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>نظام المساعد الذكي لإدارة المهام - Mahmoud Qutb Systems</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="app-container">
+ <aside class="sidebar">
+ <div class="brand">
+ <img src="assets/logo.svg" alt="شعار النظام" class="logo-icon">
+ <h2>مستر جوكر AI</h2>
+ </div>
+ <nav class="nav-menu">
+ <a href="#dashboard" class="nav-item active" data-tab="dashboard">لوحة التحكم</a>
+ <a href="#tasks" class="nav-item" data-tab="tasks">إدارة المهام</a>
+ <a href="#analytics" class="nav-item" data-tab="analytics">تحليل البيانات والحاسبة</a>
+ <a href="#agents" class="nav-item" data-tab="agents">حالة وكلاء AI</a>
+ </nav>
+ <div class="sidebar-footer">
+ <span>تصميم: محمود قطب</span>
+ </div>
+ </aside>
+
+ <main class="main-content">
+ <header class="top-header">
+ <div class="header-title">
+ <h1 id="page-title">لوحة التحكم الرئيسية</h1>
+ <p>مرحباً بك يا باشمهندس، الأنظمة شغالة بكفاءة 100%.</p>
+ </div>
+ <div class="header-actions">
+ <button class="btn btn-primary" id="open-new-task-modal">+ إضافة مهمة جديدة</button>
+ </div>
+ </header>
+
+ <!-- لوحة التحكم -->
+ <section id="tab-dashboard" class="tab-content active">
+ <div class="stats-grid">
+ <div class="stat-card">
+ <h3>إجمالي المهام</h3>
+ <p class="stat-number" id="total-tasks-count">0</p>
+ <span class="stat-trend positive">+12% عن الأسبوع اللي فات</span>
+ </div>
+ <div class="stat-card">
+ <h3>المهام المنجزة</h3>
+ <p class="stat-number" id="completed-tasks-count">0</p>
+ <span class="stat-trend positive">معدل إنجاز عالي</span>
+ </div>
+ <div class="stat-card">
+ <h3>وكلاء AI النشطين</h3>
+ <p class="stat-number">4 / 4</p>
+ <span class="stat-trend neutral">شغالين بكامل طاقتهم</span>
+ </div>
+ <div class="stat-card">
+ <h3>كفاءة التشغيل</h3>
+ <p class="stat-number">98.4%</p>
+ <span class="stat-trend positive">أداء ممتاز</span>
+ </div>
+ </div>
+
+ <div class="recent-section">
+ <h2>أحدث نشاطات الوكلاء الذكية</h2>
+ <div class="table-responsive">
+ <table class="data-table">
+ <thead>
+ <tr>
+ <th>رقم المهمة</th>
+ <th>اسم المهمة</th>
+ <th>الوكيل المسؤول</th>
+ <th>الحالة</th>
+ <th>الوقت المستغرق</th>
+ </tr>
+ </thead>
+ <tbody id="recent-tasks-tbody">
+ <!-- يتم تعبئتها ديناميكياً -->
+ </tbody>
+ </table>
+ </div>
+ </div>
+ </section>
+
+ <!-- إدارة المهام -->
+ <section id="tab-tasks" class="tab-content">
+ <div class="toolbar">
+ <input type="text" id="search-input" placeholder="ابحث عن اسم مهمة أو وكيل..." class="form-control">
+ <select id="filter-status" class="form-control">
+ <كل الحالات>كل الحالات</option>
+ <option value="قيد التنفيذ">قيد التنفيذ</option>
+ <option value="منجز">منجز</option>
+ <option value="معلق">معلق</option>
+ </select>
+ </div>
+ <div class="tasks-grid" id="tasks-grid-container">
+ <!-- بطاقات المهام -->
+ </div>
+ </section>
+
+ <!-- تحليل البيانات والحاسبة -->
+ <section id="tab-analytics" class="tab-content">
+ <div class="analytics-container">
+ <div class="card">
+ <h2>حاسبة العائد والإنتاجية (ROI)</h2>
+ <div class="form-group">
+ <label>عدد المهام الشهرية:</label>
+ <input type="number" id="calc-tasks" value="150" class="form-control">
+ </div>
+ <div class="form-group">
+ <label>متوسط توفير الوقت بالمهمة (بالدقائق):</label>
+ <input type="number" id="calc-time" value="45" class="form-control">
+ </div>
+ <div class="form-group">
+ <label>تكلفة ساعة العمل بالجنيه:</label>
+ <input type="number" id="calc-rate" value="120" class="form-control">
+ </div>
+ <button class="btn btn-accent" id="calc-btn">احسب العائد الآن</button>
+ <div class="calc-result-box">
+ <p>التوفير المالي الشهري المتوقع: <strong id="result-money">0</strong> جنيه</p>
+ <p>الوقت الإجمالي المُوَفَّر: <strong id="result-hours">0</strong> ساعة</p>
+ </div>
+ </div>
+ <div class="card">
+ <h2>تحليل أداء وكلاء الذكاء الاصطناعي</h2>
+ <div class="chart-mockup">
+ <div class="bar-item">
+ <span>الوكيل الأول (تحليل البيانات)</span>
+ <div class="bar"><div class="fill" style="width: 92%"></div></div>
+ <span>92%</span>
+ </div>
+ <div class="bar-item">
+ <span>الوكيل الثاني (كتابة المحتوى)</span>
+ <div class="bar"><div class="fill" style="width: 85%"></div></div>
+ <span>85%</span>
+ </div>
+ <div class="bar-item">
+ <span>الوكيل الثالث (إدارة المهام)</span>
+ <div class="bar"><div class="fill" style="width: 96%"></div></div>
+ <span>96%</span>
+ </div>
+ <div class="bar-item">
+ <span>الوكيل الرابع (الدعم الفني)</span>
+ <div class="bar"><div class="fill" style="width: 88%"></div></div>
+ <span>88%</span>
+ </div>
+ </div>
+ </div>
+ </div>
+ </section>
+
+ <!-- حالة وكلاء AI -->
+ <section id="tab-agents" class="tab-content">
+ <div class="agents-grid">
+ <div class="agent-card">
+ <img src="assets/agent-1.svg" alt="الوكيل الأول">
+ <h3>جابر - وكيل تحليل البيانات</h3>
+ <p class="status-badge active">شغال وجاهز</p>
+ <p>متخصص في معالجة قواعد البيانات الضخمة وإخراج التقارير.</p>
+ </div>
+ <div class="agent-card">
+ <img src="assets/agent-2.svg" alt="الوكيل الثاني">
+ <h3>سارة - وكيل المحتوى والذكاء</h3>
+ <p class="status-badge active">شغال وجاهز</p>
+ <p>متخصصة في توليد النصوص والردود التلقائية الذكية.</p>
+ </div>
+ <div class="agent-card">
+ <img src="assets/agent-3.svg" alt="الوكيل الثالث">
+ <h3>رامي - وكيل المتابعة</h3>
+ <p class="status-badge active">شغال وجاهز</p>
+ <p>مسؤول عن تنظيم الجداول الزمنية ومتابعة المواعيد.</p>
+ </div>
+ <div class="agent-card">
+ <img src="assets/agent-4.svg" alt="الوكيل الرابع">
+ <h3>منى - وكيل الدعم الفني</h3>
+ <p class="status-badge active">شغال وجاهز</p>
+ <p>متخصصة في حل مشاكل المستخدمين الفورية.</p>
+ </div>
+ </div>
+ </section>
+ </main>
+ </div>
+
+ <!-- نافذة إضافة مهمة -->
+ <div class="modal" id="task-modal">
+ <div class="modal-content">
+ <div class="modal-header">
+ <h2>إضافة مهمة جديدة للوكيل الذكي</h2>
+ <span class="close-btn" id="close-modal">&times;</span>
+ </div>
+ <form id="new-task-form">
+ <div class="form-group">
+ <label>عنوان المهمة:</label>
+ <input type="text" id="task-title" class="form-control" required placeholder="مثال: تحليل تقرير المبيعات">
+ </div>
+ <div class="form-group">
+ <label>الوكيل المسؤول:</label>
+ <select id="task-agent" class="form-control">
+ <option value="جابر (تحليل بيانات)">جابر (تحليل بيانات)</option>
+ <option value="سارة (محتوى)">سارة (محتوى)</option>
+ <option value="رامي (متابعة)">رامي (متابعة)</option>
+ <option value="منى (دعم فني)">منى (دعم فني)</option>
+ </select>
+ </div>
+ <div class="form-group">
+ <label>الحالة:</label>
+ <select id="task-status" class="form-control">
+ <option value="قيد التنفيذ">قيد التنفيذ</option>
+ <option value="منجز">منجز</option>
+ <option value="معلق">معلق</option>
+ </select>
+ </div>
+ <button type="submit" class="btn btn-primary full-width">حفظ وإرسال للوكيل</button>
+ </form>
+ </div>
+ </div>
+
+ <script src="app.js"></script>
+</body>
+</html>

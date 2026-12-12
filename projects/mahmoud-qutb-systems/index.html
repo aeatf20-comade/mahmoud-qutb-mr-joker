@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Mahmoud Qutb Systems | تطوير البرمجيات وحلول الذكاء الاصطناعي</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <header class="header">
+ <div class="container">
+ <div class="logo">
+ <img src="assets/logo.svg" alt="شعار الشركة" width="40" height="40">
+ <span>Mahmoud Qutb Systems</span>
+ </div>
+ <nav class="nav">
+ <a href="#services">خدماتنا</a>
+ <a href="#calculator">حاسبة المشاريع</a>
+ <a href="#contact" class="btn-cta">احجز استشارتك</a>
+ </nav>
+ </div>
+ </header>
+
+ <main>
+ <section class="hero">
+ <div class="container hero-grid">
+ <div class="hero-content">
+ <h1>بنحول أفكارك لأنظمة برمجية ذكية</h1>
+ <p>معانا هتبني مشروعك البرمجي، تطبيقك، أو منصتك بأعلى جودة وأحدث تقنيات الذكاء الاصطناعي والسيرفرات.</p>
+ <div class="hero-actions">
+ <a href="#calculator" class="btn btn-primary">احسب تكلفة مشروعك</a>
+ <a href="#services" class="btn btn-outline">استكشف الخدمات</a>
+ </div>
+ </div>
+ <div class="hero-image">
+ <img src="assets/hero-graphic.svg" alt="رسم توضيحي للنظام">
+ </div>
+ </div>
+ </section>
+
+ <section id="services" class="services">
+ <div class="container">
+ <h2 class="section-title">حلولنا البرمجية المتقدمة</h2>
+ <p class="section-subtitle">كل اللي محتاجه لنجاح بزنسك في مكان واحد</p>
+ <div class="services-grid">
+ <div class="card">
+ <h3>تطوير الأنظمة والتطبيقات</h3>
+ <p>بناء تطبيقات ويب وموبايل مخصصة بالكامل وبأداء عالي جداً مع حماية كاملة للبيانات.</p>
+ </div>
+ <div class="card">
+ <h3>حلول الذكاء الاصطناعي</h3>
+ <p>دمج أنظمة الذكاء الاصطناعي وتحليل البيانات لرفع كفاءة التشغيل وزيادة الأرباح.</p>
+ </div>
+ <div class="card">
+ <h3>بناء لوحات التحكم وCRM</h3>
+ <p>أنظمة إدارة علاقات عملاء مخصصة لإدارة مبيعاتك وفريق عملك بكل سهولة واحترافية.</p>
+ </div>
+ </div>
+ </div>
+ </section>
+
+ <section id="calculator" class="calculator-section">
+ <div class="container">
+ <h2 class="section-title">حاسبة تكلفة وأرباح المشاريع الفورية</h2>
+ <p class="section-subtitle">حدد حجم مشروعك واحسب التكلفة والعائد المتوقع فوراً</p>
+ <div class="calc-box">
+ <div class="input-group">
+ <label for="project-type">نوع المشروع:</label>
+ <select id="project-type">
+ <option value="1000">تطبيق موبايل أو ويب أساسي</option>
+ <option value="2500">نظام CRM متكامل أو منصة تعليمية</option>
+ <option value="5000">نظام ذكاء اصطناعي مخصص ومعقد</option>
+ </select>
+ </div>
+ <div class="input-group">
+ <label for="users-count">عدد المستخدمين المتوقع شهرياً:</label>
+ <input type="number" id="users-count" value="1000" min="100" step="100">
+ </div>
+ <div class="input-group">
+ <label for="monetization">متوسط العائد الشهري من المستخدم (بالدولار):</label>
+ <input type="number" id="monetization" value="10" min="1" step="1">
+ </div>
+ <div class="results">
+ <div class="res-card">
+ <span>التكلفة التقديرية للتطوير:</span>
+ <strong id="res-cost">$0</strong>
+ </div>
+ <div class="res-card">
+ <span>العائد المتوقع شهرياً:</span>
+ <strong id="res-revenue">$0</strong>
+ </div>
+ <div class="res-card">
+ <span>صافي الربح المتوقع (بعد التشغيل):</span>
+ <strong id="res-profit">$0</strong>
+ </div>
+ </div>
+ <button id="calc-btn" class="btn btn-primary" style="width: 100%; margin-top: 20px;">تحديث الحسابات الآن</button>
+ </div>
+ </div>
+ </section>
+
+ <section id="contact" class="contact">
+ <div class="container">
+ <h2 class="section-title">جاهز تبدأ مشروعك معايا؟</h2>
+ <p class="section-subtitle">سيب بياناتك وهنتواصل معاك في أسرع وقت لنبدأ التنفيذ</p>
+ <form id="contact-form" class="contact-form">
+ <input type="text" placeholder="اسمك الكريم" required>
+ <input type="email" placeholder="البريد الإلكتروني" required>
+ <textarea placeholder="تفاصيل مشروعك باختصار..." rows="4" required></textarea>
+ <button type="submit" class="btn btn-primary">إرسال الطلب</button>
+ </form>
+ <div id="form-success" class="hidden" style="margin-top: 15px; color: #22D3EE; text-align: center;">تم استلام طلبك بنجاح وهنتواصل معاك قريباً جداً!</div>
+ </div>
+ </section>
+ </main>
+
+ <footer class="footer">
+ <div class="container">
+ <p>جميع الحقوق محفوظة © 2025 Mahmoud Qutb Systems. تصميم وبرمجة المهندس محمود قطب.</p>
+ </div>
+ </footer>
+
+ <script src="app.js"></script>
+</body>
+</html>
