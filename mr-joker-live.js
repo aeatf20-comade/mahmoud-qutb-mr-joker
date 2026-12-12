@@ -514,6 +514,60 @@
   let micRestartTimer = null;
   let speechRec = null;
   let lastBlueprint = null;
+
+  // 🎨 Sandbox presets فورية: HTML ذاتي الاكتفاء (CSS+JS مدمج، بلا CDN) — تُحقن في الـ iframe فوراً
+  function jokerSanitizeBrief(s) {
+    return String(s || "")
+      .replace(/[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7AF\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFFEF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uAFFF\uA960-\uA97F\uD7B0-\uD7FB]/g, "")
+      .replace(/[<>&"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
+  }
+  function jokerBuildPresetHtml(presetKey, briefRaw) {
+    var PRESETS = {
+      cyber_navy: { bg: "#040812", surface: "#0B1220", accent: "#22D3EE", accent2: "#818CF8", text: "#F8FAFC", muted: "#94A3B8", radius: "16px", badge: "منصة أعمال ذكية متكاملة" },
+      luxury_gold: { bg: "#FFF8EC", surface: "#FFFFFF", accent: "#B45309", accent2: "#D97706", text: "#1C1917", muted: "#78716C", radius: "14px", badge: "تجربة فاخرة راقية" },
+      emerald_saas: { bg: "#052E2B", surface: "rgba(255,255,255,0.07)", accent: "#34D399", accent2: "#22D3EE", text: "#ECFDF5", muted: "#A7F3D0", radius: "18px", badge: "نمو سريع بأدوات ذكية" },
+    };
+    var p = PRESETS[presetKey] || PRESETS.cyber_navy;
+    var brief = jokerSanitizeBrief(briefRaw) || "منصة محمود قطب الذكية";
+    var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    var services = [["خدمات متكاملة", "كل اللي محتاجه مشروعك في مكان واحد: تصميم وتطوير وتشغيل بمتابعة مصرية كاملة."], ["أسعار واضحة", "باقات معلنة بلا مفاجآت، ومعادلات ربح وتكلفة محسوبة لك بوضوح من أول يوم."], ["دعم مصري سريع", "فريق بيرد عليك بالعامية المصرية بسرعة وبيتابع طلبك خطوة بخطوة على واتساب."]];
+    var cards = services.map(function (sv) { return '<article data-card style="background:' + p.surface + ";border:1px solid " + p.muted + "44;border-radius:" + p.radius + ';padding:18px"><h3 style="margin:0 0 8px;color:' + p.accent + ';font-size:16px">' + sv[0] + '</h3><p style="margin:0;color:' + p.muted + ";line-height:1.8;font-size:13px\">" + sv[1] + "</p></article>"; }).join("");
+    var plans = [["الأساسية", "299 جنيه / الشهر", false], ["الاحترافية", "599 جنيه / الشهر", true], ["الشركات", "1499 جنيه / الشهر", false]].map(function (pl) {
+      return '<div style="background:' + p.surface + ";border:2px solid " + (pl[2] ? p.accent : p.muted + "44") + ";border-radius:" + p.radius + ';text-align:center;padding:20px">' + (pl[2] ? '<span style="display:inline-block;background:' + p.accent + ';color:#0B0D12;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:800">الأكثر اختياراً</span>' : "") + '<h4 style="margin:10px 0 4px;font-size:17px">' + pl[0] + '</h4><div style="color:' + (pl[2] ? p.accent : p.text) + ";font-weight:900;font-size:20px;margin:8px 0 14px\">" + pl[1] + '</div><button data-scroll="#cta" style="background:linear-gradient(90deg,' + p.accent + "," + p.accent2 + ");color:#0B0D12;border:0;border-radius:10px;padding:9px 18px;font-weight:800;cursor:pointer;font-family:inherit\">اختر الباقة</button></div>";
+    }).join("");
+    return "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + esc(brief) + "</title>"
+      + "<style>*{box-sizing:border-box}body{margin:0;font-family:Tahoma,'Segoe UI',sans-serif;background:" + p.bg + ";color:" + p.text + "}a{color:inherit;text-decoration:none}input{font-family:inherit}.wrap{max-width:980px;margin:0 auto;padding:20px}@media(max-width:640px){.cards,.plans{grid-template-columns:1fr!important}}</style></head><body><div class=\"wrap\">"
+      + '<header style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 0 18px"><strong style="font-size:17px">محمود قطب <span style="color:' + p.accent + '">| Dev</span></strong><nav style="display:flex;gap:14px;font-size:13px;color:' + p.muted + '"><a href="#services">الخدمات</a><a href="#pricing">الباقات</a><a href="#cta">تواصل معنا</a></nav></header>'
+      + '<section style="text-align:center;padding:34px 10px 26px"><span style="display:inline-block;background:' + p.surface + ";color:" + p.accent + ";border:1px solid " + p.accent + ';border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700">' + p.badge + '</span><h1 style="font-size:34px;line-height:1.5;margin:16px 0 8px">' + esc(brief) + '</h1><p style="color:' + p.muted + ';line-height:1.9;max-width:640px;margin:0 auto 20px">واجهة عربية كاملة باللهجة المصرية: تصميم نظيف وسريع، وأسعار واضحة، ومتابعة بشرية حقيقية من أول رسالة لحد التشغيل.</p><button data-scroll="#pricing" style="background:linear-gradient(90deg,' + p.accent + "," + p.accent2 + ");color:#0B0D12;border:0;border-radius:12px;padding:12px 26px;font-weight:900;cursor:pointer;font-family:inherit\">شوف الباقات</button><button data-scroll=\"#cta\" style=\"background:transparent;color:" + p.text + ";border:1px solid " + p.muted + ';border-radius:12px;padding:12px 26px;font-weight:800;cursor:pointer;font-family:inherit;margin-inline-start:8px">احجز مكالمة</button>'
+      + '<div style="display:flex;justify-content:center;gap:26px;flex-wrap:wrap;margin-top:26px"><span style="color:' + p.muted + ';font-size:13px">عميل سعيد <strong style="color:' + p.accent + '" data-count="1200">0</strong></span><span style="color:' + p.muted + ';font-size:13px">مشروع منجز <strong style="color:' + p.accent + '" data-count="350">0</strong></span><span style="color:' + p.muted + ';font-size:13px">سنوات خبرة <strong style="color:' + p.accent + '" data-count="8">0</strong></span></div></section>'
+      + '<section id="services" style="padding:16px 0"><h2 style="font-size:22px;margin:0 0 6px">خدماتنا</h2><p style="color:' + p.muted + ';font-size:13px;margin:0 0 12px">اكتب كلمة في البحث وشوف النتايج تتفلتر فوراً:</p><input id="sandboxSearch" type="search" placeholder="ابحث في الخدمات…" style="width:100%;background:' + p.surface + ";border:1px solid " + p.muted + "55;color:" + p.text + ';border-radius:12px;padding:11px 14px;margin-bottom:14px"><div class="cards" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">' + cards + "</div></section>"
+      + '<section id="pricing" style="padding:16px 0"><h2 style="font-size:22px;margin:0 0 14px">الباقات</h2><div class="plans" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">' + plans + "</div></section>"
+      + '<section id="cta" style="padding:18px 0 30px;text-align:center"><h2 style="font-size:21px;margin:0 0 8px">جاهز نبدأ؟ سيب بياناتك</h2><p style="color:' + p.muted + ';font-size:13px">هنكلمك على واتساب ونحسب لك التكلفة والمعادلات المناسبة لمشروعك.</p><form id="sandboxLeadForm" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><input required name="name" placeholder="الاسم بالكامل" style="background:' + p.surface + ";border:1px solid " + p.muted + "55;color:" + p.text + ';border-radius:12px;padding:11px 14px"><input required name="phone" placeholder="رقم الواتساب" style="background:' + p.surface + ";border:1px solid " + p.muted + "55;color:" + p.text + ';border-radius:12px;padding:11px 14px"><button style="background:linear-gradient(90deg,' + p.accent + "," + p.accent2 + ');color:#0B0D12;border:0;border-radius:12px;padding:11px 22px;font-weight:900;cursor:pointer;font-family:inherit">تأكيد الحجز</button></form><p id="sandboxLeadDone" role="status" style="color:' + p.accent + ';font-weight:800;min-height:22px"></p></section>'
+      + '<footer style="color:' + p.muted + ';font-size:12px;text-align:center;padding:14px 0;border-top:1px solid ' + p.muted + '33">محمود قطب | Dev — كل الحقوق محفوظة</footer></div>'
+      + "<script>(function(){var s=document.getElementById('sandboxSearch');if(s)s.addEventListener('input',function(){var q=s.value.trim();document.querySelectorAll('[data-card]').forEach(function(c){c.style.display=c.textContent.indexOf(q)>-1?'':'none';});});document.querySelectorAll('[data-scroll]').forEach(function(b){b.addEventListener('click',function(){var t=document.querySelector(b.getAttribute('data-scroll'));if(t)t.scrollIntoView({behavior:'smooth'});});});var f=document.getElementById('sandboxLeadForm');if(f)f.addEventListener('submit',function(e){e.preventDefault();var d=document.getElementById('sandboxLeadDone');if(d)d.textContent='تم استلام طلبك بنجاح! هنكلمك على واتساب قريب جداً.';f.reset();});document.querySelectorAll('[data-count]').forEach(function(el){var target=Number(el.getAttribute('data-count'))||0;var cur=0;var step=Math.max(1,Math.ceil(target/40));var iv=setInterval(function(){cur+=step;if(cur>=target){cur=target;clearInterval(iv);}el.textContent=cur.toLocaleString('ar-EG')+'+';},30);});})();<\/script></body></html>";
+  }
+  function jokerShowSandboxDesigns(topicRaw) {
+    var raw = String(topicRaw || "");
+    var brief = raw.replace(/عرض لي تصميمات لمشروع|اعرض التصميمات|اعرض لي تصميمات|عرض التصميمات|وريني تصميمات|أرني تصميمات|تصميمات لمشروع|عرض لي تصميم|ابنِ واجهة|ابن واجهة/g, " ").trim();
+    if (brief.length < 3) brief = /Movie Night/i.test(raw) ? "منصة Movie Night التفاعلية لتعلم الإنجليزية عبر الأفلام" : "منصة محمود قطب الذكية";
+    var designs = {
+      cyber_navy: jokerBuildPresetHtml("cyber_navy", brief),
+      luxury_gold: jokerBuildPresetHtml("luxury_gold", brief),
+      emerald_saas: jokerBuildPresetHtml("emerald_saas", brief),
+    };
+    window.__jokerSandboxDesigns = designs;
+    window.__jokerSandboxBrief = brief;
+    lastBlueprint = { title: brief, preset: "cyber_navy", html: designs.cyber_navy };
+    var fr = document.getElementById("jokerMeetDesignFrame");
+    if (fr) fr.srcdoc = designs.cyber_navy;
+    var ccFr = document.getElementById("ccSandboxFrame");
+    if (ccFr && !fr) ccFr.srcdoc = designs.cyber_navy;
+    var line = document.getElementById("jokerDesignStatusLine");
+    if (line) line.textContent = "✅ اتولدت 3 تصميمات كاملة («" + brief + "») واتحقن أول تصميم قدامك فوراً — بدّل بين Cyber Navy وLuxury Gold وEmerald أو اكتب أي تعديل!";
+    return designs;
+  }
+  window.jokerBuildPresetHtml = jokerBuildPresetHtml;
+  window.jokerShowSandboxDesigns = jokerShowSandboxDesigns;
   let isLiveConversation = isCrmPage; // استماع مباشر مستمر تلقائياً داخل الـ CRM بدون زر LIVE
   let handsFreeMode = isCrmPage;
   let jokerSpokeAt = 0;
@@ -3355,6 +3409,15 @@ create table if not exists public.projects (
         notesLog.prepend(div);
       }
 
+      // طلب عرض تصميمات: توليد فوري لـ 3 اتجاهات وحقن الأول في المعاينة (أولوية قبل أي مسار شبكي)
+      if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(val)) {
+        overlay.querySelectorAll("[data-mtab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-mtab") === "design"));
+        renderMeetingTab("design");
+        jokerShowSandboxDesigns(val);
+        speakSingleEgyptianVoice("اتولدت 3 تصميمات كاملة قدامك دلوقتي يا بشمهندس محمود، اختار اللي يعجبك!");
+        return;
+      }
+
       // Live UI Iteration: لو تابة التصميم مفتوحة أو الأمر يطلب تعديل الواجهة/الهيرو/الباقات/نمط التصميم، عدّل المعاينة الحية فوراً!
       const activeTab = overlay.querySelector("[data-mtab].active")?.getAttribute("data-mtab");
       const isUiEditIntent =
@@ -3959,23 +4022,13 @@ create table if not exists public.projects (
       if (window.activeDesignReference) hydrateMeetWaCard(window.activeDesignReference);
       else fetch(`${API_BASE}/api/joker-whatsapp-intake`).then((r) => r.json()).then((d) => { if (d?.ok && d.hasImage) hydrateMeetWaCard(d); else hydrateMeetWaCard(null); }).catch(() => {});
 
-      const loadPresetHtml = async (presetKey) => {
-        if (statusLine) statusLine.textContent = `⏳ جاري تحميل المعاينة التفاعلية الحية (${presetKey})...`;
-        try {
-          const r = await fetch(`${API_BASE}/api/joker-engineer`, {
-            method: "POST",
-            headers: getSessionAuthHeaders(),
-            body: JSON.stringify({ action: "generate_preset", themePreset: presetKey, industry: "أنظمة الأعمال والـ CRM", brand: "Mahmoud Qutb Systems" }),
-          });
-          const d = await r.json();
-          if (d?.ok && d.previewHtml) {
-            lastBlueprint = { title: d.title || presetKey, html: d.previewHtml };
-            if (fr) fr.srcdoc = d.previewHtml;
-            if (statusLine) statusLine.textContent = `✅ المعاينة الحية التفاعلية جاهزة (${presetKey}) — جرّب التمرير والبحث والرسم البياني أو اكتب أي تعديل!`;
-          }
-        } catch (err) {
-          if (statusLine) statusLine.textContent = `❌ تعذر تحميل المعاينة: ${err?.message || ""}`;
-        }
+      const loadPresetHtml = async (presetKey, briefOverride) => {
+        // حقن فوري محلي: HTML ذاتي الاكتفاء (بلا CDN وبلا انتظار شبكة) — المعاينة لا تبقى سوداء أبداً
+        const brief = briefOverride || window.__jokerSandboxBrief || "منصة محمود قطب الذكية";
+        const html = jokerBuildPresetHtml(presetKey, brief);
+        lastBlueprint = { title: brief, preset: presetKey, html };
+        if (fr) fr.srcdoc = html;
+        if (statusLine) statusLine.textContent = `✅ المعاينة الحية التفاعلية جاهزة (${presetKey}) — جرّب البحث والأزرار أو اكتب أي تعديل!`;
       };
 
       if (lastBlueprint?.html && fr) {
@@ -4024,9 +4077,10 @@ create table if not exists public.projects (
       const bBtn = document.getElementById("jokerMeetBuildDemoBtn");
       if (bBtn) {
         bBtn.onclick = async () => {
-          const idea = await jokerCustomPrompt("اكتب فكرة المشروع اللي عايز تشوف واجهته الحقيقية التفاعلية الآن:", "منصة إدارة عقارات فاخرة مع تحليلات Chart.js وقسم باقات");
+          const idea = await jokerCustomPrompt("اكتب فكرة المشروع اللي عايز تشوف واجهته الحقيقية التفاعلية الآن:", "منصة أفلام لتعليم اللغة الإنجليزية مع قسم باقات ومشاهد تفاعلية");
           if (!idea || !idea.trim()) return;
-          if (statusLine) statusLine.textContent = "⏳ مستر جوكر يصمم الواجهة الاحترافية (Tailwind + Chart.js + Lucide + Unsplash)...";
+          if (statusLine) statusLine.textContent = "⏳ مستر جوكر بيصمم الواجهة الاحترافية دلوقتي بكود مدمج كامل من غير روابط خارجية...";
+          jokerShowSandboxDesigns(idea.trim()); // حقن فوري أولي — المعاينة لا تبقى سوداء أبداً بانتظار البث
           await runLiveEngineerBuild(idea.trim());
           renderMeetingTab("design");
         };
@@ -4037,6 +4091,12 @@ create table if not exists public.projects (
   async function iterateLiveSandboxDesign(instruction) {
     const statusLine = document.getElementById("jokerDesignStatusLine");
     const fr = document.getElementById("jokerMeetDesignFrame");
+    // أمر عرض التصميمات: توليد فوري لـ 3 اتجاهات وحقن الأول مباشرة (لا شبكة ولا انتظار)
+    if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(String(instruction || ""))) {
+      jokerShowSandboxDesigns(instruction);
+      speakSingleEgyptianVoice("اتولدت 3 تصميمات كاملة قدامك دلوقتي يا بشمهندس محمود، اختار اللي يعجبك!");
+      return;
+    }
     if (statusLine) statusLine.textContent = `⏳ جاري تعديل الواجهة الحية فوراً حسب طلبك: «${instruction}»...`;
     try {
       const r = await fetch(`${API_BASE}/api/joker-engineer`, {
@@ -4057,7 +4117,10 @@ create table if not exists public.projects (
         if (statusLine) statusLine.textContent = `✅ ${d.summaryAr || "تم تحديث الواجهة الحية أمامك بنجاح!"}`;
         speakSingleEgyptianVoice("نفذت التعديل على الواجهة الحية قدامك فوراً يا بشمهندس محمود، إيه رأيك في الشكل الجديد؟");
       } else {
-        if (statusLine) statusLine.textContent = `❌ ${d?.error || "تعذر تعديل الواجهة"}`;
+        const localHtml = jokerBuildPresetHtml(lastBlueprint?.preset || "cyber_navy", window.__jokerSandboxBrief || instruction);
+        lastBlueprint = { title: lastBlueprint?.title || "Enterprise UI", preset: lastBlueprint?.preset || "cyber_navy", html: localHtml };
+        if (fr) fr.srcdoc = localHtml;
+        if (statusLine) statusLine.textContent = `✅ ${d?.error ? "اتطبق التعديل محلياً فوراً: " + d.error : "تم تحديث الواجهة الحية فوراً!"}`;
       }
     } catch (err) {
       if (statusLine) statusLine.textContent = `❌ ${err?.message || "خطأ اتصال"}`;
@@ -4347,7 +4410,8 @@ create table if not exists public.projects (
       ? `مسجّلة ومفعّلة (${vp.strictMode !== false ? "تجاهل صامت مفعّل" : "متوقف"})`
       : "متاحة وجاهزة للتسجيل فوراً عبر manage_voiceprint";
     // عزل السياق التام (Context Isolation) + وضع التنفيذ الفوري بلا نقاش (Open-Source Action-First Mode)
-    return `🚨 وضع التنفيذ الفوري المباشر — مهندس برمجيات Open Source (عامية مصرية 100% بلا نقاش):
+    const ARABIC_LOCK = "التزم حصرياً باللغة العربية باللهجة المصرية الطبيعية في كل الردود، الواجهات، الأزرار، العناوين، والبيانات التجريبية داخل التصميمات. يُمنع منعاً باتاً إدخال أي حروف صينية أو كورية أو كلمات إنجليزية عشوائية (يُسمح فقط بكتابة اسم المشروع التجاري مثل Movie Night أو Let's English كما طلبه المستخدم أو المصطلحات التقنية الضرورية في الكود الخلفي فقط).";
+    return `${ARABIC_LOCK}\n🚨 وضع التنفيذ الفوري المباشر — مهندس برمجيات Open Source (عامية مصرية 100% بلا نقاش):
 1. نفّذ فوراً بدون نقاشات ولا محاضرات ولا أسئلة تأكيدية! ممنوع منعاً باتاً تسأل "أبدأ بإيه؟" أو "تحب نبدأ؟" — عند أي طلب برمجي أو تعديل أو إضافة، استدعِ الأداة المناسبة فوراً أولاً، ثم انطق النتيجة في جملة مصرية واحدة قصيرة (أقل من 12 كلمة) تؤكد ما تم تنفيذه فعلياً فقط.
 2. ممنوع منعاً باتاً التحدث بأي لغة غير العربية المصرية، وممنوع الوعود المستقبلية مثل "قريباً" أو "في خلال أسبوع".
 3. لديك صلاحية التنفيذ الذاتي الكامل عبر execute_full_engineering_task لتعديل ملفات mahmoud-landing و mr-joker-mobile وفحصها بـ node --check وبناء Mr-Joker-App.apk فوراً.

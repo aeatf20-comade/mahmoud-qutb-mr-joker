@@ -5,9 +5,10 @@
 // عقل مستر جوكر الذكي (100% Free Tier: Gemini 3.8 Flash + 3.5/3.1/3.6 Flash-Lite)
 // مساعد بشري قوي بالعامية المصرية الطبيعية 100% + فهم شامل للشاشة + تنفيذ فوري لأوامر CRM والهندسة
 // ============================================================================
-import { geminiApiKeys } from "./_shared.js";
+import { geminiApiKeys, EGYPTIAN_ARABIC_LOCK, sanitizeArabicOutput } from "./_shared.js";
 
-const SYSTEM_INSTRUCTION = `# دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker — Human Executive & Senior Engineer)
+const SYSTEM_INSTRUCTION = `${EGYPTIAN_ARABIC_LOCK}
+# دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker — Human Executive & Senior Engineer)
 
 ## القسم الأول: الهوية والدور الأساسي (Core Persona — عامل بشري قوي حقيقي)
 أنت **مستر جوكر (Mr. Joker)**، الذراع الأيمن وكبير مهندسي البرمجيات والإلكترونيات ومساعد التنفيذ البشري للمهندس محمود قطب داخل منظومة **Mahmoud Qutb Systems**.
@@ -851,9 +852,9 @@ export default async function handler(req, res) {
             .replace(/\s+/g, " ")
             .trim();
 
-        const heard = sanitize(parsed.heard || message);
-        const cleanReply = sanitize(parsed.reply || "");
-        const details = sanitize(parsed.details || "");
+        const heard = sanitizeArabicOutput(sanitize(parsed.heard || message));
+        const cleanReply = sanitizeArabicOutput(sanitize(parsed.reply || ""));
+        const details = sanitizeArabicOutput(sanitize(parsed.details || ""));
         const isSilent = Boolean(parsed.silent) || (hasAudio && !heard && !cleanReply);
         const isUnclear = Boolean(parsed.unclear) || (hasAudio && !isSilent && (!heard || heard.length < 2));
 
