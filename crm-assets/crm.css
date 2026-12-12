@@ -279,6 +279,69 @@
     }
     .empty-state { text-align: center; padding: 34px 16px; color: var(--muted); font-weight: 700; }
 
+    /* =====================================================================
+       🎨 Pro Polish — إعادة تصميم احترافية زجاجية هادية (Less is More)
+       طبقة تنسيق أخيرة تتغلب على القواعد أعلاه دون لمس أي منطق أو هيكل
+       ===================================================================== */
+    :root { --glass-brd: rgba(255,255,255,.09); --glass-bg: linear-gradient(165deg, rgba(255,255,255,.055), rgba(255,255,255,.018)); --shadow-soft: 0 14px 38px rgba(2,6,23,.38); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.32); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(34,211,238,.55); }
+    ::-webkit-scrollbar-track { background: transparent; }
+    :focus-visible { outline: 2px solid rgba(34,211,238,.65); outline-offset: 2px; }
+
+    .sidebar { background: linear-gradient(180deg, rgba(10,20,40,.92), rgba(5,11,22,.96)); backdrop-filter: blur(16px); border-left: 1px solid var(--glass-brd); padding: 20px 16px; }
+    .sb-brand { padding-bottom: 18px; margin-bottom: 16px; }
+    .sb-brand img { width: 46px; height: 46px; border-radius: 14px; border: 1px solid rgba(34,211,238,.5); box-shadow: 0 0 0 4px rgba(34,211,238,.08); }
+    .nav-item { border-radius: 12px; padding: 11px 13px; font-size: .88rem; transition: all .18s ease; }
+    .nav-item:hover { transform: translateX(-2px); background: rgba(255,255,255,.05); }
+    .nav-item.active { background: linear-gradient(135deg, var(--cyan), #818cf8); color: #04101f; border-color: transparent; box-shadow: 0 8px 22px rgba(34,211,238,.22); }
+    .nav-item.active .nav-count { background: rgba(4,16,31,.18); color: #04101f; }
+    .nav-count { border-radius: 999px; min-width: 24px; text-align: center; }
+    .user-box { background: var(--glass-bg); border: 1px solid var(--glass-brd); border-radius: 14px; }
+
+    .topbar { background: rgba(5,11,22,.78); backdrop-filter: blur(16px); border-bottom: 1px solid var(--glass-brd); padding: 14px 22px; }
+    .topbar h2 { font-size: 1.15rem; letter-spacing: -.01em; }
+    .topbar-actions .btn { border-radius: 11px; box-shadow: none; }
+
+    .content { padding: 24px; }
+    .kpi-card { position: relative; overflow: hidden; background: var(--glass-bg); border: 1px solid var(--glass-brd); border-radius: 18px; padding: 20px 22px 18px; box-shadow: var(--shadow-soft); }
+    .kpi-card::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--cyan), transparent); }
+    .kpi-card.kpi-green::before { background: linear-gradient(90deg, var(--green), transparent); }
+    .kpi-card.kpi-amber::before { background: linear-gradient(90deg, var(--amber), transparent); }
+    .kpi-card.kpi-purple::before { background: linear-gradient(90deg, var(--purple), transparent); }
+    .kpi-card span { font-size: .82rem; letter-spacing: .02em; }
+    .kpi-card strong { font-size: 2.05rem; line-height: 1.25; letter-spacing: -.01em; }
+
+    .panel { background: var(--glass-bg); border: 1px solid var(--glass-brd); border-radius: 20px; padding: 22px; box-shadow: var(--shadow-soft); }
+    .panel-head h3 { padding-inline-start: 12px; border-inline-start: 3px solid var(--cyan); line-height: 1.4; }
+    .mini-item { background: rgba(255,255,255,.03); border: 1px solid var(--glass-brd); border-radius: 14px; transition: transform .16s ease, border-color .16s ease; }
+    .mini-item:hover { transform: translateY(-2px); border-color: rgba(34,211,238,.4); }
+
+    /* لوحة التحكم السريعة: شريط مدمج بدل صندوق فارغ كبير */
+    #ccQuickOpsPanel { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:14px 18px !important; margin:0 0 20px !important; background:linear-gradient(90deg, rgba(34,211,238,.10), rgba(168,85,247,.10)) !important; border:1px solid rgba(255,255,255,.12) !important; border-radius:16px !important; backdrop-filter: blur(12px); }
+    #ccQuickOpsPanel > div { margin-top:0 !important; display:flex; flex-wrap:wrap; gap:8px; }
+
+    .table-wrap { border-radius: 14px; border: 1px solid var(--glass-brd); overflow-x: auto; background: rgba(255,255,255,.015); }
+    th { position: sticky; top: 0; background: rgba(8,17,34,.97); font-size: .78rem; letter-spacing: .05em; padding: 13px 12px; border-bottom: 1px solid rgba(34,211,238,.22); }
+    td { padding: 13px 12px; }
+    tbody tr:nth-child(even) td { background: rgba(255,255,255,.016); }
+    tr:hover td { background: rgba(34,211,238,.05); }
+
+    input, select, textarea { background: rgba(255,255,255,.04); border-radius: 12px; }
+    input:focus, select:focus, textarea:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,.16); }
+    .btn { border-radius: 12px; }
+    .btn-outline { background: rgba(255,255,255,.045); border: 1px solid var(--glass-brd); backdrop-filter: blur(8px); }
+    .empty-state { border: 1.5px dashed rgba(148,163,184,.25); border-radius: 16px; background: rgba(255,255,255,.015); }
+    .modal { background: linear-gradient(165deg, #0d1a30, #081222); border: 1px solid rgba(255,255,255,.14); border-radius: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+    .toast { border-radius: 14px; backdrop-filter: blur(12px); }
+
+    /* الأفاتار العائم مصغّر على الـ CRM أيضاً حتى لا يغطي المحتوى */
+    #mrJokerHumanStage { width:150px !important; left:10px !important; bottom:10px !important; opacity:.94; }
+    #mrJokerHumanStage .joker-character-wrap { width:68px !important; height:68px !important; }
+    #mrJokerHumanStage .joker-avatar-portal { width:62px !important; height:62px !important; }
+    #mrJokerHumanStage .joker-live-pill, #mrJokerHumanStage .joker-wave-bars { display:none !important; }
+
     @media (max-width: 960px) {
       .app-shell { grid-template-columns: 1fr; }
       .sidebar {
