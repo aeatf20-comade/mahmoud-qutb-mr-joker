@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, sanitizeArabicOutput, buildSandboxPresetHtml } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
 
 async function callFreeLLM(systemPrompt, userPrompt) {
   let lastLlmError = '';
@@ -38,8 +38,159 @@ async function callFreeLLM(systemPrompt, userPrompt) {
   throw new Error('مفتاح GEMINI_API_KEY أو OPENROUTER_API_KEY غير مضبوط في .env.local');
 }
 
+// ============ Self-Healing QA + Surgical Edit helpers ============
+function qaHeroSvg(slug) {
+  const safe = String(slug || 'project').replace(/[<>&"]/g, ' ');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B0D12"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs><rect width="1200" height="675" fill="url(#g)"/><circle cx="600" cy="300" r="110" fill="none" stroke="#F8FAFC" stroke-width="10"/><text x="600" y="330" text-anchor="middle" font-family="Tahoma,sans-serif" font-size="54" font-weight="800" fill="#F8FAFC">${safe}</text><text x="600" y="480" text-anchor="middle" font-family="Tahoma,sans-serif" font-size="30" fill="#F8FAFC">Mahmoud Qutb Systems</text></svg>`;
+}
+function qaAutogenIndex(slug) {
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${slug}</title><link rel="stylesheet" href="style.css"></head><body><main style="font-family:Tahoma,sans-serif;text-align:center;padding:48px 20px"><h1>${slug}</h1><p>مشروع مولّد تلقائياً وتم فحصه ذاتياً.</p><img src="assets/icon-${slug}.svg" alt="${slug}" style="max-width:320px;width:100%"></main><script src="app.js"></script></body></html>`;
+}
+function qaHealFilesMap(filesMap, slug) {
+  const healed = []; const issues = [];
+  let hasExternal = false;
+  for (const rel of Object.keys(filesMap)) {
+    if (!/\.(html|css|js)$/i.test(rel)) continue;
+    let c = String(filesMap[rel]);
+    if (/<img[^>]+src=["']https?:\/\//i.test(c) || /url\(\s*["']?https?:\/\//i.test(c)) {
+      hasExternal = true;
+      c = c.replace(/(<img[^>]+src=["'])https?:\/\/[^"']+(["'])/gi, `$1assets/hero-${slug}.svg$2`);
+      c = c.replace(/url\(\s*["']?https?:\/\/[^"')]+["']?\s*\)/gi, `url(assets/hero-${slug}.svg)`);
+    }
+    if (/unsplash|picsum|placehold/i.test(c)) {
+      hasExternal = true;
+      c = c.replace(/https?:\/\/(?:images\.)?unsplash\.com[^"'\s)]*/gi, `assets/hero-${slug}.svg`)
+           .replace(/https?:\/\/(?:picsum|placehold)[^"'\s)]*/gi, `assets/hero-${slug}.svg`);
+    }
+    if (/\b(TODO|FIXME|XXX)\b/.test(c)) {
+      issues.push('تعليقات نائبة في ' + rel + ' تم تنظيفها');
+      c = c.split('\n').filter(l => !/\b(TODO|FIXME|XXX)\b/.test(l)).join('\n');
+    }
+    if (/lorem ipsum/i.test(c)) {
+      issues.push('نصوص وهمية في ' + rel + ' تم استبدالها');
+      c = c.replace(/lorem ipsum[^<]*/gi, 'محتوى حقيقي مخصص لهذا المشروع يكتبه المالك من لوحة التحكم.');
+    }
+    filesMap[rel] = c;
+  }
+  if (hasExternal && !filesMap[`assets/hero-${slug}.svg`]) {
+    filesMap[`assets/hero-${slug}.svg`] = qaHeroSvg(slug);
+    healed.push(`استبدال صور خارجية بأصل SVG محلي: assets/hero-${slug}.svg`);
+  }
+  if (!filesMap['index.html']) {
+    filesMap['index.html'] = qaAutogenIndex(slug);
+    healed.push('توليد index.html مفقود تلقائياً');
+  }
+  const idx = String(filesMap['index.html'] || '');
+  for (const m of idx.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+    const ref = m[1].split(/[?#]/)[0];
+    if (!ref || /^(https?:)?\/\//i.test(ref) || ref.startsWith('data:') || ref.startsWith('#')) continue;
+    const clean = ref.replace(/^\.\//, '');
+    if (clean in filesMap) continue;
+    if (/\.css$/i.test(clean)) { filesMap[clean] = `/* ${slug} styles */\n`; healed.push('إنشاء ملف ستايل مفقود: ' + clean); }
+    else if (/\.js$/i.test(clean)) { filesMap[clean] = `'use strict';\n// ${slug}\n`; healed.push('إنشاء ملف منطق مفقود: ' + clean); }
+    else if (/\.svg$/i.test(clean)) { filesMap[clean] = qaHeroSvg(slug); healed.push('إنشاء أصل SVG مفقود: ' + clean); }
+    else issues.push('مرجع محلي مفقود لم تتم معالجته: ' + clean);
+  }
+  if (!Object.keys(filesMap).some(k => k.toLowerCase().endsWith('.svg'))) {
+    filesMap[`assets/icon-${slug}.svg`] = qaHeroSvg(slug);
+    healed.push(`توليد أيقونة SVG هندسية للمجال: assets/icon-${slug}.svg`);
+  }
+  return { healed, issues };
+}
+function qaScanDiskJs(projectDir, relPaths) {
+  const bad = [];
+  for (const rel of relPaths.filter(k => k.toLowerCase().endsWith('.js'))) {
+    if (!nodeCheck(path.join(projectDir, rel))) bad.push(rel);
+  }
+  return bad;
+}
+async function qaHealJsOnce(projectDir, badJs) {
+  const healed = [];
+  if (!badJs.length) return healed;
+  const broken = badJs.map(rel => `--- ${rel} ---\n${fs.readFileSync(path.join(projectDir, rel), 'utf8')}`).join('\n');
+  const fixPlan = await callFreeLLM(
+    `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت مصلح بناء JavaScript. أصلح أخطاء البناء في الملفات التالية فقط وأرجع JSON فقط: {"files":{"app.js":"الكود الكامل المصحح"}}. لا تغير المنطق المقصود ولا تضف روابط خارجية.`,
+    `أصلح أخطاء البناء التالية الآن:\n${broken.slice(0, 60000)}`,
+  );
+  for (const [rel, content] of Object.entries(fixPlan.files || {})) {
+    if (!badJs.includes(rel)) continue;
+    const full = path.join(projectDir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, sanitizeArabicOutput(String(content)), 'utf8');
+    healed.push('إصلاح بناء JS تلقائياً: ' + rel);
+  }
+  return healed;
+}
+function listProjectSlugs() {
+  const slugs = [];
+  try {
+    for (const n of fs.readdirSync(path.join(ROOT, 'projects'))) {
+      try { if (fs.statSync(path.join(ROOT, 'projects', n)).isDirectory()) slugs.push(n); } catch (_) {}
+    }
+  } catch (_) {}
+  if (!slugs.includes('movie-night') && fs.existsSync(path.join(ROOT, 'movie-night', 'index.html'))) slugs.push('movie-night');
+  return slugs;
+}
+function resolveProjectDir(slug) {
+  const pd = path.join(ROOT, 'projects', slug);
+  if (fs.existsSync(path.join(pd, 'index.html'))) return { dir: pd, previewUrl: `/projects/${slug}/index.html` };
+  if (slug === 'movie-night') {
+    const rd = path.join(ROOT, 'movie-night');
+    if (fs.existsSync(path.join(rd, 'index.html'))) return { dir: rd, previewUrl: '/movie-night/index.html' };
+  }
+  return null;
+}
+function resolveSurgicalTarget(promptText, body) {
+  const slugs = listProjectSlugs();
+  const wanted = slugify(body.slug || body.activeSlug || '');
+  if (wanted && slugs.includes(wanted)) return wanted;
+  const t = String(promptText || '').toLowerCase();
+  const aliases = [
+    ['movie-night', ['movie night', 'موفي نايت']],
+    ['mr-speak', ['mr. speak', 'mr speak', 'مستر سبيك']],
+    ['aqar-crm-pro', ['عقارات', 'aqar']],
+    ['car-service-landing', ['صيانة سيارات', 'ورشة سيارات']],
+  ];
+  for (const [slug, keys] of aliases) {
+    if (slugs.includes(slug) && keys.some(k => t.includes(k))) return slug;
+  }
+  const bySlug = slugs.find(s => t.includes(s.toLowerCase()));
+  if (bySlug) return bySlug;
+  try {
+    const ctx = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8'));
+    if (ctx?.activeSlug && slugs.includes(ctx.activeSlug)) return ctx.activeSlug;
+  } catch (_) {}
+  return slugs.includes('mr-speak') ? 'mr-speak' : (slugs[0] || null);
+}
+function readProjectFiles(dir) {
+  const files = {};
+  const walk = (d, base) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name === 'node_modules') continue;
+      const full = path.join(d, e.name);
+      const rel = base ? base + '/' + e.name : e.name;
+      if (e.isDirectory()) walk(full, rel);
+      else {
+        try { if (fs.statSync(full).size <= 400000) files[rel] = fs.readFileSync(full, 'utf8'); } catch (_) {}
+      }
+    }
+  };
+  walk(dir, '');
+  return files;
+}
+
 export default async function handler(req, res) {
   if (!verifyJokerRequest(req, res)) return;
+  if (req.method === 'GET') {
+    let action = '';
+    try { action = String((req.query && req.query.action) || new URL(req.url, 'http://localhost').searchParams.get('action') || ''); } catch (_) {}
+    if (action === 'ping' || action === 'status') {
+      let activeSlug = null;
+      try { activeSlug = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8')).activeSlug || null; } catch (_) {}
+      return res.status(200).json({ ok: true, success: true, engine: 'mr-joker-engineer', action: 'ping', founderDnaLoaded: fs.existsSync(path.join(ROOT, 'Founder_DNA.json')), geminiConfigured: geminiApiKeys().length > 0, geminiModels: GEMINI_MODELS, activeSlug, projects: listProjectSlugs() });
+    }
+    return res.status(405).json({ ok: false, error: 'Method Not Allowed — POST مطلوب للتوليد، وGET ?action=ping للحالة' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
 
   try {
@@ -74,6 +225,81 @@ export default async function handler(req, res) {
       }
     }
 
+    // ===== Surgical Edit: تعديل جزئي ذكي على المشروع النشط بدل إعادة البناء =====
+    const rawPrompt = String(body.prompt || body.instruction || body.message || '');
+    const EDIT_INTENT_RE = /(عدّل|عدل|غيّر|غير|أضف|اضف|احذف|بدّل|وسّع|اربط|صلّح|أصلح|حدّث|حدث|edit|change|add|update|fix|modify)/i;
+    const NEW_PROJECT_RE = /(من الصفر|مشروع جديد|أنشئ مشروع|ابنِ مشروع|create.*project|new project)/i;
+    const surgicalSlug = resolveSurgicalTarget(rawPrompt, body);
+    const wantsSurgical = Boolean(surgicalSlug) && !body.targetSelf &&
+      (body.action === 'edit_project' || (EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
+    if (wantsSurgical) {
+      if (!rawPrompt.trim()) return res.status(400).json({ ok: false, success: false, error: 'اكتب التعديل المطلوب على المشروع النشط' });
+      const resolved = resolveProjectDir(surgicalSlug);
+      if (!resolved) return res.status(404).json({ ok: false, success: false, error: 'المشروع النشط غير موجود على القرص: ' + surgicalSlug });
+      const existing = readProjectFiles(resolved.dir);
+      const contextFiles = Object.entries(existing)
+        .filter(([k]) => /\.(html|css|js)$/i.test(k)).slice(0, 12)
+        .map(([k, v]) => `--- ${k} ---\n${String(v).slice(0, 18000)}`).join('\n\n');
+      let plan;
+      try {
+        plan = await callFreeLLM(
+          `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت محرر جراحي (Surgical Edit) لمشروع قائم. عدّل الملفات الحالية فقط كما طلب المستخدم، وحافظ على كل الباقي كما هو حرفياً. أرجع JSON فقط: {"files":{"path/rel":"المحتوى الكامل المحدث للملفات المتغيرة فقط"},"summaryAr":"ملخص التعديل بالعامية المصرية"}\nسياق هوية Founder DNA:\n${summarizeFounderDna()}\n\nالمشروع النشط: ${surgicalSlug}\nالتعديل المطلوب: ${rawPrompt}\n\nالملفات الحالية:\n${contextFiles}`,
+          'طبّق التعديل الجراحي الآن وارجع الملفات المعدلة كاملة.',
+        );
+      } catch (e) {
+        return res.status(502).json({ ok: false, success: false, error: 'تعذر التعديل الجراحي: ' + (e?.message || e), qa: { ok: false } });
+      }
+      const edited = {};
+      for (const [rel, content] of Object.entries(plan.files || {})) {
+        let clean = String(rel).replace(/^\/+/, '');
+        // النموذج قد يرجع مسارات كاملة projects/<slug>/... أو عارية — طبّعها لموضع الملف داخل المشروع
+        clean = clean.replace(new RegExp(`^projects/${surgicalSlug}/`), '');
+        if (clean === 'style.css' && existing['css/style.css'] && !existing['style.css']) clean = 'css/style.css';
+        if (clean === 'app.js' && existing['js/app.js'] && !existing['app.js']) clean = 'js/app.js';
+        if (!clean || clean.includes('..')) continue;
+        edited[clean] = String(content);
+      }
+      if (!Object.keys(edited).length) {
+        return res.status(502).json({ ok: false, success: false, error: 'المحرك لم يرجع أي ملفات معدلة — لم يتم لمس المشروع', qa: { ok: false } });
+      }
+      const backupDir = path.join(ROOT, '.engineer-backups', `${surgicalSlug}-${Date.now()}`);
+      fs.mkdirSync(backupDir, { recursive: true });
+      for (const rel of Object.keys(edited)) {
+        const src = path.join(resolved.dir, rel);
+        if (fs.existsSync(src)) {
+          const bd = path.join(backupDir, rel);
+          fs.mkdirSync(path.dirname(bd), { recursive: true });
+          fs.copyFileSync(src, bd);
+        }
+      }
+      const qaPre = qaHealFilesMap(edited, surgicalSlug);
+      for (const [rel, content] of Object.entries(edited)) {
+        const full = path.join(resolved.dir, rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, sanitizeArabicOutput(String(content)), 'utf8');
+      }
+      let badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
+      const healedExtra = [];
+      if (badJs.length) {
+        try { healedExtra.push(...await qaHealJsOnce(resolved.dir, badJs)); } catch (_) {}
+        badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
+      }
+      const qa = { ok: badJs.length === 0, jsSyntaxOk: badJs.length === 0, badJs, healed: [...qaPre.healed, ...healedExtra], issues: qaPre.issues };
+      const designUrls = Object.keys(edited).filter(k => k.toLowerCase().endsWith('.svg'))
+        .map(k => resolved.previewUrl.startsWith('/movie-night') ? `/movie-night/${k}` : `/projects/${surgicalSlug}/${k}`);
+      return res.status(qa.ok ? 200 : 502).json({
+        ok: qa.ok, success: qa.ok, action: 'edit_project', slug: surgicalSlug, projectName: surgicalSlug,
+        previewUrl: resolved.previewUrl, url: resolved.previewUrl,
+        downloadUrl: `/exports/${surgicalSlug}.zip`, zipUrl: `/exports/${surgicalSlug}.zip`,
+        designUrls, images: designUrls,
+        filesCreated: Object.keys(edited), filesEdited: Object.keys(edited),
+        qa, proposal: '',
+        html: sanitizeArabicOutput(edited['index.html'] || existing['index.html'] || ''),
+        summaryAr: sanitizeArabicOutput(String(plan.summaryAr || 'تم التعديل الجراحي بنجاح')),
+        message: `تم التعديل الجراحي على (${surgicalSlug}) في ${Object.keys(edited).length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`,
+      });
+    }
+
     const prompt = body.prompt || body.instruction || body.message || '';
     if (!prompt.trim()) return res.status(400).json({ ok: false, error: 'اكتب وصف المشروع أو التعديل المطلوب' });
 
@@ -95,6 +321,8 @@ ${summarizeFounderDna()}
 
     const filesMap = plan.files || {};
     if (plan.proposalMarkdown && !body.targetSelf) filesMap['PROPOSAL.md'] = plan.proposalMarkdown;
+    // Self-Healing QA (قبل الكتابة): روابط خارجية/TODO/نصوص وهمية/مراجع مفقودة/أيقونة مجال
+    const qaPre = qaHealFilesMap(filesMap, slug);
 
     const designUrls = [];
     for (const [relPath, content] of Object.entries(filesMap)) {
@@ -105,6 +333,15 @@ ${summarizeFounderDna()}
         designUrls.push(body.targetSelf ? `/${relPath}` : `/projects/${slug}/${relPath}`);
       }
     }
+
+    // Self-Healing QA (بعد الكتابة): فحص بناء JS وإصلاحه مرة واحدة عند الحاجة، ثم الضغط
+    let badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
+    const healedExtra = [];
+    if (badJs.length) {
+      try { healedExtra.push(...await qaHealJsOnce(projectDir, badJs)); } catch (_) {}
+      badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
+    }
+    const qa = { ok: badJs.length === 0, jsSyntaxOk: badJs.length === 0, badJs, healed: [...qaPre.healed, ...healedExtra], issues: qaPre.issues };
 
     const zipPath = path.join(exportsDir, `${slug}.zip`);
     try {
@@ -151,7 +388,8 @@ ${summarizeFounderDna()}
       html: sanitizeArabicOutput(filesMap['index.html'] || ''),
       proposal: plan.proposalMarkdown || '',
       filesCreated: Object.keys(filesMap),
-      message: `تم بناء (${plan.projectName || slug}) بالكامل بعدد ${Object.keys(filesMap).length} ملف و ${designUrls.length} تصميم مخصص.`
+      qa,
+      message: `تم بناء (${plan.projectName || slug}) بالكامل بعدد ${Object.keys(filesMap).length} ملف و ${designUrls.length} تصميم مخصص. فحص ذاتي: ${qa.ok ? 'سليم' : 'يوجد ملفات JS تحتاج مراجعة'}${qa.healed.length ? ' (تم إصلاح: ' + qa.healed.join('، ') + ')' : ''}.`
     });
   } catch (err) {
     return res.status(500).json({ ok: false, success: false, error: err.message });

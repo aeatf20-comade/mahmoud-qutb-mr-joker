@@ -276,7 +276,7 @@ async function runCustomTask(req, body) {
     method: 'POST',
     headers: { ...(req.headers || {}) },
     query: req.query || {},
-    body: { prompt, slug: body.slug, projectName: body.projectName },
+    body: { prompt, slug: body.slug, projectName: body.projectName, activeSlug: body.activeSlug },
   };
   await engineerHandler(fakeReq, fakeRes);
   if (!captured || captured.ok === false) {
@@ -295,6 +295,11 @@ async function runCustomTask(req, body) {
   steps.push(`Organized: project "${captured.projectName || slug}" ready — preview ${captured.previewUrl}`);
   const appJs = path.join(ROOT, 'projects', slug, 'app.js');
   if (fs.existsSync(appJs)) steps.push(nodeCheck(appJs) ? 'Verified: app.js node --check OK' : 'Verified: app.js node --check FAILED (راجع الكود المولّد)');
+  if (captured.qa) {
+    steps.push(`Self-Healing QA: ${captured.qa.ok ? 'سليم' : 'يحتاج مراجعة'}${captured.qa.healed?.length ? ' — إصلاحات: ' + captured.qa.healed.join('، ') : ''}`);
+    for (const h of captured.qa.healed || []) steps.push(`File Healed: ${h}`);
+  }
+  if (captured.action === 'edit_project') steps.push(`Surgical Edit: تم تعديل ${slug} جراحياً بدون إعادة بناء (${(captured.filesEdited || []).join(', ')})`);
   // مسجل فعلياً في المشاريع النشطة (project-context.json حدّثه الـ Engineer قبل الرد)
   steps.push(`Registered: projects/${slug} مسجل في قائمة المشاريع النشطة ومعاينته ${captured.previewUrl}`);
   // ضغط تلقائي إلى سطح المكتب — أي مشروع مولّد يخرج ZIP جاهزاً فوراً
@@ -317,6 +322,7 @@ async function runCustomTask(req, body) {
     desktopZip: desktopPath,
     designUrls: captured.designUrls || [],
     filesCreated: captured.filesCreated || [],
+    qa: captured.qa || null,
     message: captured.message || '',
   };
 }

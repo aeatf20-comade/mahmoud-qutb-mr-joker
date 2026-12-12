@@ -48,6 +48,11 @@
     @media (max-width: 1279px) { #zoneUnified { height: auto; min-height: 0; } }
     .unified-tab { padding:6px 12px; border-radius:10px; font-size:12px; border:1px solid rgba(255,255,255,.18); color:#e2e8f0; background:rgba(255,255,255,.04); cursor:pointer; }
     .unified-tab.active { background:#22d3ee; color:#04101f; font-weight:900; border-color:transparent; }
+    /* 🌑 قائمة منسدلة مقروءة + علامة MQ المائية الشفافة خلف كل الشاشة */
+    :root { color-scheme: dark; }
+    option { background-color: #0d1a30; color: #e2e8f0; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url('assets/mq-logo.svg') center center / min(58vmin, 560px) no-repeat; opacity: .06; }
+    body > div:first-of-type { position: relative; z-index: 1; }
     /* 🎨 التصميم الزجاجي الهادئ (اختيار المستخدم): هيدر ولوحة موحدة زجاجية بلا زحمة */
     header.glass { background:rgba(255,255,255,.05) !important; border:1px solid rgba(255,255,255,.14); backdrop-filter:blur(14px); }
     #zoneUnified { background:linear-gradient(135deg,rgba(15,23,42,.85),rgba(76,29,149,.34) 55%,rgba(4,47,46,.85)); border:1px solid rgba(255,255,255,.16); backdrop-filter:blur(14px); box-shadow:0 18px 50px rgba(0,0,0,.35); }
@@ -129,8 +134,10 @@
               <strong id="ccUnifiedLiveTitle" class="text-xs text-emerald-300">👁️ Mr. Speak — مشروع حي</strong>
               <span class="flex-1"></span>
               <button type="button" onclick="setUnifiedSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
+              <button type="button" onclick="setUnifiedSize('768px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📟 Tablet</button>
               <button type="button" onclick="setUnifiedSize('390px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📱 Mobile</button>
               <a id="ccUnifiedZipLink" href="/exports/mr-speak.zip" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-violet-500 text-white">⬇ تحميل ZIP</a>
+              <button type="button" onclick="registerDealInCrm()" title="ينقل اسم المشروع النشط ورابط الديمو والتسعير المقترح إلى نموذج عميل جديد في الـ CRM — دون خلط ملفات المشروع بالـ CRM" class="px-3 py-1 rounded-lg text-[11px] font-extrabold bg-amber-400 text-slate-950">💼 تسجيل كصفقة في الـ CRM</button>
             </div>
             <div class="flex-1 min-h-0 overflow-auto flex justify-center p-2">
               <div id="ccUnifiedLiveBox" style="width:100%" class="h-full transition-all"><iframe id="ccUnifiedFrame" class="w-full h-full min-h-[420px] border-0 rounded-xl bg-[#040812]" src="/projects/mr-speak/index.html" title="Live app preview"></iframe></div>
@@ -1764,6 +1771,24 @@
       runExecutorAction("run_custom_task", "", prompt, extra);
     }
     function adoptUnifiedDesign() { adoptUnifiedDesignFor(unifiedDesignPreset); }
+    // 💼 تسجيل كصفقة: تسليم الاسم + رابط الديمو + التسعير المقترح للـ CRM عبر localStorage فقط
+    function registerDealInCrm() {
+      var proj = (typeof getUnifiedProject === "function") ? getUnifiedProject() : null;
+      var frame = document.getElementById("ccUnifiedFrame");
+      var frameSrc = frame ? (frame.getAttribute("src") || "") : "";
+      var name = proj ? proj.name : (unifiedActiveSlug || currentSandboxBrief || "مشروع جديد");
+      var demoPath = proj ? proj.previewUrl : (frameSrc && frameSrc !== "about:blank" ? frameSrc : "/projects/mr-speak/index.html");
+      var demoUrl = location.origin + demoPath;
+      var price = "يُحدد بعد المعاينة";
+      try {
+        var c = updateUnifiedCalc();
+        if (c && c.price > 0) price = c.price + " جنيه (من حاسبة المعادلات)";
+      } catch (_) {}
+      var deal = { name: name, demoUrl: demoUrl, price: price, ts: Date.now() };
+      try { localStorage.setItem("mq_crm_pending_deal", JSON.stringify(deal)); } catch (_) {}
+      execLog("💼 اتسجلت الصفقة: «" + name + "» — بنفتح الـ CRM وهنلاقي الديمو والتسعير جاهزين في نموذج عميل جديد");
+      location.href = "/crm.html?deal=1";
+    }
     function calcNum(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) && v > 0 ? v : 0; }
     function fmtMoney(v) { return isFinite(v) ? v.toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " جنيه" : "—"; }
     function updateUnifiedCalc() {

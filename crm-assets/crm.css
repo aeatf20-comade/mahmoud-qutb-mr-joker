@@ -336,6 +336,12 @@
     .modal { background: linear-gradient(165deg, #0d1a30, #081222); border: 1px solid rgba(255,255,255,.14); border-radius: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
     .toast { border-radius: 14px; backdrop-filter: blur(12px); }
 
+    /* 🌑 قائمة منسدلة مقروءة + علامة MQ المائية الشفافة خلف كل الشاشة */
+    :root { color-scheme: dark; }
+    option { background-color: #0d1a30; color: #e2e8f0; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url('../assets/mq-logo.svg') center center / min(58vmin, 560px) no-repeat; opacity: .07; }
+    .app-shell, .auth-wrap { position: relative; z-index: 1; }
+
     /* الأفاتار العائم مصغّر على الـ CRM أيضاً حتى لا يغطي المحتوى */
     #mrJokerHumanStage { width:150px !important; left:10px !important; bottom:10px !important; opacity:.94; }
     #mrJokerHumanStage .joker-character-wrap { width:68px !important; height:68px !important; }

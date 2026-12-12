@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Mahmoud Qutb — MQ">
+  <defs>
+    <linearGradient id="mqg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <filter id="mqglow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="256" cy="256" r="238" fill="none" stroke="url(#mqg)" stroke-width="7"/>
+  <circle cx="256" cy="256" r="210" fill="none" stroke="url(#mqg)" stroke-width="3" opacity="0.65"/>
+  <text x="256" y="332" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-size="172" font-weight="900" letter-spacing="2" fill="url(#mqg)" filter="url(#mqglow)">MQ</text>
+  <circle cx="256" cy="118" r="7" fill="#22D3EE"/>
+  <circle cx="394" cy="256" r="7" fill="#22D3EE"/>
+  <circle cx="130" cy="302" r="7" fill="#22D3EE"/>
+</svg>
