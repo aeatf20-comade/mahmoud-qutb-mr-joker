@@ -5,9 +5,16 @@
 // عقل مستر جوكر الذكي (100% Free Tier: Gemini 3.8 Flash + 3.5/3.1/3.6 Flash-Lite)
 // مساعد بشري قوي بالعامية المصرية الطبيعية 100% + فهم شامل للشاشة + تنفيذ فوري لأوامر CRM والهندسة
 // ============================================================================
-import { geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, sanitizeArabicOutput, solveEquationIntent } from "./_shared.js";
+import fs from "node:fs";
+import path from "node:path";
+import { execSync } from "node:child_process";
+import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna } from "./_shared.js";
+import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 
-const SYSTEM_INSTRUCTION = `${EGYPTIAN_ARABIC_LOCK}
+const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
+
+const SYSTEM_INSTRUCTION = `${IDENTITY_GUARD}
+${EGYPTIAN_ARABIC_LOCK}
 ${FULLSTACK_EXECUTION_RULE}
 ${REASONING_LAYER_RULE}
 # دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker — Human Executive & Senior Engineer)
@@ -262,6 +269,43 @@ ${REASONING_LAYER_RULE}
 - **واتساب:** 201146132295
 - **الصوت:** عربي مصري رجالي طبيعي 100% ومجاني 100% عبر مسار /api/joker-voice فقط (بدون صوت المتصفح الافتراضي).
 `;
+
+// قراءة حقيقية من سجل التطور وGit ودستور الهوية — تُحقن في كل رد نموذج وتُستخدم للإجابات الحتمية
+let _evoGitCache = { at: 0, lines: [] };
+function readEvolutionContext() {
+  let last = null, cycles = 0;
+  try {
+    const log = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "evolution-log.json"), "utf8"));
+    if (Array.isArray(log) && log.length) { cycles = log.length; last = log[log.length - 1]; }
+  } catch (_) {}
+  let gitLines = [];
+  try {
+    if (Date.now() - _evoGitCache.at > 30000) {
+      _evoGitCache = { at: Date.now(), lines: execSync("git log -n 5 --oneline", { cwd: ROOT_DIR, encoding: "utf8", timeout: 5000 }).trim().split("\n").filter(Boolean) };
+    }
+    gitLines = _evoGitCache.lines;
+  } catch (_) {}
+  return { last, cycles, gitLines };
+}
+function evolutionContextText() {
+  const ctx = readEvolutionContext();
+  const parts = ["سياق حقيقي لحظي من ملفات النظام (التزم به حرفياً ولا تختلق غيره):"];
+  if (ctx.last) {
+    parts.push(`آخر دورة تطور ذاتي: ${ctx.last.ts} — صحة النظام ${ctx.last.healthAfter}% — رقعات: ${(ctx.last.patchesApplied || []).map(p => p.file + " (" + p.action + ")").join("، ") || "لا رقعات — فحص سليم"}. إعلان التطوير: ${ctx.last.briefingAr || ""}`);
+  } else {
+    parts.push("لا توجد دورة تطور مسجلة بعد في evolution-log.json.");
+  }
+  if (ctx.gitLines.length) parts.push("آخر التزامات Git:\n" + ctx.gitLines.join("\n"));
+  parts.push("دستور الهوية:\n" + summarizeFounderDna());
+  return parts.join("\n");
+}
+function guardSupportHallucination(reply, screenContext) {
+  if (screenContext && screenContext.page === "crm") return reply;
+  if (/راوتر|واي فاي|wi-?fi|router/i.test(String(reply || ""))) {
+    return "أنا شريكك الهندسي ومدير التطوير الذاتي في Mahmoud Qutb Systems يا هندسة — مفيش سيناريوهات دعم فني هنا. قولي المشروع أو الملف أو المعادلة اللي عايز نشتغل عليها وهنفذها فوراً على القرص.";
+  }
+  return reply;
+}
 
 function localSmartFallback(message, screenContext) {
   const t = String(message || "").trim();
@@ -706,6 +750,30 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Message or audioBase64 is required" });
     }
 
+    // 🧬 تحديثات حقيقية: أسئلة «آخر التحديثات/عملت إيه في نفسك» تُجاب من evolution-log + Git مباشرة بلا هلوسة
+    if (message && !hasAudio && /(آخر التحديثات|التحديثات الأخيرة|عملت ايه في نفسك|عملت إيه في نفسك|طوّرت ايه|طورت إيه|طوّرت إيه|آخر تطوير|إيه الجديد عندك)/i.test(message)) {
+      const ctx = readEvolutionContext();
+      const last = ctx.last;
+      const patchLines = last ? (last.patchesApplied || []).map(p => `- ${p.file}: ${p.action}`) : [];
+      const reply = last
+        ? `آخر تطوير ذاتي لي كان بتاريخ ${last.ts} — صحة النظام ${last.healthAfter}% بعد ${ctx.cycles} دورة مسجلة. ${last.briefingAr || ""}`
+        : `لسه ما عنديش دورات تطور مسجلة في evolution-log.json، بس آخر التزامات Git عندي جاهزة أقولك عليها تحت.`;
+      const details = [
+        patchLines.length ? "رقعات آخر دورة:\n" + patchLines.join("\n") : last ? "آخر دورة: فحص شامل بدون رقعات لازمة (كل الفحوصات سليمة)." : "",
+        ctx.gitLines.length ? "آخر التزامات Git:\n" + ctx.gitLines.join("\n") : "",
+      ].filter(Boolean).join("\n");
+      return res.status(200).json({ ok: true, tier: "free", mode: "local_evolution_briefing", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput(reply), details: sanitizeArabicOutput(details), action: { type: "none", target: "" } });
+    }
+    // 🚀 طلب تطوير ذاتي صريح: شغّل دورة التطور فوراً وارد بالإعلان الحقيقي
+    if (message && !hasAudio && /(طوّر نفسك|طور نفسك|شغّل دورة|شغل دورة|طوّر قدراتك|ابدأ التطوير)/i.test(message)) {
+      try {
+        const cyc = await runSelfEvolveCycle({});
+        return res.status(200).json({ ok: true, tier: "free", mode: "local_self_evolve", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput(cyc.briefingAr || "طوّرت نفسي تمام."), details: sanitizeArabicOutput((cyc.steps || []).join("\n")), action: { type: "none", target: "" } });
+      } catch (e) {
+        return res.status(200).json({ ok: true, tier: "free", mode: "local_self_evolve_error", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput("حاولت أشغل دورة التطور وحصلت مشكلة فنية: " + (e?.message || e)), details: "", action: { type: "none", target: "" } });
+      }
+    }
+
     // 🧮 محرك معادلات حتمي: أسئلة الحساب بالعامية تُحل بخطوات عددية صريحة فوراً بلا انتظار نموذج
     if (message && !hasAudio) {
       const eqSolve = solveEquationIntent(message, screenContext);
@@ -809,7 +877,7 @@ export default async function handler(req, res) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock }] },
+              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() }] },
               contents,
               generationConfig: genConfig,
             }),
@@ -869,7 +937,7 @@ export default async function handler(req, res) {
             .trim();
 
         const heard = sanitizeArabicOutput(sanitize(parsed.heard || message));
-        const cleanReply = sanitizeArabicOutput(sanitize(parsed.reply || ""));
+        const cleanReply = guardSupportHallucination(sanitizeArabicOutput(sanitize(parsed.reply || "")), screenContext);
         const details = sanitizeArabicOutput(sanitize(parsed.details || ""));
         const isSilent = Boolean(parsed.silent) || (hasAudio && !heard && !cleanReply);
         const isUnclear = Boolean(parsed.unclear) || (hasAudio && !isSilent && (!heard || heard.length < 2));

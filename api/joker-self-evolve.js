@@ -274,6 +274,10 @@ async function runCycle(body) {
   };
 }
 
+export async function runSelfEvolveCycle(body = {}) {
+  return runCycle(body);
+}
+
 function statusPayload() {
   const log = readEvolutionLog();
   const last = log[log.length - 1] || null;

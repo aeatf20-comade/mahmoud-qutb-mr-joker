@@ -1887,6 +1887,22 @@
         const d = await r.json();
         const pill = document.getElementById("ccSelfEvolvePill");
         if (pill && d && d.healthScore != null) pill.textContent = "🧬 التطور الذاتي: نشط · صحة النظام " + d.healthScore + "%";
+        // 📢 إعلان تلقائي فور الفتح: آخر تطوير مسجل يُعرض في السجل ويُنطق عند أول تفاعل مع الصفحة
+        if (d && d.evolutionCycles > 0 && d.lastBriefingAr && !window.__ccAutoBriefed) {
+          window.__ccAutoBriefed = true;
+          execLog("🧬 " + d.lastBriefingAr);
+          var spoken = false;
+          var speakIt = function () {
+            if (spoken) return;
+            spoken = true;
+            try { if (window.MrJokerLiveEngine && window.MrJokerLiveEngine.speak) window.MrJokerLiveEngine.speak(d.lastBriefingAr); } catch (_) {}
+          };
+          speakIt();
+          document.addEventListener("pointerdown", function onceP() { speakIt(); document.removeEventListener("pointerdown", onceP); });
+          document.addEventListener("keydown", function onceK() { speakIt(); document.removeEventListener("keydown", onceK); });
+        } else if (d && d.evolutionCycles === 0) {
+          runSelfEvolve();
+        }
       } catch (_) {}
     }
     function calcNum(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) && v > 0 ? v : 0; }
