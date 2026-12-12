@@ -25,6 +25,7 @@
       };
     })();
   </script>
+  <script>window.__CC_UNIFIED_SCREEN__ = true; /* شاشة القيادة موحدة: لا نوافذ منبثقة — كل شيء في الشاشة الرئيسية */</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مركز القيادة الموحّد — Mahmoud Qutb Systems Developer &amp; Mr. Joker AI</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
@@ -42,6 +43,11 @@
     .glass { background:var(--surface); backdrop-filter:blur(18px); border:1px solid var(--border); }
     .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
     .tab-btn.active { background:linear-gradient(135deg,#22d3ee,#818cf8); color:#040812; border-color:transparent; font-weight:800; }
+    /* الشاشة الموحدة: ارتفاع الشاشة كاملة على اللابتوب، وتكديس طبيعي على الشاشات الأصغر */
+    #zoneUnified { height: calc(100vh - 150px); min-height: 580px; }
+    @media (max-width: 1279px) { #zoneUnified { height: auto; min-height: 0; } }
+    .unified-tab { padding:6px 12px; border-radius:10px; font-size:12px; border:1px solid rgba(255,255,255,.18); color:#e2e8f0; background:rgba(255,255,255,.04); cursor:pointer; }
+    .unified-tab.active { background:#22d3ee; color:#04101f; font-weight:900; border-color:transparent; }
   </style>
 </head>
 <body class="antialiased">
@@ -79,6 +85,105 @@
         <button type="button" title="تحديث الواجهة وتجاهل الكاش (F5 / Ctrl+R)" onclick="window.MR_JOKER_DESKTOP && window.MR_JOKER_DESKTOP.hardReload ? window.MR_JOKER_DESKTOP.hardReload() : location.reload()" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15">🔄</button>
       </div>
     </header>
+
+    <!-- UNIFIED SCREEN: الشاشة الموحدة — عرض (65%) + أوامر وتنفيذ (35%) في شاشة واحدة بلا نوافذ منبثقة -->
+    <section id="zoneUnified" class="glass rounded-2xl p-4 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold text-sm text-cyan-300">🖥️ الشاشة الموحدة — Mr. Joker Command Center <span class="text-slate-400 font-normal text-[11px]">كل الأدوات هنا: معاينة حية · تصميمات · معادلات · تنفيذ · تصدير — بلا أي نافذة منبثقة</span></h2>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="ccTabLive" class="unified-tab active" onclick="showUnifiedMode('live')">👁️ معاينة المشروع الحي</button>
+          <button type="button" id="ccTabDesigns" class="unified-tab" onclick="showUnifiedMode('designs')">🎨 معرض التصميمات</button>
+          <button type="button" id="ccTabCalc" class="unified-tab" onclick="showUnifiedMode('calc')">🧮 حاسبة المعادلات والأرقام</button>
+        </div>
+      </div>
+      <div class="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[65fr_35fr] gap-4">
+        <div class="min-h-0 flex flex-col rounded-2xl border border-white/10 bg-slate-950/60 overflow-hidden">
+          <!-- وضع 1: المعاينة الحية -->
+          <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col">
+            <div class="flex flex-wrap items-center gap-2 p-2.5 border-b border-white/10">
+              <strong id="ccUnifiedLiveTitle" class="text-xs text-emerald-300">👁️ Mr. Speak — مشروع حي</strong>
+              <span class="flex-1"></span>
+              <button type="button" onclick="setUnifiedSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
+              <button type="button" onclick="setUnifiedSize('390px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📱 Mobile</button>
+              <a id="ccUnifiedZipLink" href="/exports/mr-speak.zip" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-violet-500 text-white">⬇ تحميل ZIP</a>
+            </div>
+            <div class="flex-1 min-h-0 overflow-auto flex justify-center p-2">
+              <div id="ccUnifiedLiveBox" style="width:100%" class="h-full transition-all"><iframe id="ccUnifiedFrame" class="w-full h-full min-h-[420px] border-0 rounded-xl bg-[#040812]" src="/projects/mr-speak/index.html" title="Live app preview"></iframe></div>
+            </div>
+          </div>
+          <!-- وضع 2: معرض التصميمات -->
+          <div id="ccModeDesigns" class="flex-1 min-h-0 flex flex-col" style="display:none">
+            <div class="flex flex-wrap items-center gap-2 p-2.5 border-b border-white/10">
+              <button type="button" onclick="showUnifiedDesign('cyber_navy')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">Cyber Navy (1)</button>
+              <button type="button" onclick="showUnifiedDesign('luxury_gold')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-400/40 bg-amber-400/10 text-amber-200">Luxury Gold (2)</button>
+              <button type="button" onclick="showUnifiedDesign('emerald_saas')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-emerald-400/40 bg-emerald-400/10 text-emerald-200">Emerald SaaS (3)</button>
+              <span class="flex-1"></span>
+              <label class="text-[11px] text-slate-300">الأساسي <input type="color" id="ccUnifiedColorAccent" value="#22D3EE" onchange="rebuildUnifiedDesign()" /></label>
+              <label class="text-[11px] text-slate-300">الثانوي <input type="color" id="ccUnifiedColorAccent2" value="#818CF8" onchange="rebuildUnifiedDesign()" /></label>
+              <label class="text-[11px] text-slate-300">الخلفية <input type="color" id="ccUnifiedColorBg" value="#040812" onchange="rebuildUnifiedDesign()" /></label>
+            </div>
+            <div class="flex-1 min-h-0 overflow-auto p-2">
+              <div id="ccUnifiedDesignBox" style="width:100%;margin:0 auto" class="transition-all"><div id="ccUnifiedDesignStage"></div></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 p-2.5 border-t border-white/10">
+              <button type="button" onclick="setUnifiedDesignSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">🖥️ Desktop</button>
+              <button type="button" onclick="setUnifiedDesignSize('768px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📟 Tablet</button>
+              <button type="button" onclick="setUnifiedDesignSize('390px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📱 Mobile</button>
+              <span class="flex-1"></span>
+              <button type="button" onclick="adoptUnifiedDesign()" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-400 text-slate-950">✅ اعتماد التصميم وحفظه كمشروع</button>
+              <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-200">🗜️ تصدير Desktop</button>
+            </div>
+          </div>
+          <!-- وضع 3: حاسبة المعادلات والأرقام الحية -->
+          <div id="ccModeCalc" class="flex-1 min-h-0 overflow-y-auto p-4" style="display:none">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-[12px]">
+              <label>تكلفة القطعة (جنيه)<input id="ccCalcCost" data-calc-field type="number" min="0" value="100" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>سعر البيع (جنيه)<input id="ccCalcPrice" data-calc-field type="number" min="0" value="150" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>عدد القطع / الشهر<input id="ccCalcUnits" data-calc-field type="number" min="0" value="200" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>مصاريف الإعلانات (جنيه)<input id="ccCalcAds" data-calc-field type="number" min="0" value="3000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>تشغيل ورواتب (جنيه)<input id="ccCalcOpex" data-calc-field type="number" min="0" value="2000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>زوار الموقع<input id="ccCalcVisitors" data-calc-field type="number" min="0" value="5000" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>عملاء اشتروا فعلياً<input id="ccCalcCustomers" data-calc-field type="number" min="0" value="200" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+              <label>عدد الجروبات النشطة<input id="ccCalcGroups" data-calc-field type="number" min="0" value="10" class="w-full mt-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white" /></label>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 text-center">
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">ربح القطعة</div><strong id="ccCalcMarginUnit" class="text-cyan-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نسبة الهامش</div><strong id="ccCalcMarginPct" class="text-cyan-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">إجمالي الربح قبل المصاريف</div><strong id="ccCalcGross" class="text-emerald-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">صافي الربح بعد المصاريف</div><strong id="ccCalcNet" class="text-emerald-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نقطة التعادل (قطع لتغطية المصاريف)</div><strong id="ccCalcBreakEven" class="text-amber-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">نسبة تحويل الزوار</div><strong id="ccCalcConversion" class="text-amber-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">تكلفة اكتساب العميل</div><strong id="ccCalcCpa" class="text-pink-300">—</strong></div>
+              <div class="rounded-xl bg-slate-900 border border-white/10 p-3"><div class="text-[11px] text-slate-400">متوسط أعضاء جروب العملاء</div><strong id="ccCalcPerGroup" class="text-pink-300">—</strong></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mt-4">
+              <button type="button" onclick="adoptUnifiedCalculator()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-400 text-slate-950">💾 حفظ الحاسبة كمشروع كامل على القرص</button>
+              <span class="text-[11px] text-slate-500">كل الأرقام بتتحسب فوراً هنا — والحفظ بينفذ مشروع فعلي في projects/ ويصدّره للـ Desktop</span>
+            </div>
+          </div>
+        </div>
+        <aside class="min-h-0 flex flex-col gap-3 rounded-2xl border border-white/10 bg-slate-900/40 p-3 overflow-y-auto">
+          <div>
+            <label for="ccUnifiedPrompt" class="text-[12px] font-bold text-cyan-300">💬 أمر لمستر جوكر — بالعامية المصرية</label>
+            <textarea id="ccUnifiedPrompt" rows="3" placeholder="مثال: عرض لي تصميمات لمشروع Movie Night Let's English — أو احسب هامش ربح منتج — أو ابنِ مشروع جديد…" class="w-full mt-1.5 px-3 py-2 rounded-xl bg-slate-950/90 border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-400"></textarea>
+            <button type="button" onclick="runUnifiedCommand()" class="w-full mt-2 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-cyan-400 to-violet-400 text-slate-950">⚡ نفّذ الآن في الشاشة الموحدة</button>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400 mb-1.5">إجراءات سريعة بضغطة واحدة:</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="runExecutorAction('organize_crm')" class="px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-cyan-500 text-slate-950">📊 تنظيم الـ CRM</button>
+              <button type="button" onclick="runExecutorAction('organize_mrspeak')" class="px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-violet-500 text-white">🎤 تنظيم مستر سبيك</button>
+              <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-fuchsia-500 text-white">🗜️ تصدير Desktop</button>
+              <button type="button" onclick="runExecutorAction('git_deploy')" class="px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-emerald-400 text-slate-950">🚀 حفظ ورفع GitHub</button>
+            </div>
+          </div>
+          <div class="flex-1 min-h-0 flex flex-col">
+            <div class="text-[11px] text-slate-400 mb-1.5">📋 سجل التنفيذ الفعلي:</div>
+            <pre id="ccUnifiedLog" dir="auto" class="flex-1 min-h-[120px] overflow-y-auto rounded-xl bg-slate-950/90 border border-white/10 p-3 text-[11px] leading-5 text-emerald-200 mono">🖥️ الشاشة الموحدة جاهزة — نفّذ أي أمر وهنكتب لك الخطوات الفعلية هنا (اتعمل / اتحسب / اتصدّر).</pre>
+          </div>
+        </aside>
+      </div>
+    </section>
 
     <!-- EXECUTOR CONSOLE: الشاشة الواحدة — تنفيذ مباشر + معاينة حية -->
     <section id="zoneExecutor" class="glass rounded-2xl p-5 space-y-3">
@@ -392,13 +497,13 @@
     let currentSandboxBrief = "منصة محمود قطب الذكية";
 
     // 🎨 بانٍ تصاميم Sandbox فوري: HTML ذاتي الاكتفاء (CSS+JS مدمج، بلا أي CDN) لحقن srcdoc فوراً
-    function buildSandboxPresetHtml(presetKey, briefRaw) {
+    function buildSandboxPresetHtml(presetKey, briefRaw, overrides) {
       var PRESETS = {
         cyber_navy: { bg: "#040812", surface: "#0B1220", accent: "#22D3EE", accent2: "#818CF8", text: "#F8FAFC", muted: "#94A3B8", radius: "16px", badge: "منصة أعمال ذكية متكاملة" },
         luxury_gold: { bg: "#FFF8EC", surface: "#FFFFFF", accent: "#B45309", accent2: "#D97706", text: "#1C1917", muted: "#78716C", radius: "14px", badge: "تجربة فاخرة راقية" },
         emerald_saas: { bg: "#052E2B", surface: "rgba(255,255,255,0.07)", accent: "#34D399", accent2: "#22D3EE", text: "#ECFDF5", muted: "#A7F3D0", radius: "18px", badge: "نمو سريع بأدوات ذكية" },
       };
-      var p = PRESETS[presetKey] || PRESETS.cyber_navy;
+      var p = Object.assign({}, PRESETS[presetKey] || PRESETS.cyber_navy, overrides || {});
       var brief = String(briefRaw || "منصة محمود قطب الذكية").replace(/[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7AF\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFFEF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uAFFF\uA960-\uA97F\uD7B0-\uD7FB]/g, "").replace(/[<>&"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90) || "منصة محمود قطب الذكية";
       var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
       var services = [["خدمات متكاملة", "كل اللي محتاجه مشروعك في مكان واحد: تصميم وتطوير وتشغيل بمتابعة مصرية كاملة."], ["أسعار واضحة", "باقات معلنة بلا مفاجآت، ومعادلات ربح وتكلفة محسوبة لك بوضوح من أول يوم."], ["دعم مصري سريع", "فريق بيرد عليك بالعامية المصرية بسرعة وبيتابع طلبك خطوة بخطوة على واتساب."]];
@@ -1327,9 +1432,15 @@
     }
     function execLog(msg) {
       const el = document.getElementById("ccExecutorLog");
-      if (!el) return;
-      el.textContent += (el.textContent && !el.textContent.endsWith("\n") ? "\n" : "") + msg;
-      el.scrollTop = el.scrollHeight;
+      if (el) {
+        el.textContent += (el.textContent && !el.textContent.endsWith("\n") ? "\n" : "") + msg;
+        el.scrollTop = el.scrollHeight;
+      }
+      const ul = document.getElementById("ccUnifiedLog");
+      if (ul) {
+        ul.textContent += (ul.textContent && !ul.textContent.endsWith("\n") ? "\n" : "") + msg;
+        ul.scrollTop = ul.scrollHeight;
+      }
     }
     async function executorPost(payload) {
       const token = await getExecutorToken();
@@ -1352,6 +1463,15 @@
         if (d.previewUrl) {
           const f = document.getElementById("ccExecutorFrame");
           if (f) f.src = d.previewUrl;
+          // مزامنة الشاشة الموحدة: أي نتيجة تنفيذ تظهر فوراً في وضع المعاينة الحي داخل نفس الشاشة
+          try {
+            const uf = document.getElementById("ccUnifiedFrame");
+            if (uf) uf.src = d.previewUrl;
+            const ut = document.getElementById("ccUnifiedLiveTitle");
+            if (ut) ut.textContent = "👁️ " + (d.projectName || d.slug || d.previewUrl);
+            if (d.downloadUrl) { const uz = document.getElementById("ccUnifiedZipLink"); if (uz) uz.href = d.downloadUrl; }
+            if (typeof showUnifiedMode === "function") showUnifiedMode("live");
+          } catch (_) {}
         }
         if (d.downloadUrl) {
           const z = document.getElementById("ccExecutorZipLink");
@@ -1415,6 +1535,133 @@
         execLog("📂 المشاريع في projects/: " + (d.projects || []).map(function (p) { return p.slug; }).join(" · "));
       } catch (e) {}
     }
+    // 🖥️ الشاشة الموحدة: تبديل أوضاع العرض (معاينة حية / تصميمات / معادلات) داخل نفس الإطار
+    var unifiedDesignPreset = "cyber_navy";
+    function showUnifiedMode(mode) {
+      var modes = { live: ["ccModeLive", "ccTabLive"], designs: ["ccModeDesigns", "ccTabDesigns"], calc: ["ccModeCalc", "ccTabCalc"] };
+      Object.keys(modes).forEach(function (k) {
+        var pane = document.getElementById(modes[k][0]);
+        var tab = document.getElementById(modes[k][1]);
+        if (pane) pane.style.display = k === mode ? (k === "calc" ? "block" : "flex") : "none";
+        if (tab) tab.classList.toggle("active", k === mode);
+      });
+      window.__ccUnifiedMode = mode;
+    }
+    function setUnifiedSize(w) {
+      var b = document.getElementById("ccUnifiedLiveBox");
+      if (b) { b.style.width = w; b.style.maxWidth = w; }
+    }
+    function unifiedColorOverrides() {
+      var a = document.getElementById("ccUnifiedColorAccent");
+      var a2 = document.getElementById("ccUnifiedColorAccent2");
+      var bg = document.getElementById("ccUnifiedColorBg");
+      return { accent: a ? a.value : "#22D3EE", accent2: a2 ? a2.value : "#818CF8", bg: bg ? bg.value : "#040812" };
+    }
+    var UNIFIED_PRESET_COLORS = {
+      cyber_navy: { accent: "#22D3EE", accent2: "#818CF8", bg: "#040812" },
+      luxury_gold: { accent: "#B45309", accent2: "#D97706", bg: "#FFF8EC" },
+      emerald_saas: { accent: "#34D399", accent2: "#22D3EE", bg: "#052E2B" },
+    };
+    function renderUnifiedDesign() {
+      var stage = document.getElementById("ccUnifiedDesignStage");
+      if (stage) stage.innerHTML = buildSandboxPresetHtml(unifiedDesignPreset, currentSandboxBrief, unifiedColorOverrides());
+    }
+    function showUnifiedDesign(preset) {
+      unifiedDesignPreset = ["cyber_navy", "luxury_gold", "emerald_saas"].includes(preset) ? preset : "cyber_navy";
+      currentSandboxPreset = unifiedDesignPreset;
+      var cols = UNIFIED_PRESET_COLORS[unifiedDesignPreset];
+      var setCol = function (id, v) { var el = document.getElementById(id); if (el) el.value = v; };
+      setCol("ccUnifiedColorAccent", cols.accent);
+      setCol("ccUnifiedColorAccent2", cols.accent2);
+      setCol("ccUnifiedColorBg", cols.bg);
+      renderUnifiedDesign();
+      showUnifiedMode("designs");
+      execLog("🎨 تصميم موحد معروض الآن: " + unifiedDesignPreset);
+    }
+    function rebuildUnifiedDesign() {
+      renderUnifiedDesign();
+      execLog("🎨 اتعدلت ألوان التصميم فوراً داخل الشاشة الموحدة");
+    }
+    function setUnifiedDesignSize(w) {
+      var b = document.getElementById("ccUnifiedDesignBox");
+      if (b) { b.style.width = w; b.style.maxWidth = w; b.style.margin = "0 auto"; }
+    }
+    function adoptUnifiedDesign() {
+      var names = { cyber_navy: "هندسي نظيف داكن", luxury_gold: "عصري فاتح عالي التباين", emerald_saas: "زمردي حديث" };
+      var ov = unifiedColorOverrides();
+      var prompt = "ابنِ مشروعاً كاملاً جاهزاً للتشغيل باسم \"" + currentSandboxBrief + "\" باتجاه تصميم \"" + (names[unifiedDesignPreset] || unifiedDesignPreset) + "\" بألوان أساسي=" + ov.accent + " ثانوي=" + ov.accent2 + " خلفية=" + ov.bg + " — نفس بنية معاينة الشاشة الموحدة الحالية، هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، كل الواجهات بالعربية المصرية، بدون روابط خارجية.";
+      runExecutorAction("run_custom_task", "", prompt);
+    }
+    function calcNum(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) && v > 0 ? v : 0; }
+    function fmtMoney(v) { return isFinite(v) ? v.toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " جنيه" : "—"; }
+    function updateUnifiedCalc() {
+      var cost = calcNum("ccCalcCost"), price = calcNum("ccCalcPrice"), units = calcNum("ccCalcUnits"), ads = calcNum("ccCalcAds"), opex = calcNum("ccCalcOpex"), visitors = calcNum("ccCalcVisitors"), customers = calcNum("ccCalcCustomers"), groups = calcNum("ccCalcGroups");
+      var marginUnit = price - cost;
+      var marginPct = price > 0 ? (marginUnit / price) * 100 : NaN;
+      var gross = marginUnit * units;
+      var net = gross - ads - opex;
+      var breakeven = marginUnit > 0 ? Math.ceil((ads + opex) / marginUnit) : NaN;
+      var conv = visitors > 0 ? (customers / visitors) * 100 : NaN;
+      var cpa = customers > 0 ? ads / customers : NaN;
+      var perGroup = groups > 0 ? Math.round(customers / groups) : NaN;
+      var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+      set("ccCalcMarginUnit", fmtMoney(marginUnit));
+      set("ccCalcMarginPct", isFinite(marginPct) ? marginPct.toFixed(1) + "%" : "—");
+      set("ccCalcGross", fmtMoney(gross));
+      set("ccCalcNet", fmtMoney(net));
+      set("ccCalcBreakEven", isFinite(breakeven) ? breakeven.toLocaleString("ar-EG") + " قطعة" : "—");
+      set("ccCalcConversion", isFinite(conv) ? conv.toFixed(2) + "%" : "—");
+      set("ccCalcCpa", fmtMoney(cpa));
+      set("ccCalcPerGroup", isFinite(perGroup) ? perGroup.toLocaleString("ar-EG") + " عميل" : "—");
+      return { cost: cost, price: price, units: units, ads: ads, opex: opex, visitors: visitors, customers: customers, groups: groups, marginUnit: marginUnit, marginPct: marginPct, gross: gross, net: net, breakeven: breakeven, conv: conv, cpa: cpa, perGroup: perGroup };
+    }
+    function adoptUnifiedCalculator() {
+      var c = updateUnifiedCalc();
+      var prompt = "ابنِ حاسبة معادلات مالية وتشغيلية عربية كاملة جاهزة للتشغيل باسم \"حاسبة أرباح وتسعير محمود قطب\" بالقيم الحالية: تكلفة القطعة " + c.cost + " جنيه، سعر البيع " + c.price + " جنيه، عدد القطع شهرياً " + c.units + "، مصاريف إعلانات " + c.ads + " جنيه، تشغيل ورواتب " + c.opex + " جنيه، زوار " + c.visitors + "، عملاء " + c.customers + "، عدد الجروبات " + c.groups + ". النتائج المطلوب عرضها وحسابها فوراً في app.js: ربح القطعة " + c.marginUnit + " جنيه، نسبة الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) : "—") + "%، إجمالي الربح " + c.gross + "، صافي الربح " + c.net + "، نقطة التعادل " + c.breakeven + " قطعة، نسبة التحويل " + (isFinite(c.conv) ? c.conv.toFixed(2) : "—") + "%، تكلفة اكتساب العميل " + (isFinite(c.cpa) ? c.cpa : "—") + "، متوسط أعضاء الجروب " + c.perGroup + ". هيكل index.html وstyle.css وapp.js منفصل ببيانات حقيقية، هوية محمود قطب | Dev، بالعربية المصرية، بدون روابط خارجية.";
+      runExecutorAction("run_custom_task", "", prompt);
+    }
+    async function runUnifiedCommand() {
+      var inp = document.getElementById("ccUnifiedPrompt");
+      var p = inp ? inp.value.trim() : "";
+      if (!p) { execLog("✖ اكتب أمر الأول وبعدين نفّذ"); return; }
+      if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(p)) {
+        showSandboxDesignsForTopic(p);
+        showUnifiedMode("designs");
+        showUnifiedDesign("cyber_navy");
+        execLog("✔ تم توليد 3 تصميمات كاملة في وضع التصميمات داخل الشاشة الموحدة");
+        return;
+      }
+      if (/(احسب|حساب|معادلة|هامش|تسعير|أرباح|ارباح|حاسبة|رواتب|تحويل|\bربح\b)/i.test(p)) {
+        showUnifiedMode("calc");
+        var nums = (p.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+        var fields = ["ccCalcCost", "ccCalcPrice", "ccCalcUnits", "ccCalcAds", "ccCalcOpex", "ccCalcVisitors", "ccCalcCustomers", "ccCalcGroups"];
+        nums.slice(0, fields.length).forEach(function (n, i) { var el = document.getElementById(fields[i]); if (el) el.value = n; });
+        var c = updateUnifiedCalc();
+        execLog("✔ تم الحساب فوراً في الشاشة الموحدة: ربح القطعة " + fmtMoney(c.marginUnit) + " · الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) + "%" : "—") + " · صافي الربح " + fmtMoney(c.net));
+        return;
+      }
+      await runExecutorAction("run_custom_task", "", p);
+    }
+    function initUnifiedViewport() {
+      showUnifiedMode("live");
+      document.querySelectorAll("[data-calc-field]").forEach(function (el) { el.addEventListener("input", updateUnifiedCalc); });
+      updateUnifiedCalc();
+      // إلغاء نافذة قاعة الاجتماع كـ Popup في شاشة القيادة: أي ظهور لها يُزال ويُحوّل للشاشة الموحدة
+      try {
+        new MutationObserver(function () {
+          var ov = document.getElementById("jokerMeetingOverlay");
+          if (ov) { ov.remove(); showUnifiedMode("live"); execLog("🎥 قاعة الاجتماع اتلغت كـ Popup — كل حاجة دلوقتي في الشاشة الموحدة الخارجية."); }
+        }).observe(document.body, { childList: true, subtree: true });
+      } catch (_) {}
+      execLog("🖥️ الشاشة الموحدة جاهزة: معاينة حية · 3 تصميمات · حاسبة معادلات — كلها في نفس الإطار بدون نوافذ منبثقة.");
+    }
+    window.__jokerUnifiedRedirect = function () {
+      showUnifiedMode("live");
+      var z = document.getElementById("zoneUnified");
+      if (z) z.scrollIntoView({ behavior: "smooth", block: "start" });
+      execLog("🎥 قاعة الاجتماع اتدمجت في الشاشة الموحدة — بص على المعاينة الحية هنا على طول.");
+    };
+
     async function initExecutorConsole() {
       const srv = document.getElementById("ccTopServerStatus");
       const dnaEl = document.getElementById("ccTopDnaStatus");
@@ -1429,6 +1676,7 @@
         if (dnaEl) dnaEl.textContent = "🧬 Founder DNA v" + (dna.version || "?") + " — " + (dna.founder || "");
       } catch (e) { if (dnaEl) dnaEl.textContent = "🧬 Founder DNA: غير محمّل"; }
       loadExecutorProjects();
+      initUnifiedViewport();
     }
     // 🎨 معرض التصميمات المفتوح — 3 اتجاهات + اعتماد/تلوين/تصدير + تكبير بالمقاسات
     var GALLERY_DESIGNS = [
@@ -1477,10 +1725,12 @@
       execLog("🎨 معرض التصميمات: تم توليد 3 اتجاهات («" + brief + "») — هندسي داكن · فاتح عالي التباين · زجاجي حديث");
     }
     function openDesignGallery() {
-      var g = document.getElementById("ccDesignGallery");
-      if (!g) return;
-      g.classList.remove("hidden");
-      buildDesignGallery();
+      // المعرض اندمج في الشاشة الموحدة الرئيسية — لا نافذة منبثقة بعد الآن
+      showUnifiedMode("designs");
+      showUnifiedDesign(unifiedDesignPreset || "cyber_navy");
+      var z = document.getElementById("zoneUnified");
+      if (z) z.scrollIntoView({ behavior: "smooth", block: "start" });
+      execLog("🎨 معرض التصميمات مفتوح دلوقتي داخل الشاشة الموحدة (3 أنماط + ألوان حية + اعتماد/تصدير)");
     }
     function closeDesignGallery() {
       var g = document.getElementById("ccDesignGallery");

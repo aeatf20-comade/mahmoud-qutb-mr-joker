@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>نظام إدارة العقارات CRM - محمود قطب سيستمز</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="app-container">
+ <aside class="sidebar">
+ <div class="brand">
+ <img src="assets/logo.svg" alt="شعار النظام" class="logo-img">
+ <h2>عقارات برو</h2>
+ <span>Mahmoud Qutb Systems</span>
+ </div>
+ <nav class="nav-menu">
+ <button class="nav-btn active" data-target="dashboard">
+ <span class="icon">📊</span> لوحة التحكم
+ </button>
+ <button class="nav-btn" data-target="clients">
+ <span class="icon">👥</span> إدارة العملاء
+ </button>
+ <button class="nav-btn" data-target="properties">
+ <span class="icon">🏢</span> الوحدات العقارية
+ </button>
+ <button class="nav-btn" data-target="calculator">
+ <span class="icon">🧮</span> حاسبة المبيعات
+ </button>
+ </nav>
+ <div class="sidebar-footer">
+ <p>إصدار 2.4 - نظام متكامل</p>
+ </div>
+ </aside>
+
+ <main class="main-content">
+ <header class="top-header">
+ <div class="header-title">
+ <h1 id="page-title">لوحة التحكم</h1>
+ <p>مرحباً بك مجدداً، تابع حركة المبيعات والعملاء بكل سهولة.</p>
+ </div>
+ <div class="user-profile">
+ <span class="status-dot"></span>
+ <span>المهندس المسؤول</span>
+ </div>
+ </header>
+
+ <!-- لوحة التحكم -->
+ <section id="dashboard" class="tab-content active">
+ <div class="stats-grid">
+ <div class="stat-card">
+ <div class="stat-icon cyan">👥</div>
+ <div class="stat-info">
+ <h3>إجمالي العملاء</h3>
+ <p id="stat-total-clients">0</p>
+ </div>
+ </div>
+ <div class="stat-card">
+ <div class="stat-icon purple">🏢</div>
+ <div class="stat-info">
+ <h3>الوحدات المتاحة</h3>
+ <p id="stat-available-props">0</p>
+ </div>
+ </div>
+ <div class="stat-card">
+ <div class="stat-icon cyan">💰</div>
+ <div class="stat-info">
+ <h3>إجمالي المبيعات</h3>
+ <p id="stat-total-sales">0 ج.م</p>
+ </div>
+ </div>
+ <div class="stat-card">
+ <div class="stat-icon purple">📈</div>
+ <div class="stat-info">
+ <h3>العمولات المتوقعة</h3>
+ <p id="stat-total-commissions">0 ج.م</p>
+ </div>
+ </div>
+ </div>
+ <div class="recent-section">
+ <h2>آخر العملاء المضافين</h2>
+ <div class="table-responsive">
+ <table id="recent-clients-table">
+ <thead>
+ <tr><th>اسم العميل</th><th>رقم الموبايل</th><th>الاهتمام</th><th>الحالة</th></tr>
+ </thead>
+ <tbody>
+ <!-- يتم تعبئتها ديناميكياً -->
+ </tbody>
+ </table>
+ </div>
+ </div>
+ </section>
+
+ <!-- إدارة العملاء -->
+ <section id="clients" class="tab-content">
+ <div class="action-bar">
+ <h2>قائمة العملاء المهتمين</h2>
+ <button class="btn-primary" id="open-add-client-modal">+ إضافة عميل جديد</button>
+ </div>
+ <div class="table-responsive">
+ <table id="clients-table">
+ <thead>
+ <tr><th>#</th><th>اسم العميل</th><th>رقم التليفون</th><th>نوع العقار المطلوب</th><th>الحالة</th><th>إجراءات</th></tr>
+ </thead>
+ <tbody></tbody>
+ </table>
+ </div>
+ </section>
+
+ <!-- الوحدات العقارية -->
+ <section id="properties" class="tab-content">
+ <div class="action-bar">
+ <h2>قائمة الوحدات والعقارات</h2>
+ <button class="btn-primary" id="open-add-prop-modal">+ إضافة وحدة جديدة</button>
+ </div>
+ <div class="properties-grid" id="properties-container">
+ <!-- كاردات الوحدات تتولد برمجياً -->
+ </div>
+ </section>
+
+ <!-- حاسبة المبيعات -->
+ <section id="calculator" class="tab-content">
+ <div class="calc-card">
+ <h2>حاسبة تسعير وعمولات المبيعات العقارية</h2>
+ <div class="calc-form">
+ <div class="form-group">
+ <label>سعر الوحدة الإجمالي (جنيه مصري)</label>
+ <input type="number" id="calc-price" value="2500000">
+ </div>
+ <div class="form-group">
+ <label>مقدم التعاقد (%)</label>
+ <input type="number" id="calc-down-payment-pct" value="10">
+ </div>
+ <div class="form-group">
+ <label>فترة التقسيط (بالسنوات)</label>
+ <input type="number" id="calc-years" value="7">
+ </div>
+ <div class="form-group">
+ <label>نسبة عمولة المسوق/الشركة (%)</label>
+ <input type="number" id="calc-commission-pct" value="2.5">
+ </div>
+ </div>
+ <div class="calc-results">
+ <div class="result-box">
+ <span>مقدم التعاقد المطلوب:</span>
+ <strong id="res-down-payment">0 ج.م</strong>
+ </div>
+ <div class="result-box">
+ <span>قسط السداد الشهري:</span>
+ <strong id="res-monthly-installment">0 ج.م</strong>
+ </div>
+ <div class="result-box">
+ <span>إجمالي العمولة المتوقعة:</span>
+ <strong id="res-commission">0 ج.م</strong>
+ </div>
+ </div>
+ </div>
+ </section>
+ </main>
+ </div>
+
+ <!-- مودال إضافة عميل -->
+ <div class="modal" id="client-modal">
+ <div class="modal-content">
+ <span class="close-modal">&times;</span>
+ <h3>إضافة عميل جديد</h3>
+ <form id="client-form">
+ <div class="form-group">
+ <label>اسم العميل الكامل</label>
+ <input type="text" id="client-name" required placeholder="مثال: أحمد محمد علي">
+ </div>
+ <div class="form-group">
+ <label>رقم الموبايل</label>
+ <input type="text" id="client-phone" required placeholder="010xxxxxxxx">
+ </div>
+ <div class="form-group">
+ <label>نوع العقار المطلوب</label>
+ <select id="client-interest">
+ <option value="شقة سكنية">شقة سكنية</option>
+ <option value="فيلا مستقلة">فيلا مستقلة</option>
+ <option value="محل تجاري">محل تجاري</option>
+ <option value="دوبلكس">دوبلكس</option>
+ </select>
+ </div>
+ <div class="form-group">
+ <label>حالة المتابعة</label>
+ <select id="client-status">
+ <option value="مهتم جداً">مهتم جداً</option>
+ <option value="تم الاتصال">تم الاتصال</option>
+ <option value="تم التعاقد">تم التعاقد</option>
+ </select>
+ </div>
+ <button type="submit" class="btn-primary full-width">حفظ العميل</button>
+ </form>
+ </div>
+ </div>
+
+ <!-- مودال إضافة وحدة -->
+ <div class="modal" id="prop-modal">
+ <div class="modal-content">
+ <span class="close-modal">&times;</span>
+ <h3>إضافة وحدة عقارية جديدة</h3>
+ <form id="prop-form">
+ <div class="form-group">
+ <label>اسم أو رقم الوحدة والمشروع</label>
+ <input type="text" id="prop-title" required placeholder="مثال: فيلا 45 - كمبوند النرجس">
+ </div>
+ <div class="form-group">
+ <label>السعر (بالجنيه)</label>
+ <input type="number" id="prop-price" required placeholder="3500000">
+ </div>
+ <div class="form-group">
+ <label>المساحة (متر مربع)</label>
+ <input type="number" id="prop-area" required placeholder="220">
+ </div>
+ <div class="form-group">
+ <label>حالة الوحدة</label>
+ <select id="prop-status">
+ <option value="متاحة">متاحة</option>
+ <option value="محجوزة">محجوزة</option>
+ <option value="مباعة">مباعة</option>
+ </select>
+ </div>
+ <button type="submit" class="btn-primary full-width">حفظ الوحدة</button>
+ </form>
+ </div>
+ </div>
+
+ <script src="app.js"></script>
+</body>
+</html>

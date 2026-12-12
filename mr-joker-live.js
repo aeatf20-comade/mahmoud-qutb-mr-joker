@@ -4178,6 +4178,11 @@ create table if not exists public.projects (
   }
 
   async function startInteractiveMeetingSession(externalUrl = "") {
+    // شاشة القيادة الموحدة: لا نافذة منبثقة — وجّه المستخدم للشاشة الرئيسية الخارجية فوراً
+    if (window.__CC_UNIFIED_SCREEN__) {
+      try { window.__jokerUnifiedRedirect?.(); } catch (_) {}
+      return;
+    }
     const urlParams = new URLSearchParams(location.search || "");
     const guestRole = urlParams.get("role") || "";
     const roomParam = urlParams.get("room") || "";

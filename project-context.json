@@ -1,49 +1,9 @@
 {
-  "activeSlug": "car-service-landing",
-  "activeDir": "projects/car-service-landing",
-  "projects": [
-    {
-      "slug": "car-service-landing",
-      "name": "الورشة السريعة - صيانة سيارات متنقلة",
-      "dir": "projects/car-service-landing",
-      "previewUrl": "/projects/car-service-landing/index.html",
-      "downloadUrl": "/exports/car-service-landing.zip",
-      "designUrls": [],
-      "domain": "landing",
-      "description": "منصة خدمات صيانة السيارات المتنقلة مع حجز فوري ومتابعة حالة الخدمة.",
-      "files": [
-        "index.html",
-        "style.css",
-        "app.js",
-        "PROPOSAL.md"
-      ]
-    },
-    {
-      "slug": "movie-night",
-      "name": "Movie Night - Let's English",
-      "dir": "projects/movie-night",
-      "previewUrl": "/projects/movie-night/index.html",
-      "downloadUrl": "/exports/movie-night.zip",
-      "domain": "edu_cinema"
-    },
-    {
-      "slug": "mr-speak",
-      "name": "Mr. Speak AI",
-      "dir": "projects/mr-speak",
-      "previewUrl": "/projects/mr-speak/index.html",
-      "downloadUrl": "/exports/mr-speak.zip",
-      "domain": "mobile_app"
-    },
-    {
-      "slug": "mahmoud-qutb",
-      "name": "Mahmoud Qutb Systems",
-      "dir": ".",
-      "previewUrl": "/index.html",
-      "downloadUrl": "/exports/mahmoud-qutb.zip",
-      "domain": "landing"
-    }
-  ],
-  "updatedAt": "2026-12-12T19:34:19.128Z",
-  "previewUrl": "/projects/car-service-landing/index.html",
-  "downloadUrl": "/exports/car-service-landing.zip"
+  "activeSlug": "aqar-crm-pro",
+  "activeDir": "D:\\mahmoud-landing\\generated-projects\\aqar-crm-pro",
+  "previewUrl": "/generated-projects/aqar-crm-pro/index.html",
+  "domain": "website",
+  "brand": "إنشاء نظام CRM لشركة عقارات يضم لوحة تحكم، إدارة العملاء، إدارة الوحدات والعقارات، ومتابعة المبيعات باللغة العربية.",
+  "files": [],
+  "updatedAt": "2026-12-12T20:09:38.908Z"
 }
