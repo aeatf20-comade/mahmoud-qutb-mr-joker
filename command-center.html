@@ -120,6 +120,8 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-bold text-sm text-cyan-300">🖥️ الشاشة الموحدة — Mr. Joker Command Center <span class="text-slate-400 font-normal text-[11px]">كل الأدوات هنا: معاينة حية · تصميمات · معادلات · تنفيذ · تصدير — بلا أي نافذة منبثقة</span></h2>
         <div class="flex items-center gap-1.5 flex-wrap">
+          <span id="ccSelfEvolvePill" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-200" title="آخر دورة تطور ذاتي مسجلة">🧬 التطور الذاتي: نشط</span>
+          <button type="button" onclick="runSelfEvolve()" title="فحص ذاتي شامل + رقعات آمنة بنسخة احتياطية + إعلان مسموع بما تم تطويره" class="px-3 py-1 rounded-xl text-[11px] font-extrabold bg-gradient-to-l from-fuchsia-500 to-cyan-400 text-slate-950">🚀 طوّر نفسك الآن</button>
           <button type="button" id="ccTabLive" class="unified-tab active" onclick="showUnifiedMode('live')">👁️ معاينة المشروع الحي</button>
           <button type="button" id="ccTabDesigns" class="unified-tab" onclick="showUnifiedMode('designs')">🎨 معرض التصميمات</button>
           <button type="button" id="ccTabCalc" class="unified-tab" onclick="showUnifiedMode('calc')">🧮 حاسبة المعادلات والأرقام</button>
@@ -1856,6 +1858,37 @@
       execLog("💼 اتسجلت الصفقة: «" + name + "» — بنفتح الـ CRM وهنلاقي الديمو والتسعير جاهزين في نموذج عميل جديد");
       location.href = "/crm.html?deal=1";
     }
+    // 🧬 التطور الذاتي: دورة فحص + رقعات آمنة + إعلان صوتي بما تم تطويره
+    async function runSelfEvolve() {
+      execLog("🧬 دورة تطور ذاتي جارية — بفحص نفسي وبطبق تحسينات آمنة…");
+      try {
+        const token = await getExecutorToken();
+        const headers = { "Content-Type": "application/json" };
+        if (token) { headers["x-joker-token"] = token; headers["x-joker-secret"] = token; }
+        const r = await fetch("/api/joker-self-evolve", { method: "POST", headers: headers, body: JSON.stringify({ action: "run_cycle" }), signal: AbortSignal.timeout(240000) });
+        const d = await r.json().catch(function () { return { ok: false, error: "رد غير صالح من محرك التطور" }; });
+        (d.checks || []).forEach(function (c) { execLog((c.ok ? "✔ " : "⚠️ ") + c.name + " — " + String(c.detail || "").slice(0, 110)); });
+        (d.patchesApplied || []).forEach(function (p) { execLog("✔ Evolved: " + p.file + " — " + p.action); });
+        (d.suggestions || []).forEach(function (s) { execLog("💡 اقتراح تطوير قادم: " + s); });
+        if (d.briefingAr) {
+          execLog("🧬 " + d.briefingAr);
+          try { if (window.MrJokerLiveEngine && window.MrJokerLiveEngine.speak) window.MrJokerLiveEngine.speak(d.briefingAr); } catch (_) {}
+        }
+        const pill = document.getElementById("ccSelfEvolvePill");
+        if (pill && d.healthAfter != null) pill.textContent = "🧬 التطور الذاتي: نشط · صحة النظام " + d.healthAfter + "%";
+        if (d.ok === false) execLog("✖ " + (d.error || "فشلت دورة التطور"));
+        else execLog("✅ اكتملت دورة التطور الذاتي — صحة النظام " + (d.healthAfter != null ? d.healthAfter + "%" : "—") + " · رقعات مطبقة: " + (d.patchesApplied || []).length);
+        return d;
+      } catch (e) { execLog("✖ " + e.message); return null; }
+    }
+    async function refreshSelfEvolvePill() {
+      try {
+        const r = await fetch("/api/joker-self-evolve?action=status");
+        const d = await r.json();
+        const pill = document.getElementById("ccSelfEvolvePill");
+        if (pill && d && d.healthScore != null) pill.textContent = "🧬 التطور الذاتي: نشط · صحة النظام " + d.healthScore + "%";
+      } catch (_) {}
+    }
     function calcNum(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) && v > 0 ? v : 0; }
     function calcRaw(id) { var el = document.getElementById(id); var v = parseFloat(el ? el.value : ""); return isFinite(v) ? v : 0; }
     function fmtMoney(v) { return isFinite(v) ? v.toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " جنيه" : "—"; }
@@ -2070,6 +2103,7 @@
         });
       } catch (_) {}
       execLog("🖥️ الشاشة الموحدة جاهزة: معاينة حية · 3 تصميمات · حاسبة معادلات — كلها في نفس الإطار بدون نوافذ منبثقة.");
+      refreshSelfEvolvePill();
     }
     window.__jokerUnifiedRedirect = function () {
       showUnifiedMode("live");

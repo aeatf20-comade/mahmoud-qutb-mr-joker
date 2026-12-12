@@ -339,6 +339,7 @@ export default async function handler(req, res) {
     const systemPrompt = `${EGYPTIAN_ARABIC_LOCK}
 ${FULLSTACK_EXECUTION_RULE}
 ${REASONING_LAYER_RULE}
+محرك المعادلات الشامل متاح لك دائماً: نقطة التعادل Break-Even والهامش الصافي Net Margin والعائد ROI وقيمة العميل LTV، وSoftmax ومؤشر ثقة القرار، وSystem Health Score، وزمن الاستجابة P95 وسعة التحميل وتكلفة التوكنز — عند أي سؤال عددي اكتب منطق المعادلة كاملاً في app.js بخطوات ظاهرة وصيغة واضحة.
 أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
 اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQLite/JSON عند الحاجة). أدواتك الكاملة: حاسبات تسعير وأرباح بمعادلات عاملة في app.js عند أي سياق تجاري (هامش، ROI، صافي ربح بعد الإعلانات)، طبقة بيانات محلية (JSON في localStorage أو schema.sql لـ SQLite) عند الحاجة، وهوية بصرية SVG مخصصة لكل مشروع. ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
 ${summarizeFounderDna()}
@@ -355,7 +356,7 @@ ${summarizeFounderDna()}
 
     const filesMap = plan.files || {};
     if (plan.proposalMarkdown && !body.targetSelf) filesMap['PROPOSAL.md'] = plan.proposalMarkdown;
-    // Self-Healing QA (قبل الكتابة): روابط خارجية/TODO/نصوص وهمية/مراجع مفقودة/أيقونة مجال
+    // Self-Healing QA (قبل الكتابة): روابط خارجية/تعليقات-نائبة/نصوص وهمية/مراجع مفقودة/أيقونة مجال
     const qaPre = qaHealFilesMap(filesMap, slug);
 
     const designUrls = [];

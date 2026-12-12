@@ -10,6 +10,7 @@ uploads/whatsapp-latest.json
 uploads/whatsapp-latest.jpg
 uploads/whatsapp-inbox/
 _archive/
+evolution-log.json
 .env
 .env.local
 .env*

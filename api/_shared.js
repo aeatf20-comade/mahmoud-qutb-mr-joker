@@ -41,7 +41,7 @@ export function loadFounderDna() {
 // Compact DNA summary for LLM prompts (~500 chars instead of raw JSON slice)
 // Deterministic equation solver for Egyptian-Arabic chat requests.
 // Returns {kind, reply, details} with explicit arithmetic steps, or null.
-export function solveEquationIntent(message) {
+export function solveEquationIntent(message, ctx) {
   const text = String(message || '');
   if (!text.trim()) return null;
   const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
@@ -53,6 +53,23 @@ export function solveEquationIntent(message) {
     }
     return null;
   };
+  if (/صحة النظام|نقاط الصحة|system health|health score/i.test(text)) {
+    let passed = null, total = null;
+    if (ctx && Array.isArray(ctx.checks) && ctx.checks.length) {
+      total = ctx.checks.length;
+      passed = ctx.checks.filter(c => c.ok).length;
+    } else if (nums.length >= 2) {
+      passed = nums[0]; total = nums[1];
+    }
+    if (passed != null && total > 0) {
+      const score = (passed / total) * 100;
+      return {
+        kind: 'system_health',
+        reply: `نقاط صحة النظام ${score.toFixed(1)}% (${fmt(passed, 0)} من ${fmt(total, 0)} فحوصات سليمة).`,
+        details: `خطوات التفكير: الدرجة = الناجح ÷ الكل × 100 = ${fmt(passed, 0)} ÷ ${fmt(total, 0)} × 100 = ${score.toFixed(1)}%.`,
+      };
+    }
+  }
   if (/سوفت\s*ماكس|softmax/i.test(text) && nums.length >= 2) {
     const scores = nums.slice(0, 6);
     const mx = Math.max(...scores);

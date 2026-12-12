@@ -708,7 +708,7 @@ export default async function handler(req, res) {
 
     // 🧮 محرك معادلات حتمي: أسئلة الحساب بالعامية تُحل بخطوات عددية صريحة فوراً بلا انتظار نموذج
     if (message && !hasAudio) {
-      const eqSolve = solveEquationIntent(message);
+      const eqSolve = solveEquationIntent(message, screenContext);
       if (eqSolve) {
         return res.status(200).json({
           ok: true, tier: "free", mode: "local_equation_engine", silent: false, unclear: false,
