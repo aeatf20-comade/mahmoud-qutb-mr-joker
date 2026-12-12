@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>نظام إدارة العيادات الذكي | Mahmoud Qutb Systems</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="app-container">
+ <aside class="sidebar">
+ <div class="logo-area">
+ <h2>عيادة الشفاء</h2>
+ <span>إدارة متكاملة</span>
+ </div>
+ <nav class="nav-menu">
+ <button class="nav-btn active" data-target="dashboard-section">الرئيسية</button>
+ <button class="nav-btn" data-target="appointments-section">المواعيد والحجوزات</button>
+ <button class="nav-btn" data-target="patients-section">سجلات المرضى</button>
+ <button class="nav-btn" data-target="finance-section">الحسابات والأرباح</button>
+ </nav>
+ <div class="sidebar-footer">
+ <p>تصميم: Mahmoud Qutb</p>
+ </div>
+ </aside>
+
+ <main class="main-content">
+ <header class="top-header">
+ <h1 id="section-title">لوحة القيادة الرئيسية</h1>
+ <div class="user-info">
+ <span>د. أحمد الألفي</span>
+ <div class="avatar">د.أ</div>
+ </div>
+ </header>
+
+ <!-- قسم الرئيسية -->
+ <section id="dashboard-section" class="content-section active">
+ <div class="stats-grid">
+ <div class="stat-card">
+ <h3>مرضى النهاردة</h3>
+ <p id="stat-today-patients">0</p>
+ </div>
+ <div class="stat-card">
+ <h3>المواعيد المتاحة</h3>
+ <p id="stat-available-slots">12</p>
+ </div>
+ <div class="stat-card">
+ <h3>إيرادات النهاردة</h3>
+ <p id="stat-today-revenue">0 ج.م</p>
+ </div>
+ </div>
+ 
+ <div class="quick-action-box">
+ <h2>إضافة حجز سريع</h2>
+ <form id="quick-booking-form">
+ <div class="form-group">
+ <label>اسم المريض</label>
+ <input type="text5" id="qb-name" placeholder="اكتب اسم المريض هنا..." required>
+ </div>
+ <div class="form-group">
+ <label>رقم التليفون</label>
+ <input type="tel" id="qb-phone" placeholder="010xxxxxxxx" required>
+ </div>
+ <div class="form-group">
+ <label>نوع الكشف</label>
+ <select id="qb-type">
+ <option value="كشف جديد">كشف جديد (200 ج.م)</option>
+ <option value="إعادة">إعادة (100 ج.م)</option>
+ <option value="استشارة">استشارة (150 ج.م)</option>
+ </select>
+ </div>
+ <button type="submit" class="btn-primary">احجز دلوقتي</button>
+ </form>
+ </div>
+ </section>
+
+ <!-- قسم المواعيد -->
+ <section id="appointments-section" class="content-section">
+ <h2>قائمة المواعيد المحجوزة</h2>
+ <div class="table-responsive">
+ <table id="appointments-table">
+ <thead>
+ <tr>
+ <th>اسم المريض</th>
+ <th>التليفون</th>
+ <th>النوع</th>
+ <th>الحالة</th>
+ <th>الإجراء</th>
+ </tr>
+ </thead>
+ <tbody>
+ <!-- يتم التعبئة عبر app.js -->
+ </tbody>
+ </table>
+ </div>
+ </section>
+
+ <!-- قسم المرضى -->
+ <section id="patients-section" class="content-section">
+ <h2>سجلات المرضى المسجلين</h2>
+ <div class="search-box">
+ <input type="text" id="patient-search" placeholder="ابحث باسم المريض أو التليفون...">
+ </div>
+ <div class="patients-grid" id="patients-grid-container">
+ <!-- يتم التعبئة عبر app.js -->
+ </div>
+ </section>
+
+ <!-- قسم الحسابات والأرباح -->
+ <section id="finance-section" class="content-section">
+ <h2>حسابات وأرباح العيادة</h2>
+ <div class="finance-card">
+ <div class="calc-row">
+ <span>إجمالي إيرادات الكشوفات:</span>
+ <strong id="fin-total-revenue">0 ج.م</strong>
+ </div>
+ <div class="calc-row">
+ <span>مصاريف العيادة (إيجار، أدوات):</span>
+ <input type="number" id="fin-expenses" value="500" placeholder="المصاريف...">
+ </div>
+ <hr>
+ <div class="calc-row total">
+ <span>صافي الربح اليومي:</span>
+ <strong id="fin-net-profit">0 ج.م</strong>
+ </div>
+ <button id="calc-btn" class="btn-primary">احسب الأرباح فوراً</button>
+ </div>
+ </section>
+ </main>
+ </div>
+ <script src="app.js"></script>
+</body>
+</html>

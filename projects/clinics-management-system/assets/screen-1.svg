@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700">
+ <rect width="1200" height="700" fill="#0B0D12"/>
+ <rect x="40" y="40" width="260" height="620" rx="16" fill="#121722" stroke="#2A3447"/>
+ <text x="70" y="90" fill="#22D3EE" font-size="24" font-weight="bold">عيادة الشفاء</text>
+ <text x="70" y="120" fill="#94A3B8" font-size="14">إدارة متكاملة</text>
+ <rect x="330" y="40" width="830" height="620" rx="16" fill="#121722" stroke="#2A3447"/>
+ <text x="370" y="100" fill="#F8FAFC" font-size="28" font-weight="bold">لوحة القيادة الرئيسية</text>
+ <rect x="370" y="150" width="250" height="120" rx="10" fill="#1E2533"/>
+ <text x="390" y="190" fill="#94A3B8" font-size="16">مرضى النهاردة</text>
+ <text x="390" y="240" fill="#22D3EE" font-size="32" font-weight="bold">5</text>
+ <rect x="640" y="150" width="250" height="120" rx="10" fill="#1E2533"/>
+ <text x="660" y="190" fill="#94A3B8" font-size="16">إيرادات النهاردة</text>
+ <text x="660" y="240" fill="#10B981" font-size="32" font-weight="bold">1000 ج.م</text>
+</svg>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>نظام إدارة العيادات الطبية - محمود قطب سستمز</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="app-container">
+ <aside class="sidebar">
+ <div class="brand">
+ <img src="assets/logo.svg" alt="شعار العيادة" class="logo-img">
+ <h2>عيادات الشفاء</h2>
+ <span>تصميم: محمود قطب</span>
+ </div>
+ <nav class="nav-menu">
+ <button class="nav-btn active" data-target="dashboard">الرئيسية والإحصائيات</button>
+ <button class="nav-btn" data-target="patients">إدارة المرضى</button>
+ <button class="nav-btn" data-target="appointments">المواعيد والحجوزات</button>
+ <button class="nav-btn" data-target="finances">الحاسبة المالية والأرباح</button>
+ <button class="nav-btn" data-target="staff">الأطباء والرواتب</button>
+ </nav>
+ </aside>
+ <main class="main-content">
+ <header class="top-header">
+ <h1 id="page-title">الرئيسية والإحصائيات</h1>
+ <div class="user-info">
+ <span>أهلاً بحضرتك، د. أحمد</span>
+ <span class="badge">مدير النظام</span>
+ </div>
+ </header>
+ <div class="content-body">
+ <section id="dashboard" class="view-section active">
+ <div class="stats-grid">
+ <div class="stat-card">
+ <h3>إجمالي مرضى اليوم</h3>
+ <p id="stat-patients">24</p>
+ </div>
+ <div class="stat-card">
+ <h3>مواعيد منتظرة</h3>
+ <p id="stat-appointments">5</p>
+ </div>
+ <div class="stat-card">
+ <h3>إيرادات اليوم</h3>
+ <p id="stat-revenue">4,800 ج.م</p>
+ </div>
+ <div class="stat-card">
+ <h3>صافي الأرباح</h3>
+ <p id="stat-profit">3,200 ج.م</p>
+ </div>
+ </div>
+ <div class="card">
+ <h2>نظرة عامة على أداء العيادة</h2>
+ <p>النظام شغال بكفاءة عالية، وجاهز لتسجيل الحالات الجديدة وحساب الأرباح فوري.</p>
+ <img src="assets/screen-1.svg" alt="رسم بياني توضيحي" class="responsive-svg">
+ </div>
+ </section>
+ <section id="patients" class="view-section">
+ <div class="card">
+ <div class="section-header">
+ <h2>قائمة المرضى</h2>
+ <button class="btn-primary" id="open-patient-modal">إضافة مريض جديد</button>
+ </div>
+ <div class="table-responsive">
+ <table id="patients-table">
+ <thead>
+ <tr>
+ <th>كود المريض</th>
+ <th>اسم المريض</th>
+ <th>رقم التليفون</th>
+ <th>العمر</th>
+ <th>المرض / التشخيص</th>
+ <th>إجراءات</th>
+ </tr>
+ </thead>
+ <tbody id="patients-tbody">
+ <!-- البيانات تتضاف تلقائياً عبر JS -->
+ </tbody>
+ </table>
+ </div>
+ </div>
+ </section>
+ <section id="appointments" class="view-section">
+ <div class="card">
+ <h2>جدول مواعيد الكشوفات</h2>
+ <p>إدارة مواعيد الحجوزات والمتابعات بدقة.</p>
+ <div class="form-group">
+ <label>اختر الطبيب</label>
+ <select id="filter-doctor">
+ <option value="all">كل الأطباء</option>
+ <option value="dr-amr">د. عمرو (باطنة)</option>
+ <option value="dr-sara">د. سارة (أطفال)</option>
+ </select>
+ </div>
+ <div id="appointments-list" class="list-container">
+ <!-- مواعيد اليوم -->
+ </div>
+ </div>
+ </section>
+ <section id="finances" class="view-section">
+ <div class="card">
+ <h2>الحاسبة المالية وأرباح العيادة</h2>
+ <p>احسب إيرادات الكشوفات، خصم المصاريف، وصافي الربح ونسبة الطبيب فوراً.</p>
+ <div class="calc-grid">
+ <div class="form-group">
+ <label>عدد الكشوفات اليومية:</label>
+ <input type="number" id="calc-visits" value="15">
+ </div>
+ <div class="form-group">
+ <label>سعر الكشف الواحد (ج.م):</label>
+ <input type="number" id="calc-price" value="300">
+ </div>
+ <div class="form-group">
+ <label>مصروفات التشغيل اليومية (ج.م):</label>
+ <input type="number" id="calc-expenses" value="1000">
+ </div>
+ <div class="form-group">
+ <label>نسبة الطبيب المئوية (%):</label>
+ <input type="number" id="calc-doctor-ratio" value="50">
+ </div>
+ </div>
+ <button class="btn-primary" id="calc-btn">احساب النتائج فوراً</button>
+ <div class="results-box" id="calc-results">
+ <h3>النتائج المالية:</h3>
+ <p>إجمالي الإيرادات: <span id="res-revenue">0</span> ج.م</p>
+ <p>مستحقات الأطباء: <span id="res-doctor-share">0</span> ج.م</p>
+ <p>صافي ربح العيادة بعد المصاريف: <span id="res-net-profit">0</span> ج.م</p>
+ </div>
+ </div>
+ </section>
+ <section id="staff" class="view-section">
+ <div class="card">
+ <h2>إدارة الأطباق والطاقم الطبي</h2>
+ <div class="staff-grid">
+ <div class="staff-card">
+ <h3>د. عمرو الشريف</h3>
+ <p>استشاري أمراض باطنة</p>
+ <span>الأيام: سبت، اثنين، اربعاء</span>
+ </div>
+ <div class="staff-card">
+ <h3>د. سارة محمود</h3>
+ <p>أخصائية طب أطفال</p>
+ <span>الأيام: أحد، ثلاثاء، خميس</span>
+ </div>
+ </div>
+ </div>
+ </section>
+ </div>
+ </main>
+ </div>
+ 
+ <!-- نافذة منبثقة لإضافة مريض -->
+ <div class="modal" id="patient-modal">
+ <div class="modal-content">
+ <h3>إضافة مريض جديد للعيادة</h3>
+ <form id="patient-form">
+ <div class="form-group">
+ <label>اسم المريض بالكامل</label>
+ <input type="text" id="p-name" required placeholder="مثال: محمد أحمد علي">
+ </div>
+ <div class="form-group">
+ <label>رقم التليفون</label>
+ <input type="text" id="p-phone" required placeholder="010xxxxxxxx">
+ </div>
+ <div class="form-group">
+ <label>العمر</label>
+ <input type="number" id="p-age" required placeholder="30">
+ </div>
+ <div class="form-group">
+ <label>التشخيص / الشكوى</label>
+ <input type="text" id="p-diagnosis" required placeholder="ارتفاع ضغط الدم">
+ </div>
+ <div class="modal-actions">
+ <button type="submit" class="btn-primary">حفظ البيانات</button>
+ <button type="button" class="btn-secondary" id="close-modal">إلغاء</button>
+ </div>
+ </form>
+ </div>
+ </div>
+ <script src="app.js"></script>
+</body>
+</html>

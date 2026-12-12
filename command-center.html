@@ -59,6 +59,11 @@
     .cc-more:not([open]) > div { display:none !important; }
     /* نافذة ReAct العائمة: مصغّرة زجاجية في الركن فقط على شاشة القيادة — لا تغطي المعاينة */
     #jokerAntigravityDrawer { width:min(380px,92vw) !important; max-height:46vh !important; bottom:12px !important; right:12px !important; background:linear-gradient(165deg,rgba(7,13,31,.88),rgba(11,19,40,.88)) !important; backdrop-filter:blur(14px); }
+    /* الأفاتار العائم مصغّر على شاشة القيادة حتى لا يغطي المعاينة أو السجل */
+    #mrJokerHumanStage { width:150px !important; left:10px !important; bottom:10px !important; opacity:.94; }
+    #mrJokerHumanStage .joker-character-wrap { width:76px !important; height:76px !important; }
+    #mrJokerHumanStage .joker-avatar-portal { width:70px !important; height:70px !important; }
+    #mrJokerHumanStage .joker-live-pill { display:none !important; }
   </style>
 </head>
 <body class="antialiased">
@@ -241,7 +246,7 @@
             <button type="button" onclick="setExecutorSize('390px')" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/15 text-slate-200">📱 Mobile</button>
             <a id="ccExecutorZipLink" href="/exports/mr-speak.zip" class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-violet-500 text-white hover:opacity-90">⬇ تحميل ZIP</a>
           </div>
-          <iframe id="ccExecutorFrame" class="w-full h-[420px] border border-white/10 rounded-2xl bg-[#040812] transition-all" src="/projects/mr-speak/index.html" title="Live preview"></iframe>
+          <iframe id="ccExecutorFrame" class="w-full h-[420px] border border-white/10 rounded-2xl bg-[#040812] transition-all" src="about:blank" title="Live preview"></iframe>
         </div>
       </div>
       <pre id="ccExecutorLog" dir="auto" class="h-44 overflow-y-auto rounded-xl bg-slate-950/90 border border-white/10 p-3 text-[11px] leading-5 text-emerald-200 mono">🃏 Executor جاهز — نفّذ أي زر بالأعلى وستظهر خطوات التنفيذ الفعلية هنا (Organized / File Created / Exported to Desktop).
@@ -1456,16 +1461,11 @@
       return "";
     }
     function execLog(msg) {
-      const el = document.getElementById("ccExecutorLog");
-      if (el) {
-        el.textContent += (el.textContent && !el.textContent.endsWith("\n") ? "\n" : "") + msg;
-        el.scrollTop = el.scrollHeight;
-      }
-      const ul = document.getElementById("ccUnifiedLog");
-      if (ul) {
-        ul.textContent += (ul.textContent && !ul.textContent.endsWith("\n") ? "\n" : "") + msg;
-        ul.scrollTop = ul.scrollHeight;
-      }
+      // سجل واحد فقط: سجل الشاشة الموحدة (والاحتياطي سجل Executor إن غابت الشاشة الموحدة)
+      const el = document.getElementById("ccUnifiedLog") || document.getElementById("ccExecutorLog");
+      if (!el) return;
+      el.textContent += (el.textContent && !el.textContent.endsWith("\n") ? "\n" : "") + msg;
+      el.scrollTop = el.scrollHeight;
     }
     async function executorPost(payload) {
       const token = await getExecutorToken();
@@ -1487,14 +1487,14 @@
         if (Array.isArray(d.steps)) d.steps.forEach(function (s) { execLog("✔ " + s); });
         if (res.status >= 400 || d.ok === false) { execLog("✖ " + (d.error || ("HTTP " + res.status))); return d; }
         if (d.previewUrl) {
-          const f = document.getElementById("ccExecutorFrame");
-          if (f) f.src = d.previewUrl;
+          // معاينة موحدة واحدة فقط (بلا تكرار في إطار Executor القديم)
           // مزامنة الشاشة الموحدة: أي نتيجة تنفيذ تظهر فوراً في وضع المعاينة الحي داخل نفس الشاشة
           try {
             const uf = document.getElementById("ccUnifiedFrame");
             if (uf) uf.src = d.previewUrl;
             const ut = document.getElementById("ccUnifiedLiveTitle");
             if (ut) ut.textContent = "👁️ " + (d.projectName || d.slug || d.previewUrl);
+            if (d.slug) { unifiedActiveSlug = d.slug; const us = document.getElementById("ccUnifiedProjectSelect"); if (us) us.value = d.slug; }
             if (d.downloadUrl) { const uz = document.getElementById("ccUnifiedZipLink"); if (uz) uz.href = d.downloadUrl; }
             if (typeof showUnifiedMode === "function") showUnifiedMode("live");
           } catch (_) {}
@@ -1524,12 +1524,8 @@
       if (!nowHidden) z.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     function setExecutorSize(w) {
-      const f = document.getElementById("ccExecutorFrame");
-      if (!f) return;
-      f.style.width = w;
-      f.style.maxWidth = w === "100%" ? "100%" : "390px";
-      f.style.margin = "0 auto";
-      f.style.display = "block";
+      // المعاينة الموحدة هي الوحيدة — أزرار المقاس في الأدوات المتقدمة تضبطها هي
+      if (typeof setUnifiedSize === "function") { setUnifiedSize(w); return; }
     }
     async function loadExecutorProjects() {
       try {
@@ -1567,8 +1563,6 @@
             b.textContent = "👁️ " + p.name;
             b.title = p.previewUrl;
             b.onclick = function () {
-              const f = document.getElementById("ccExecutorFrame");
-              if (f) f.src = p.previewUrl;
               const s2 = document.getElementById("ccExportTarget");
               if (s2) s2.value = p.dir || ("projects/" + p.slug);
               if (typeof setUnifiedProject === "function") setUnifiedProject(p.slug, true);
@@ -1579,7 +1573,7 @@
           }
         });
         execLog("📂 المشاريع في projects/: " + (d.projects || []).map(function (p) { return p.slug; }).join(" · "));
-        if (typeof setUnifiedProject === "function" && d.activeSlug) setUnifiedProject(d.activeSlug, true);
+        if (typeof setUnifiedProject === "function" && d.activeSlug && !unifiedActiveSlug) setUnifiedProject(d.activeSlug, true);
       } catch (e) {}
     }
     // 🖥️ الشاشة الموحدة: تبديل أوضاع العرض (معاينة حية / تصميمات / معادلات) داخل نفس الإطار
