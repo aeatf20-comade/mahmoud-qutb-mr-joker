@@ -48,6 +48,17 @@
     @media (max-width: 1279px) { #zoneUnified { height: auto; min-height: 0; } }
     .unified-tab { padding:6px 12px; border-radius:10px; font-size:12px; border:1px solid rgba(255,255,255,.18); color:#e2e8f0; background:rgba(255,255,255,.04); cursor:pointer; }
     .unified-tab.active { background:#22d3ee; color:#04101f; font-weight:900; border-color:transparent; }
+    /* 🎨 التصميم الزجاجي الهادئ (اختيار المستخدم): هيدر ولوحة موحدة زجاجية بلا زحمة */
+    header.glass { background:rgba(255,255,255,.05) !important; border:1px solid rgba(255,255,255,.14); backdrop-filter:blur(14px); }
+    #zoneUnified { background:linear-gradient(135deg,rgba(15,23,42,.85),rgba(76,29,149,.34) 55%,rgba(4,47,46,.85)); border:1px solid rgba(255,255,255,.16); backdrop-filter:blur(14px); box-shadow:0 18px 50px rgba(0,0,0,.35); }
+    #ccModeLive, #ccModeDesigns, #ccModeCalc { background:rgba(255,255,255,.04); backdrop-filter:blur(10px); }
+    #zoneUnified aside { background:rgba(255,255,255,.05) !important; border:1px solid rgba(255,255,255,.14) !important; backdrop-filter:blur(12px); }
+    .cc-more summary { list-style:none; }
+    .cc-more summary::-webkit-details-marker { display:none; }
+    .cc-more > div { position:absolute; inset-inline-end:0; top:calc(100% + 8px); z-index:70; min-width:248px; }
+    .cc-more:not([open]) > div { display:none !important; }
+    /* نافذة ReAct العائمة: مصغّرة زجاجية في الركن فقط على شاشة القيادة — لا تغطي المعاينة */
+    #jokerAntigravityDrawer { width:min(380px,92vw) !important; max-height:46vh !important; bottom:12px !important; right:12px !important; background:linear-gradient(165deg,rgba(7,13,31,.88),rgba(11,19,40,.88)) !important; backdrop-filter:blur(14px); }
   </style>
 </head>
 <body class="antialiased">
@@ -69,11 +80,14 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="openDesignGallery()" title="معرض التصميمات داخل الشاشة الموحدة: 3 اتجاهات + اعتماد وحفظ أو تصدير Desktop" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-amber-300 to-pink-500 text-slate-950 shadow-lg shadow-pink-500/20 hover:opacity-95">🎨 عرض التصميمات</button>
+        <a href="/crm" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 hover:opacity-95">📊 لوحة الـ CRM</a>
+        <details class="cc-more relative">
+          <summary class="px-3.5 py-1.5 rounded-xl text-xs font-bold border border-white/20 bg-white/5 text-slate-100 cursor-pointer select-none">⋯ المزيد</summary>
+          <div class="flex flex-col gap-1.5 p-2 rounded-2xl bg-[#0d1424]/95 border border-white/15 shadow-2xl">
         <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/25 hover:opacity-95">🗜️ تصدير مضغوط إلى Desktop</button>
         <button type="button" onclick="clearUiMemory()" title="مسح بيانات الواجهة العالقة في localStorage/sessionStorage وإعادة تهيئة الجلسة بنظافة" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-400/50 bg-amber-400/10 text-amber-200 hover:bg-amber-400/25">🧹 تنظيف الذاكرة وفك التزاحم</button>
-        <button type="button" onclick="openDesignGallery()" title="فتح معرض التصميمات: 3 اتجاهات كاملة، اعتماد وحفظ أو تعديل ألوان أو تصدير Desktop" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-amber-300 to-pink-500 text-slate-950 shadow-lg shadow-pink-500/20 hover:opacity-95">🎨 عرض التصميمات</button>
-        <a href="/crm" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-l from-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20 hover:opacity-95">📊 لوحة الـ CRM</a>
         <button type="button" class="tab-btn active px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('all', this)">⚡ العرض الموحّد</button>
         <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('data', this)">📋 الداشبورد والبيانات</button>
         <button type="button" class="tab-btn px-3 py-1.5 rounded-xl text-xs border border-white/10 text-slate-200 transition" onclick="setLayoutMode('studio', this)">🎨 استوديو التصميم الحي</button>
@@ -82,7 +96,9 @@
         <button type="button" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openVoiceprintPanel && window.MrJokerLiveEngine.openVoiceprintPanel(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-200 hover:bg-fuchsia-500/25">🔐 بصمة صوتي</button>
         <button type="button" onclick="window.MrJokerLiveEngine && window.MrJokerLiveEngine.openWhatsAppInboxModal && window.MrJokerLiveEngine.openWhatsAppInboxModal(true)" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-violet-400/50 bg-violet-500/20 text-violet-200 hover:bg-violet-500/30">🖼️ رفع صورة مشروع</button>
         <button type="button" onclick="window.MrJokerLiveEngine && (window.MrJokerLiveEngine.openWhatsAppInboxModal ? window.MrJokerLiveEngine.openWhatsAppInboxModal(false) : window.MrJokerLiveEngine.receiveWhatsAppImage())" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25">📥 استقبال صورة واتساب لشرح المشروع</button>
-        <button type="button" title="تحديث الواجهة وتجاهل الكاش (F5 / Ctrl+R)" onclick="window.MR_JOKER_DESKTOP && window.MR_JOKER_DESKTOP.hardReload ? window.MR_JOKER_DESKTOP.hardReload() : location.reload()" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15">🔄</button>
+        <button type="button" title="تحديث الواجهة وتجاهل الكاش (F5 / Ctrl+R)" onclick="window.MR_JOKER_DESKTOP && window.MR_JOKER_DESKTOP.hardReload ? window.MR_JOKER_DESKTOP.hardReload() : location.reload()" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15">🔄 تحديث الواجهة</button>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -177,6 +193,7 @@
               <button type="button" onclick="runExecutorAction('git_deploy')" class="px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-emerald-400 text-slate-950">🚀 حفظ ورفع GitHub</button>
             </div>
           </div>
+          <button type="button" onclick="toggleAdvancedTools()" class="w-full px-3 py-2 rounded-xl text-[11px] font-bold border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10">🛠️ أدوات متقدمة (Executor Console) ▾</button>
           <div class="flex-1 min-h-0 flex flex-col">
             <div class="text-[11px] text-slate-400 mb-1.5">📋 سجل التنفيذ الفعلي:</div>
             <pre id="ccUnifiedLog" dir="auto" class="flex-1 min-h-[120px] overflow-y-auto rounded-xl bg-slate-950/90 border border-white/10 p-3 text-[11px] leading-5 text-emerald-200 mono">🖥️ الشاشة الموحدة جاهزة — نفّذ أي أمر وهنكتب لك الخطوات الفعلية هنا (اتعمل / اتحسب / اتصدّر).</pre>
@@ -186,7 +203,7 @@
     </section>
 
     <!-- EXECUTOR CONSOLE: الشاشة الواحدة — تنفيذ مباشر + معاينة حية -->
-    <section id="zoneExecutor" class="glass rounded-2xl p-5 space-y-3">
+    <section id="zoneExecutor" class="glass rounded-2xl p-5 space-y-3 hidden">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-bold text-sm text-fuchsia-300">🃏 محرك التنفيذ المباشر — Executor Console (شاشة واحدة: أوامر + تنفيذ فعلي على النظام + معاينة)</h2>
         <span class="text-[11px] text-slate-400">POST /api/joker-executor · محمي بـ x-joker-token · File Created / Organized / Exported to Desktop</span>
@@ -1489,6 +1506,13 @@
       if (p.includes("اعرض التصميمات")) { openDesignGallery(); return; }
       if (!p) { execLog("✖ اكتب الأمر الحر أولاً ثم اضغط نفّذ"); return; }
       runExecutorAction("run_custom_task", "", p);
+    }
+    function toggleAdvancedTools() {
+      var z = document.getElementById("zoneExecutor");
+      if (!z) return;
+      var nowHidden = z.classList.toggle("hidden");
+      execLog(nowHidden ? "🛠️ الأدوات المتقدمة اتطوت — الشاشة الموحدة بس اللي شغالة" : "🛠️ الأدوات المتقدمة مفتوحة تحت الشاشة الموحدة");
+      if (!nowHidden) z.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     function setExecutorSize(w) {
       const f = document.getElementById("ccExecutorFrame");
