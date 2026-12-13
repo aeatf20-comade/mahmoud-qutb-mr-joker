@@ -19,6 +19,7 @@ import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 import { loadWorkspaces, registerWorkspace } from './_workspaces.js';
+import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
 
 const ZIP_EXCLUDED_SEGMENTS = new Set([
   'node_modules', '.git', '.vercel', 'exports', '_archive',
@@ -567,6 +568,93 @@ function executorStatus() {
   };
 }
 
+function testProject(body) {
+  const slug = String(body.slug || body.activeSlug || 'main-website').trim();
+  const dir = resolveSlugDir(slug);
+  if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
+  const report = runProjectSmokeTests(dir, slug);
+  return {
+    steps: [
+      `Testing (${slug}) via ${report.runner}: ${report.ok ? 'PASS' : 'FAIL'} (${report.passedCount} passed, ${report.failedCount} failed)`,
+      ...report.logs.slice(0, 12),
+    ],
+    slug,
+    testOk: report.ok,
+    testReport: report,
+  };
+}
+
+function scaffoldFullStackProject(body) {
+  const slug = String(body.slug || body.activeSlug || '').trim();
+  if (!slug || slug === 'main-website') {
+    throw Object.assign(new Error('اختر مشروعاً فرعياً من القائمة لاستكمال طبقات الـ Full-Stack له'), { status: 400 });
+  }
+  const dir = resolveSlugDir(slug);
+  if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
+  const existingMap = {};
+  for (const rel of ['docs/PRD.md', 'docs/ARCHITECTURE.md', 'docs/TASKS.md', 'supabase/schema.sql', 'api/handler.js', 'tests/smoke.test.mjs', 'package.json', 'index.html']) {
+    const full = path.join(dir, rel);
+    if (fs.existsSync(full)) existingMap[rel] = fs.readFileSync(full, 'utf8');
+  }
+  const added = ensureFullStackFiles(existingMap, {
+    slug,
+    projectName: body.projectName || slug,
+    brief: body.brief || `مشروع ويب متكامل Full-Stack (${slug})`,
+  });
+  for (const rel of added) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, sanitizeArabicOutput(String(existingMap[rel])), 'utf8');
+  }
+  const report = runProjectSmokeTests(dir, slug);
+  return {
+    steps: [
+      added.length ? `Full-Stack Scaffold: تم إنشاء ${added.length} ملف (${added.join(', ')})` : 'Full-Stack Scaffold: جميع طبقات المشروع موجودة مسبقاً',
+      `Smoke Tests (${report.runner}): ${report.ok ? 'PASS ✅' : 'FAIL ⚠️'}`,
+    ],
+    slug,
+    addedFiles: added,
+    testOk: report.ok,
+    testReport: report,
+  };
+}
+
+function gitCommitCheckpoint(body) {
+  const steps = [];
+  const slug = String(body.slug || body.activeSlug || '').trim();
+  const rawMsg = String(body.message || (slug && slug !== 'main-website' ? `feat(${slug}): verified full-stack checkpoint` : 'chore: verified project checkpoint')).trim();
+  const message = rawMsg.slice(0, 120);
+  const run = (args, timeout = 30000) =>
+    execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8', timeout, maxBuffer: 10 * 1024 * 1024 });
+
+  if (slug && slug !== 'main-website' && fs.existsSync(path.join(ROOT, 'projects', slug))) {
+    run(['add', `projects/${slug}`]);
+  } else {
+    run(['add', '-A']);
+  }
+
+  const staged = run(['diff', '--cached', '--name-only']).trim();
+  let committed = false;
+  if (staged) {
+    run(['commit', '-m', message]);
+    committed = true;
+    steps.push(`Git Commit: تم حفظ ${staged.split('\n').length} ملف — "${message}"`);
+  } else {
+    steps.push('Git Commit: لا توجد تغييرات جديدة للحفظ (Working tree clean)');
+  }
+
+  let pushed = false;
+  if (body.push === true) {
+    run(['push', 'origin', 'main'], 180000);
+    pushed = true;
+    steps.push('Git Push: تم الرفع إلى origin/main');
+  }
+
+  const head = run(['rev-parse', '--short', 'HEAD']).trim();
+  const recentLog = run(['log', '-n', '5', '--oneline']).trim().split('\n').filter(Boolean);
+  return { steps, committed, pushed, head, message, recentLog };
+}
+
 function gitDeploy(body) {
   const steps = [];
   const message = String(body.message || 'Upgrade Mr. Joker to unified autonomous command center').slice(0, 120);
@@ -616,9 +704,12 @@ export default async function handler(req, res) {
         break;
       }
       case 'status': data = executorStatus(); break;
+      case 'test_project': data = testProject(body); break;
+      case 'scaffold_fullstack': data = scaffoldFullStackProject(body); break;
+      case 'git_commit': data = gitCommitCheckpoint(body); break;
       case 'git_deploy': data = gitDeploy(body); break;
       default:
-        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'status', 'git_deploy'] });
+        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy'] });
     }
     return res.status(200).json({ ok: true, success: true, action, ...data });
   } catch (err) {

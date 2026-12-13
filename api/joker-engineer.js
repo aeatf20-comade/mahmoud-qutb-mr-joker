@@ -5,6 +5,7 @@ import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
+import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
 
 function safeParseJsonPlan(rawText) {
   const cleaned = String(rawText || '{}')
@@ -138,7 +139,7 @@ function qaHealFilesMap(filesMap, slug, existingKeys) {
 }
 function qaScanDiskJs(projectDir, relPaths) {
   const bad = [];
-  for (const rel of relPaths.filter(k => k.toLowerCase().endsWith('.js'))) {
+  for (const rel of relPaths.filter(k => /\.(js|mjs)$/i.test(k))) {
     if (!nodeCheck(path.join(projectDir, rel))) bad.push(rel);
   }
   return bad;
@@ -350,9 +351,33 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       }
       const projectDir = path.join(ROOT, 'projects', slug);
       fs.mkdirSync(projectDir, { recursive: true });
-      const cleanHtml = sanitizeArabicOutput(html);
-      fs.writeFileSync(path.join(projectDir, 'index.html'), cleanHtml, 'utf8');
+      const filesMap = { 'index.html': sanitizeArabicOutput(html) };
+      ensureFullStackFiles(filesMap, { slug, projectName: brief, brief });
+      for (const [relPath, content] of Object.entries(filesMap)) {
+        const fullPath = path.join(projectDir, relPath);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, sanitizeArabicOutput(String(content)), 'utf8');
+      }
+      const testReport = runProjectSmokeTests(projectDir, slug);
       const previewUrl = `/projects/${slug}/index.html`;
+      try {
+        const ctxPath = path.join(ROOT, 'project-context.json');
+        const ctx = fs.existsSync(ctxPath) ? JSON.parse(fs.readFileSync(ctxPath, 'utf8')) : { projects: [] };
+        ctx.projects = (ctx.projects || []).filter(p => p.slug !== slug);
+        ctx.projects.unshift({
+          slug,
+          name: brief,
+          dir: `projects/${slug}`,
+          previewUrl,
+          downloadUrl: `/exports/${slug}.zip`,
+          files: Object.keys(filesMap),
+        });
+        ctx.activeSlug = slug;
+        ctx.activeDir = `projects/${slug}`;
+        ctx.previewUrl = previewUrl;
+        ctx.updatedAt = new Date().toISOString();
+        fs.writeFileSync(ctxPath, JSON.stringify(ctx, null, 2));
+      } catch (_) {}
       return res.status(200).json({
         ok: true,
         success: true,
@@ -360,8 +385,9 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         slug,
         projectName: brief,
         previewUrl,
-        files: ['index.html'],
-        summaryAr: `تم اعتماد التصميم وحفظه في projects/${slug}/index.html بنجاح.`,
+        files: Object.keys(filesMap),
+        testReport,
+        summaryAr: `تم اعتماد التصميم وبناء مشروع Full-Stack متكامل (واجهة + API + Supabase RLS + PRD + اختبارات: ${testReport.ok ? 'ناجحة ✅' : 'تحتاج مراجعة ⚠️'}) في projects/${slug}/`,
       });
     }
 
@@ -499,7 +525,9 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         ? { [mainFile]: fs.readFileSync(path.join(ROOT, mainFile), 'utf8') }
         : readProjectFiles(resolved.dir);
       const contextFiles = Object.entries(existing)
-        .filter(([k]) => /\.(html|css|js)$/i.test(k)).slice(0, 12)
+        .filter(([k]) => /\.(html|css|js|mjs|sql|md|json)$/i.test(k))
+        .sort(([a], [b]) => (a.startsWith('docs/') ? -1 : 1) - (b.startsWith('docs/') ? -1 : 1))
+        .slice(0, 14)
         .map(([k, v]) => `--- ${k} ---\n${String(v).slice(0, 90000)}`).join('\n\n');
       let plan;
       try {
@@ -542,9 +570,10 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
           fs.copyFileSync(src, bd);
         }
       }
-      // الجراحي يعدّل الملفات القائمة فقط (+ أصول assets جديدة) — أي مسار غريب من النموذج يُرفض
+      // الجراحي يعدّل الملفات القائمة أو يضيف طبقات مشروعة (assets, api, supabase, docs, tests)
       for (const rel of Object.keys(edited)) {
-        if (existing[rel] === undefined && !rel.startsWith('assets/')) delete edited[rel];
+        const allowedNewDir = /^(assets|api|supabase|docs|tests)\//i.test(rel);
+        if (existing[rel] === undefined && !allowedNewDir) delete edited[rel];
       }
       if (!Object.keys(edited).length) {
         return res.status(502).json({ ok: false, success: false, error: 'المحرك لم يرجع تعديلات على ملفات المشروع الحالية — لم يتم لمس أي شيء', qa: { ok: false } });
@@ -562,7 +591,16 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         try { healedExtra.push(...await qaHealJsOnce(resolved.dir, badJs)); } catch (_) {}
         badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
       }
-      const qa = { ok: badJs.length === 0, jsSyntaxOk: badJs.length === 0, badJs, healed: [...qaPre.healed, ...healedExtra], issues: qaPre.issues };
+      const testReport = !body.targetSelf ? runProjectSmokeTests(projectDir, slug) : null;
+    const qa = {
+      ok: badJs.length === 0 && (!testReport || testReport.ok),
+      jsSyntaxOk: badJs.length === 0,
+      badJs,
+      healed: [...qaPre.healed, ...healedExtra],
+      issues: qaPre.issues,
+      scaffoldAdded,
+      testReport,
+    };
       const urlPrefix = resolved.previewUrl.replace(/\/index\.html$/, '');
       const designUrls = Object.keys(edited).filter(k => k.toLowerCase().endsWith('.svg'))
         .map(k => `${urlPrefix}/${k}`);
@@ -587,12 +625,14 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
 ${FULLSTACK_EXECUTION_RULE}
 ${REASONING_LAYER_RULE}
 ${CROSS_PROJECT_RULE}
-محرك المعادلات الشامل متاح لك دائماً: نقطة التعادل Break-Even والهامش الصافي Net Margin والعائد ROI وقيمة العميل LTV، وSoftmax ومؤشر ثقة القرار، وSystem Health Score، وزمن الاستجابة P95 وسعة التحميل وتكلفة التوكنز — عند أي سؤال عددي اكتب منطق المعادلة كاملاً في app.js بخطوات ظاهرة وصيغة واضحة.
-أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
-اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQLite/JSON عند الحاجة). أدواتك الكاملة: حاسبات تسعير وأرباح بمعادلات عاملة في app.js عند أي سياق تجاري (هامش، ROI، صافي ربح بعد الإعلانات)، طبقة بيانات محلية (JSON في localStorage أو schema.sql لـ SQLite) عند الحاجة، وهوية بصرية SVG مخصصة لكل مشروع. ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
+محرك المعادلات الشامل متاح لك دائماً: نقطة التعادل Break-Even والهامش الصافي Net Margin والعائد ROI وقيمة العميل LTV — عند أي سؤال عددي اكتب منطق المعادلة كاملاً في app.js بخطوات ظاهرة وصيغة واضحة.
+أنت "مستر جوكر" — Senior Full-Stack Web Architect في Mahmoud Qutb Systems | Dev. التزم بمنهجية الـ 6 خطوات لبناء مشاريع ويب Full-Stack متكاملة:
+1) docs/PRD.md (الرؤية، الصلاحيات، الـ MVP) + docs/ARCHITECTURE.md (تثبيت المعمارية) + docs/TASKS.md (خطة المهام).
+2) الواجهة الأمامية: index.html + style.css + app.js منفصلة ومتصلة حياً بمسار الـ Backend النسبي fetch('api/handler') مع fallback محلي فوري، وبدون window.prompt/confirm/alert أو TODO أو صور خارجية.
+3) الـ Backend API: api/handler.js بصيغة Node ESM Serverless (export default async function handler(req, res)) يدعم GET و POST مع التحقق من البيانات وربط Supabase REST + تخزين JSON محلي احتياطي.
+4) قاعدة البيانات: supabase/schema.sql بأفضل ممارسات Postgres (id bigint generated always as identity primary key، وفهارس create index، وتفعيل enable row level security مع سياسات تستخدم (select auth.uid())).
 ${summarizeFounderDna()}
-إذا كان مجال المشروع المطلوب نفسه هو العقارات أو العيادات أو التجارة، ابنِ واجهته الحقيقية الكاملة بهذا المجال (بطاقات وحدات وفلاتر بحث وأسعار للعقارات مثلاً) — حظر القوالب ينطبق فقط على إقحام مجال غريب داخل مشروع من مجال آخر.
-أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: تحليل ← قيود ومخاطر ← خطة جراحية (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
+أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
 
     const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent);
     let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
@@ -614,6 +654,9 @@ ${summarizeFounderDna()}
 
     const filesMap = plan.files || {};
     if (plan.proposalMarkdown && !body.targetSelf) filesMap['PROPOSAL.md'] = plan.proposalMarkdown;
+    const scaffoldAdded = !body.targetSelf
+      ? ensureFullStackFiles(filesMap, { slug, projectName: plan.projectName || slug, brief: prompt })
+      : [];
     // Self-Healing QA (قبل الكتابة): روابط خارجية/تعليقات-نائبة/نصوص وهمية/مراجع مفقودة/أيقونة مجال
     const qaPre = qaHealFilesMap(filesMap, slug);
 
@@ -634,7 +677,16 @@ ${summarizeFounderDna()}
       try { healedExtra.push(...await qaHealJsOnce(projectDir, badJs)); } catch (_) {}
       badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
     }
-    const qa = { ok: badJs.length === 0, jsSyntaxOk: badJs.length === 0, badJs, healed: [...qaPre.healed, ...healedExtra], issues: qaPre.issues };
+    const testReport = !body.targetSelf ? runProjectSmokeTests(projectDir, slug) : null;
+    const qa = {
+      ok: badJs.length === 0 && (!testReport || testReport.ok),
+      jsSyntaxOk: badJs.length === 0,
+      badJs,
+      healed: [...qaPre.healed, ...healedExtra],
+      issues: qaPre.issues,
+      scaffoldAdded,
+      testReport,
+    };
 
     const zipPath = path.join(exportsDir, `${slug}.zip`);
     try {

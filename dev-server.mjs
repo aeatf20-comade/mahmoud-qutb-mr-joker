@@ -253,6 +253,28 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // 1.68) Live Full-Stack Project Serverless APIs: /projects/<slug>/api/<name>
+    const projApiMatch = pathname.match(/^\/projects\/([a-z0-9][a-z0-9-_]*)\/api\/([a-z0-9][a-z0-9-_]*)(?:\.js)?$/i);
+    if (projApiMatch) {
+      const [, pSlug, pApiName] = projApiMatch;
+      const pRoot = path.resolve(__dirname, "projects", pSlug);
+      const pApiPath = path.resolve(pRoot, "api", `${pApiName}.js`);
+      if (pApiPath.startsWith(pRoot + path.sep) && fs.existsSync(pApiPath)) {
+        const rawBody = await readRawBody(req);
+        req.query = Object.fromEntries(parsedUrl.searchParams.entries());
+        const ct = String(req.headers["content-type"] || "");
+        if (rawBody.length) {
+          const tb = rawBody.toString("utf8");
+          req.body = ct.includes("application/json") ? (() => { try { return JSON.parse(tb); } catch (_) { return tb; } })() : tb;
+        } else {
+          req.body = {};
+        }
+        const mod = await import(`${pathToFileURL(pApiPath).href}?t=${fs.statSync(pApiPath).mtimeMs}`);
+        await mod.default(req, enhanceResponse(res));
+        return;
+      }
+    }
+
     // 1.7) Project static files: /projects/<slug>/*  (served only from projects/)
     if (pathname.startsWith("/projects/")) {
       const projectsRoot = path.join(__dirname, "projects");
