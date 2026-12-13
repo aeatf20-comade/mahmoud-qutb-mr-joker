@@ -1,0 +1,10 @@
+{
+  "disabled": [
+    "skill:crm-operations-manager",
+    "skill:full-stack-builder",
+    "skill:honest-system-auditor",
+    "skill:surgical-code-editor",
+    "skill:ui-vision-replicator",
+    "rule:core-discipline"
+  ]
+}
