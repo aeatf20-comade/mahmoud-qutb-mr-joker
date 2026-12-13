@@ -1187,6 +1187,46 @@
       }
     }
 
+    async function runSelfUpgradeTask(taskText, fromVoice) {
+      execLog("🛠️ مستر جوكر بيشتغل على تطوير/تعديل نفسه ذاتياً: " + taskText);
+      try {
+        const headers = await getAuthHeaders();
+        const r = await fetch("/api/joker-self-upgrade", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            action: "execute_full_engineering_task",
+            task: taskText,
+            workspace: "mahmoud-landing",
+            targetFiles: __ccCurrentCodePath ? [__ccCurrentCodePath] : [],
+          }),
+          signal: AbortSignal.timeout(240000),
+        });
+        const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك التطوير الذاتي" }));
+        (d.steps || []).forEach((s) => execLog((s.status === "error" ? "✖ " : s.status === "warn" ? "⚠️ " : "✔ ") + s.phase + " — " + s.detail));
+        if (d.ok && Array.isArray(d.modifiedFiles) && d.modifiedFiles.length) {
+          const msg = (d.summaryAr || "تم التعديل الذاتي بنجاح") + " (" + d.modifiedFiles.map((f) => f.path).join("، ") + ")";
+          addChatBubble("assistant", "✅ " + msg);
+          if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+          if (unifiedActiveSlug) await loadProjectCode(unifiedActiveSlug);
+          const fr = document.getElementById("ccUnifiedFrame");
+          if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
+          addProactiveSuggestions(["افتح المعاينة الحية للتأكد", "تراجع عن آخر تعديل"]);
+        } else {
+          const needMsg = d.needs || d.summaryAr || d.error || "محتاج توضيح أكتر أو التأكد من مفتاح الـ API عشان أكمل التعديل.";
+          addChatBubble("assistant", "🙋‍♂️ محتاج منك: " + needMsg);
+          if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(needMsg);
+          addProactiveSuggestions(["طوّر نفسك", "افحص النظام"]);
+        }
+        return d;
+      } catch (e) {
+        const errMsg = "تعذر الاتصال بمحرك التطوير الذاتي: " + e.message;
+        execLog("✖ " + errMsg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(errMsg);
+        return null;
+      }
+    }
+
     async function runSelfEvolve() {
       execLog("🧬 جاري تشغيل دورة التطور الذاتي…");
       try {
@@ -1411,8 +1451,21 @@
         return;
       }
 
-      // 1. Self-Evolve
-      if (/(طوّر نفسك|طور نفسك|تطوير ذاتي|self.?evolve)/i.test(p)) {
+      // 1. Self-Upgrade (autonomous self-modification from user prompt) vs Self-Evolve (health cycle)
+      if (/(تراجع عن آخر تعديل|rollback)/i.test(p)) {
+        execLog("↩️ جاري التراجع عن آخر تعديل ذاتي…");
+        const r = await fetch("/api/joker-self-upgrade", { method: "POST", headers: await getAuthHeaders(), body: JSON.stringify({ action: "rollback_last" }) });
+        const d = await r.json().catch(() => ({ ok: false }));
+        const msg = d.ok ? `✅ تم استعادة ${d.restoredCount || 0} ملف لحالتها السابقة.` : `⚠️ ${d.error || "لا توجد نسخة احتياطية سابقة."}`;
+        addChatBubble("assistant", msg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+        return;
+      }
+      if (/(عدّل نفسك|عدل نفسك|طوّر نفسك في|طور نفسك في|صلّح نفسك|صلح نفسك|عدّل الشاشة|صلّح الشاشة|في الكود بتاعك|command-center|joker-self-upgrade|عدّل في الـ?\s*crm|أضف في الـ?\s*crm|طوّر المنصة)/i.test(p)) {
+        await runSelfUpgradeTask(p, fromVoice);
+        return;
+      }
+      if (/^(طوّر نفسك|طور نفسك|تطوير ذاتي|self.?evolve)$/i.test(p.trim())) {
         await runSelfEvolve();
         return;
       }

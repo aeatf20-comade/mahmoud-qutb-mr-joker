@@ -507,12 +507,14 @@ export default async function handler(req, res) {
     const targetFilesHint = Array.isArray(body.targetFiles) ? body.targetFiles : [];
     const logs = [`> [Agentic Software Engineer] Workspace: ${workspaceKey} (${workspaceRoot})`, `> Task: ${taskText || "Direct file task"}`];
     const checksRun = [];
+    const smartCtx = buildSmartContextForTask(workspaceKey, taskText, targetFilesHint);
     const steps = [{ phase: "Analyzing", status: "done", detail: `تحديد نطاق العمل داخل ${workspaceKey} (${smartCtx.allFiles.length} ملف مرصود)` }];
     const equations = [];
     const modifiedFilesMap = new Map();
     const backups = [];
     const backupSeen = new Set();
     let summaryAr = "";
+    let needsFromUser = "";
     let aiModelUsed = "";
     let wantsFlutterBuild = body.rebuildApk === true || /(apk|بناء التطبيق|طلّع apk|طلع apk|فلاتر|flutter)/i.test(taskText);
 
@@ -520,7 +522,6 @@ export default async function handler(req, res) {
     const stamp = Date.now();
     const batchBakDir = path.join(BACKUP_ROOT, String(stamp));
     const buildEnv = getBuildEnv();
-    const smartCtx = buildSmartContextForTask(workspaceKey, taskText, targetFilesHint);
 
     const recordBackupOnce = (full, rel) => {
       if (backupSeen.has(full)) return;
@@ -653,6 +654,7 @@ export default async function handler(req, res) {
         if (!aiRes) {
           logs.push(`> [WARN] تعذر رد Gemini في المحاولة ${iter}.`);
           steps.push({ phase: `Attempt ${iter}`, status: "error", detail: "تعذر استجابة نموذج التحليل البرمجي" });
+          needsFromUser = "محتاج أتأكد إن GEMINI_API_KEY شغال ولسه فيه رصيد، أو توضّح لي اسم الملف والسطر المطلوب تعديله عشان أنفذه مباشرة.";
           break;
         }
         aiModelUsed = aiRes.model || aiModelUsed;
@@ -699,6 +701,11 @@ export default async function handler(req, res) {
         restoreAllBackups();
         logs.push("↩️ [ROLLBACK] استنفدت محاولات الإصلاح الثلاث — تمت استعادة كل الملفات لحالتها السليمة.");
       }
+      if (!verificationPassed && !needsFromUser) {
+        needsFromUser = "حاولت أطبق التعديل 3 مرات لكن فحص الكود لقى أخطاء ورجعت النسخة السليمة. محتاجك تحدد لي الملف أو الجزء المطلوب بدقة أكتر عشان أنفذه صح.";
+      }
+    } else {
+      needsFromUser = "قولي اسم الملف أو التعديل اللي عايزني أعمله في نفسي أو في المنصة وأنا هنفذه فوراً.";
     }
 
     if (verificationPassed && backups.length > 0) {
@@ -745,9 +752,12 @@ export default async function handler(req, res) {
       task: taskText,
       summaryAr:
         summaryAr ||
-        (apkPath
+        (needsFromUser
+          ? needsFromUser
+          : apkPath
           ? `تم التنفيذ الذاتي وبناء ملف APK النهائي في ${apkPath}`
           : `تم تنفيذ المهمة الهندسية على ${modifiedFiles.length} ملف داخل ${workspaceKey}`),
+      needs: needsFromUser,
       equations,
       steps,
       modifiedFiles,
