@@ -348,6 +348,69 @@ async function runCustomTask(req, body) {
   };
 }
 
+// ---------------------------------------------------------------- project code viewer (Antigravity-style file pane)
+function resolveSlugDir(slug) {
+  const clean = String(slug || '').trim();
+  if (!clean) return null;
+  if (clean === 'main-website') return ROOT;
+  try {
+    const ws = loadWorkspaces().find(w => w.slug === clean);
+    if (ws) return path.resolve(ws.path);
+  } catch (_) {}
+  const pd = path.join(ROOT, 'projects', clean);
+  if (fs.existsSync(pd)) return pd;
+  if (clean === 'movie-night') {
+    const rd = path.join(ROOT, 'movie-night');
+    if (fs.existsSync(rd)) return rd;
+  }
+  return null;
+}
+function listProjectFiles(slug) {
+  const dir = resolveSlugDir(slug);
+  if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
+  const files = [];
+  const skipDirs = new Set(['node_modules', '.git', 'build', 'dist', '.next', 'backups']);
+  const walk = (d, base, depth) => {
+    if (depth > 3 || files.length >= 300) return;
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const e of entries) {
+      if (skipDirs.has(e.name)) continue;
+      const rel = base ? base + '/' + e.name : e.name;
+      if (e.isDirectory()) walk(path.join(d, e.name), rel, depth + 1);
+      else {
+        if (/(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(e.name)) continue;
+        try {
+          const st = fs.statSync(path.join(d, e.name));
+          files.push({ path: rel, size: st.size });
+        } catch (_) {}
+      }
+    }
+  };
+  walk(dir, '', 0);
+  return { steps: [`Organized: found ${files.length} file(s) in ${slug}`], slug, dir, files };
+}
+function readProjectFile(slug, relPath) {
+  const dir = resolveSlugDir(slug);
+  if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
+  const rel = String(relPath || '').replace(/^\/+/, '');
+  if (!rel || rel.includes('..') || /(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(rel)) {
+    throw Object.assign(new Error('مسار ملف غير مسموح: ' + rel), { status: 400 });
+  }
+  const full = path.join(dir, rel);
+  if (!full.startsWith(path.resolve(dir) + path.sep) && path.resolve(full) !== path.resolve(dir)) {
+    throw Object.assign(new Error('مسار ملف خارج المشروع'), { status: 403 });
+  }
+  if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
+    throw Object.assign(new Error('الملف غير موجود: ' + rel), { status: 404 });
+  }
+  const size = fs.statSync(full).size;
+  if (size > 400000) throw Object.assign(new Error('الملف كبير جداً للعرض المباشر: ' + Math.round(size / 1024) + 'KB'), { status: 413 });
+  const content = fs.readFileSync(full, 'utf8');
+  return { steps: [`File Read: ${rel} (${size} bytes)`], slug, path: rel, size, content: sanitizeArabicOutput(content) };
+}
+
 // ---------------------------------------------------------------- list_projects / status / git
 function listProjects() {
   const steps = [];
@@ -511,6 +574,8 @@ export default async function handler(req, res) {
       case 'export_desktop': data = exportDesktop(body); break;
       case 'run_custom_task': data = await runCustomTask(req, body); break;
       case 'list_projects': data = listProjects(); break;
+      case 'list_project_files': data = listProjectFiles(body.slug || body.activeSlug); break;
+      case 'read_project_file': data = readProjectFile(body.slug || body.activeSlug, body.path || body.filePath); break;
       case 'register_workspace': {
         const entry = registerWorkspace({ name: body.name, path: body.path || body.workspacePath || body.targetPath });
         const merged = listProjects();
