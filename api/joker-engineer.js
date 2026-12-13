@@ -311,6 +311,60 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
 </script></body></html>`;
 }
 
+    if (body.action === 'designs' || body.action === 'generate_designs') {
+      const brief = String(body.brief || body.prompt || 'منصة حديثة').trim();
+      const is5D = body.mode === '5d' || body.is5D === true || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
+      const specs = [
+        { preset: 'cyber_navy', name: 'تصميم داكن عصري', style: 'تخطيط Editorial داكن (#090D16 مع ذهبي/سيان #22D3EE)، قائمة تفاعلية وحجز فوري، خطوط جريئة وتباين عالٍ.' },
+        { preset: 'luxury_gold', name: 'تصميم نهاري فاخر', style: 'تخطيط Split-Hero فاتح دافئ (#FFFDF7 مع عنبر/ذهبي #B45309)، بطاقات مصنّفة بتبويبات وسلة طلبات تفاعلية.' },
+        { preset: 'emerald_saas', name: 'تصميم زمردي شبابي', style: 'تخطيط Grid/Bento حديث (#042422 مع زمردي #34D399)، فلاتر بحث سريعة وحاسبة طلب/توصيل لحظية.' },
+      ];
+      const spatialNote = is5D ? 'أضف مشهد Canvas 3D تفاعلي مع الماوس وشريط تحكم إضاءة (نهاري/ليلي/نيون) وGlassmorphism.' : '';
+      const results = await Promise.all(specs.map(async (sp) => {
+        let previewHtml = '';
+        if (geminiApiKeys().length) {
+          try {
+            const { data } = await callGeminiGenerate(
+              `${EGYPTIAN_ARABIC_LOCK}\nأنت مصمم ومطور واجهات ويب محترف. أنشئ صفحة HTML كاملة ومستقلة (CSS و JS مدمجين بالكامل داخل الصفحة بدون أي روابط خارجية أو صور من الإنترنت وبدون TODO) مخصصة 100% للمجال التالي: "${brief}".\nالمطلوب لهذا الاتجاه (${sp.name}): ${sp.style}\n${spatialNote}\nاجعل المحتوى والأقسام والأسعار والأزرار متناسبة تماماً مع "${brief}" وتعمل بتفاعل JS حقيقي. أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
+              { generationConfig: { responseMimeType: 'application/json', temperature: 0.65, maxOutputTokens: 16384 }, timeoutMs: 45000 },
+            );
+            const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+            if (parsed && typeof parsed.previewHtml === 'string' && parsed.previewHtml.includes('<html')) {
+              previewHtml = sanitizeArabicOutput(parsed.previewHtml);
+            }
+          } catch (_) {}
+        }
+        if (!previewHtml) previewHtml = is5D ? build5DPresetHtml(sp.preset, brief) : buildSandboxPresetHtml(sp.preset, brief);
+        return { preset: sp.preset, name: sp.name, previewHtml };
+      }));
+      return res.status(200).json({ ok: true, success: true, action: 'designs', brief, designs: results });
+    }
+
+    if (body.action === 'save_adopted_design') {
+      const brief = String(body.brief || body.title || 'adopted-design').trim();
+      const html = String(body.html || '').trim();
+      if (!html || !html.includes('<')) return res.status(400).json({ ok: false, error: 'كود التصميم غير صالح للحفظ' });
+      let slug = slugify(brief) || 'adopted-design';
+      if (fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
+        slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+      }
+      const projectDir = path.join(ROOT, 'projects', slug);
+      fs.mkdirSync(projectDir, { recursive: true });
+      const cleanHtml = sanitizeArabicOutput(html);
+      fs.writeFileSync(path.join(projectDir, 'index.html'), cleanHtml, 'utf8');
+      const previewUrl = `/projects/${slug}/index.html`;
+      return res.status(200).json({
+        ok: true,
+        success: true,
+        action: 'save_adopted_design',
+        slug,
+        projectName: brief,
+        previewUrl,
+        files: ['index.html'],
+        summaryAr: `تم اعتماد التصميم وحفظه في projects/${slug}/index.html بنجاح.`,
+      });
+    }
+
     if (body.action === 'generate_preset') {
       const preset = String(body.themePreset || body.preset || 'cyber_navy');
       const brief = String(body.brief || body.brand || body.industry || 'منصة ذكية حديثة');

@@ -1037,8 +1037,7 @@
     function renderUnifiedDesigns() {
       const stage = document.getElementById("ccUnifiedDesignStage");
       if (!stage) return;
-      const proj = getUnifiedProject();
-      const brief = proj ? proj.name : "المشروع الحالي";
+      const brief = window.__ccLastDesignTopic || "منصة حديثة";
       const lbl = document.getElementById("ccUnifiedDesignTitle");
       if (lbl) lbl.textContent = "🎨 3 اتجاهات تصميم — " + brief;
 
@@ -1084,34 +1083,65 @@
     }
 
     async function regenerateUnifiedDesigns(customTopic, is5D) {
-      const proj = customTopic ? null : getUnifiedProject();
-      const brief = String(customTopic || (proj ? proj.name : "") || window.__ccLastDesignTopic || "منصة ذكية حديثة").trim();
+      const brief = String(customTopic || window.__ccLastDesignTopic || "منصة ذكية حديثة").trim();
       const use5D = Boolean(is5D) || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
       window.__ccLastDesignTopic = brief;
-      execLog((use5D ? "🌌 جاري توليد 3 تصميمات 5D تفاعلية (WebGL + حركة + بيانات حية) لـ «" : "🎨 جاري توليد 3 اتجاهات تصميم احترافية بـ Gemini لـ «") + brief + "»…");
+      execLog((use5D ? "🌌 جاري توليد 3 تصميمات 5D تفاعلية لـ «" : "🎨 جاري توليد 3 مواقع حقيقية مختلفة بـ Gemini لـ «") + brief + "»…");
       window.__ccUnifiedGeneratedDesigns = {};
-      const presets = ["cyber_navy", "luxury_gold", "emerald_saas"];
-      for (const preset of presets) {
-        try {
-          const r = await fetch("/api/joker-engineer", {
-            method: "POST",
-            headers: await getAuthHeaders(),
-            body: JSON.stringify({ action: "generate_preset", themePreset: preset, brief, mode: use5D ? "5d" : "standard", is5D: use5D }),
+      try {
+        const r = await fetch("/api/joker-engineer", {
+          method: "POST",
+          headers: await getAuthHeaders(),
+          body: JSON.stringify({ action: "designs", brief, mode: use5D ? "5d" : "standard", is5D: use5D }),
+        });
+        const d = await r.json();
+        if (d && d.ok && Array.isArray(d.designs)) {
+          d.designs.forEach((item) => {
+            if (item && item.preset && item.previewHtml) {
+              window.__ccUnifiedGeneratedDesigns[item.preset] = item.previewHtml;
+            }
           });
-          const d = await r.json();
-          if (d && d.ok && d.previewHtml) window.__ccUnifiedGeneratedDesigns[preset] = d.previewHtml;
-        } catch (_) {}
-      }
+        }
+      } catch (_) {}
       renderUnifiedDesigns();
-      const msg = `تم توليد 3 تصميمات ${use5D ? "5D تفاعلية " : "حية "}لـ «${brief}» بدون المساس بأي مشروع محفوظ.`;
+      const msg = `تم توليد 3 تصميمات ${use5D ? "5D تفاعلية " : "حقيقية مختلفة "}لـ «${brief}» — اضغط اعتماد لحفظ أي تصميم كمشروع جديد.`;
       addChatBubble("assistant", msg);
       if (window.__ccAutoSpeak) speakEgyptianReply(msg);
     }
 
-    function adoptUnifiedDesignFor(preset, name, cols) {
+    async function adoptUnifiedDesignFor(preset, name) {
+      const html = (window.__ccUnifiedGeneratedDesigns && window.__ccUnifiedGeneratedDesigns[preset]) || "";
       const brief = window.__ccLastDesignTopic || "مشروع جديد";
-      const prompt = `ابنِ مشروعاً جديداً مستقلاً باسم "${brief}" باتجاه "${name}" بألوان أساسي=${cols.accent} ثانوي=${cols.accent2} خلفية=${cols.bg} — هيكل index.html وstyle.css وapp.js منفصل في مجلد جديد داخل projects/، هوية محمود قطب | Dev، بالعربية المصرية.`;
-      runExecutorAction("run_custom_task", "", prompt, { newProject: true });
+      if (!html) {
+        execLog("✖ ولّد التصميمات أولاً ثم اضغط اعتماد");
+        return;
+      }
+      execLog("💾 جاري حفظ التصميم المعتمد كمشروع جديد في projects/…");
+      try {
+        const r = await fetch("/api/joker-engineer", {
+          method: "POST",
+          headers: await getAuthHeaders(),
+          body: JSON.stringify({ action: "save_adopted_design", brief, title: name, html }),
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          execLog("✖ " + (d.error || "فشل حفظ التصميم"));
+          return;
+        }
+        await loadExecutorProjects();
+        if (d.slug) setUnifiedProject(d.slug, true);
+        const fr = document.getElementById("ccUnifiedFrame");
+        if (fr && d.previewUrl) {
+          fr.removeAttribute("srcdoc");
+          fr.src = d.previewUrl + "?t=" + Date.now();
+        }
+        showUnifiedMode("live");
+        const msg = d.summaryAr || `تم اعتماد وحفظ التصميم في projects/${d.slug}/index.html وفتحه في المعاينة الحية.`;
+        addChatBubble("assistant", "✅ " + msg);
+        if (window.__ccAutoSpeak) speakEgyptianReply(msg);
+      } catch (e) {
+        execLog("✖ " + e.message);
+      }
     }
 
     function setUnifiedSize(w) {
@@ -1913,10 +1943,9 @@
         return;
       }
 
-      // 1B. Designs Gallery (never touches existing projects on disk)
-      if (/(تصميمات|أفكار شكل|افكار شكل|اعملي تصميم|اعمل لي تصميم|صمملي شكل|صمم لي شكل|5d|3d|خماسي الأبعاد|(?:عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم)/i.test(p)) {
-        const proj = findExistingProject(p);
-        const topic = proj ? proj.name : p.replace(/^(?:اعمل لي|اعملي|صمم لي|صمملي|اعرض لي|اعرض|وريني)\s+(?:تصميمات|تصميم)\s*(?:5d|3d)?\s*(?:لـ|ل|عن|شكل|لشكل)?\s*/i, "").trim() || p;
+      // 1B. Designs Gallery (uses user's exact prompt topic, never touches existing projects)
+      if (/(تصميمات|أفكار شكل|افكار شكل|اعملي تصميم|اعمل لي تصميم|صمملي|صمم لي|5d|3d|خماسي الأبعاد|(?:عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم)/i.test(p)) {
+        const topic = p.replace(/^(?:اعمل لي|اعملي|صمم لي|صمملي|اعرض لي|اعرض|وريني|أرني)\s+(?:تصميمات|تصميم)\s*(?:5d|3d)?\s*(?:لمشروع|لـ|ل|عن|شكل|لشكل)?\s*/i, "").trim() || p;
         const is5D = /(5d|3d|خماسي|تفاعلي فائق)/i.test(p);
         showUnifiedMode("designs");
         await regenerateUnifiedDesigns(topic, is5D);
@@ -1973,8 +2002,18 @@
         return;
       }
 
-      // 4. Build / Edit / Engineer / Export commands -> joker-executor + joker-engineer
-      const isBuildOrEdit = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|build|create|edit|fix|generate|deploy)/i.test(p);
+      // 4. Design-First Workflow for New Projects -> Show 3 Real Designs First unless user says "نفّذ مباشرة"
+      const wantsNewIdea = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عايز|build|create|design)/i.test(p) && !/(عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|edit|fix|deploy)/i.test(p) && !existing;
+      const forceDirectBuild = /(نفّذ مباشرة|نفذ مباشرة|نفّذ المشروع|نفذ المشروع|بدون تصميمات|على طول)/i.test(p);
+      if (wantsNewIdea && !forceDirectBuild && !attachedImage) {
+        const is5D = /(5d|3d|خماسي|تفاعلي فائق)/i.test(p);
+        showUnifiedMode("designs");
+        await regenerateUnifiedDesigns(p, is5D);
+        return;
+      }
+
+      // 4B. Direct Build / Edit / Engineer / Export commands -> joker-executor + joker-engineer
+      const isBuildOrEdit = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|نفّذ|نفذ|build|create|edit|fix|generate|deploy)/i.test(p);
       if (isBuildOrEdit && !attachedImage) {
         const pathMatch = p.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
         const d = await runExecutorAction("run_custom_task", "", p, pathMatch ? { workspacePath: pathMatch[0] } : undefined);
