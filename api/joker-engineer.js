@@ -285,6 +285,12 @@ export default async function handler(req, res) {
       if (!resolved) return res.status(404).json({ ok: false, error: 'المشروع غير موجود: ' + slug });
       const code = String(body.code || '').trim();
       if (!code) return res.status(400).json({ ok: false, error: 'لا يوجد كود للحقن' });
+      const nonWs = code.replace(/\s+/g, '');
+      const arabicRatio = nonWs.length ? ((nonWs.match(/[\u0600-\u06FF]/g) || []).length / nonWs.length) : 0;
+      const hasRealSyntax = /(?:<!DOCTYPE\b|<html\b|<div\b|<section\b|<button\b|<style\b|<script\b|\bfunction\s+[a-zA-Z_$][\w$]*\s*\(|\b(?:const|let|var)\s+[a-zA-Z_$][\w$]*\s*=|\bimport\s+|\bexport\s+|\{[^}]*:[^}]*\})/im.test(code);
+      if (!hasRealSyntax || arabicRatio > 0.55) {
+        return res.status(400).json({ ok: false, error: 'النص المرسل عبارة عن كلام عربي/تعليمات وليس كوداً برمجياً للحقن.' });
+      }
 
       let relPath = String(body.path || body.filePath || '').replace(/^\/+/, '').trim();
       if (!relPath) {

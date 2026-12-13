@@ -1238,7 +1238,8 @@
           signal: AbortSignal.timeout(240000),
         });
         const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك التطور" }));
-        (d.checks || []).forEach((c) => execLog((c.ok ? "✔ " : "⚠️ ") + c.name + " — " + String(c.detail || "").slice(0, 100)));
+        const sortedChecks = (d.checks || []).slice().sort((a, b) => Number(a.ok) - Number(b.ok));
+        sortedChecks.forEach((c) => execLog((c.ok ? "✔ " : "✖ ") + c.name + " — " + String(c.detail || "").slice(0, 160)));
         (d.patchesApplied || []).forEach((p) => execLog("✔ Evolved: " + p.file + " — " + p.action));
         if (d.briefingAr) {
           execLog("🧬 " + d.briefingAr);
@@ -1306,14 +1307,18 @@
 
       let code = fenced ? fenced[1].trim() : "";
       if (!code) {
-        const hasHtml = /<!DOCTYPE|<html|<div|<section|<button|<style|<script|<h[1-6]|<p[\s>]|<span|<footer|<header/i.test(text);
-        const hasJs = /(?:^|\n|\s)(?:function\s+\w+|const\s+\w+\s*=|let\s+\w+\s*=|document\.|console\.log|window\.)/m.test(text);
-        const hasCss = /[.#@a-zA-Z0-9_-]+\s*\{[^}]*:[^}]*\}/m.test(text);
-        if (hasHtml || hasJs || hasCss) {
-          // Strip leading Arabic instruction before the first code token if present
-          const idx = text.search(/<!DOCTYPE|<html|<div|<section|<button|<style|<script|<h[1-6]|<p[\s>]|<span|<footer|<header|function\s+|const\s+|let\s+|document\.|console\.|window\.|[.#@a-zA-Z0-9_-]+\s*\{/i);
-          code = idx > 0 ? text.slice(idx).trim() : text;
-        }
+        // Code Injection Guard: reject Arabic prose or numbered instruction prompts
+        const nonWs = text.replace(/\s+/g, "");
+        const arabicCount = (nonWs.match(/[\u0600-\u06FF]/g) || []).length;
+        const arabicRatio = nonWs.length ? arabicCount / nonWs.length : 0;
+        const looksLikePrompt = /^(?:أنت|أولاً|ثانياً|ثالثاً|1\.|2\.|3\.|\d+\)|-|•|أصلح|رقّ|نفّذ|اعمل|ابني)/m.test(text) && arabicRatio > 0.35;
+        if (looksLikePrompt) return null;
+
+        const hasRealCode = /(?:<!DOCTYPE\b|<html\b|<div\b|<section\b|<button\b|<style\b|<script\b|\bfunction\s+[a-zA-Z_$][\w$]*\s*\(|\b(?:const|let|var)\s+[a-zA-Z_$][\w$]*\s*=|\bimport\s+[\w{*]|\bexport\s+(?:default|function|const)|^[.#@]?[a-zA-Z0-9_-]+\s*\{[^}]*:[^}]*\})/im.test(text);
+        if (!hasRealCode || arabicRatio > 0.55) return null;
+
+        const idx = text.search(/<!DOCTYPE|<html|<div|<section|<button|<style|<script|\bfunction\s+[a-zA-Z_$]|\b(?:const|let|var)\s+[a-zA-Z_$]|\bimport\s+|\bexport\s+|[.#@]?[a-zA-Z0-9_-]+\s*\{/i);
+        code = idx > 0 ? text.slice(idx).trim() : text;
       }
       if (!code) return null;
       return { code, targetFile };

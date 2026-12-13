@@ -134,8 +134,77 @@ function scanOnce() {
   }
   add('أحجام ملفات مقبولة', large.length <= 2, large.join('، ') || 'لا ملفات ضخمة', 'low');
 
+  // 10) فحص مفاتيح البيئة الحقيقية (.env / .env.local / process.env)
+  const envMap = { ...process.env };
+  for (const envFile of ['.env.local', '.env']) {
+    try {
+      const rawEnv = fs.readFileSync(path.join(ROOT, envFile), 'utf8');
+      for (const line of rawEnv.split(/\r?\n/)) {
+        const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.+?)\s*$/);
+        if (m && !envMap[m[1]]) envMap[m[1]] = m[2].replace(/^["']|["']$/g, '');
+      }
+    } catch (_) {}
+  }
+  const requiredKeys = ['GEMINI_API_KEY', 'ELEVENLABS_API_KEY', 'SUPABASE_URL'];
+  const missingKeys = requiredKeys.filter(k => !String(envMap[k] || '').trim());
+  add('مفاتيح البيئة (.env)', missingKeys.length === 0, missingKeys.length ? `ناقصة/معطلة: ${missingKeys.join('، ')}` : 'كل المفاتيح الأساسية موجودة', 'high');
+
+  // 11) فحص الروابط المحلية (<script src>, <link href>) في الصفحات والمشاريع
+  const brokenRefs = [];
+  const htmlTargetsToCheck = [...ROOT_HTML];
+  try {
+    for (const pName of fs.readdirSync(path.join(ROOT, 'projects'))) {
+      const idxPath = path.join('projects', pName, 'index.html');
+      if (fs.existsSync(path.join(ROOT, idxPath))) htmlTargetsToCheck.push(idxPath);
+    }
+  } catch (_) {}
+  for (const relHtml of htmlTargetsToCheck) {
+    try {
+      const lines = fs.readFileSync(path.join(ROOT, relHtml), 'utf8').split(/\r?\n/);
+      const baseDir = path.dirname(path.join(ROOT, relHtml));
+      lines.forEach((line, idx) => {
+        for (const m of line.matchAll(/<(?:script|link)[^>]+(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+          const ref = m[1].split(/[?#]/)[0].trim();
+          if (!ref || /^(https?:)?\/\//i.test(ref) || ref.startsWith('data:') || ref.startsWith('#') || ref.startsWith('/api/')) continue;
+          const targetAbs = ref.startsWith('/') ? path.join(ROOT, ref.slice(1)) : path.join(baseDir, ref);
+          if (!fs.existsSync(targetAbs)) {
+            brokenRefs.push(`${relHtml}:${idx + 1} (${ref})`);
+          }
+        }
+      });
+    } catch (_) {}
+  }
+  add('سلامة روابط الملفات المحلية', brokenRefs.length === 0, brokenRefs.slice(0, 6).join(' | ') || 'كل الروابط المحلية موجودة', 'high');
+
+  // 12) مطابقة getElementById في command-center.html مع العناصر الفعلية
+  const missingDomIds = [];
+  try {
+    const ccHtml = fs.readFileSync(path.join(ROOT, 'command-center.html'), 'utf8');
+    const declaredIds = new Set([...ccHtml.matchAll(/\bid\s*=\s*["']([^"']+)["']/g)].map(m => m[1]));
+    const ccLines = ccHtml.split(/\r?\n/);
+    ccLines.forEach((line, idx) => {
+      for (const m of line.matchAll(/document\.getElementById\(\s*["']([^"']+)["']\s*\)/g)) {
+        const idName = m[1];
+        if (!declaredIds.has(idName) && !/joker|jag|mrJoker/i.test(idName)) {
+          missingDomIds.push(`command-center.html:${idx + 1} (#${idName})`);
+        }
+      }
+    });
+  } catch (_) {}
+  add('مطابقة معرفات DOM في command-center', missingDomIds.length === 0, missingDomIds.slice(0, 6).join(' | ') || 'كل معرفات DOM متطابقة', 'medium');
+
+  // 13) جاهزية لصق الصور (paste) والرؤية البصرية (imageBase64)
+  let pasteReady = false;
+  let visionReady = false;
+  try { pasteReady = fs.readFileSync(path.join(ROOT, 'command-center.html'), 'utf8').includes('addEventListener("paste"'); } catch (_) {}
+  try { visionReady = fs.readFileSync(path.join(ROOT, 'api', 'joker-brain.js'), 'utf8').includes('imageBase64'); } catch (_) {}
+  add('جاهزية لصق الصور والرؤية البصرية', pasteReady && visionReady, (!pasteReady ? 'ينقص مستمع paste في command-center.html ' : '') + (!visionReady ? 'ينقص imageBase64 في api/joker-brain.js' : '') || 'لصق الصور والرؤية البصرية مفعلان', 'high');
+
+  // ترتيب الأعطال والتحذيرات أولاً
+  checks.sort((a, b) => Number(a.ok) - Number(b.ok));
+
   const passed = checks.filter(c => c.ok).length;
-  const healthScore = checks.length ? Math.round((passed / checks.length) * 1000) / 10 : 100;
+  const healthScore = checks.length ? Math.round((passed / checks.length) * 1000) / 10 : 0;
   return { checks, findings, healthScore };
 }
 
@@ -295,11 +364,16 @@ function applySafePatches(ts, targetDir) {
 }
 
 function buildBriefing(healthScore, patchesApplied, checks) {
+  const failed = checks.filter(c => !c.ok);
+  if (failed.length) {
+    const issuesText = failed.slice(0, 3).map(c => `${c.name}: ${c.detail}`).join(' — ');
+    return `يا هندسة، خلصت الفحص الحقيقي؛ صحة النظام ${healthScore}% وفيه ${failed.length} ملاحظات/أعطال محتاجة انتباه: ${issuesText}.`;
+  }
   const strongAreas = checks.filter(c => c.ok).map(c => c.name).slice(0, 3).join(' و');
   const did = patchesApplied.length
     ? patchesApplied.map(p => p.action).join('، ')
-    : 'فحصت كل حاجة وكل حاجة سليمة وشغالة';
-  return `يا هندسة، أنا راجعت نفسي وطوّرت قدراتي في ${strongAreas || 'كل الأنظمة'}، وعملت ${did} عشان أكون أسرع وأقوى. صحة النظام عندي ${healthScore}%.`;
+    : 'فحصت كل الملفات والمفاتيح والروابط وكلها سليمة';
+  return `يا هندسة، أنا راجعت نفسي وطوّرت قدراتي في ${strongAreas || 'كل الأنظمة'}، وعملت ${did}. صحة النظام الحقيقية عندي ${healthScore}%.`;
 }
 
 async function runCycle(body) {
@@ -336,7 +410,7 @@ async function runCycle(body) {
       if (parsed.suggestion) suggestions.push(sanitizeArabicOutput(String(parsed.suggestion)));
     } catch (_) {}
   }
-  const briefingAr = buildBriefing(after.healthScore, patches, before.checks);
+  const briefingAr = buildBriefing(after.healthScore, patches, after.checks);
   const entry = {
     ts: new Date(ts).toISOString(),
     healthBefore: before.healthScore,
