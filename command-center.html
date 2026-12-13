@@ -868,10 +868,8 @@
     window.__ccUnifiedGeneratedDesigns = {};
 
     function openPlatformInPreview(url, title) {
-      const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
-      const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
+      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
         fr.removeAttribute("srcdoc");
@@ -1073,8 +1071,7 @@
       const item = window.__ccDesignList[idx];
       if (!item || !item.previewHtml) return;
       window.__ccActiveDesignIdx = idx;
-      const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
         fr.removeAttribute("src");
@@ -1153,8 +1150,7 @@
         if (bar) bar.classList.add("hidden");
         await loadExecutorProjects();
         if (d.slug) setUnifiedProject(d.slug, true);
-        const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+        document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
         if (fr && d.previewUrl) {
           fr.removeAttribute("srcdoc");
@@ -1322,8 +1318,7 @@
       if (d.ok === false) execLog("✖ " + (d.error || "فشل حفظ الملف"));
       else {
         execLog("💾 تم حفظ " + __ccCurrentCodePath);
-        const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+        document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
         if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
       }
@@ -1349,8 +1344,7 @@
       const sel = document.getElementById("ccUnifiedProjectSelect");
       if (sel) sel.value = slug;
 
-      const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr && proj.previewUrl) {
         fr.removeAttribute("srcdoc");
@@ -1611,8 +1605,7 @@
         await loadExecutorProjects();
         if (d.slug || unifiedActiveSlug) await loadProjectCode(d.slug || unifiedActiveSlug);
         if (d.previewUrl) {
-          const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+          document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
           const box = document.getElementById("ccUnifiedLiveBox");
           if (fr) {
@@ -1664,8 +1657,7 @@
           addChatBubble("assistant", "✅ " + msg);
           if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
           if (unifiedActiveSlug) await loadProjectCode(unifiedActiveSlug);
-          const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+          document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
           const box = document.getElementById("ccUnifiedLiveBox");
           if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
@@ -1857,8 +1849,7 @@
         streamCodeIntoEditor(d.path, d.content || "", parsed.code);
 
         // Refresh Live Preview iframe immediately with subtle pulse
-        const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+        document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
         const box = document.getElementById("ccUnifiedLiveBox");
         if (fr && d.previewUrl) {
@@ -2259,8 +2250,7 @@
         const d = (e && e.detail) || {};
         const url = d.previewUrl || d.url || (d.slug ? "/projects/" + d.slug + "/index.html" : "");
         if (url) {
-          const bar = document.getElementById("ccDesignSwitcherBar");
-      if (bar) bar.classList.add("hidden");
+          document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
           if (fr) { fr.removeAttribute("srcdoc"); fr.src = url; }
           showUnifiedMode("live");
