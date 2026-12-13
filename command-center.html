@@ -61,21 +61,14 @@
     ::-webkit-scrollbar-thumb { background: #2a2e37; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #3b414e; }
 
-    /* Hide legacy floating drawer/modal overlays, keep Mr. Joker Live Avatar docked neatly */
+    /* Hide all floating overlays on the unified screen (voice/chat live in the composer) */
     #jokerAntigravityDrawer,
     #jokerMeetingOverlay,
-    .joker-live-fab {
+    .joker-live-fab,
+    #mrJokerHumanStage,
+    #jokerCommDrawer {
       display: none !important;
     }
-    #mrJokerHumanStage {
-      left: 14px !important;
-      right: auto !important;
-      bottom: 14px !important;
-      width: 164px !important;
-      z-index: 60 !important;
-    }
-    #mrJokerHumanStage .joker-character-wrap { width: 82px !important; height: 82px !important; }
-    #mrJokerHumanStage .joker-avatar-portal { width: 76px !important; height: 76px !important; }
 
     /* 3-Column IDE Shell + Subtle Approved MQ Watermark */
     #ccAppShell {
@@ -92,8 +85,8 @@
       inset: 0;
       z-index: 5;
       pointer-events: none;
-      background: url('assets/mq-watermark.jpg') center center / min(54vmin, 480px) no-repeat;
-      opacity: 0.11;
+      background: url('assets/mq-logo.svg') center center / min(44vmin, 400px) no-repeat;
+      opacity: 0.07;
       mix-blend-mode: screen;
     }
     /* Column 1: Thin Sidebar (250px) */
@@ -422,7 +415,7 @@
       <pre id="ccUnifiedLog" style="display:none"></pre>
 
       <!-- Single Composer Box -->
-      <div class="p-3 pt-1 relative">
+      <div class="p-3 pt-1 relative shrink-0">
         <div id="ccSkillAutocomplete" class="hidden absolute bottom-full inset-x-3 mb-1 rounded-xl bg-[#16181d] border border-[#262930] shadow-2xl p-1.5 z-50 max-h-[180px] overflow-y-auto space-y-0.5"></div>
         <div id="ccComposerBox" class="rounded-xl bg-[#16181d] border border-[#262930] focus-within:border-[#3b82f6]/60 transition p-2.5 flex flex-col gap-2">
           <div id="ccImagePreviewBar" class="hidden items-center gap-2 pb-1.5 border-b border-[#262930]/70">
@@ -1071,7 +1064,8 @@
       const item = window.__ccDesignList[idx];
       if (!item || !item.previewHtml) return;
       window.__ccActiveDesignIdx = idx;
-      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
+      const bcD = document.getElementById("ccBreadcrumbPath");
+      if (bcD) bcD.textContent = `designs > design-${idx + 1}`;
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
         fr.removeAttribute("src");
