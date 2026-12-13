@@ -1,18 +1,24 @@
-# خطة العمل المرحلية (Phased Tasks) — Mr. Joker
+# خطة العمل المرحلية (Phased Tasks) — Mr. Joker الشامل
 
-## المرحلة 1: التوثيق والاختبارات التأسيسية (مكتمل الآن)
+## المرحلة 1: التوثيق والاختبارات التأسيسية
 - [x] كتابة وثيقة المواصفات `docs/PRD.md` وتحديد الصلاحيات ونطاق الـ MVP.
 - [x] تثبيت المعمارية `docs/ARCHITECTURE.md` وحدود كل ملف في `api/`.
 - [x] إضافة اختبارات التحقق الآلي `scripts/smoke-test.mjs` وتفعيل `npm test` في `package.json`.
 
 ## المرحلة 2: فك الزحمة وتنظيف التراكمات (Cleanup & Deduplication)
-- [ ] تقليص `evolution-log.json` من السجلات القديمة المتراكمة والاحتفاظ بآخر 10 دورات فقط.
-- [ ] دمج/أرشفة `api/joker-evolve.js` (القديم) لصالح `api/joker-self-evolve.js` و `api/joker-self-upgrade.js` فقط بعد التأكد من عدم وجود مراجع نشطة له.
-- [ ] تنظيف المشاريع التجريبية المكررة داخل `projects/` بموافقة المالك.
+- [x] تقليص `evolution-log.json` من السجلات القديمة المتراكمة والاحتفاظ بآخر 10 دورات فقط (مع أرشفة السجل الكامل في `_archive/`).
+- [x] توحيد `api/joker-evolve.js` كمحوّل خفيف يفوّض تعديلات الكود إلى `api/joker-self-upgrade.js` ويمنع حقن النصوص الخام داخل الكود.
+- [x] أرشفة النسخ التجريبية المكررة من `projects/` و`exports/` بأمان داخل `_archive/`.
 
 ## المرحلة 3: تقسيم `mr-joker-live.js` وتخفيف `api/joker-brain.js`
-- [ ] فصل منطق الأفاتار والصوت عن منطق اللوحات القديمة المخفية في `mr-joker-live.js` (414 KB → <120 KB).
-- [ ] تقليص حجم `api/joker-brain.js` (78 KB) ونقل الأمثلة الطويلة إلى `.joker/skills/`.
+- [x] فصل منطق الأفاتار والصوت في `mr-joker-live.js` (انخفض من 414 KB إلى **108 KB**) واستخراج `js/joker-panels.js` و`js/joker-actions.js` و`assets/joker-stage.css`.
+- [x] تخفيف `api/joker-brain.js` وإزالة النصوص المحقونة قديماً ونقل مرجع المعادلات إلى `.joker/skills/engineering-formulas-reference.md`.
 
-## المرحلة 4: ترقية مهارة البناء المنهجي
-- [ ] تحديث `.joker/skills/full-stack-builder.md` ليلتزم مستر جوكر تلقائياً عند بناء أي مشروع جديد بـ: (1) PRD مختصر ← (2) تصميمات 3 اتجاهات ← (3) اعتماد ← (4) بناء واختبار.
+## المرحلة 4: ترقية محرك بناء مشاريع الويب Full-Stack المتكاملة
+- [x] تحديث `.joker/skills/full-stack-builder.md` بالمنهجية السداسية وأفضل ممارسات Supabase PostgreSQL & RLS.
+- [x] بناء `api/_fullstack-scaffold.js` وربطه بـ `api/joker-engineer.js` و`api/joker-executor.js` لتوليد (`docs/PRD.md`, `ARCHITECTURE.md`, `TASKS.md`, `api/handler.js`, `supabase/schema.sql`, `tests/smoke.test.mjs`) تلقائياً وتزويد التعديل الجراحي بسياق المشروع الدائم.
+- [x] دعم تشغيل مسارات الـ Backend الخاصة بالمشاريع حياً عبر `/projects/<slug>/api/<name>` في `dev-server.mjs`.
+
+## المرحلة 5: دمج أدوات الاختبار وGit وFull-Stack في واجهة القيادة
+- [x] إضافة أزرار **🏗️ Full-Stack** و**🧪 اختبار** و**📦 Git Commit** (مع شريط الحفظ المدمج بدون `window.prompt`) وأوامرها الصوتية والنصية داخل `command-center.html`.
+- [x] توسيع `scripts/smoke-test.mjs` لفحص كافة الوحدات المقسمة ومولد مشاريع الـ Full-Stack والواجهة الموحدة.
