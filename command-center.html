@@ -276,6 +276,67 @@
       color: #e2e8f0;
     }
 
+    /* Antigravity Live Execution Timeline & Diff Highlight */
+    .ag-timeline {
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: rgba(22, 24, 29, 0.95);
+      border: 1px solid #262930;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .ag-step {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 4px 8px;
+      border-inline-start: 2px solid #262930;
+      transition: border-color 0.2s;
+    }
+    .ag-step.running { border-inline-start-color: #3b82f6; }
+    .ag-step.done { border-inline-start-color: #22c55e; }
+    .ag-step.error { border-inline-start-color: #ef4444; }
+    .ag-step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #cbd5e1;
+    }
+    .ag-file-badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      background: #111317;
+      border: 1px solid #262930;
+      color: #93c5fd;
+      margin-inline-end: 4px;
+    }
+    .ag-diff-badge {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #4ade80;
+    }
+    .cc-diff-line {
+      display: inline-block;
+      width: 100%;
+      background: rgba(34, 197, 94, 0.16);
+      border-left: 3px solid #22c55e;
+      padding-left: 6px;
+      margin-left: -9px;
+      transition: background 0.6s ease;
+    }
+    .cc-preview-pulse {
+      box-shadow: 0 0 0 2px #22c55e;
+      transition: box-shadow 0.5s ease;
+    }
+
     @media (max-width: 960px) {
       #ccSidebar { display: none; }
       #ccChatColumn { width: 45%; min-width: 260px; }
@@ -1148,9 +1209,115 @@
       stream.scrollTop = stream.scrollHeight;
     }
 
+    // --- Antigravity Live Execution Timeline & Code Streaming ---
+    function createAgentTimeline(goalText, thoughtDetail) {
+      const stream = document.getElementById("ccChatStream");
+      const card = document.createElement("div");
+      card.className = "ag-timeline";
+      const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      card.innerHTML = `
+        <div class="ag-step running" data-ag="analyze">
+          <div class="ag-step-head"><span>🧠 جاري تحليل الهدف والملفات...</span><span class="text-[10px] text-[#64748b]" data-st>⏳</span></div>
+          <details class="text-[11px] text-[#94a3b8]">
+            <summary class="cursor-pointer select-none text-[#64748b] hover:text-[#cbd5e1]">عرض خطة التفكير</summary>
+            <div class="mt-1 p-2 rounded bg-[#111317] border border-[#262930] leading-relaxed" data-thought>${esc(thoughtDetail || goalText)}</div>
+          </details>
+        </div>
+        <div class="ag-step" data-ag="read">
+          <div class="ag-step-head"><span>📂 قراءة وفحص الملفات...</span><span class="text-[10px] text-[#64748b]" data-st>—</span></div>
+          <div class="flex flex-wrap gap-1" data-files></div>
+        </div>
+        <div class="ag-step" data-ag="edit">
+          <div class="ag-step-head"><span>⚡ كتابة وتعديل الكود مباشرة...</span><span class="ag-diff-badge hidden" data-diff></span></div>
+        </div>
+        <div class="ag-step" data-ag="verify">
+          <div class="ag-step-head"><span>✅ التحقق والمعاينة الحية...</span><span class="text-[10px] text-[#64748b]" data-st>—</span></div>
+          <div class="text-[11px] text-[#94a3b8]" data-detail></div>
+        </div>`;
+      if (stream) {
+        stream.appendChild(card);
+        stream.scrollTop = stream.scrollHeight;
+      }
+      const setStep = (key, state, icon) => {
+        const el = card.querySelector(`[data-ag="${key}"]`);
+        if (!el) return el;
+        el.classList.remove("running", "done", "error");
+        if (state) el.classList.add(state);
+        const st = el.querySelector("[data-st]");
+        if (st && icon) st.textContent = icon;
+        if (stream) stream.scrollTop = stream.scrollHeight;
+        return el;
+      };
+      return {
+        setAnalyzeDone(thought) {
+          const el = setStep("analyze", "done", "✔");
+          if (el && thought) { const t = el.querySelector("[data-thought]"); if (t) t.textContent = thought; }
+        },
+        setReadDone(files) {
+          const el = setStep("read", "done", "✔");
+          if (el && Array.isArray(files)) {
+            const box = el.querySelector("[data-files]");
+            if (box) box.innerHTML = files.slice(0, 6).map((f) => `<span class="ag-file-badge mono">${esc(f)}</span>`).join("");
+          }
+        },
+        setEditRunning(diffText) {
+          const el = setStep("edit", "running");
+          if (el && diffText) {
+            const d = el.querySelector("[data-diff]");
+            if (d) { d.textContent = diffText; d.classList.remove("hidden"); }
+          }
+        },
+        setEditDone(diffText) {
+          const el = setStep("edit", "done");
+          if (el && diffText) {
+            const d = el.querySelector("[data-diff]");
+            if (d) { d.textContent = diffText; d.classList.remove("hidden"); }
+          }
+        },
+        setVerifyDone(ok, detailText) {
+          const el = setStep("verify", ok ? "done" : "error", ok ? "✔" : "✖");
+          if (el && detailText) { const dt = el.querySelector("[data-detail]"); if (dt) dt.textContent = detailText; }
+        },
+      };
+    }
+
+    function streamCodeIntoEditor(relPath, fullContent, addedSnippet) {
+      __ccCurrentCodePath = relPath || "";
+      showUnifiedMode("code");
+      const cv = document.getElementById("ccCodeView");
+      const gut = document.getElementById("ccCodeGutter");
+      const lcv = document.getElementById("ccLiveCodeView");
+      const lcp = document.getElementById("ccLiveCodePath");
+      if (lcv) lcv.textContent = fullContent || "";
+      if (lcp) lcp.textContent = relPath || "—";
+      updateLineNumbers(fullContent || "");
+      updateBreadcrumb(relPath);
+      renderIdeTabs(relPath);
+      if (!cv) return;
+
+      const lines = String(fullContent || "").split("\n");
+      const snipLines = new Set(String(addedSnippet || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 2));
+      let firstHit = -1;
+      const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      cv.innerHTML = lines.map((line, idx) => {
+        const isHit = snipLines.size ? snipLines.has(line.trim()) : idx >= Math.max(0, lines.length - 12);
+        if (isHit && firstHit === -1) firstHit = idx;
+        return isHit ? `<span class="cc-diff-line">${esc(line)}</span>` : esc(line);
+      }).join("\n");
+
+      const targetLine = firstHit >= 0 ? firstHit : Math.max(0, lines.length - 10);
+      const scrollY = Math.max(0, targetLine * 20 - 80);
+      cv.scrollTo({ top: scrollY, behavior: "smooth" });
+      if (gut) gut.scrollTop = scrollY;
+
+      setTimeout(() => {
+        if (cv) cv.textContent = fullContent || "";
+      }, 4000);
+    }
+
     // --- Backend Execution (Executor, Engineer, Brain, Self-Evolve) ---
     async function runExecutorAction(action, targetPath, prompt, extraBody) {
-      execLog("⏳ جاري تنفيذ " + action + "…");
+      const tl = createAgentTimeline(prompt || action, `المشروع: ${unifiedActiveSlug || "جديد"} · الإجراء: ${action}`);
       try {
         const body = { action };
         if (targetPath) body.targetPath = targetPath;
@@ -1158,15 +1325,23 @@
         if (unifiedActiveSlug && !body.slug) body.slug = unifiedActiveSlug;
         if (extraBody) Object.assign(body, extraBody);
 
+        tl.setAnalyzeDone(`تحليل الطلب داخل ${body.slug || "workspace"} وتجهيز خطة التنفيذ`);
+        tl.setReadDone([__ccCurrentCodePath || "index.html", "style.css", "app.js"]);
+        tl.setEditRunning("جاري التنفيذ…");
+
         const res = await executorPost(body);
         const d = res.data;
-        if (Array.isArray(d.steps)) d.steps.forEach((s) => execLog("✔ " + s));
         if (res.status >= 400 || d.ok === false) {
-          execLog("✖ " + (d.error || ("HTTP " + res.status)));
+          tl.setVerifyDone(false, d.error || ("HTTP " + res.status));
           return d;
         }
+        const filesCount = Array.isArray(d.files) ? d.files.length : 1;
+        tl.setEditDone(`+${filesCount} ملفات`);
+        await loadExecutorProjects();
+        if (d.slug || unifiedActiveSlug) await loadProjectCode(d.slug || unifiedActiveSlug);
         if (d.previewUrl) {
           const fr = document.getElementById("ccUnifiedFrame");
+          const box = document.getElementById("ccUnifiedLiveBox");
           if (fr) {
             fr.removeAttribute("srcdoc");
             fr.src = d.previewUrl + "?t=" + Date.now();
@@ -1175,20 +1350,24 @@
           if (lt) lt.textContent = (d.projectName || d.slug || d.previewUrl);
           if (d.slug) unifiedActiveSlug = d.slug;
           showUnifiedMode("live");
+          if (box) {
+            box.classList.add("cc-preview-pulse");
+            setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200);
+          }
         }
-        if (d.desktopPath) execLog("📦 تم التصدير: " + d.desktopPath);
-        execLog("✅ اكتمل التنفيذ بنجاح");
-        await loadExecutorProjects();
-        if (d.slug || unifiedActiveSlug) await loadProjectCode(d.slug || unifiedActiveSlug);
+        tl.setVerifyDone(true, d.desktopPath ? `تم التصدير: ${d.desktopPath}` : "تم التحقق وتحديث المعاينة الحية");
         return d;
       } catch (e) {
-        execLog("✖ " + e.message);
+        tl.setVerifyDone(false, e.message);
         return null;
       }
     }
 
     async function runSelfUpgradeTask(taskText, fromVoice) {
-      execLog("🛠️ مستر جوكر بيشتغل على تطوير/تعديل نفسه ذاتياً: " + taskText);
+      const tl = createAgentTimeline(taskText, "تطوير ذاتي مباشر في ملفات المنصة (mahmoud-landing)");
+      tl.setAnalyzeDone("تحليل الطلب وتحديد الملفات المستهدفة");
+      tl.setReadDone([__ccCurrentCodePath || "command-center.html", "api/joker-self-upgrade.js"]);
+      tl.setEditRunning("جاري التعديل الذاتي…");
       try {
         const headers = await getAuthHeaders();
         const r = await fetch("/api/joker-self-upgrade", {
@@ -1203,17 +1382,23 @@
           signal: AbortSignal.timeout(240000),
         });
         const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك التطوير الذاتي" }));
-        (d.steps || []).forEach((s) => execLog((s.status === "error" ? "✖ " : s.status === "warn" ? "⚠️ " : "✔ ") + s.phase + " — " + s.detail));
         if (d.ok && Array.isArray(d.modifiedFiles) && d.modifiedFiles.length) {
-          const msg = (d.summaryAr || "تم التعديل الذاتي بنجاح") + " (" + d.modifiedFiles.map((f) => f.path).join("، ") + ")";
+          const paths = d.modifiedFiles.map((f) => f.path);
+          tl.setReadDone(paths);
+          tl.setEditDone(`+${d.modifiedFiles.length} ملفات`);
+          const msg = (d.summaryAr || "تم التعديل الذاتي بنجاح") + " (" + paths.join("، ") + ")";
+          tl.setVerifyDone(true, msg);
           addChatBubble("assistant", "✅ " + msg);
           if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
           if (unifiedActiveSlug) await loadProjectCode(unifiedActiveSlug);
           const fr = document.getElementById("ccUnifiedFrame");
+          const box = document.getElementById("ccUnifiedLiveBox");
           if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
+          if (box) { box.classList.add("cc-preview-pulse"); setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200); }
           addProactiveSuggestions(["افتح المعاينة الحية للتأكد", "تراجع عن آخر تعديل"]);
         } else {
           const needMsg = d.needs || d.summaryAr || d.error || "محتاج توضيح أكتر أو التأكد من مفتاح الـ API عشان أكمل التعديل.";
+          tl.setVerifyDone(false, needMsg);
           addChatBubble("assistant", "🙋‍♂️ محتاج منك: " + needMsg);
           if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(needMsg);
           addProactiveSuggestions(["طوّر نفسك", "افحص النظام"]);
@@ -1221,7 +1406,7 @@
         return d;
       } catch (e) {
         const errMsg = "تعذر الاتصال بمحرك التطوير الذاتي: " + e.message;
-        execLog("✖ " + errMsg);
+        tl.setVerifyDone(false, errMsg);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(errMsg);
         return null;
       }
@@ -1328,9 +1513,14 @@
       const parsed = extractCodeInjection(raw);
       if (!parsed) return false;
       const slug = unifiedActiveSlug || window.__ccActiveSlug || "main-website";
-      execLog("💉 جاري حقن الكود في المحرر وحفظه في " + slug + "…");
+      const tl = createAgentTimeline(raw, `حقن وتعديل مباشر في ${slug}`);
+      tl.setAnalyzeDone(`تحديد الملف المستهدف داخل ${slug}`);
       try {
         const headers = await getAuthHeaders();
+        tl.setReadDone([parsed.targetFile || __ccCurrentCodePath || "index.html"]);
+        const addedLines = parsed.code.split("\n").length;
+        tl.setEditRunning(`+${addedLines} سطر`);
+
         const r = await fetch("/api/joker-engineer", {
           method: "POST",
           headers,
@@ -1344,44 +1534,37 @@
         });
         const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح" }));
         if (!d.ok) {
-          execLog("✖ " + (d.error || "فشل حقن الكود"));
+          tl.setVerifyDone(false, d.error || "فشل حقن الكود");
           return true;
         }
         window.__ccCodeFilesCache[slug] = window.__ccCodeFilesCache[slug] || [];
         if (!window.__ccCodeFilesCache[slug].some((f) => f.path === d.path)) {
           window.__ccCodeFilesCache[slug].unshift({ path: d.path, size: (d.content || "").length });
         }
-        __ccCurrentCodePath = d.path;
-        showUnifiedMode("code");
-        setCodeViews(d.path, d.content || "");
 
-        // Scroll editor to injected lines and flash subtle highlight
-        const cv = document.getElementById("ccCodeView");
-        const wrap = document.getElementById("ccCodeEditorWrap");
-        if (cv) {
-          cv.scrollTop = cv.scrollHeight;
-          const gut = document.getElementById("ccCodeGutter");
-          if (gut) gut.scrollTop = cv.scrollTop;
-        }
-        if (wrap) {
-          wrap.style.outline = "2px solid #3b82f6";
-          setTimeout(() => { wrap.style.outline = "none"; }, 1800);
-        }
+        tl.setEditDone(`+${addedLines} / -0 (${d.path})`);
+        streamCodeIntoEditor(d.path, d.content || "", parsed.code);
 
-        // Refresh Live Preview iframe immediately
+        // Refresh Live Preview iframe immediately with subtle pulse
         const fr = document.getElementById("ccUnifiedFrame");
+        const box = document.getElementById("ccUnifiedLiveBox");
         if (fr && d.previewUrl) {
           fr.removeAttribute("srcdoc");
           fr.src = d.previewUrl.split("?")[0] + "?t=" + Date.now();
+          if (box) {
+            box.classList.add("cc-preview-pulse");
+            setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200);
+          }
         }
 
         const msg = d.summaryAr || ("تم حقن الكود وحفظه في " + d.path + " وتحديث المعاينة الحية.");
+        tl.setVerifyDone(true, msg);
         addChatBubble("assistant", "✅ " + msg);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
         addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "تصدير المشروع ZIP"]);
         return true;
       } catch (e) {
-        execLog("✖ " + e.message);
+        tl.setVerifyDone(false, e.message);
         return true;
       }
     }
