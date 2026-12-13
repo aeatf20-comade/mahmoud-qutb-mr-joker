@@ -380,7 +380,7 @@ export async function synthesizeEgyptianMaleVoice(text) {
 // ElevenLabs (اختياري عند توفر المفتاح): صوت رجالي واحد ثابت لمستر جوكر — Adam افتراضياً
 async function synthesizeElevenLabsVoice(text) {
   const apiKey = String(process.env.ELEVENLABS_API_KEY || "").trim();
-  if (!apiKey) return null;
+  if (!apiKey || /ضع_مفتاحك|your_|placeholder/i.test(apiKey)) return null;
   const voiceId = String(process.env.ELEVENLABS_VOICE_ID || "pNInz06mDpgD8H3X8x0ChoI").trim(); // Adam — صوت رجالي
   const modelId = String(process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2").trim();
   const controller = new AbortController();
@@ -512,17 +512,6 @@ export default async function handler(req, res) {
 
     const text = String(body.text || "أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك وجاهز للتنفيذ").trim();
 
-    // 0) ElevenLabs عند توفر المفتاح: صوت Adam الرجالي الواحد لمستر جوكر
-    let eleven = null;
-    try { eleven = await synthesizeElevenLabsVoice(text); } catch (_) {}
-    if (eleven?.buffer) {
-      res.setHeader("Content-Type", eleven.mime);
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      res.setHeader("X-Voice-Model", `${eleven.modelName}/${eleven.voiceId}`);
-      res.setHeader("X-Voice-Tier", "elevenlabs");
-      return res.status(200).send(eleven.buffer);
-    }
-
     // 1) Primary (Free Tier): صوت مصري رجالي واحد ثابت (Gemini 3.8 Studio ar-eg-concierge-6)
     const studio = await synthesizeGeminiStudioVoice(text);
     if (studio?.buffer) {
@@ -531,6 +520,17 @@ export default async function handler(req, res) {
       res.setHeader("X-Voice-Model", `${studio.modelName}/${studio.voiceId}`);
       res.setHeader("X-Voice-Tier", "free");
       return res.status(200).send(studio.buffer);
+    }
+
+    // 2) Optional ElevenLabs (only if a valid key is configured)
+    let eleven = null;
+    try { eleven = await synthesizeElevenLabsVoice(text); } catch (_) {}
+    if (eleven?.buffer) {
+      res.setHeader("Content-Type", eleven.mime);
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      res.setHeader("X-Voice-Model", `${eleven.modelName}/${eleven.voiceId}`);
+      res.setHeader("X-Voice-Tier", "elevenlabs");
+      return res.status(200).send(eleven.buffer);
     }
 
     // 2) Sole Egyptian Male Fallback: سباق متوازي على ar-EG-ShakirNeural فقط (يتفادى فصل Edge 1006 العشوائي ويضمن صوت مصري رجالي 100%)

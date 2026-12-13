@@ -145,9 +145,13 @@ function scanOnce() {
       }
     } catch (_) {}
   }
-  const requiredKeys = ['GEMINI_API_KEY', 'ELEVENLABS_API_KEY', 'SUPABASE_URL'];
+  const requiredKeys = ['GEMINI_API_KEY', 'SUPABASE_URL'];
   const missingKeys = requiredKeys.filter(k => !String(envMap[k] || '').trim());
-  add('مفاتيح البيئة (.env)', missingKeys.length === 0, missingKeys.length ? `ناقصة/معطلة: ${missingKeys.join('، ')}` : 'كل المفاتيح الأساسية موجودة', 'high');
+  const voiceCode = (() => { try { return fs.readFileSync(path.join(ROOT, 'api', 'joker-voice.js'), 'utf8'); } catch (_) { return ''; } })();
+  const hasEgyptianVoiceEngine = Boolean(String(envMap.GEMINI_API_KEY || '').trim()) && voiceCode.includes('ar-EG-ShakirNeural');
+  const hasEleven = Boolean(String(envMap.ELEVENLABS_API_KEY || '').trim()) && !/ضع_مفتاحك|placeholder/i.test(String(envMap.ELEVENLABS_API_KEY || ''));
+  const voiceNote = hasEleven ? 'ElevenLabs + Gemini/Shakir' : (hasEgyptianVoiceEngine ? 'Gemini + Edge ar-EG-ShakirNeural (ELEVENLABS اختياري)' : 'محرك الصوت غير مهيأ');
+  add('مفاتيح البيئة ومحرك الصوت', missingKeys.length === 0 && hasEgyptianVoiceEngine, missingKeys.length ? `ناقصة/معطلة: ${missingKeys.join('، ')}` : `كل المفاتيح الأساسية موجودة · الصوت: ${voiceNote}`, 'high');
 
   // 11) فحص الروابط المحلية (<script src>, <link href>) في الصفحات والمشاريع
   const brokenRefs = [];
