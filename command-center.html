@@ -433,9 +433,8 @@
           <textarea id="ccUnifiedPrompt" rows="2" placeholder="اكتب أمرك أو @ لاستدعاء مهارة أو Ctrl+V لصورة…" class="w-full bg-transparent text-[13px] text-[#e2e8f0] placeholder-[#64748b] resize-none focus:outline-none leading-relaxed max-h-[140px]"></textarea>
           <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-[#262930]/70 flex-wrap">
             <div class="flex items-center gap-1.5 min-w-0">
-              <select id="ccUnifiedProjectSelect" onchange="onUnifiedProjectSelectChange()" title="المشروع النشط" class="max-w-[140px] bg-[#111317] border border-[#262930] rounded-lg px-2 py-1 text-[11px] text-[#cbd5e1] focus:outline-none focus:border-[#3b82f6] truncate">
-                <option value="">اختر مشروعاً…</option>
-                <option value="__new_project__">+ مشروع جديد</option>
+              <select id="ccUnifiedProjectSelect" onchange="onUnifiedProjectSelectChange()" title="المشروع النشط" class="max-w-[160px] bg-[#111317] border border-[#262930] rounded-lg px-2 py-1 text-[11px] text-[#cbd5e1] focus:outline-none focus:border-[#3b82f6] truncate">
+                <option value="">➕ مشروع / تصميم جديد (بدون المساس بالمشاريع)</option>
               </select>
               <select id="ccExecPolicySelect" title="سياسة التنفيذ" class="bg-[#111317] border border-[#262930] rounded-lg px-2 py-1 text-[11px] text-[#cbd5e1] focus:outline-none focus:border-[#3b82f6]">
                 <option value="auto">⚡ تنفيذ تلقائي</option>
@@ -1072,7 +1071,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#3b82f6] hover:bg-[#2563eb] text-white";
-        btn.textContent = "✅ اعتماد كمشروع";
+        btn.textContent = "✅ اعتماد وبناء كمشروع جديد";
         btn.onclick = () => adoptUnifiedDesignFor(d.preset, d.name, d);
         foot.appendChild(btn);
         card.appendChild(foot);
@@ -1081,10 +1080,11 @@
       stage.appendChild(grid);
     }
 
-    async function regenerateUnifiedDesigns() {
-      const proj = getUnifiedProject();
-      const brief = proj ? proj.name : "المشروع الحالي";
-      execLog("🎨 جاري توليد 3 اتجاهات تصميم عبر محرك المهندس لـ «" + brief + "»…");
+    async function regenerateUnifiedDesigns(customTopic) {
+      const proj = customTopic ? null : getUnifiedProject();
+      const brief = String(customTopic || (proj ? proj.name : "") || window.__ccLastDesignTopic || "منصة ذكية حديثة").trim();
+      window.__ccLastDesignTopic = brief;
+      execLog("🎨 جاري توليد 3 اتجاهات تصميم احترافية بـ Gemini لـ «" + brief + "»…");
       window.__ccUnifiedGeneratedDesigns = {};
       const presets = ["cyber_navy", "luxury_gold", "emerald_saas"];
       for (const preset of presets) {
@@ -1099,16 +1099,15 @@
         } catch (_) {}
       }
       renderUnifiedDesigns();
-      const msg = "تم توليد 3 اتجاهات تصميم حية لمشروع " + brief;
+      const msg = "تم توليد 3 اتجاهات تصميم حية لـ «" + brief + "» بدون المساس بأي مشروع محفوظ.";
       addChatBubble("assistant", msg);
       if (window.__ccAutoSpeak) speakEgyptianReply(msg);
     }
 
     function adoptUnifiedDesignFor(preset, name, cols) {
-      const proj = getUnifiedProject();
-      const brief = proj ? proj.name : "مشروع جديد";
-      const prompt = `ابنِ نسخة تصميم كاملة جاهزة للتشغيل من "${brief}" باتجاه "${name}" بألوان أساسي=${cols.accent} ثانوي=${cols.accent2} خلفية=${cols.bg} — هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، بالعربية المصرية.`;
-      runExecutorAction("run_custom_task", "", prompt, proj ? { slug: proj.slug } : undefined);
+      const brief = window.__ccLastDesignTopic || "مشروع جديد";
+      const prompt = `ابنِ مشروعاً جديداً مستقلاً باسم "${brief}" باتجاه "${name}" بألوان أساسي=${cols.accent} ثانوي=${cols.accent2} خلفية=${cols.bg} — هيكل index.html وstyle.css وapp.js منفصل في مجلد جديد داخل projects/، هوية محمود قطب | Dev، بالعربية المصرية.`;
+      runExecutorAction("run_custom_task", "", prompt, { newProject: true });
     }
 
     function setUnifiedSize(w) {
@@ -1531,7 +1530,7 @@
         const body = { action };
         if (targetPath) body.targetPath = targetPath;
         if (prompt) body.prompt = prompt;
-        if (unifiedActiveSlug && !body.slug) body.slug = unifiedActiveSlug;
+        if (action !== "run_custom_task" && unifiedActiveSlug && !body.slug) body.slug = unifiedActiveSlug;
         if (extraBody) Object.assign(body, extraBody);
 
         tl.setAnalyzeDone(`تحليل الطلب داخل ${body.slug || "workspace"} وتجهيز خطة التنفيذ`);
@@ -1910,12 +1909,12 @@
         return;
       }
 
-      // 1B. Designs Gallery
-      if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات/i.test(p)) {
+      // 1B. Designs Gallery (never touches existing projects on disk)
+      if (/(تصميمات|أفكار شكل|افكار شكل|اعملي تصميم|اعمل لي تصميم|صمملي شكل|صمم لي شكل|(?:عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم)/i.test(p)) {
         const proj = findExistingProject(p);
-        if (proj) setUnifiedProject(proj.slug, true);
+        const topic = proj ? proj.name : p.replace(/^(?:اعمل لي|اعملي|صمم لي|صمملي|اعرض لي|اعرض|وريني)\s+(?:تصميمات|تصميم)\s*(?:لـ|ل|عن|شكل|لشكل)?\s*/i, "").trim() || p;
         showUnifiedMode("designs");
-        await regenerateUnifiedDesigns();
+        await regenerateUnifiedDesigns(topic);
         return;
       }
 

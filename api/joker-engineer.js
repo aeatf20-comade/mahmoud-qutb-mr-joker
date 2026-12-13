@@ -261,9 +261,27 @@ export default async function handler(req, res) {
     // HTML, no LLM wait, no CDN. iterate_ui falls back to a local rebuild on LLM failure.
     if (body.action === 'generate_preset') {
       const preset = String(body.themePreset || body.preset || 'cyber_navy');
-      const brief = String(body.brief || body.brand || body.industry || 'منصة محمود قطب');
-      const previewHtml = buildSandboxPresetHtml(preset, brief);
-      return res.status(200).json({ ok: true, success: true, action: 'generate_preset', title: preset, previewHtml, summaryAr: 'معاينة حية جاهزة فوراً بتصميم مدمج كامل بدون روابط خارجية.' });
+      const brief = String(body.brief || body.brand || body.industry || 'منصة ذكية حديثة');
+      const presetSpecs = {
+        cyber_navy: 'تصميم داكن احترافي بأسلوب Dark Tech/SaaS (خلفية #090D16، أساسي #22D3EE، ثانوي #818CF8، بطاقات زجاجية وحدود رفيعة).',
+        luxury_gold: 'تصميم فاتح فاخر راقٍ (خلفية #FFFDF7، أساسي #B45309، ثانوي #D97706، تباين عالٍ وخطوط أنيقة).',
+        emerald_saas: 'تصميم عصري نظيف بدرجات الزمرد (خلفية #042422، أساسي #34D399، ثانوي #22D3EE، مساحات مريحة وتفاصيل دقيقة).',
+      };
+      let previewHtml = '';
+      if (geminiApiKeys().length) {
+        try {
+          const { data } = await callGeminiGenerate(
+            `${EGYPTIAN_ARABIC_LOCK}\nأنت مهندس واجهات ومصمم منتجات رقمية محترف. صمّم واجهة HTML كاملة مستقلة (CSS و JS مدمجين بالكامل في الملف، بدون أي روابط خارجية أو صور من الإنترنت، وبدون أزرار وهمية أو SVG كرتوني بدائي) مخصصة 100% للموضوع التالي: "${brief}".\nالاتجاه البصري المطلوب (${preset}): ${presetSpecs[preset] || presetSpecs.cyber_navy}\nأضف تفاعلاً حقيقياً يعمل بـ JS (مثل فلترة/تبويبات/حاسبة أو معاينة تفاعلية مرتبطة بالمجال). أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
+            { generationConfig: { responseMimeType: 'application/json', temperature: 0.55, maxOutputTokens: 16384 }, timeoutMs: 45000 },
+          );
+          const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+          if (parsed && typeof parsed.previewHtml === 'string' && parsed.previewHtml.includes('<html')) {
+            previewHtml = sanitizeArabicOutput(parsed.previewHtml);
+          }
+        } catch (_) {}
+      }
+      if (!previewHtml) previewHtml = buildSandboxPresetHtml(preset, brief);
+      return res.status(200).json({ ok: true, success: true, action: 'generate_preset', title: preset, previewHtml, summaryAr: `تم توليد تصميم حقيقي مخصص لـ «${brief}» باتجاه ${preset}.` });
     }
     if (body.action === 'iterate_ui') {
       const instruction = String(body.instruction || body.prompt || '').trim();
@@ -354,13 +372,14 @@ export default async function handler(req, res) {
       });
     }
 
-    // ===== Surgical Edit: تعديل جزئي ذكي على المشروع النشط بدل إعادة البناء =====
+    // ===== Surgical Edit: فقط عند طلب التعديل صراحةً على مشروع قائم بالاسم أو action='edit_project' =====
     const rawPrompt = String(body.prompt || body.instruction || body.message || '');
-    const EDIT_INTENT_RE = /(عدّل|عدل|غيّر|غير|أضف|اضف|احذف|بدّل|وسّع|اربط|صلّح|أصلح|حدّث|حدث|edit|change|add|update|fix|modify)/i;
-    const NEW_PROJECT_RE = /(من الصفر|مشروع جديد|أنشئ مشروع|ابنِ مشروع|create.*project|new project)/i;
-    const surgicalSlug = resolveSurgicalTarget(rawPrompt, body);
+    const EDIT_INTENT_RE = /(عدّل|عدل|غيّر|غير|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i;
+    const NEW_PROJECT_RE = /(من الصفر|مشروع جديد|أنشئ مشروع|ابنِ مشروع|ابني مشروع|ابني موقع|تصميم جديد|create.*project|new project)/i;
+    const explicitPromptSlug = resolveSurgicalTarget(rawPrompt, {});
+    const surgicalSlug = body.action === 'edit_project' ? resolveSurgicalTarget(rawPrompt, body) : explicitPromptSlug;
     const wantsSurgical = Boolean(surgicalSlug) && !body.targetSelf &&
-      (body.action === 'edit_project' || body.slug === 'main-website' || (EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
+      (body.action === 'edit_project' || (Boolean(explicitPromptSlug) && EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
     if (wantsSurgical) {
       if (!rawPrompt.trim()) return res.status(400).json({ ok: false, success: false, error: 'اكتب التعديل المطلوب على المشروع النشط' });
       const resolved = resolveProjectDir(surgicalSlug);
@@ -466,7 +485,10 @@ ${summarizeFounderDna()}
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: تحليل ← قيود ومخاطر ← خطة جراحية (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 
     const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent);
-    let slug = slugify(body.slug || plan.slug || plan.projectName);
+    let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
+    if (!body.targetSelf && !body.workspacePath && fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
+      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    }
     let wsEntry = null;
     if (body.workspacePath && !body.targetSelf) {
       try {
