@@ -411,6 +411,38 @@ function readProjectFile(slug, relPath) {
   return { steps: [`File Read: ${rel} (${size} bytes)`], slug, path: rel, size, content: sanitizeArabicOutput(content) };
 }
 
+function saveProjectFile(body) {
+  const slug = body.slug || body.activeSlug;
+  const dir = resolveSlugDir(slug);
+  if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
+  const rel = String(body.path || body.filePath || '').replace(/^\/+/, '');
+  const content = String(body.content ?? '');
+  if (!rel || rel.includes('..') || /(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(rel)) {
+    throw Object.assign(new Error('مسار ملف غير مسموح: ' + rel), { status: 400 });
+  }
+  if (!content.trim()) throw Object.assign(new Error('محتوى الملف فارغ'), { status: 400 });
+  if (content.length > 400000) throw Object.assign(new Error('الملف أكبر من حد الحفظ المباشر'), { status: 413 });
+  const full = path.join(dir, rel);
+  const rootAbs = path.resolve(dir);
+  if (path.resolve(full) !== rootAbs && !path.resolve(full).startsWith(rootAbs + path.sep)) {
+    throw Object.assign(new Error('مسار خارج المشروع'), { status: 403 });
+  }
+  const backupDir = path.join(ROOT, '.engineer-backups', `${slug}-save-${Date.now()}`);
+  if (fs.existsSync(full)) {
+    const bd = path.join(backupDir, rel);
+    fs.mkdirSync(path.dirname(bd), { recursive: true });
+    fs.copyFileSync(full, bd);
+  }
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, sanitizeArabicOutput(content), 'utf8');
+  const syntaxOk = !rel.toLowerCase().endsWith('.js') || nodeCheck(full);
+  return {
+    steps: [`File Saved: ${rel} (${content.length} حرف)${syntaxOk ? '' : ' — تحذير: بناء JS غير سليم'}`],
+    slug, path: rel, syntaxOk,
+    backupDir: fs.existsSync(backupDir) ? backupDir : null,
+  };
+}
+
 // ---------------------------------------------------------------- list_projects / status / git
 function listProjects() {
   const steps = [];
@@ -576,6 +608,7 @@ export default async function handler(req, res) {
       case 'list_projects': data = listProjects(); break;
       case 'list_project_files': data = listProjectFiles(body.slug || body.activeSlug); break;
       case 'read_project_file': data = readProjectFile(body.slug || body.activeSlug, body.path || body.filePath); break;
+      case 'save_project_file': data = saveProjectFile(body); break;
       case 'register_workspace': {
         const entry = registerWorkspace({ name: body.name, path: body.path || body.workspacePath || body.targetPath });
         const merged = listProjects();

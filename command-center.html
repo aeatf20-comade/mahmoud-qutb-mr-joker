@@ -33,7 +33,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root { --bg:#040812; --surface:rgba(12,20,38,0.82); --border:rgba(255,255,255,0.09); --cyan:#22d3ee; --violet:#818cf8; }
+    :root { --bg:#111317; --surface:rgba(22,24,29,0.92); --border:#262930; --cyan:#22d3ee; --violet:#818cf8; color-scheme:dark; }
     * { box-sizing:border-box; }
     body {
       font-family:'IBM Plex Sans Arabic','Cairo',sans-serif;
@@ -56,7 +56,14 @@
     body > div:first-of-type { position: relative; z-index: 1; }
     /* 🎨 التصميم الزجاجي الهادئ (اختيار المستخدم): هيدر ولوحة موحدة زجاجية بلا زحمة */
     header.glass { background:rgba(255,255,255,.05) !important; border:1px solid rgba(255,255,255,.14); backdrop-filter:blur(14px); }
-    #zoneUnified { background:linear-gradient(135deg,rgba(15,23,42,.85),rgba(76,29,149,.34) 55%,rgba(4,47,46,.85)); border:1px solid rgba(255,255,255,.16); backdrop-filter:blur(14px); box-shadow:0 18px 50px rgba(0,0,0,.35); }
+    #zoneUnified { background:#14161b; border:1px solid #262930; box-shadow:0 18px 50px rgba(0,0,0,.35); }
+    .chat-bubble { border-radius:14px; padding:7px 11px; font-size:12px; line-height:1.7; background:rgba(255,255,255,.045); border:1px solid #262930; color:#cbd5e1; }
+    .chat-bubble.user { background:linear-gradient(135deg,#22d3ee,#818cf8); color:#04101f; font-weight:700; margin-inline-start:14%; }
+    .chat-bubble.assistant { background:rgba(168,85,247,.13); border-color:rgba(168,85,247,.35); color:#e9d5ff; }
+    .chat-bubble.step { color:#a7f3d0; }
+    .chat-bubble.error { color:#fecaca; border-color:rgba(239,68,68,.4); }
+    .ide-tab { padding:5px 12px; border-radius:9px 9px 0 0; font-size:11px; font-family:ui-monospace,Consolas,monospace; border:1px solid #262930; border-bottom:none; background:#1a1d23; color:#94a3b8; cursor:pointer; white-space:nowrap; }
+    .ide-tab.active { background:#0d0f13; color:#e2e8f0; border-color:#3b82f6; }
     #ccModeLive, #ccModeDesigns, #ccModeCalc { background:rgba(255,255,255,.04); backdrop-filter:blur(10px); }
     #zoneUnified aside { background:rgba(255,255,255,.05) !important; border:1px solid rgba(255,255,255,.14) !important; backdrop-filter:blur(12px); }
     .cc-more summary { list-style:none; }
@@ -81,7 +88,7 @@
 </head>
 <body class="antialiased">
   <div id="ccAppShell" class="grid grid-cols-[262px_1fr] h-screen overflow-hidden">
-    <aside id="ccSidebar" class="flex flex-col gap-3 p-4 border-e border-white/10 overflow-y-auto h-full" style="background:linear-gradient(180deg,rgba(10,20,40,.92),rgba(5,11,22,.96));backdrop-filter:blur(16px)">
+    <aside id="ccSidebar" class="flex flex-col gap-3 p-4 border-e overflow-y-auto h-full" style="background:#16181d;border-color:#262930">
       <div class="flex items-center gap-3 pb-3 border-b border-white/10">
         <img src="assets/logo.png" alt="MQ" class="w-11 h-11 rounded-2xl border border-cyan-400/50 object-cover" />
         <div><div class="font-black text-[15px] leading-tight">مستر جوكر</div><div class="text-[10px] text-cyan-300 font-bold">Mahmoud Qutb Systems</div></div>
@@ -96,6 +103,15 @@
         <button type="button" onclick="showUnifiedMode('calc')" class="px-3 py-2 rounded-xl text-[12px] font-bold border border-white/15 bg-white/5 text-slate-100 text-right">🧮 معادلات</button>
         <a href="/crm" class="px-3 py-2 rounded-xl text-[12px] font-bold border border-white/15 bg-white/5 text-slate-100 text-right">📊 لوحة الـ CRM</a>
       </div>
+      <div class="text-[11px] text-slate-400">⚡ إجراءات سريعة</div>
+      <div class="grid gap-1.5">
+        <button type="button" onclick="runExecutorAction('organize_crm')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100 text-right">📊 تنظيم الـ CRM</button>
+        <button type="button" onclick="runExecutorAction('organize_mrspeak')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100 text-right">🎤 تنظيم مستر سبيك</button>
+        <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100 text-right">🗜️ تصدير Desktop</button>
+        <button type="button" onclick="runExecutorAction('git_deploy')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100 text-right">🚀 حفظ ورفع GitHub</button>
+      </div>
+      <div class="text-[11px] text-slate-400">💬 سجل الأوامر</div>
+      <div id="ccSidebarHistory" class="grid gap-1.5"><span class="text-[11px] text-slate-500 px-1">لسه مفيش أوامر في الجلسة دي</span></div>
       <div class="mt-auto grid gap-2">
         <span id="ccSelfEvolvePill" class="px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-200 text-center" title="آخر دورة تطور ذاتي مسجلة">🧬 التطور الذاتي: نشط</span>
         <button type="button" onclick="runSelfEvolve()" title="فحص ذاتي شامل + رقعات آمنة بنسخة احتياطية + إعلان مسموع بما تم تطويره" class="w-full px-3 py-2 rounded-xl text-[11px] font-extrabold bg-gradient-to-l from-fuchsia-500 to-cyan-400 text-slate-950">🚀 طوّر نفسك الآن</button>
@@ -158,10 +174,11 @@
         <div id="ccChatColumn" class="shrink-0 flex flex-col gap-2 min-h-0">
           <div class="text-[12px] font-extrabold text-cyan-300 px-1">💬 التنفيذ والمحادثة — كل حاجة بتتعرض هنا وفي الكانفس اللي جنبها</div>
           <div id="ccChatLogSlot" class="flex-1 min-h-0 glass rounded-2xl overflow-hidden flex flex-col">
-            <div class="px-3 py-1.5 border-b border-white/10 text-[10px] text-slate-400">📋 سجل التنفيذ الفعلي</div>
-            <!-- سجل التنفيذ الموحد (ccUnifiedLog) يتنقل هنا عند التهيئة -->
+            <div class="px-3 py-1.5 border-b border-white/10 text-[10px] text-slate-400">💬 المحادثة والتنفيذ — نفس المكان</div>
+            <div id="ccChatStream" class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5"></div>
+            <!-- سجل التنفيذ الموحد (ccUnifiedLog) يتنقل هنا عند التهيئة ويبقى مخفياً خلف الفقاعات -->
           </div>
-          <div class="grid grid-cols-2 gap-1.5">
+          <div class="grid grid-cols-2 gap-1.5 hidden">
             <button type="button" onclick="runExecutorAction('organize_crm')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">📊 تنظيم الـ CRM</button>
             <button type="button" onclick="runExecutorAction('organize_mrspeak')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">🎤 تنظيم مستر سبيك</button>
             <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">🗜️ تصدير Desktop</button>
@@ -169,6 +186,19 @@
           </div>
         </div>
         <div class="min-h-0 flex-1 min-w-0 flex flex-col rounded-2xl border border-white/10 bg-slate-950/60 overflow-hidden">
+          <!-- شريط تبويبات IDE: ملفات المشروع النشط المفتوحة + زر فتح ملف -->
+          <div class="flex items-end gap-1 px-2 pt-1.5 bg-[#16181d] border-b border-[#262930] overflow-x-auto">
+            <div id="ccIdeTabs" class="flex items-end gap-1 overflow-x-auto"></div>
+            <button type="button" onclick="toggleIdeFileMenu()" title="فتح ملف آخر من المشروع النشط" class="ide-tab mb-0.5" style="border-radius:9px">+</button>
+          </div>
+          <div id="ccIdeFileMenu" class="hidden px-2 py-1.5 bg-[#101319] border-b border-[#262930] flex flex-wrap gap-1"></div>
+          <!-- شريط مسار الملف Breadcrumb -->
+          <div class="flex items-center gap-2 px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px]">
+            <span id="ccBreadcrumbPath" dir="ltr" class="mono text-slate-400 truncate flex-1 text-left">—</span>
+            <button type="button" onclick="copyProjectCode()" class="px-2.5 py-1 rounded-lg border border-white/15 text-slate-200 hover:bg-white/10">📋 نسخ الكود</button>
+            <button type="button" onclick="saveProjectCode()" class="px-2.5 py-1 rounded-lg border border-white/15 text-slate-200 hover:bg-white/10">💾 حفظ</button>
+            <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-2.5 py-1 rounded-lg border border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-200">🗜️ تصدير ZIP</button>
+          </div>
           <!-- وضع 1: المعاينة الحية -->
           <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col">
             <div id="ccGreeting" class="text-center pt-4 pb-1 px-4">
@@ -330,7 +360,10 @@
                   <span id="ccCodePath" dir="ltr" class="mono text-[11px] text-cyan-300 truncate flex-1 text-left">—</span>
                   <button type="button" onclick="copyProjectCode()" class="px-2.5 py-1 rounded-lg text-[11px] border border-white/20 text-slate-200">📋 نسخ الكود</button>
                 </div>
-                <pre id="ccCodeView" dir="ltr" class="flex-1 min-h-0 overflow-auto p-3 mono text-[11px] leading-5 text-slate-200 text-left whitespace-pre">اختر ملفاً من الشجرة على اليمين لعرض كوده هنا…</pre>
+                <div class="flex-1 min-h-0 flex overflow-hidden">
+                  <div id="ccCodeGutter" dir="ltr" class="mono text-[10px] leading-5 text-slate-600 text-right px-2 py-3 select-none overflow-hidden whitespace-pre shrink-0" style="min-width:46px">1</div>
+                  <pre id="ccCodeView" dir="ltr" class="flex-1 min-w-0 min-h-0 overflow-auto p-3 mono text-[11px] leading-5 text-slate-200 text-left whitespace-pre">اختر ملفاً من الشجرة على اليمين لعرض كوده هنا…</pre>
+                </div>
               </div>
             </div>
           </div>
@@ -1500,14 +1533,29 @@
       } catch (e) {}
       return "";
     }
+    function addChatBubble(kind, text) {
+      var stream = document.getElementById("ccChatStream");
+      if (!stream) return;
+      var b = document.createElement("div");
+      b.className = "chat-bubble " + kind;
+      b.textContent = text;
+      stream.appendChild(b);
+      while (stream.children.length > 90) stream.removeChild(stream.firstChild);
+      stream.scrollTop = stream.scrollHeight;
+    }
     function execLog(msg) {
-      // سجل واحد فقط: سجل الشاشة الموحدة (والاحتياطي سجل Executor إن غابت الشاشة الموحدة)
+      // سجل واحد نصي (للفحص) + فقاعات محادثة للعرض — نفس المحتوى بلا تكرار مرئي
       const el = document.getElementById("ccUnifiedLog") || document.getElementById("ccExecutorLog");
       if (!el) return;
       const lastLine = el.textContent.trimEnd().split("\n").pop();
       if (lastLine === msg) return; // منع تكرار نفس السطر المتتالي في السجل
       el.textContent += (el.textContent && !el.textContent.endsWith("\n") ? "\n" : "") + msg;
       el.scrollTop = el.scrollHeight;
+      var kind = "info";
+      if (msg.startsWith("✖")) kind = "error";
+      else if (msg.startsWith("🧬") || msg.startsWith("💼")) kind = "assistant";
+      else if (msg.startsWith("✔") || msg.startsWith("✅") || msg.startsWith("🔍") || msg.startsWith("📂")) kind = "step";
+      addChatBubble(kind, msg);
     }
     async function executorPost(payload) {
       const token = await getExecutorToken();
@@ -1716,9 +1764,76 @@
       runUnifiedCommand();
     }
     // 💻 عارض كود المشروع النشط: شجرة ملفات + محتوى — في تبويب الكود ولوحة المعاينة الحية معاً
+    var __ccCurrentCodePath = "";
+    function renderIdeTabs(activePath) {
+      var bar = document.getElementById("ccIdeTabs");
+      if (!bar) return;
+      var slug = unifiedActiveSlug || window.__ccActiveSlug || "";
+      var files = (window.__ccCodeFilesCache && slug && window.__ccCodeFilesCache[slug]) || [];
+      var priority = ["index.html", "style.css", "css/style.css", "app.js", "js/app.js", "package.json", "main.py", "pubspec.yaml"];
+      var ordered = [];
+      priority.concat(files.map(function (f) { return f.path; })).forEach(function (p) {
+        if (p && !ordered.includes(p) && files.some(function (f) { return f.path === p; })) ordered.push(p);
+      });
+      if (__ccCurrentCodePath && !ordered.includes(__ccCurrentCodePath)) ordered.unshift(__ccCurrentCodePath);
+      bar.innerHTML = "";
+      ordered.slice(0, 8).forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "ide-tab" + (p === (__ccCurrentCodePath || activePath) ? " active" : "");
+        b.textContent = p.split("/").pop();
+        b.title = p;
+        b.onclick = function () { loadProjectCodeFile(slug, p); };
+        bar.appendChild(b);
+      });
+    }
+    function toggleIdeFileMenu() {
+      var menu = document.getElementById("ccIdeFileMenu");
+      if (!menu) return;
+      var opening = menu.classList.contains("hidden");
+      if (opening) {
+        var slug = unifiedActiveSlug || window.__ccActiveSlug || "";
+        var files = (window.__ccCodeFilesCache && slug && window.__ccCodeFilesCache[slug]) || [];
+        menu.innerHTML = "";
+        if (!files.length) menu.innerHTML = '<span class="text-[11px] text-slate-500 px-2">لا توجد ملفات بعد — افتح تبويب الكود أولاً</span>';
+        files.forEach(function (f) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "px-2.5 py-1 rounded-lg text-[11px] mono border border-white/15 text-slate-200 hover:bg-white/10";
+          b.dir = "ltr";
+          b.textContent = f.path;
+          b.onclick = function () { menu.classList.add("hidden"); loadProjectCodeFile(slug, f.path); };
+          menu.appendChild(b);
+        });
+      }
+      menu.classList.toggle("hidden", !opening);
+    }
+    async function saveProjectCode() {
+      var pre = document.getElementById("ccCodeView");
+      if (!__ccCurrentCodePath || !pre) { execLog("✖ افتح ملفاً من تبويب الكود الأول"); return; }
+      var res = await executorPost({ action: "save_project_file", slug: unifiedActiveSlug, path: __ccCurrentCodePath, content: pre.textContent || "" });
+      var d = res.data;
+      (d.steps || []).forEach(function (s) { execLog("✔ " + s); });
+      if (d.ok === false) execLog("✖ " + (d.error || "فشل حفظ الملف"));
+      else execLog("💾 اتحفظ " + __ccCurrentCodePath + " بنجاح على القرص");
+    }
     function setCodeViews(relPath, content) {
+      __ccCurrentCodePath = relPath || "";
       ["ccCodeView", "ccLiveCodeView"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = content; });
       ["ccCodePath", "ccLiveCodePath"].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = relPath || "—"; });
+      var bc = document.getElementById("ccBreadcrumbPath");
+      if (bc) {
+        var parts = String(relPath || "—").split("/").filter(Boolean);
+        bc.textContent = (unifiedActiveSlug || "project") + (parts.length ? " > " + parts.join(" > ") : "");
+      }
+      var gut = document.getElementById("ccCodeGutter");
+      if (gut) {
+        var n = Math.min(String(content || "").split("\n").length || 1, 3000);
+        var nums = "";
+        for (var i = 1; i <= n; i++) nums += i + "\n";
+        gut.textContent = nums;
+      }
+      renderIdeTabs(relPath);
     }
     async function loadProjectCode(slug) {
       var s = slug || unifiedActiveSlug || window.__ccActiveSlug;
@@ -1728,6 +1843,8 @@
         var res = await executorPost({ action: "list_project_files", slug: s });
         var d = res.data;
         if (!d.ok) throw new Error(d.error || "تعذر تحميل الملفات");
+        window.__ccCodeFilesCache = window.__ccCodeFilesCache || {};
+        window.__ccCodeFilesCache[s] = d.files || [];
         if (tree) {
           tree.innerHTML = "";
           (d.files || []).forEach(function (f) {
@@ -2086,6 +2203,22 @@
       var p = inp ? inp.value.trim() : "";
       if (!p) { execLog("✖ اكتب أمر الأول وبعدين نفّذ"); return; }
       try { document.getElementById("ccGreeting")?.classList.add("hidden"); } catch (_) {}
+      addChatBubble("user", p);
+      try {
+        var hist = document.getElementById("ccSidebarHistory");
+        if (hist) {
+          var hb = document.createElement("button");
+          hb.type = "button";
+          hb.className = "px-2.5 py-1.5 rounded-lg text-[11px] border border-white/10 bg-white/5 text-slate-200 text-right truncate";
+          hb.textContent = "💬 " + p.slice(0, 42);
+          hb.title = p;
+          hb.onclick = (function (txt) { return function () { var inp = document.getElementById("ccUnifiedPrompt"); if (inp) { inp.value = txt; inp.focus(); } }; })(p);
+          hist.prepend(hb);
+          while (hist.children.length > 8) hist.removeChild(hist.lastChild);
+          var ph = hist.querySelector("span");
+          if (ph && ph.textContent.includes("لسه")) ph.remove();
+        }
+      } catch (_) {}
       var isDesignShow = /(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات لمشروع/i.test(p);
       var isCalc = /(احسب|حساب|معادلة|هامش|تسعير|أرباح|ارباح|حاسبة|رواتب|تحويل|\bربح\b)/i.test(p);
       var existing = typeof findExistingProject === "function" ? findExistingProject(p) : null;
@@ -2228,8 +2361,16 @@
         var ulog = document.getElementById("ccUnifiedLog");
         if (logSlot && ulog && !logSlot.contains(ulog)) {
           logSlot.appendChild(ulog);
-          ulog.style.cssText = "flex:1;min-height:0;height:100%;border:none;border-radius:0";
+          ulog.style.cssText = "display:none"; // الفقاعات هي العرض المرئي — النص الكامل محفوظ في العنصر للفحص
         }
+        try {
+          var cv = document.getElementById("ccCodeView");
+          var gut = document.getElementById("ccCodeGutter");
+          if (cv && gut && !cv.__ccScrollSynced) {
+            cv.__ccScrollSynced = true;
+            cv.addEventListener("scroll", function () { gut.scrollTop = cv.scrollTop; });
+          }
+        } catch (_) {}
       } catch (_) {}
       execLog("🖥️ الشاشة الموحدة جاهزة: معاينة حية · 3 تصميمات · حاسبة معادلات — كلها في نفس الإطار بدون نوافذ منبثقة.");
       refreshSelfEvolvePill();
