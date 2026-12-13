@@ -1090,6 +1090,131 @@
       if (inp) { inp.value = ""; inp.focus(); }
     }
 
+    function extractCodeInjection(raw) {
+      const text = String(raw || "").trim();
+      const fenced = text.match(/```(?:[a-zA-Z0-9_+-]+)?\s*([\s\S]*?)```/);
+      const fileMatch = text.match(/\b([a-zA-Z0-9_/-]+\.(?:html|css|js|mjs|json|py|ts))\b/i);
+      const targetFile = fileMatch ? fileMatch[1].replace(/^\/+/, "") : "";
+
+      let code = fenced ? fenced[1].trim() : "";
+      if (!code) {
+        const hasHtml = /<!DOCTYPE|<html|<div|<section|<button|<style|<script|<h[1-6]|<p[\s>]|<span|<footer|<header/i.test(text);
+        const hasJs = /(?:^|\n|\s)(?:function\s+\w+|const\s+\w+\s*=|let\s+\w+\s*=|document\.|console\.log|window\.)/m.test(text);
+        const hasCss = /[.#@a-zA-Z0-9_-]+\s*\{[^}]*:[^}]*\}/m.test(text);
+        if (hasHtml || hasJs || hasCss) {
+          // Strip leading Arabic instruction before the first code token if present
+          const idx = text.search(/<!DOCTYPE|<html|<div|<section|<button|<style|<script|<h[1-6]|<p[\s>]|<span|<footer|<header|function\s+|const\s+|let\s+|document\.|console\.|window\.|[.#@a-zA-Z0-9_-]+\s*\{/i);
+          code = idx > 0 ? text.slice(idx).trim() : text;
+        }
+      }
+      if (!code) return null;
+      return { code, targetFile };
+    }
+
+    async function injectCodeIntoEditor(raw, fromVoice) {
+      const parsed = extractCodeInjection(raw);
+      if (!parsed) return false;
+      const slug = unifiedActiveSlug || window.__ccActiveSlug || "main-website";
+      execLog("💉 جاري حقن الكود في المحرر وحفظه في " + slug + "…");
+      try {
+        const headers = await getAuthHeaders();
+        const r = await fetch("/api/joker-engineer", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            action: "inject_code",
+            slug,
+            path: parsed.targetFile || undefined,
+            code: parsed.code,
+            instruction: raw,
+          }),
+        });
+        const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح" }));
+        if (!d.ok) {
+          execLog("✖ " + (d.error || "فشل حقن الكود"));
+          return true;
+        }
+        window.__ccCodeFilesCache[slug] = window.__ccCodeFilesCache[slug] || [];
+        if (!window.__ccCodeFilesCache[slug].some((f) => f.path === d.path)) {
+          window.__ccCodeFilesCache[slug].unshift({ path: d.path, size: (d.content || "").length });
+        }
+        __ccCurrentCodePath = d.path;
+        showUnifiedMode("code");
+        setCodeViews(d.path, d.content || "");
+
+        // Scroll editor to injected lines and flash subtle highlight
+        const cv = document.getElementById("ccCodeView");
+        const wrap = document.getElementById("ccCodeEditorWrap");
+        if (cv) {
+          cv.scrollTop = cv.scrollHeight;
+          const gut = document.getElementById("ccCodeGutter");
+          if (gut) gut.scrollTop = cv.scrollTop;
+        }
+        if (wrap) {
+          wrap.style.outline = "2px solid #3b82f6";
+          setTimeout(() => { wrap.style.outline = "none"; }, 1800);
+        }
+
+        // Refresh Live Preview iframe immediately
+        const fr = document.getElementById("ccUnifiedFrame");
+        if (fr && d.previewUrl) {
+          fr.removeAttribute("srcdoc");
+          fr.src = d.previewUrl.split("?")[0] + "?t=" + Date.now();
+        }
+
+        const msg = d.summaryAr || ("تم حقن الكود وحفظه في " + d.path + " وتحديث المعاينة الحية.");
+        addChatBubble("assistant", "✅ " + msg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+        return true;
+      } catch (e) {
+        execLog("✖ " + e.message);
+        return true;
+      }
+    }
+
+    async function handleCrmChatAction(p, fromVoice) {
+      const isDeal = /(سجل|سجّل)[^"\n]{0,30}(صفقة|المشروع الحالي)/i.test(p);
+      const isAddLead = /(أضف|اضف|سجل|سجّل)[^"\n]{0,20}عميل/i.test(p);
+      if (!isDeal && !isAddLead) return false;
+
+      const proj = getUnifiedProject();
+      let fullName = "";
+      if (isDeal) {
+        fullName = "صفقة: " + (proj ? proj.name : (unifiedActiveSlug || "مشروع جديد"));
+      } else {
+        const m = p.match(/(?:اسمه|اسمها|اسم)\s+([^\n،,]+)/i);
+        fullName = m ? m[1].trim() : p.replace(/^(أضف|اضف|سجل|سجّل)\s+عميل\s*(?:في\s*الـ?\s*crm)?\s*/i, "").trim();
+      }
+      if (!fullName) fullName = "عميل جديد من مستر جوكر";
+      const phoneMatch = p.match(/(?:\+?2?01[0-9]{9}|\d{8,13})/);
+      const phone = phoneMatch ? phoneMatch[0] : "01000000000";
+      const service = proj ? proj.name : "تطوير موقع / نظام ذكي";
+
+      execLog("📊 جاري تسجيل البيانات في الـ CRM…");
+      try {
+        const r = await fetch("/api/leads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: fullName,
+            whatsapp_number: phone,
+            service_type: service,
+            notes: "مسجل عبر مستر جوكر Command Center",
+          }),
+        });
+        const d = await r.json().catch(() => ({ ok: false }));
+        const msg = d.ok
+          ? `✅ تم تسجيل «${fullName}» في الـ CRM بنجاح وفتح اللوحة.`
+          : `⚠️ تعذر التسجيل في الـ CRM: ${d.error || "تحقق من البيانات"}`;
+        addChatBubble("assistant", msg);
+        if (d.ok) openPlatformInPreview("/crm?t=" + Date.now(), "لوحة الـ CRM");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+      } catch (e) {
+        execLog("✖ " + e.message);
+      }
+      return true;
+    }
+
     async function runUnifiedCommand() {
       const inp = document.getElementById("ccUnifiedPrompt");
       const p = inp ? inp.value.trim() : "";
@@ -1102,6 +1227,17 @@
 
       addChatBubble("user", p);
       addCommandToHistory(p);
+
+      // 0. Direct Code Injection into Live Editor + Save + Preview Sync
+      if (extractCodeInjection(p)) {
+        await injectCodeIntoEditor(p, fromVoice);
+        return;
+      }
+
+      // 0B. Real CRM Lead / Deal Creation
+      if (await handleCrmChatAction(p, fromVoice)) {
+        return;
+      }
 
       // 1. Self-Evolve
       if (/(طوّر نفسك|طور نفسك|تطوير ذاتي|self.?evolve)/i.test(p)) {
@@ -1118,20 +1254,25 @@
         return;
       }
 
-      // 1C. Platform Control (CRM / Landing Page / Website / Meeting)
+      // 1C. Platform Control (CRM / Landing Page / Website / Meeting) -> Auto-Switch Live Tab
       if (/(نظم|تنظيم)[^"\n]{0,20}(crm|العملاء)/i.test(p)) {
         await runExecutorAction("organize_crm");
-        if (window.__ccAutoSpeak) speakEgyptianReply("تم تنظيم لوحة الـ CRM وتحديثها.");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("تم تنظيم لوحة الـ CRM وتحديثها.");
         return;
       }
-      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,25}(crm|سي ار ام)/i.test(p)) {
+      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,30}(crm|لوحة الـ?\s*crm|سي ار ام)/i.test(p)) {
         openPlatformInPreview("/crm", "لوحة الـ CRM");
-        if (window.__ccAutoSpeak) speakEgyptianReply("فتحت لك لوحة الـ CRM قدامك دلوقتي.");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("فتحت لك لوحة الـ CRM قدامك دلوقتي.");
         return;
       }
-      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,25}(لاندينج|landing|الموقع الرئيسي|الويب سايت|website)/i.test(p)) {
+      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,30}(لاندينج|landing|الموقع الرئيسي|الويب سايت|website)/i.test(p)) {
         openPlatformInPreview("/", "الموقع الرئيسي (Landing Page)");
-        if (window.__ccAutoSpeak) speakEgyptianReply("فتحت لك الموقع الرئيسي واللاندينج بيدج.");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("فتحت لك الموقع الرئيسي واللاندينج بيدج.");
+        return;
+      }
+      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,30}(غرفة الاجتماع|الاجتماع|meeting)/i.test(p)) {
+        openPlatformInPreview("/meeting?joker=1", "غرفة الاجتماع");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("فتحت لك غرفة الاجتماع قدامك.");
         return;
       }
 

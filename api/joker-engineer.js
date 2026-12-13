@@ -249,6 +249,68 @@ export default async function handler(req, res) {
       }
     }
 
+    // ===== Direct Code Injection into Active Project File + Backup =====
+    if (body.action === 'inject_code') {
+      const slug = String(body.slug || body.activeSlug || 'main-website').trim();
+      const resolved = resolveProjectDir(slug) || resolveProjectDir('main-website');
+      if (!resolved) return res.status(404).json({ ok: false, error: 'المشروع غير موجود: ' + slug });
+      const code = String(body.code || '').trim();
+      if (!code) return res.status(400).json({ ok: false, error: 'لا يوجد كود للحقن' });
+
+      let relPath = String(body.path || body.filePath || '').replace(/^\/+/, '').trim();
+      if (!relPath) {
+        if (/<!DOCTYPE|<html|<div|<section|<button|<h[1-6]|<p[\s>]|<span/i.test(code)) relPath = 'index.html';
+        else if (/^\s*[.#@a-zA-Z0-9_-]+\s*\{[\s\S]*:[\s\S]*\}/m.test(code)) relPath = 'style.css';
+        else if (/def\s+\w+\(|import\s+\w+/m.test(code)) relPath = 'main.py';
+        else relPath = 'app.js';
+      }
+      if (relPath.includes('..') || /(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(relPath)) {
+        return res.status(400).json({ ok: false, error: 'مسار ملف غير مسموح: ' + relPath });
+      }
+      const full = path.join(resolved.dir, relPath);
+      const rootAbs = path.resolve(resolved.dir);
+      if (path.resolve(full) !== rootAbs && !path.resolve(full).startsWith(rootAbs + path.sep)) {
+        return res.status(403).json({ ok: false, error: 'مسار خارج المشروع' });
+      }
+
+      const existed = fs.existsSync(full);
+      const prev = existed ? fs.readFileSync(full, 'utf8') : '';
+      if (existed) {
+        const bd = path.join(ROOT, '.engineer-backups', `${slug}-inject-${Date.now()}`, relPath);
+        fs.mkdirSync(path.dirname(bd), { recursive: true });
+        fs.copyFileSync(full, bd);
+      }
+
+      let merged = prev;
+      if (!existed || /^\s*<!DOCTYPE|^\s*<html/i.test(code)) {
+        merged = code;
+      } else if (relPath.toLowerCase().endsWith('.html')) {
+        if (/^\s*<style/i.test(code) && /<\/head>/i.test(prev)) {
+          merged = prev.replace(/<\/head>/i, `\n${code}\n</head>`);
+        } else if (/<\/body>/i.test(prev)) {
+          merged = prev.replace(/<\/body>/i, `\n${code}\n</body>`);
+        } else {
+          merged = prev + `\n\n${code}\n`;
+        }
+      } else {
+        merged = prev + (prev.endsWith('\n') ? '' : '\n') + `\n${code}\n`;
+      }
+
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, sanitizeArabicOutput(merged), 'utf8');
+      return res.status(200).json({
+        ok: true,
+        success: true,
+        action: 'inject_code',
+        slug,
+        path: relPath,
+        content: merged,
+        injectedCode: code,
+        previewUrl: resolved.previewUrl,
+        summaryAr: `تم حقن الكود وحفظه في ${relPath} (مع نسخة احتياطية).`,
+      });
+    }
+
     // ===== Surgical Edit: تعديل جزئي ذكي على المشروع النشط بدل إعادة البناء =====
     const rawPrompt = String(body.prompt || body.instruction || body.message || '');
     const EDIT_INTENT_RE = /(عدّل|عدل|غيّر|غير|أضف|اضف|احذف|بدّل|وسّع|اربط|صلّح|أصلح|حدّث|حدث|edit|change|add|update|fix|modify)/i;
