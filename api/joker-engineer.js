@@ -259,19 +259,75 @@ export default async function handler(req, res) {
 
     // Sandbox preset contract (command-center + boardroom): instant self-contained
     // HTML, no LLM wait, no CDN. iterate_ui falls back to a local rebuild on LLM failure.
+function build5DPresetHtml(presetKey, briefRaw) {
+  const palettes = {
+    cyber_navy: { bg: '#070b14', accent: '#22d3ee', accent2: '#818cf8', text: '#f8fafc' },
+    luxury_gold: { bg: '#16110a', accent: '#f59e0b', accent2: '#fbbf24', text: '#fef3c7' },
+    emerald_saas: { bg: '#041f1c', accent: '#34d399', accent2: '#22d3ee', text: '#ecfdf5' },
+  };
+  const p = palettes[presetKey] || palettes.cyber_navy;
+  const brief = String(briefRaw || 'منصة 5D تفاعلية').replace(/[<>&"]/g, ' ').trim().slice(0, 80);
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brief} — 5D</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;overflow-x:hidden;font-family:Tahoma,'Segoe UI',sans-serif;background:${p.bg};color:${p.text};transition:background .4s}
+canvas#c3d{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.hud{position:relative;z-index:2;max-width:960px;margin:0 auto;padding:24px;display:grid;gap:16px}
+.glass{background:rgba(15,23,42,.55);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:18px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:${p.text};cursor:pointer;font-family:inherit;font-size:12px;font-weight:700}
+.btn.active{background:${p.accent};color:#050811;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi{font-size:24px;font-weight:900;color:${p.accent}}</style></head>
+<body><canvas id="c3d"></canvas>
+<main class="hud">
+<header class="glass" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+<div><span style="font-size:11px;color:${p.accent};font-weight:800">🌌 5D SPATIAL ENGINE</span><h1 style="margin:4px 0 0;font-size:22px">${brief}</h1></div>
+<div class="controls">
+<button class="btn active" onclick="setMode('neon',this)">⚡ نيون</button>
+<button class="btn" onclick="setMode('day',this)">☀️ نهاري</button>
+<button class="btn" onclick="setMode('night',this)">🌙 ليلي</button>
+<label style="font-size:11px">زاوية الكاميرا <input id="camRng" type="range" min="1" max="10" value="4" oninput="camSpeed=this.value*0.003"></label>
+</div></header>
+<section class="grid">
+<div class="glass"><div style="font-size:11px;opacity:.75">معدل التفاعل الحي</div><div id="m1" class="kpi">98.4%</div></div>
+<div class="glass"><div style="font-size:11px;opacity:.75">الاستجابة المكانية</div><div id="m2" class="kpi">60 FPS</div></div>
+<div class="glass"><div style="font-size:11px;opacity:.75">توقعات العائد (5D)</div><div id="m3" class="kpi">+340%</div></div>
+</section></main>
+<script>
+const cv=document.getElementById('c3d'),ctx=cv.getContext('2d');let w,h,mx=0,my=0,camSpeed=0.012,col='${p.accent}';
+function rsz(){w=cv.width=innerWidth;h=cv.height=innerHeight;}rsz();addEventListener('resize',rsz);
+addEventListener('mousemove',e=>{mx=(e.clientX/w-.5)*2;my=(e.clientY/h-.5)*2;});
+const pts=Array.from({length:65},()=>({x:(Math.random()-.5)*2,y:(Math.random()-.5)*2,z:Math.random()*2+.5}));
+let ang=0;
+function loop(){ctx.clearRect(0,0,w,h);ang+=camSpeed+mx*0.01;const ca=Math.cos(ang),sa=Math.sin(ang);
+const proj=pts.map(pt=>{const rx=pt.x*ca-pt.z*sa,rz=pt.x*sa+pt.z*ca+2.6,sc=420/Math.max(.4,rz);return{x:w/2+rx*sc,y:h/2+(pt.y+my*.3)*sc,r:Math.max(1.5,3.5/rz)};});
+ctx.strokeStyle=col+'33';ctx.lineWidth=1;
+for(let i=0;i<proj.length;i++){for(let j=i+1;j<proj.length;j++){const dx=proj[i].x-proj[j].x,dy=proj[i].y-proj[j].y;if(dx*dx+dy*dy<11000){ctx.beginPath();ctx.moveTo(proj[i].x,proj[i].y);ctx.lineTo(proj[j].x,proj[j].y);ctx.stroke();}}}
+ctx.fillStyle=col;proj.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();});
+requestAnimationFrame(loop);}loop();
+function setMode(m,b){document.querySelectorAll('.btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');
+if(m==='day'){document.body.style.background='#0f172a';col='#38bdf8';document.getElementById('m3').textContent='+410%';}
+else if(m==='night'){document.body.style.background='#030712';col='#a78bfa';document.getElementById('m3').textContent='+290%';}
+else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElementById('m3').textContent='+340%';}}
+</script></body></html>`;
+}
+
     if (body.action === 'generate_preset') {
       const preset = String(body.themePreset || body.preset || 'cyber_navy');
       const brief = String(body.brief || body.brand || body.industry || 'منصة ذكية حديثة');
+      const is5D = body.mode === '5d' || body.is5D === true || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
       const presetSpecs = {
         cyber_navy: 'تصميم داكن احترافي بأسلوب Dark Tech/SaaS (خلفية #090D16، أساسي #22D3EE، ثانوي #818CF8، بطاقات زجاجية وحدود رفيعة).',
         luxury_gold: 'تصميم فاتح فاخر راقٍ (خلفية #FFFDF7، أساسي #B45309، ثانوي #D97706، تباين عالٍ وخطوط أنيقة).',
         emerald_saas: 'تصميم عصري نظيف بدرجات الزمرد (خلفية #042422، أساسي #34D399، ثانوي #22D3EE، مساحات مريحة وتفاصيل دقيقة).',
       };
+      const spatialRule = is5D
+        ? 'يجب أن يكون التصميم 5D تفاعلياً حقيقياً: أضف مشهد Canvas 3D تفاعلي يدور ويتفاعل مع الماوس، مع شريط تحكم زمني/إضاءة (نهاري / ليلي / نيون) وزاوية كاميرا وبيانات حية تتغير لحظياً، وبطاقات Glassmorphism احترافية.'
+        : 'أضف تفاعلاً حقيقياً يعمل بـ JS (مثل فلترة/تبويبات/حاسبة أو معاينة تفاعلية مرتبطة بالمجال).';
       let previewHtml = '';
       if (geminiApiKeys().length) {
         try {
           const { data } = await callGeminiGenerate(
-            `${EGYPTIAN_ARABIC_LOCK}\nأنت مهندس واجهات ومصمم منتجات رقمية محترف. صمّم واجهة HTML كاملة مستقلة (CSS و JS مدمجين بالكامل في الملف، بدون أي روابط خارجية أو صور من الإنترنت، وبدون أزرار وهمية أو SVG كرتوني بدائي) مخصصة 100% للموضوع التالي: "${brief}".\nالاتجاه البصري المطلوب (${preset}): ${presetSpecs[preset] || presetSpecs.cyber_navy}\nأضف تفاعلاً حقيقياً يعمل بـ JS (مثل فلترة/تبويبات/حاسبة أو معاينة تفاعلية مرتبطة بالمجال). أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
+            `${EGYPTIAN_ARABIC_LOCK}\nأنت مهندس واجهات ومصمم منتجات رقمية محترف. صمّم واجهة HTML كاملة مستقلة (CSS و JS مدمجين بالكامل في الملف، بدون أي روابط خارجية أو صور من الإنترنت، وبدون أزرار وهمية أو SVG كرتوني بدائي) مخصصة 100% للموضوع التالي: "${brief}".\nالاتجاه البصري المطلوب (${preset}): ${presetSpecs[preset] || presetSpecs.cyber_navy}\n${spatialRule} أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
             { generationConfig: { responseMimeType: 'application/json', temperature: 0.55, maxOutputTokens: 16384 }, timeoutMs: 45000 },
           );
           const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
@@ -280,8 +336,8 @@ export default async function handler(req, res) {
           }
         } catch (_) {}
       }
-      if (!previewHtml) previewHtml = buildSandboxPresetHtml(preset, brief);
-      return res.status(200).json({ ok: true, success: true, action: 'generate_preset', title: preset, previewHtml, summaryAr: `تم توليد تصميم حقيقي مخصص لـ «${brief}» باتجاه ${preset}.` });
+      if (!previewHtml) previewHtml = is5D ? build5DPresetHtml(preset, brief) : buildSandboxPresetHtml(preset, brief);
+      return res.status(200).json({ ok: true, success: true, action: 'generate_preset', mode: is5D ? '5d' : 'standard', title: preset, previewHtml, summaryAr: `تم توليد تصميم ${is5D ? '5D تفاعلي ' : ''}حقيقي مخصص لـ «${brief}» باتجاه ${preset}.` });
     }
     if (body.action === 'iterate_ui') {
       const instruction = String(body.instruction || body.prompt || '').trim();

@@ -522,7 +522,10 @@
       <div id="ccModeDesigns" class="flex-1 min-h-0 flex flex-col bg-[#111317]" style="display:none">
         <div class="flex items-center justify-between gap-2 px-3 py-2 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
           <span id="ccUnifiedDesignTitle" class="text-[#cbd5e1] font-semibold truncate">🎨 3 اتجاهات تصميم للمشروع النشط</span>
-          <button type="button" onclick="regenerateUnifiedDesigns()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#e2e8f0] hover:border-[#3b82f6]/50 transition">🔄 توليد 3 تصميمات الآن</button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="regenerateUnifiedDesigns(null, true)" class="px-2.5 py-1 rounded-md bg-[#3b82f6] hover:bg-[#2563eb] text-white font-semibold transition">🌌 توليد تصميم 5D تفاعلي</button>
+            <button type="button" onclick="regenerateUnifiedDesigns(null, false)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#e2e8f0] hover:border-[#3b82f6]/50 transition">🔄 توليد 3 تصميمات الآن</button>
+          </div>
         </div>
         <div id="ccUnifiedDesignStage" class="flex-1 min-h-0 overflow-y-auto p-3"></div>
       </div>
@@ -1080,11 +1083,12 @@
       stage.appendChild(grid);
     }
 
-    async function regenerateUnifiedDesigns(customTopic) {
+    async function regenerateUnifiedDesigns(customTopic, is5D) {
       const proj = customTopic ? null : getUnifiedProject();
       const brief = String(customTopic || (proj ? proj.name : "") || window.__ccLastDesignTopic || "منصة ذكية حديثة").trim();
+      const use5D = Boolean(is5D) || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
       window.__ccLastDesignTopic = brief;
-      execLog("🎨 جاري توليد 3 اتجاهات تصميم احترافية بـ Gemini لـ «" + brief + "»…");
+      execLog((use5D ? "🌌 جاري توليد 3 تصميمات 5D تفاعلية (WebGL + حركة + بيانات حية) لـ «" : "🎨 جاري توليد 3 اتجاهات تصميم احترافية بـ Gemini لـ «") + brief + "»…");
       window.__ccUnifiedGeneratedDesigns = {};
       const presets = ["cyber_navy", "luxury_gold", "emerald_saas"];
       for (const preset of presets) {
@@ -1092,14 +1096,14 @@
           const r = await fetch("/api/joker-engineer", {
             method: "POST",
             headers: await getAuthHeaders(),
-            body: JSON.stringify({ action: "generate_preset", themePreset: preset, brief }),
+            body: JSON.stringify({ action: "generate_preset", themePreset: preset, brief, mode: use5D ? "5d" : "standard", is5D: use5D }),
           });
           const d = await r.json();
           if (d && d.ok && d.previewHtml) window.__ccUnifiedGeneratedDesigns[preset] = d.previewHtml;
         } catch (_) {}
       }
       renderUnifiedDesigns();
-      const msg = "تم توليد 3 اتجاهات تصميم حية لـ «" + brief + "» بدون المساس بأي مشروع محفوظ.";
+      const msg = `تم توليد 3 تصميمات ${use5D ? "5D تفاعلية " : "حية "}لـ «${brief}» بدون المساس بأي مشروع محفوظ.`;
       addChatBubble("assistant", msg);
       if (window.__ccAutoSpeak) speakEgyptianReply(msg);
     }
@@ -1910,11 +1914,12 @@
       }
 
       // 1B. Designs Gallery (never touches existing projects on disk)
-      if (/(تصميمات|أفكار شكل|افكار شكل|اعملي تصميم|اعمل لي تصميم|صمملي شكل|صمم لي شكل|(?:عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم)/i.test(p)) {
+      if (/(تصميمات|أفكار شكل|افكار شكل|اعملي تصميم|اعمل لي تصميم|صمملي شكل|صمم لي شكل|5d|3d|خماسي الأبعاد|(?:عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم)/i.test(p)) {
         const proj = findExistingProject(p);
-        const topic = proj ? proj.name : p.replace(/^(?:اعمل لي|اعملي|صمم لي|صمملي|اعرض لي|اعرض|وريني)\s+(?:تصميمات|تصميم)\s*(?:لـ|ل|عن|شكل|لشكل)?\s*/i, "").trim() || p;
+        const topic = proj ? proj.name : p.replace(/^(?:اعمل لي|اعملي|صمم لي|صمملي|اعرض لي|اعرض|وريني)\s+(?:تصميمات|تصميم)\s*(?:5d|3d)?\s*(?:لـ|ل|عن|شكل|لشكل)?\s*/i, "").trim() || p;
+        const is5D = /(5d|3d|خماسي|تفاعلي فائق)/i.test(p);
         showUnifiedMode("designs");
-        await regenerateUnifiedDesigns(topic);
+        await regenerateUnifiedDesigns(topic, is5D);
         return;
       }
 
