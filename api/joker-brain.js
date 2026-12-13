@@ -10,6 +10,7 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna } from "./_shared.js";
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
+import { loadActiveSkillsAndRules } from "./joker-skills.js";
 
 const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
 
@@ -906,7 +907,7 @@ export default async function handler(req, res) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() }] },
+              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() + (() => { try { const sr = loadActiveSkillsAndRules(); const rulesTxt = sr.rules.map(r => r.content).join("\n\n"); const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 6000) : ""; return (rulesTxt ? "\n\n## قواعد .joker/rules:\n" + rulesTxt : "") + invoked; } catch (_) { return ""; } })() }] },
               contents,
               generationConfig: genConfig,
             }),

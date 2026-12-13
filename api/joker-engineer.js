@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
+import { loadActiveSkillsAndRules } from './joker-skills.js';
 
 function safeParseJsonPlan(rawText) {
   const cleaned = String(rawText || '{}')
@@ -23,15 +24,22 @@ function safeParseJsonPlan(rawText) {
   }
 }
 
-async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '') {
+async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillContent = '') {
   let lastLlmError = '';
+  let rulesAndSkill = '';
+  try {
+    const sr = loadActiveSkillsAndRules();
+    if (sr.rules.length) rulesAndSkill += '\n\n' + sr.rules.map((r) => r.content).join('\n\n');
+  } catch (_) {}
+  if (skillContent) rulesAndSkill += '\n\n## المهارة المستدعاة:\n' + String(skillContent).slice(0, 6000);
+  const fullSystem = systemPrompt + rulesAndSkill;
   const imgMatch = String(imageDataUrl || '').trim().match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
   const promptInput = imgMatch
     ? [
         { inlineData: { mimeType: imgMatch[1], data: imgMatch[2].replace(/\s+/g, '') } },
-        { text: systemPrompt + '\n\nالصورة المرفقة مرجع بصري حقيقي: استخرج ألوانها وتخطيطها وعناصرها بدقة في الكود.\n\n' + userPrompt },
+        { text: fullSystem + '\n\nالصورة المرفقة مرجع بصري حقيقي: استخرج ألوانها وتخطيطها وعناصرها بدقة في الكود.\n\n' + userPrompt },
       ]
-    : systemPrompt + '\n\n' + userPrompt;
+    : fullSystem + '\n\n' + userPrompt;
   if (geminiApiKeys().length) {
     try {
       const { data } = await callGeminiGenerate(promptInput, {
@@ -370,6 +378,7 @@ export default async function handler(req, res) {
           `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت محرر جراحي (Surgical Edit) لمشروع قائم. ${REASONING_LAYER_RULE} عدّل الملفات الحالية فقط كما طلب المستخدم، وحافظ على كل الباقي كما هو حرفياً. أرجع JSON فقط: {"files":{"path/rel":"المحتوى الكامل المحدث للملفات المتغيرة فقط"},"summaryAr":"ملخص التعديل بالعامية المصرية","reasoningSummaryAr":"خطوات التفكير باختصار"}\nسياق هوية Founder DNA:\n${summarizeFounderDna()}\n\nالمشروع النشط: ${surgicalSlug}\nالتعديل المطلوب: ${rawPrompt}\n\nالملفات الحالية:\n${contextFiles}`,
           'طبّق التعديل الجراحي الآن وارجع الملفات المعدلة كاملة.',
           body.imageDataUrl,
+          body.skillContent,
         );
       } catch (e) {
         return res.status(502).json({ ok: false, success: false, error: 'تعذر التعديل الجراحي: ' + (e?.message || e), qa: { ok: false } });
@@ -456,7 +465,7 @@ ${summarizeFounderDna()}
 إذا كان مجال المشروع المطلوب نفسه هو العقارات أو العيادات أو التجارة، ابنِ واجهته الحقيقية الكاملة بهذا المجال (بطاقات وحدات وفلاتر بحث وأسعار للعقارات مثلاً) — حظر القوالب ينطبق فقط على إقحام مجال غريب داخل مشروع من مجال آخر.
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: تحليل ← قيود ومخاطر ← خطة جراحية (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 
-    const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl);
+    const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent);
     let slug = slugify(body.slug || plan.slug || plan.projectName);
     let wsEntry = null;
     if (body.workspacePath && !body.targetSelf) {
