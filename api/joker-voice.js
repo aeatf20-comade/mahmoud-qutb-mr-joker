@@ -6,6 +6,7 @@
 // ============================================================================
 import crypto from "node:crypto";
 import WebSocket from "ws";
+import { EdgeTTS } from "edge-tts-universal";
 
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const CHROMIUM_FULL_VERSION = "143.0.3650.75";
@@ -362,112 +363,46 @@ const SINGLE_EDGE_PROSODY = { rate: "+2%", pitch: "-2Hz" };
 export async function synthesizeEgyptianMaleVoice(text) {
   const cleanText = normalizeEgyptianArabicForSpeech(text);
   if (!cleanText) return Buffer.alloc(0);
-
-  const voice = SINGLE_EDGE_EGYPTIAN_VOICE;
-  const prosody = SINGLE_EDGE_PROSODY;
-  const unixSeconds = Math.floor(Date.now() / 1000);
-  const secMsGec = generateSecMsGecV2(unixSeconds);
-  const connId = crypto.randomUUID().replace(/-/g, "");
-  const reqId = crypto.randomUUID().replace(/-/g, "");
-  const muid = crypto.randomBytes(16).toString("hex").toUpperCase();
-
-  const wsUrl =
-    `wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1` +
-    `?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}` +
-    `&ConnectionId=${connId}` +
-    `&Sec-MS-GEC=${secMsGec}` +
-    `&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}`;
-
-  return new Promise((resolve, reject) => {
-    const audioChunks = [];
-    const ws = new WebSocket(wsUrl, {
-      headers: {
-        Pragma: "no-cache",
-        "Cache-Control": "no-cache",
-        Origin: "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold",
-        "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_MAJOR_VERSION}.0.0.0 Safari/537.36 Edg/${CHROMIUM_MAJOR_VERSION}.0.0.0`,
-        "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8",
-        Cookie: `muid=${muid};`,
-      },
-    });
-
-    const timeout = setTimeout(() => {
-      try { ws.close(); } catch (_) {}
-      if (audioChunks.length > 0) resolve(Buffer.concat(audioChunks));
-      else reject(new Error("Egyptian TTS synthesis timed out"));
-    }, 6500);
-
-    ws.on("open", () => {
-      const configMsg =
-        `X-Timestamp:${new Date().toUTCString()}\r\n` +
-        `Content-Type:application/json; charset=utf-8\r\n` +
-        `Path:speech.config\r\n\r\n` +
-        JSON.stringify({
-          context: {
-            synthesis: {
-              audio: {
-                metadataoptions: { sentenceBoundaryEnabled: "false", wordBoundaryEnabled: "false" },
-                outputFormat: "audio-24khz-96kbitrate-mono-mp3",
-              },
-            },
-          },
-        });
-      ws.send(configMsg);
-
-      const escapedText = cleanText
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-
-      const ssml =
-        `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${voice.slice(0, 5)}'>` +
-        `<voice name='${voice}'>` +
-        `<prosody pitch='${prosody.pitch}' rate='${prosody.rate}' volume='+0%'>${escapedText}</prosody>` +
-        `</voice></speak>`;
-
-      const ssmlMsg =
-        `X-RequestId:${reqId}\r\n` +
-        `Content-Type:application/ssml+xml\r\n` +
-        `X-Timestamp:${new Date().toUTCString()}Z\r\n` +
-        `Path:ssml\r\n\r\n` +
-        ssml;
-      ws.send(ssmlMsg);
-    });
-
-    ws.on("message", (data, isBinary) => {
-      if (isBinary) {
-        const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
-        if (buf.length > 2) {
-          const headerLen = buf.readUInt16BE(0);
-          if (buf.length > headerLen + 2) {
-            const audioPart = buf.subarray(headerLen + 2);
-            audioChunks.push(audioPart);
-          }
-        }
-      } else {
-        const textMsg = data.toString("utf8");
-        if (textMsg.includes("Path:turn.end")) {
-          clearTimeout(timeout);
-          try { ws.close(); } catch (_) {}
-          resolve(Buffer.concat(audioChunks));
-        }
-      }
-    });
-
-    ws.on("error", (err) => {
-      clearTimeout(timeout);
-      reject(err);
-    });
-
-    ws.on("close", () => {
-      clearTimeout(timeout);
-      if (audioChunks.length > 0) resolve(Buffer.concat(audioChunks));
-      else reject(new Error("WebSocket closed before audio received"));
-    });
-  });
+  // مكتبة edge-tts-universal الصيانة رسمياً: نفس صوت Shakir الرجالي ببروتوكول محدث
+  const tts = new EdgeTTS(cleanText, SINGLE_EDGE_EGYPTIAN_VOICE, { rate: "+2%", volume: "+0%", pitch: "-2Hz" });
+  try {
+    const result = await Promise.race([
+      tts.synthesize(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("EdgeTTS timeout")), 8000)),
+    ]);
+    const buf = Buffer.from(await result.audio.arrayBuffer());
+    return buf.length > 200 ? buf : Buffer.alloc(0);
+  } catch (_) {
+    return Buffer.alloc(0);
+  }
 }
 
-// صوت مصري رجالي واحد ثابت فقط (ar-eg-concierge-6) على Gemini 3.8 Free Tier بدون أي تعدد أصوات أو نبرات
+// ElevenLabs (اختياري عند توفر المفتاح): صوت رجالي واحد ثابت لمستر جوكر — Adam افتراضياً
+async function synthesizeElevenLabsVoice(text) {
+  const apiKey = String(process.env.ELEVENLABS_API_KEY || "").trim();
+  if (!apiKey) return null;
+  const voiceId = String(process.env.ELEVENLABS_VOICE_ID || "pNInz06mDpgD8H3X8x0ChoI").trim(); // Adam — صوت رجالي
+  const modelId = String(process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "xi-api-key": apiKey, Accept: "audio/mpeg" },
+      body: JSON.stringify({ text: String(text || "").slice(0, 600), model_id: modelId, voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15 } }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 500) throw new Error("ElevenLabs audio too small");
+    return { buffer: buf, mime: "audio/mpeg", voiceId, modelName: modelId };
+  } catch (e) {
+    clearTimeout(timer);
+    throw e;
+  }
+}
+
 const GEMINI_EGYPTIAN_VOICE_ID = "ar-eg-concierge-6";
 const SINGLE_EGYPTIAN_VOICE_STYLE =
   "natural authentic Cairene Egyptian male voice, confident senior software engineer talking to his partner, warm genuine human intonation, smooth conversational rhythm, zero robotic cadence";
@@ -535,15 +470,14 @@ async function synthesizeGeminiStudioVoice(text) {
     }
   };
 
-  // سباق متوازي بين gemini-3.8-flash-lite-tts و gemini-3.8-flash-tts على نفس الصوت المصري الرجالي الواحد (ar-eg-concierge-6)
-  try {
-    return await Promise.any([
-      callTtsModel("gemini-3.8-flash-lite-tts", 9500),
-      callTtsModel("gemini-3.8-flash-tts", 10500),
-    ]);
-  } catch (_) {
-    return null;
+  // جرّب بالتسلسل لا بالسباق: السباق كان يحرق حصتي الموديلين معاً كل طلب
+  // (lite-tts محدودة بـ10 طلبات/يوم وماتت بالحرق) — نبدأ بالعامل ونكتفي بنجاحه
+  for (const [modelName, timeoutMs] of [["gemini-3.8-flash-tts", 12000], ["gemini-3.8-flash-lite-tts", 12000]]) {
+    try {
+      return await callTtsModel(modelName, timeoutMs);
+    } catch (_) {}
   }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -568,8 +502,8 @@ export default async function handler(req, res) {
         ok: true,
         tier: "100% Free Tier",
         singleVoiceOnly: true,
-        primaryModel: "gemini-3.8-flash-lite-tts",
-        secondaryModel: "gemini-3.8-flash-tts",
+        primaryModel: "gemini-3.8-flash-tts",
+        secondaryModel: "gemini-3.8-flash-lite-tts",
         egyptianVoice: GEMINI_EGYPTIAN_VOICE_ID,
         edgeFallback: SINGLE_EDGE_EGYPTIAN_VOICE,
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
@@ -577,6 +511,17 @@ export default async function handler(req, res) {
     }
 
     const text = String(body.text || "أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك وجاهز للتنفيذ").trim();
+
+    // 0) ElevenLabs عند توفر المفتاح: صوت Adam الرجالي الواحد لمستر جوكر
+    let eleven = null;
+    try { eleven = await synthesizeElevenLabsVoice(text); } catch (_) {}
+    if (eleven?.buffer) {
+      res.setHeader("Content-Type", eleven.mime);
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      res.setHeader("X-Voice-Model", `${eleven.modelName}/${eleven.voiceId}`);
+      res.setHeader("X-Voice-Tier", "elevenlabs");
+      return res.status(200).send(eleven.buffer);
+    }
 
     // 1) Primary (Free Tier): صوت مصري رجالي واحد ثابت (Gemini 3.8 Studio ar-eg-concierge-6)
     const studio = await synthesizeGeminiStudioVoice(text);
@@ -609,39 +554,8 @@ export default async function handler(req, res) {
     }
     throw new Error("Empty audio buffer across single Egyptian male voice");
   } catch (err) {
-    // Graceful free Arabic MP3 fallback when datacenter IPs are blocked from Bing Edge TTS WebSocket
-    try {
-      const body =
-        req.method === "POST"
-          ? typeof req.body === "string"
-            ? JSON.parse(req.body || "{}")
-            : req.body || {}
-          : req.query || {};
-      const fallbackText = normalizeEgyptianArabicForSpeech(
-        String(body.text || "أهلاً بحضرتك، معاك مستر جوكر من منظومة المهندس محمود قطب")
-      ).slice(0, 190);
-      const ttsUrl =
-        "https://translate.google.com/translate_tts?ie=UTF-8&tl=ar&client=tw-ob&q=" +
-        encodeURIComponent(fallbackText);
-      const gRes = await fetch(ttsUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
-          Referer: "https://translate.google.com/",
-        },
-      });
-      if (gRes.ok) {
-        const arrBuf = await gRes.arrayBuffer();
-        const buf = Buffer.from(arrBuf);
-        if (buf.length > 200) {
-          res.setHeader("Content-Type", "audio/mpeg");
-          res.setHeader("Cache-Control", "public, max-age=1800");
-          res.setHeader("X-Voice-Fallback", "google-ar-free");
-          res.setHeader("X-Voice-Tier", "free");
-          return res.status(200).send(buf);
-        }
-      }
-    } catch (_) {}
-    return res.status(500).json({ ok: false, error: err?.message || "Egyptian TTS error" });
+    // ممنوع أي صوت أنثوي/فصحى احتياطي: عند تعذر كل الأصوات الرجالية المصرية نرجع
+    // استجابة نصية فقط (503) والواجهة تعرض النص — لا صوت بنت أبداً يفسد شخصية مستر جوكر
+    return res.status(503).json({ ok: false, textOnly: true, error: err?.message || "Egyptian male TTS unavailable — text only" });
   }
 }

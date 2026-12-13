@@ -1792,12 +1792,14 @@
           window.__ccAutoBriefed = true;
           execLog("🧬 " + d.lastBriefingAr);
           var spoken = false;
+          try { if (sessionStorage.getItem("joker_briefing_spoken") === "1") spoken = true; } catch (_) {}
           var speakIt = function () {
             if (spoken) return;
             spoken = true;
+            try { sessionStorage.setItem("joker_briefing_spoken", "1"); } catch (_) {}
             try { if (window.MrJokerLiveEngine && window.MrJokerLiveEngine.speak) window.MrJokerLiveEngine.speak(d.lastBriefingAr); } catch (_) {}
           };
-          speakIt();
+          if (!spoken) speakIt();
           document.addEventListener("pointerdown", function onceP() { speakIt(); document.removeEventListener("pointerdown", onceP); });
           document.addEventListener("keydown", function onceK() { speakIt(); document.removeEventListener("keydown", onceK); });
         } else if (d && d.evolutionCycles === 0) {

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Smart Branch Manager - نظام مدير الفرع الذكي</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="app-container">
+ <aside class="sidebar">
+ <div class="brand">
+ <img src="assets/logo.svg" alt="الشعار" class="brand-logo">
+ <h2>مدير الفرع الذكي</h2>
+ <span class="brand-sub">Mahmoud Qutb Systems</span>
+ </div>
+ <nav class="nav-menu">
+ <button class="nav-btn active" data-target="dashboard">لوحة المؤشرات</button>
+ <button class="nav-btn" data-target="operations">إدارة العمليات</button>
+ <button class="nav-btn" data-target="finance">الحاسبة المالية والربحية</button>
+ <button class="nav-btn" data-target="reports">التقارير اليومية</button>
+ </nav>
+ </aside>
+ <main class="main-content">
+ <header class="top-header">
+ <h1 id="page-title">لوحة المؤشرات العامة</h1>
+ <div class="user-info">
+ <span>مرحباً، المدير العام</span>
+ <div class="avatar">م.ق</div>
+ </div>
+ </header>
+ <div class="content-body">
+ <section id="dashboard" class="view-section active">
+ <div class="metrics-grid">
+ <div class="card">
+ <h3>إجمالي المبيعات اليومية</h3>
+ <p class="metric-value" id="total-sales">0 جنيه</p>
+ </div>
+ <div class="card">
+ <h3>عدد العمليات الناجحة</h3>
+ <p class="metric-value" id="total-ops">0</p>
+ </div>
+ <div class="card">
+ <h3>هامش الربح الصافي</h3>
+ <p class="metric-value" id="net-margin">0%</p>
+ </div>
+ <div class="card">
+ <h3>مؤشر كفاءة الفرع</h3>
+ <p class="metric-value" id="health-score">100%</p>
+ </div>
+ </div>
+ <div class="chart-container">
+ <h3>حركة المبيعات خلال الأسبوع</h3>
+ <img src="assets/chart-mock.svg" alt="رسم بياني للمبيعات" class="svg-chart">
+ </div>
+ </section>
+ <section id="operations" class="view-section">
+ <div class="section-header">
+ <h2>إضافة عملية بيع أو مصروف جديد</h2>
+ </div>
+ <form id="op-form" class="form-grid">
+ <div class="form-group">
+ <label>نوع المعاملة</label>
+ <select id="op-type">
+ <option value="income">إيراد مبيعات</option>
+ <option value="expense">مصروف تشغيلي</option>
+ </select>
+ </div>
+ <div class="form-group">
+ <label>قيمة المبلغ (جنيه)</label>
+ <input type="number" id="op-amount" placeholder="أدخل المبلغ" required>
+ </div>
+ <div class="form-group">
+ <label>وصف المعاملة</label>
+ <input type="text" id="op-desc" placeholder="مثال: بيع بضاعة / فاتورة كهرباء" required>
+ </div>
+ <button type="submit" class="btn-primary">تسجيل العملية</button>
+ </form>
+ <div class="table-wrapper">
+ <table id="ops-table">
+ <thead>
+ <tr>
+ <th>النوع</th>
+ <th>الوصف</th>
+ <th>المبلغ</th>
+ <th>الوقت</th>
+ </tr>
+ </thead>
+ <tbody>
+ <!-- يتم تعبئتها ديناميكياً -->
+ </tbody>
+ </table>
+ </div>
+ </section>
+ <section id="finance" class="view-section">
+ <h2>الحاسبة المالية ونقطة التعادل</h2>
+ <div class="form-grid">
+ <div class="form-group">
+ <label>إجمالي التكاليف الثابتة (جنيه)</label>
+ <input type="number" id="fixed-costs" value="15000">
+ </div>
+ <div class="form-group">
+ <label>سعر بيع الوحدة (جنيه)</label>
+ <input type="number" id="unit-price" value="300">
+ </div>
+ <div class="form-group">
+ <label>تكلفة إنتاج الوحدة المتغيرة (جنيه)</label>
+ <input type="number" id="var-cost" value="120">
+ </div>
+ <button type="button" id="calc-btn" class="btn-primary">حساب نقطة التعادل والأرباح</button>
+ </div>
+ <div class="metrics-grid" style="margin-top: 2rem;">
+ <div class="card">
+ <h3>نقطة التعادل (عدد الوحدات)</h3>
+ <p class="metric-value" id="breakeven-result">0 وحدة</p>
+ </div>
+ <div class="card">
+ <h3>العائد المتوقع على الاستثمار (ROI)</h3>
+ <p class="metric-value" id="roi-result">0%</p>
+ </div>
+ </div>
+ </section>
+ <section id="reports" class="view-section">
+ <h2>التقارير اليومية وملخص الأداء</h2>
+ <p class="muted-text">اضغط على الزر أدناه لتصدير ملخص العمليات اليومية في ملف بيانات جاهز ومطابق للمعايير.</p>
+ <button id="export-btn" class="btn-primary" style="margin-top: 1rem;">تصدير تقرير اليوم</button>
+ </section>
+ </div>
+ </main>
+ </div>
+ <script src="app.js"></script>
+</body>
+</html>

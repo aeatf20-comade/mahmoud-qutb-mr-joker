@@ -47,10 +47,14 @@
   async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const extSignal = options && options.signal;
+    const onExtAbort = () => { try { controller.abort(); } catch (_) {} };
+    try { if (extSignal) { if (extSignal.aborted) controller.abort(); else extSignal.addEventListener("abort", onExtAbort, { once: true }); } } catch (_) {}
     try {
       return await fetch(url, { ...options, signal: controller.signal });
     } finally {
       clearTimeout(timer);
+      try { if (extSignal) extSignal.removeEventListener("abort", onExtAbort); } catch (_) {}
     }
   }
 
@@ -434,6 +438,8 @@
   // مستحيل يتداخل صوتين مع بعض أبداً — قناة صوتية واحدة فقط
   // ==========================================================================
   let speechTurnCounter = 0;
+  let isSpeakingLock = false;
+  let activeVoiceAbort = null;
   let activeAudioElement = null;
   let activeAudioBlobUrl = null;
   let activeMediaSource = null;
@@ -739,6 +745,13 @@
 
   function stopAllJokerAudio() {
     speechTurnCounter++;
+    // قفل أحادي: ألغِ أي تحميل صوت جارٍ وأي طابور متصفح قبل أي صوت جديد
+    try { if (activeVoiceAbort) activeVoiceAbort.abort(); } catch (_) {}
+    activeVoiceAbort = null;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+    if (activeAudioElement) {
+      try { activeAudioElement.pause(); activeAudioElement.currentTime = 0; } catch (_) {}
+    }
     stopLiveAudioPlayback();
     isJokerSpeaking = false;
     if (voiceState === "SPEAKING") voiceState = "IDLE";
@@ -768,6 +781,15 @@
     updateCharacterVisualState();
   }
 
+  // 🛑 إيقاف فوري عند قفل الصفحة/التبويب: لا صوت يستمر بعد الإغلاق أبداً
+  try {
+    window.addEventListener("pagehide", () => {
+      try { stopAllJokerAudio(); } catch (_) {}
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      try { if (typeof liveWs !== "undefined" && liveWs) liveWs.close(); } catch (_) {}
+    });
+  } catch (_) {}
+
   function scheduleMicRestart(delayMs = 380) {
     clearTimeout(micRestartTimer);
     if (!isLiveConversation || isVoiceMuted || isJokerSpeaking || isProcessingTurn) return;
@@ -795,10 +817,23 @@
       }
     }
     if (buf) chunks.push(buf);
-    return chunks.slice(0, 4);
+    // أول مقطع أقصر يبدأ الصوت أسرع بدل انتظار جملة طويلة كاملة
+    if (chunks.length && chunks[0].length > 80) {
+      const head = chunks[0];
+      const cut = Math.max(head.lastIndexOf("،", 80), head.lastIndexOf(" ", 80));
+      if (cut > 40) {
+        const firstPart = head.slice(0, cut).trim();
+        const restPart = head.slice(cut).trim();
+        if (firstPart && restPart) {
+          chunks[0] = firstPart;
+          chunks.splice(1, 0, restPart);
+        }
+      }
+    }
+    return chunks.filter(Boolean).slice(0, 6);
   }
 
-  async function fetchVoiceBlobForChunk(chunkText) {
+  async function fetchVoiceBlobForChunk(chunkText, signal) {
     const voiceRes = await fetchWithTimeout(
       `${API_BASE}/api/joker-voice`,
       {
@@ -807,6 +842,7 @@
         body: JSON.stringify({
           text: chunkText,
         }),
+        signal: signal || undefined,
       },
       15000
     );
@@ -851,7 +887,7 @@
       audio.onended = () => { clearTimeout(chunkTimer); endChunk(); };
       audio.onerror = () => { clearTimeout(chunkTimer); endChunk(); };
       try {
-        await audio.play();
+        // جهّز رسم WebAudio قبل التشغيل حصراً: ربطه أثناء اللعب يعيد توجيه العنصر فيتداخل الصوت ويتكرر
         try {
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
           if (!audioCtx && AudioContextClass) {
@@ -861,17 +897,64 @@
             freqData = new Uint8Array(analyser.frequencyBinCount);
             analyser.connect(audioCtx.destination);
           }
-          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => { });
+          if (audioCtx && audioCtx.state === "suspended") await audioCtx.resume().catch(() => { });
           if (audioCtx && analyser && audioCtx.state === "running") {
             activeMediaSource = audioCtx.createMediaElementSource(audio);
             activeMediaSource.connect(analyser);
           }
         } catch (_) { }
+        await audio.play();
       } catch (_) {
         clearTimeout(chunkTimer);
         endChunk();
       }
     });
+  }
+
+  // 🎙️ احتياطي متصفح صارم: صوت رجالي عربي مصري فقط — وأي صوت أنثوي ممنوع منعاً باتاً
+  async function pickMaleEgyptianBrowserVoice() {
+    try {
+      if (!window.speechSynthesis) return null;
+      let voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) {
+        await new Promise((resolve) => {
+          let done = false;
+          const fin = () => { if (!done) { done = true; resolve(); } };
+          try { window.speechSynthesis.addEventListener("voiceschanged", fin, { once: true }); } catch (_) {}
+          setTimeout(fin, 900);
+        });
+        voices = window.speechSynthesis.getVoices() || [];
+      }
+      const femaleRe = /salma|hoda|zira|female|woman|girl|نادية|لطيفة|مريم|نورا/i;
+      const cands = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith("ar") && !femaleRe.test(v.name || ""));
+      if (!cands.length) return null;
+      const maleRe = /shakir|male|رجل|محمد|mohammed|muhammad|khaled|خالد|omar|عمر/i;
+      return cands.find((v) => maleRe.test(v.name || "")) || cands.find((v) => String(v.lang || "").toLowerCase() === "ar-eg") || cands[0];
+    } catch (_) { return null; }
+  }
+  async function speakWithMaleBrowserVoice(chunks, myTurnId) {
+    const voice = await pickMaleEgyptianBrowserVoice();
+    if (!voice || !window.speechSynthesis) return false;
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+    for (const chunk of chunks) {
+      if (myTurnId !== speechTurnCounter) return false;
+      await new Promise((resolve) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(); } };
+        try {
+          const u = new SpeechSynthesisUtterance(chunk);
+          u.voice = voice;
+          u.lang = voice.lang || "ar-EG";
+          u.rate = 1.0;
+          u.pitch = 0.92;
+          u.onend = fin;
+          u.onerror = fin;
+          setTimeout(fin, 12000);
+          window.speechSynthesis.speak(u);
+        } catch (_) { fin(); }
+      });
+    }
+    return true;
   }
 
   async function speakSingleEgyptianVoice(text, opts = {}) {
@@ -905,6 +988,10 @@
     stopAllJokerAudio();
     clearTimeout(micRestartTimer);
     const myTurnId = ++speechTurnCounter;
+    // 🔒 قفل صوت أحادي: الطلب الأحدث يلغي السابق (شبكة وتشغيلاً) — صوت واحد في اللحظة أبداً
+    try { if (activeVoiceAbort) activeVoiceAbort.abort(); } catch (_) {}
+    activeVoiceAbort = new AbortController();
+    isSpeakingLock = true;
     voiceState = "SPEAKING";
     isJokerSpeaking = true;
     jokerSpokeAt = Date.now();
@@ -934,6 +1021,7 @@
         if (activeAudioResolve === resolve) activeAudioResolve = null;
         if (myTurnId === speechTurnCounter) {
           isJokerSpeaking = false;
+          isSpeakingLock = false;
           echoGuardUntil = Date.now() + 280;
           if (voiceState === "SPEAKING") voiceState = "IDLE";
           updateCharacterVisualState();
@@ -948,17 +1036,20 @@
       const safetyTimer = setTimeout(done, 28000);
 
       try {
-        // تقسيم الصوت حسب الجمل + تحميل مسبق متوازي: أول جملة تبدأ فوراً بينما التالية تتحمّل في الخلفية!
+        // تقسيم الصوت حسب الجمل + نافذة تحميل مسبق بمقطعين حتى لا تنقطع الجمل أثناء الانتظار
         const chunks = splitIntoSpeechChunks(clean);
-        let nextPromise = fetchVoiceBlobForChunk(chunks[0]).catch(() => null);
+        const fetchPromises = [];
+        const ensureFetch = (idx) => {
+          if (idx < chunks.length && !fetchPromises[idx]) fetchPromises[idx] = fetchVoiceBlobForChunk(chunks[idx], activeVoiceAbort ? activeVoiceAbort.signal : undefined).catch(() => null);
+        };
+        ensureFetch(0);
+        ensureFetch(1);
         let playedAny = false;
 
         for (let i = 0; i < chunks.length; i++) {
           if (myTurnId !== speechTurnCounter) break;
-          const currentBlob = await nextPromise;
-          if (i + 1 < chunks.length && myTurnId === speechTurnCounter) {
-            nextPromise = fetchVoiceBlobForChunk(chunks[i + 1]).catch(() => null);
-          }
+          const currentBlob = await fetchPromises[i];
+          ensureFetch(i + 2);
           if (myTurnId !== speechTurnCounter) break;
           if (currentBlob) {
             playedAny = true;
@@ -967,7 +1058,11 @@
         }
 
         if (!playedAny && myTurnId === speechTurnCounter) {
-          setStatusPill(`💬 ${clean.slice(0, 52)}`, "idle");
+          // لا صوت رجالي من الخادم: جرّب صوت المتصفح الرجالي المصري فقط — وإلا نص صامت أبداً لا صوت أنثوي
+          const browserOk = await speakWithMaleBrowserVoice(chunks, myTurnId).catch(() => false);
+          if (!browserOk && myTurnId === speechTurnCounter) {
+            setStatusPill(`💬 ${clean.slice(0, 52)}`, "idle");
+          }
         }
         clearTimeout(safetyTimer);
         done();
@@ -1522,7 +1617,7 @@ create table if not exists public.projects (
         <div id="jagAudit" style="display:none;padding:10px 12px;background:rgba(6,78,59,0.28);border-top:1px solid rgba(52,211,153,0.4);font-size:0.76rem;display:grid;gap:6px;"></div>
       `;
       document.body.appendChild(drawer);
-      drawer.querySelector("#jagCloseBtn").onclick = () => { drawer.style.display = "none"; };
+      drawer.querySelector("#jagCloseBtn").onclick = () => { try { stopAllJokerAudio(); } catch (_) {} drawer.style.display = "none"; };
     }
     drawer.style.display = "flex";
     const badge = drawer.querySelector("#jagPhaseBadge");
