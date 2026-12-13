@@ -261,7 +261,16 @@
   <div id="ccAppShell">
     <!-- COLUMN 1: Thin Sidebar (250px) -->
     <aside id="ccSidebar">
-      <div class="p-3 border-b border-[#262930]">
+      <div class="px-3 py-2.5 border-b border-[#262930] flex items-center gap-2.5">
+        <img src="assets/logo.png" alt="Mr. Joker" class="w-7 h-7 rounded-lg border border-[#262930] object-cover shrink-0" onerror="this.style.display='none'" />
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-semibold text-[#e2e8f0] truncate">مستر جوكر — Mr. Joker</div>
+          <div class="text-[10px] text-[#64748b] truncate">Mahmoud Qutb IDE</div>
+        </div>
+        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="متصل"></span>
+      </div>
+
+      <div class="p-2.5 border-b border-[#262930]">
         <button type="button" onclick="newUnifiedCommand()" class="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-[#e2e8f0] text-[#111317] hover:bg-white transition flex items-center justify-center gap-1.5">
           <span>+</span>
           <span>محادثة / أمر جديد</span>
@@ -269,6 +278,15 @@
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-4">
+        <div>
+          <div class="px-2 pb-1.5 text-[11px] font-semibold text-[#64748b]">روابط المنصة</div>
+          <div class="space-y-0.5">
+            <a href="/" target="_blank" rel="noopener" class="sb-item"><span>🌐</span><span class="truncate">الموقع الرئيسي (Landing)</span></a>
+            <a href="/crm" target="_blank" rel="noopener" class="sb-item"><span>📊</span><span class="truncate">لوحة الـ CRM</span></a>
+            <a href="/meeting?joker=1" target="_blank" rel="noopener" class="sb-item"><span>🎥</span><span class="truncate">غرفة الاجتماع</span></a>
+          </div>
+        </div>
+
         <div>
           <div class="px-2 pb-1.5 text-[11px] font-semibold text-[#64748b]">المشاريع النشطة</div>
           <div id="ccSidebarProjects" class="space-y-0.5">
@@ -320,11 +338,13 @@
     <!-- COLUMN 3: Code Editor & Live Preview with Top IDE Tabs -->
     <main id="ccWorkspaceColumn">
       <!-- Top IDE Tabs Bar -->
-      <div class="flex items-center bg-[#16181d] border-b border-[#262930] overflow-x-auto shrink-0">
-        <div id="ccIdeTabs" class="flex items-center"></div>
-        <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
-        <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
-        <button type="button" onclick="toggleIdeFileMenu()" title="فتح ملف آخر من المشروع" class="ide-tab px-3 text-[#94a3b8]">+</button>
+      <div class="flex items-center bg-[#16181d] border-b border-[#262930] shrink-0">
+        <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto"></div>
+        <div class="flex items-center shrink-0 border-s border-[#262930]">
+          <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
+          <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
+          <button type="button" onclick="toggleIdeFileMenu()" title="فتح ملف آخر من المشروع" class="ide-tab px-3 text-[#94a3b8]">+</button>
+        </div>
       </div>
 
       <!-- Open File Dropdown Menu -->
@@ -621,15 +641,16 @@
       if (!bar) return;
       const slug = unifiedActiveSlug || window.__ccActiveSlug || "";
       const files = (window.__ccCodeFilesCache && slug && window.__ccCodeFilesCache[slug]) || [];
-      const priority = ["index.html", "style.css", "css/style.css", "app.js", "js/app.js", "package.json", "main.py"];
+      const priority = ["index.html", "landing.html", "crm.html", "style.css", "css/style.css", "app.js", "js/app.js", "package.json", "main.py"];
+      const cleanFiles = files.filter((f) => f.path && !f.path.includes(".engineer-backups") && !/[0-9a-f]{8}-[0-9a-f]{4}/i.test(f.path));
       const ordered = [];
-      priority.concat(files.map((f) => f.path)).forEach((p) => {
-        if (p && !ordered.includes(p) && files.some((f) => f.path === p)) ordered.push(p);
+      priority.concat(cleanFiles.map((f) => f.path)).forEach((p) => {
+        if (p && !ordered.includes(p) && cleanFiles.some((f) => f.path === p)) ordered.push(p);
       });
       if (__ccCurrentCodePath && !ordered.includes(__ccCurrentCodePath)) ordered.unshift(__ccCurrentCodePath);
 
       bar.innerHTML = "";
-      ordered.slice(0, 8).forEach((p) => {
+      ordered.slice(0, 6).forEach((p) => {
         const b = document.createElement("button");
         b.type = "button";
         const isActive = window.__ccUnifiedMode === "code" && p === (__ccCurrentCodePath || activePath);
@@ -680,11 +701,13 @@
         const res = await executorPost({ action: "list_project_files", slug: s });
         const d = res.data;
         if (!d.ok) throw new Error(d.error || "تعذر تحميل الملفات");
-        window.__ccCodeFilesCache[s] = d.files || [];
+        const clean = (d.files || []).filter((f) => f.path && !f.path.includes(".engineer-backups") && !/[0-9a-f]{8}-[0-9a-f]{4}/i.test(f.path));
+        window.__ccCodeFilesCache[s] = clean.length ? clean : (d.files || []);
+        const pool = window.__ccCodeFilesCache[s];
         const first =
-          (d.files || []).find((f) => f.path === __ccCurrentCodePath) ||
-          (d.files || []).find((f) => f.path === "index.html") ||
-          (d.files || [])[0];
+          pool.find((f) => f.path === "index.html") ||
+          pool.find((f) => f.path === __ccCurrentCodePath) ||
+          pool[0];
         if (first) await loadProjectCodeFile(s, first.path);
         else setCodeViews("—", "// لا توجد ملفات قابلة للعرض في هذا المشروع.");
       } catch (e) {
