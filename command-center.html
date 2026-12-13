@@ -351,13 +351,20 @@
       <!-- Single Composer Box -->
       <div class="p-3 pt-1">
         <div id="ccComposerBox" class="rounded-xl bg-[#16181d] border border-[#262930] focus-within:border-[#3b82f6]/60 transition p-2.5 flex flex-col gap-2">
-          <textarea id="ccUnifiedPrompt" rows="2" placeholder="اكتب أمرك أو سؤالك لمستر جوكر…" class="w-full bg-transparent text-[13px] text-[#e2e8f0] placeholder-[#64748b] resize-none focus:outline-none leading-relaxed max-h-[140px]"></textarea>
+          <div id="ccImagePreviewBar" class="hidden items-center gap-2 pb-1.5 border-b border-[#262930]/70">
+            <img id="ccImageThumb" src="" alt="Preview" class="w-12 h-12 rounded-lg object-cover border border-[#262930]" />
+            <span id="ccImageLabel" class="text-[11px] text-[#94a3b8] truncate flex-1">صورة مرفقة</span>
+            <button type="button" onclick="clearPendingImage()" title="إزالة الصورة" class="w-6 h-6 rounded-md bg-[#111317] border border-[#262930] text-[#94a3b8] hover:text-white text-xs">✕</button>
+          </div>
+          <textarea id="ccUnifiedPrompt" rows="2" placeholder="اكتب أمرك أو الصق صورة (Ctrl+V) لمستر جوكر…" class="w-full bg-transparent text-[13px] text-[#e2e8f0] placeholder-[#64748b] resize-none focus:outline-none leading-relaxed max-h-[140px]"></textarea>
           <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#262930]/70">
             <select id="ccUnifiedProjectSelect" onchange="onUnifiedProjectSelectChange()" title="المشروع النشط" class="max-w-[180px] bg-[#111317] border border-[#262930] rounded-lg px-2 py-1 text-[11px] text-[#cbd5e1] focus:outline-none focus:border-[#3b82f6] truncate">
               <option value="">اختر مشروعاً…</option>
               <option value="__new_project__">+ مشروع جديد</option>
             </select>
             <div class="flex items-center gap-1.5">
+              <input type="file" id="ccImageInput" accept="image/*" class="hidden" />
+              <button type="button" id="ccImageBtn" onclick="document.getElementById('ccImageInput')?.click()" title="إرفاق صورة (أو الصق بـ Ctrl+V)" class="w-8 h-8 rounded-lg border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition flex items-center justify-center text-sm">🖼️</button>
               <button type="button" id="ccMicBtn" onclick="toggleUnifiedMic()" title="تحدث مع مستر جوكر (صوت مصري)" class="w-8 h-8 rounded-lg border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition flex items-center justify-center text-sm">🎙️</button>
               <button type="button" id="ccSendBtn" onclick="runUnifiedCommand()" title="إرسال" class="px-3.5 h-8 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-semibold transition flex items-center gap-1">
                 <span>إرسال</span>
@@ -528,12 +535,80 @@
     }
 
     // --- Chat & Execution Log ---
-    function addChatBubble(kind, text) {
+    window.__ccPendingImageDataUrl = "";
+
+    function clearPendingImage() {
+      window.__ccPendingImageDataUrl = "";
+      const bar = document.getElementById("ccImagePreviewBar");
+      const thumb = document.getElementById("ccImageThumb");
+      const inp = document.getElementById("ccImageInput");
+      if (bar) { bar.classList.add("hidden"); bar.classList.remove("flex"); }
+      if (thumb) thumb.src = "";
+      if (inp) inp.value = "";
+    }
+
+    function compressImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("تعذر قراءة الصورة"));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("صيغة الصورة غير صالحة"));
+          img.onload = () => {
+            const maxDim = 1280;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
+            resolve(canvas.toDataURL(mime, 0.86));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function attachImageFile(file) {
+      if (!file || !String(file.type || "").startsWith("image/")) return;
+      try {
+        const dataUrl = await compressImageFile(file);
+        window.__ccPendingImageDataUrl = dataUrl;
+        const bar = document.getElementById("ccImagePreviewBar");
+        const thumb = document.getElementById("ccImageThumb");
+        const lbl = document.getElementById("ccImageLabel");
+        if (thumb) thumb.src = dataUrl;
+        if (lbl) lbl.textContent = (file.name || "صورة من الحافظة") + " (" + Math.round(dataUrl.length / 1024) + " KB)";
+        if (bar) { bar.classList.remove("hidden"); bar.classList.add("flex"); }
+      } catch (e) {
+        execLog("✖ " + e.message);
+      }
+    }
+
+    function addChatBubble(kind, text, imageDataUrl) {
       const stream = document.getElementById("ccChatStream");
       if (!stream) return;
       const b = document.createElement("div");
       b.className = "chat-bubble " + kind;
-      b.textContent = text;
+      if (imageDataUrl) {
+        const img = document.createElement("img");
+        img.src = imageDataUrl;
+        img.alt = "Attached image";
+        img.className = "max-w-[220px] max-h-[150px] rounded-lg object-cover border border-[#262930] mb-1.5 block";
+        b.appendChild(img);
+      }
+      if (text) {
+        const span = document.createElement("div");
+        span.textContent = text;
+        b.appendChild(span);
+      }
       stream.appendChild(b);
       while (stream.children.length > 120) stream.removeChild(stream.firstChild);
       stream.scrollTop = stream.scrollHeight;
@@ -1276,15 +1351,16 @@
     async function runUnifiedCommand() {
       const inp = document.getElementById("ccUnifiedPrompt");
       const p = inp ? inp.value.trim() : "";
-      if (!p) return;
+      const attachedImage = window.__ccPendingImageDataUrl || "";
+      if (!p && !attachedImage) return;
 
       const fromVoice = __ccVoiceActive;
       __ccVoiceActive = false;
-      inp.value = "";
-      inp.style.height = "auto";
+      if (inp) { inp.value = ""; inp.style.height = "auto"; }
+      clearPendingImage();
 
-      addChatBubble("user", p);
-      addCommandToHistory(p);
+      addChatBubble("user", p || "📷 تحليل الصورة المرفقة", attachedImage);
+      if (p) addCommandToHistory(p);
 
       // 0. Direct Code Injection into Live Editor + Save + Preview Sync
       if (extractCodeInjection(p)) {
@@ -1364,7 +1440,7 @@
 
       // 4. Build / Edit / Engineer / Export commands -> joker-executor + joker-engineer
       const isBuildOrEdit = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|build|create|edit|fix|generate|deploy)/i.test(p);
-      if (isBuildOrEdit) {
+      if (isBuildOrEdit && !attachedImage) {
         const pathMatch = p.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
         const d = await runExecutorAction("run_custom_task", "", p, pathMatch ? { workspacePath: pathMatch[0] } : undefined);
         if (d && d.ok !== false && (fromVoice || window.__ccAutoSpeak)) {
@@ -1374,15 +1450,16 @@
         return;
       }
 
-      // 5. General Intelligence / Brain -> api/joker-brain.js
-      execLog("🧠 جاري التفكير عبر Mr. Joker Brain…");
+      // 5. General Intelligence / Multimodal Vision Brain -> api/joker-brain.js
+      execLog(attachedImage ? "👁️ جاري تحليل الصورة والأمر عبر Mr. Joker Vision…" : "🧠 جاري التفكير عبر Mr. Joker Brain…");
       try {
         const headers = await getAuthHeaders();
         const r = await fetch("/api/joker-brain", {
           method: "POST",
           headers,
           body: JSON.stringify({
-            message: p,
+            message: p || "حلل الصورة المرفقة واشرح المطلوب بإيجاز.",
+            imageDataUrl: attachedImage || undefined,
             screenContext: {
               activeSlug: unifiedActiveSlug,
               activeFile: __ccCurrentCodePath,
@@ -1403,7 +1480,7 @@
           const proj = findExistingProject(d.action.target || p);
           if (proj) { setUnifiedProject(proj.slug, true); showUnifiedMode("live"); }
         } else if (actType === "build_project" || actType === "edit_project" || actType === "upgrade_site") {
-          await runExecutorAction("run_custom_task", "", d.action.prompt || p);
+          await runExecutorAction("run_custom_task", "", d.action.prompt || p, attachedImage ? { imageDataUrl: attachedImage } : undefined);
         } else if (actType === "open_crm") {
           openPlatformInPreview("/crm", "لوحة الـ CRM");
         } else if (actType === "open_url" && d.action.target) {
@@ -1495,6 +1572,40 @@
             e.preventDefault();
             runUnifiedCommand();
           }
+        });
+        // Ctrl+V / Paste image from clipboard
+        ta.addEventListener("paste", (e) => {
+          const items = e.clipboardData && e.clipboardData.items;
+          if (!items) return;
+          for (const item of items) {
+            if (item.type && item.type.startsWith("image/")) {
+              const file = item.getAsFile();
+              if (file) {
+                e.preventDefault();
+                attachImageFile(file);
+                break;
+              }
+            }
+          }
+        });
+      }
+
+      // Drag & Drop + File Input image attachment
+      const composerBox = document.getElementById("ccComposerBox");
+      if (composerBox) {
+        composerBox.addEventListener("dragover", (e) => { e.preventDefault(); composerBox.style.borderColor = "#3b82f6"; });
+        composerBox.addEventListener("dragleave", () => { composerBox.style.borderColor = "#262930"; });
+        composerBox.addEventListener("drop", (e) => {
+          e.preventDefault();
+          composerBox.style.borderColor = "#262930";
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file && file.type.startsWith("image/")) attachImageFile(file);
+        });
+      }
+      const imgInp = document.getElementById("ccImageInput");
+      if (imgInp) {
+        imgInp.addEventListener("change", () => {
+          if (imgInp.files && imgInp.files[0]) attachImageFile(imgInp.files[0]);
         });
       }
 

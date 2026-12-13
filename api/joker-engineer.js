@@ -5,12 +5,19 @@ import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 
-async function callFreeLLM(systemPrompt, userPrompt) {
+async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '') {
   let lastLlmError = '';
+  const imgMatch = String(imageDataUrl || '').trim().match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+  const promptInput = imgMatch
+    ? [
+        { inlineData: { mimeType: imgMatch[1], data: imgMatch[2].replace(/\s+/g, '') } },
+        { text: systemPrompt + '\n\nالصورة المرفقة مرجع بصري حقيقي: استخرج ألوانها وتخطيطها وعناصرها بدقة في الكود.\n\n' + userPrompt },
+      ]
+    : systemPrompt + '\n\n' + userPrompt;
   if (geminiApiKeys().length) {
     try {
-      const { data } = await callGeminiGenerate(systemPrompt + '\n\n' + userPrompt, {
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.5 },
+      const { data } = await callGeminiGenerate(promptInput, {
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.35 },
         timeoutMs: 60000,
       });
       const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
@@ -70,6 +77,10 @@ function qaHealFilesMap(filesMap, slug, existingKeys) {
     if (/lorem ipsum/i.test(c)) {
       issues.push('نصوص وهمية في ' + rel + ' تم استبدالها');
       c = c.replace(/lorem ipsum[^<]*/gi, 'محتوى حقيقي مخصص لهذا المشروع يكتبه المالك من لوحة التحكم.');
+    }
+    if (/\bonclick\s*=\s*["']\s*(?:void\(0\)|;|#)?\s*["']/i.test(c)) {
+      issues.push('معالج نقر فارغ في ' + rel + ' تم تنظيفه');
+      c = c.replace(/\bonclick\s*=\s*["']\s*(?:void\(0\)|;|#)?\s*["']/gi, '');
     }
     filesMap[rel] = c;
   }
@@ -334,6 +345,7 @@ export default async function handler(req, res) {
         plan = await callFreeLLM(
           `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت محرر جراحي (Surgical Edit) لمشروع قائم. ${REASONING_LAYER_RULE} عدّل الملفات الحالية فقط كما طلب المستخدم، وحافظ على كل الباقي كما هو حرفياً. أرجع JSON فقط: {"files":{"path/rel":"المحتوى الكامل المحدث للملفات المتغيرة فقط"},"summaryAr":"ملخص التعديل بالعامية المصرية","reasoningSummaryAr":"خطوات التفكير باختصار"}\nسياق هوية Founder DNA:\n${summarizeFounderDna()}\n\nالمشروع النشط: ${surgicalSlug}\nالتعديل المطلوب: ${rawPrompt}\n\nالملفات الحالية:\n${contextFiles}`,
           'طبّق التعديل الجراحي الآن وارجع الملفات المعدلة كاملة.',
+          body.imageDataUrl,
         );
       } catch (e) {
         return res.status(502).json({ ok: false, success: false, error: 'تعذر التعديل الجراحي: ' + (e?.message || e), qa: { ok: false } });
@@ -420,7 +432,7 @@ ${summarizeFounderDna()}
 إذا كان مجال المشروع المطلوب نفسه هو العقارات أو العيادات أو التجارة، ابنِ واجهته الحقيقية الكاملة بهذا المجال (بطاقات وحدات وفلاتر بحث وأسعار للعقارات مثلاً) — حظر القوالب ينطبق فقط على إقحام مجال غريب داخل مشروع من مجال آخر.
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: تحليل ← قيود ومخاطر ← خطة جراحية (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 
-    const plan = await callFreeLLM(systemPrompt, prompt);
+    const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl);
     let slug = slugify(body.slug || plan.slug || plan.projectName);
     let wsEntry = null;
     if (body.workspacePath && !body.targetSelf) {

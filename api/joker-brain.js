@@ -765,12 +765,17 @@ export default async function handler(req, res) {
     const rawMime = String(body.mimeType || "audio/webm").split(";")[0].trim();
     const mimeType = /^audio\/(webm|ogg|mp4|mpeg|wav|flac|aac|x-m4a)$/i.test(rawMime) ? rawMime : "audio/webm";
     const hasAudio = audioBase64.length >= 200;
+    const rawImageDataUrl = String(body.imageDataUrl || "").trim();
+    const imgMatch = rawImageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+    const imageMime = imgMatch ? imgMatch[1] : "";
+    const imageBase64 = imgMatch ? imgMatch[2].replace(/\s+/g, "") : "";
+    const hasImage = Boolean(imageMime && imageBase64.length > 40);
     const screenContext = body.screenContext || {};
     const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const trainingNotes = Array.isArray(body.trainingNotes) ? body.trainingNotes.slice(-12) : [];
 
-    if (!message && !hasAudio) {
-      return res.status(400).json({ ok: false, error: "Message or audioBase64 is required" });
+    if (!message && !hasAudio && !hasImage) {
+      return res.status(400).json({ ok: false, error: "Message, audioBase64, or imageDataUrl is required" });
     }
 
     // 🧬 تحديثات حقيقية: أسئلة «آخر التحديثات/عملت إيه في نفسك» تُجاب من evolution-log + Git مباشرة بلا هلوسة
@@ -857,8 +862,9 @@ export default async function handler(req, res) {
           },
         ]
       : [
+          ...(hasImage ? [{ inlineData: { mimeType: imageMime, data: imageBase64 } }] : []),
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود): ${JSON.stringify(screenContext)}\nرسالة المتحدث الآن: ${message}`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(screenContext)}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
           },
         ];
 
