@@ -61,13 +61,21 @@
     ::-webkit-scrollbar-thumb { background: #2a2e37; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #3b414e; }
 
-    /* Hide any legacy floating overlays injected by mr-joker-live.js */
-    #mrJokerHumanStage,
+    /* Hide legacy floating drawer/modal overlays, keep Mr. Joker Live Avatar docked neatly */
     #jokerAntigravityDrawer,
     #jokerMeetingOverlay,
     .joker-live-fab {
       display: none !important;
     }
+    #mrJokerHumanStage {
+      left: 14px !important;
+      right: auto !important;
+      bottom: 14px !important;
+      width: 164px !important;
+      z-index: 60 !important;
+    }
+    #mrJokerHumanStage .joker-character-wrap { width: 82px !important; height: 82px !important; }
+    #mrJokerHumanStage .joker-avatar-portal { width: 76px !important; height: 76px !important; }
 
     /* 3-Column IDE Shell */
     #ccAppShell {
@@ -281,9 +289,18 @@
         <div>
           <div class="px-2 pb-1.5 text-[11px] font-semibold text-[#64748b]">روابط المنصة</div>
           <div class="space-y-0.5">
-            <a href="/" target="_blank" rel="noopener" class="sb-item"><span>🌐</span><span class="truncate">الموقع الرئيسي (Landing)</span></a>
-            <a href="/crm" target="_blank" rel="noopener" class="sb-item"><span>📊</span><span class="truncate">لوحة الـ CRM</span></a>
-            <a href="/meeting?joker=1" target="_blank" rel="noopener" class="sb-item"><span>🎥</span><span class="truncate">غرفة الاجتماع</span></a>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="openPlatformInPreview('/', 'الموقع الرئيسي (Landing)')" class="sb-item flex-1 min-w-0"><span>🌐</span><span class="truncate">الموقع الرئيسي (Landing)</span></button>
+              <a href="/" target="_blank" rel="noopener" title="فتح في تبويب جديد" class="px-1.5 py-1 text-[11px] text-[#64748b] hover:text-white">↗</a>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="openPlatformInPreview('/crm', 'لوحة الـ CRM')" class="sb-item flex-1 min-w-0"><span>📊</span><span class="truncate">لوحة الـ CRM</span></button>
+              <a href="/crm" target="_blank" rel="noopener" title="فتح في تبويب جديد" class="px-1.5 py-1 text-[11px] text-[#64748b] hover:text-white">↗</a>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="openPlatformInPreview('/meeting?joker=1', 'غرفة الاجتماع')" class="sb-item flex-1 min-w-0"><span>🎥</span><span class="truncate">غرفة الاجتماع</span></button>
+              <a href="/meeting?joker=1" target="_blank" rel="noopener" title="فتح في تبويب جديد" class="px-1.5 py-1 text-[11px] text-[#64748b] hover:text-white">↗</a>
+            </div>
           </div>
         </div>
 
@@ -342,6 +359,7 @@
         <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto"></div>
         <div class="flex items-center shrink-0 border-s border-[#262930]">
           <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
+          <button type="button" id="ccTabDesigns" class="ide-tab" onclick="showUnifiedMode('designs')">🎨 تصميمات</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
           <button type="button" onclick="toggleIdeFileMenu()" title="فتح ملف آخر من المشروع" class="ide-tab px-3 text-[#94a3b8]">+</button>
         </div>
@@ -383,6 +401,15 @@
             <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview"></iframe>
           </div>
         </div>
+      </div>
+
+      <!-- Mode 2B: Designs Gallery (3 Live Directions) -->
+      <div id="ccModeDesigns" class="flex-1 min-h-0 flex flex-col bg-[#111317]" style="display:none">
+        <div class="flex items-center justify-between gap-2 px-3 py-2 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
+          <span id="ccUnifiedDesignTitle" class="text-[#cbd5e1] font-semibold truncate">🎨 3 اتجاهات تصميم للمشروع النشط</span>
+          <button type="button" onclick="regenerateUnifiedDesigns()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#e2e8f0] hover:border-[#3b82f6]/50 transition">🔄 توليد 3 تصميمات الآن</button>
+        </div>
+        <div id="ccUnifiedDesignStage" class="flex-1 min-h-0 overflow-y-auto p-3"></div>
       </div>
 
       <!-- Mode 3: Equations Calculator -->
@@ -576,16 +603,33 @@
     }
 
     // --- Workspace Modes & Tabs ---
+    window.__ccAutoSpeak = true;
+    window.__ccUnifiedGeneratedDesigns = {};
+
+    function openPlatformInPreview(url, title) {
+      const fr = document.getElementById("ccUnifiedFrame");
+      if (fr) {
+        fr.removeAttribute("srcdoc");
+        fr.src = url;
+      }
+      const lt = document.getElementById("ccUnifiedLiveTitle");
+      if (lt) lt.textContent = title || url;
+      showUnifiedMode("live");
+      addChatBubble("assistant", "تم فتح " + (title || url) + " في المعاينة الحية.");
+    }
+
     function showUnifiedMode(mode) {
       window.__ccUnifiedMode = mode;
-      const modes = { code: "ccModeCode", live: "ccModeLive", calc: "ccModeCalc" };
+      const modes = { code: "ccModeCode", live: "ccModeLive", designs: "ccModeDesigns", calc: "ccModeCalc" };
       Object.keys(modes).forEach((k) => {
         const el = document.getElementById(modes[k]);
         if (el) el.style.display = k === mode ? (k === "calc" ? "block" : "flex") : "none";
       });
       const tabLive = document.getElementById("ccTabLive");
+      const tabDesigns = document.getElementById("ccTabDesigns");
       const tabCalc = document.getElementById("ccTabCalc");
       if (tabLive) tabLive.classList.toggle("active", mode === "live");
+      if (tabDesigns) tabDesigns.classList.toggle("active", mode === "designs");
       if (tabCalc) tabCalc.classList.toggle("active", mode === "calc");
 
       if (mode !== "code") {
@@ -593,12 +637,92 @@
         const bc = document.getElementById("ccBreadcrumbPath");
         if (bc) {
           const slug = unifiedActiveSlug || "workspace";
-          bc.textContent = mode === "live" ? `${slug} > live-preview` : `${slug} > equations`;
+          bc.textContent = mode === "live" ? `${slug} > live-preview` : mode === "designs" ? `${slug} > designs` : `${slug} > equations`;
         }
+        if (mode === "designs") renderUnifiedDesigns();
       } else {
         renderIdeTabs(__ccCurrentCodePath);
         updateBreadcrumb(__ccCurrentCodePath);
       }
+    }
+
+    function renderUnifiedDesigns() {
+      const stage = document.getElementById("ccUnifiedDesignStage");
+      if (!stage) return;
+      const proj = getUnifiedProject();
+      const brief = proj ? proj.name : "المشروع الحالي";
+      const lbl = document.getElementById("ccUnifiedDesignTitle");
+      if (lbl) lbl.textContent = "🎨 3 اتجاهات تصميم — " + brief;
+
+      const dirs = [
+        { preset: "cyber_navy", name: "هندسي نظيف داكن", bg: "#0B0D12", accent: "#22D3EE", accent2: "#818CF8", text: "#F8FAFC" },
+        { preset: "luxury_gold", name: "عصري فاتح فاخر", bg: "#FFF8EC", accent: "#B45309", accent2: "#D97706", text: "#1E1B18" },
+        { preset: "emerald_saas", name: "زمردي حديث", bg: "#052E2B", accent: "#34D399", accent2: "#22D3EE", text: "#ECFDF5" },
+      ];
+      const gen = window.__ccUnifiedGeneratedDesigns || {};
+      stage.innerHTML = "";
+      const grid = document.createElement("div");
+      grid.className = "grid grid-cols-1 md:grid-cols-3 gap-3";
+      dirs.forEach((d) => {
+        const card = document.createElement("div");
+        card.className = "rounded-xl border border-[#262930] bg-[#16181d] overflow-hidden flex flex-col";
+        const preview = document.createElement("div");
+        if (gen[d.preset]) {
+          const f = document.createElement("iframe");
+          f.style.cssText = "width:100%;height:220px;border:0;background:#fff";
+          f.srcdoc = gen[d.preset];
+          preview.appendChild(f);
+        } else {
+          preview.innerHTML = `<div style="background:${d.bg};color:${d.text};padding:18px;height:220px;display:flex;flex-direction:column;justify-content:space-between">
+            <span style="display:inline-block;width:fit-content;padding:2px 8px;border-radius:999px;font-size:10px;border:1px solid ${d.accent};color:${d.accent}">Mahmoud Qutb | Dev</span>
+            <div><div style="font-size:16px;font-weight:700;margin-bottom:4px">${String(brief).replace(/</g, "&lt;")}</div><div style="font-size:11px;opacity:.8">${d.name}</div></div>
+            <div style="display:flex;gap:6px"><span style="padding:5px 12px;border-radius:8px;font-size:11px;font-weight:700;background:${d.accent};color:#0b0d12">ابدأ الآن</span></div>
+          </div>`;
+        }
+        card.appendChild(preview);
+        const foot = document.createElement("div");
+        foot.className = "p-2.5 border-t border-[#262930] flex items-center justify-between gap-2";
+        foot.innerHTML = `<span class="text-xs font-semibold text-[#e2e8f0]">${d.name}</span>`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#3b82f6] hover:bg-[#2563eb] text-white";
+        btn.textContent = "✅ اعتماد كمشروع";
+        btn.onclick = () => adoptUnifiedDesignFor(d.preset, d.name, d);
+        foot.appendChild(btn);
+        card.appendChild(foot);
+        grid.appendChild(card);
+      });
+      stage.appendChild(grid);
+    }
+
+    async function regenerateUnifiedDesigns() {
+      const proj = getUnifiedProject();
+      const brief = proj ? proj.name : "المشروع الحالي";
+      execLog("🎨 جاري توليد 3 اتجاهات تصميم عبر محرك المهندس لـ «" + brief + "»…");
+      window.__ccUnifiedGeneratedDesigns = {};
+      const presets = ["cyber_navy", "luxury_gold", "emerald_saas"];
+      for (const preset of presets) {
+        try {
+          const r = await fetch("/api/joker-engineer", {
+            method: "POST",
+            headers: await getAuthHeaders(),
+            body: JSON.stringify({ action: "generate_preset", themePreset: preset, brief }),
+          });
+          const d = await r.json();
+          if (d && d.ok && d.previewHtml) window.__ccUnifiedGeneratedDesigns[preset] = d.previewHtml;
+        } catch (_) {}
+      }
+      renderUnifiedDesigns();
+      const msg = "تم توليد 3 اتجاهات تصميم حية لمشروع " + brief;
+      addChatBubble("assistant", msg);
+      if (window.__ccAutoSpeak) speakEgyptianReply(msg);
+    }
+
+    function adoptUnifiedDesignFor(preset, name, cols) {
+      const proj = getUnifiedProject();
+      const brief = proj ? proj.name : "مشروع جديد";
+      const prompt = `ابنِ نسخة تصميم كاملة جاهزة للتشغيل من "${brief}" باتجاه "${name}" بألوان أساسي=${cols.accent} ثانوي=${cols.accent2} خلفية=${cols.bg} — هيكل index.html وstyle.css وapp.js منفصل، هوية محمود قطب | Dev، بالعربية المصرية.`;
+      runExecutorAction("run_custom_task", "", prompt, proj ? { slug: proj.slug } : undefined);
     }
 
     function setUnifiedSize(w) {
@@ -985,6 +1109,32 @@
         return;
       }
 
+      // 1B. Designs Gallery
+      if (/(عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم|تصميمات/i.test(p)) {
+        const proj = findExistingProject(p);
+        if (proj) setUnifiedProject(proj.slug, true);
+        showUnifiedMode("designs");
+        await regenerateUnifiedDesigns();
+        return;
+      }
+
+      // 1C. Platform Control (CRM / Landing Page / Website / Meeting)
+      if (/(نظم|تنظيم)[^"\n]{0,20}(crm|العملاء)/i.test(p)) {
+        await runExecutorAction("organize_crm");
+        if (window.__ccAutoSpeak) speakEgyptianReply("تم تنظيم لوحة الـ CRM وتحديثها.");
+        return;
+      }
+      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,25}(crm|سي ار ام)/i.test(p)) {
+        openPlatformInPreview("/crm", "لوحة الـ CRM");
+        if (window.__ccAutoSpeak) speakEgyptianReply("فتحت لك لوحة الـ CRM قدامك دلوقتي.");
+        return;
+      }
+      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,25}(لاندينج|landing|الموقع الرئيسي|الويب سايت|website)/i.test(p)) {
+        openPlatformInPreview("/", "الموقع الرئيسي (Landing Page)");
+        if (window.__ccAutoSpeak) speakEgyptianReply("فتحت لك الموقع الرئيسي واللاندينج بيدج.");
+        return;
+      }
+
       // 2. Equations / Calculator
       if (/(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|\bربح\b)/i.test(p)) {
         showUnifiedMode("calc");
@@ -997,7 +1147,7 @@
         const c = updateUnifiedCalc();
         const msg = "تم الحساب: ربح القطعة " + fmtMoney(c.marginUnit) + " · الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) + "%" : "—") + " · صافي الربح " + fmtMoney(c.net);
         addChatBubble("assistant", msg);
-        if (fromVoice) speakEgyptianReply(msg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
         return;
       }
 
@@ -1006,7 +1156,9 @@
       if (existing && /(افتح|اعرض|عرض|شوف|وريني|معاينة|كود)/i.test(p) && !/(عدّل|عدل|غير|غيّر|اضف|أضف|ابن|صمم)/i.test(p)) {
         setUnifiedProject(existing.slug, true);
         showUnifiedMode(p.includes("كود") ? "code" : "live");
-        addChatBubble("assistant", "تم فتح مشروع «" + existing.name + "»");
+        const msg = "تم فتح مشروع «" + existing.name + "»";
+        addChatBubble("assistant", msg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
         return;
       }
 
@@ -1014,7 +1166,10 @@
       const isBuildOrEdit = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|build|create|edit|fix|generate|deploy)/i.test(p);
       if (isBuildOrEdit) {
         const pathMatch = p.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
-        await runExecutorAction("run_custom_task", "", p, pathMatch ? { workspacePath: pathMatch[0] } : undefined);
+        const d = await runExecutorAction("run_custom_task", "", p, pathMatch ? { workspacePath: pathMatch[0] } : undefined);
+        if (d && d.ok !== false && (fromVoice || window.__ccAutoSpeak)) {
+          speakEgyptianReply("تم تنفيذ أمرك بنجاح والمشروع معروض قدامك دلوقتي.");
+        }
         return;
       }
 
@@ -1037,10 +1192,12 @@
         const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح" }));
         const reply = d.reply || d.message || d.error || "تم الاستلام.";
         addChatBubble("assistant", reply);
-        if (fromVoice) speakEgyptianReply(reply);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(reply);
 
         if (d.action && (d.action.type === "build_project" || d.action.type === "edit_project" || d.action.type === "upgrade_site")) {
           await runExecutorAction("run_custom_task", "", d.action.prompt || p);
+        } else if (d.action && d.action.type === "open_crm") {
+          openPlatformInPreview("/crm", "لوحة الـ CRM");
         }
       } catch (e) {
         execLog("✖ " + e.message);
