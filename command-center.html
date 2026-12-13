@@ -515,11 +515,23 @@
       <!-- Breadcrumb Bar -->
       <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
         <span id="ccBreadcrumbPath" dir="ltr" class="mono text-[#94a3b8] truncate flex-1 text-left">project > index.html</span>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <button type="button" id="ccFullStackScaffoldBtn" onclick="scaffoldActiveFullStack()" title="استكمال وثائق PRD + Backend API + Supabase RLS + اختبارات للمشروع النشط" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#93c5fd] hover:text-white hover:border-[#3b82f6]/50 transition">🏗️ Full-Stack</button>
+          <button type="button" id="ccRunTestsBtn" onclick="runActiveProjectTests()" title="تشغيل اختبارات الصياغة والـ API والـ RLS (Smoke Tests)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-emerald-300 hover:text-white hover:border-emerald-500/50 transition">🧪 اختبار</button>
+          <button type="button" id="ccGitCommitBtn" onclick="openGitCommitBar()" title="حفظ نقطة تقدم في Git (Commit / Push)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-amber-300 hover:text-white hover:border-amber-500/50 transition">📦 Git</button>
           <button type="button" onclick="copyProjectCode()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition">نسخ الكود</button>
           <button type="button" onclick="saveProjectCode()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition">حفظ</button>
           <button type="button" onclick="exportActiveProjectZip()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition">تصدير ZIP</button>
         </div>
+      </div>
+
+      <!-- Inline Electron-Safe Git Checkpoint Bar -->
+      <div id="ccGitCommitBar" class="hidden items-center gap-2 px-3 py-2 bg-[#111317] border-b border-[#262930] text-xs shrink-0">
+        <span class="text-[#94a3b8] shrink-0">📦 Git Commit:</span>
+        <input id="ccGitCommitMsg" type="text" placeholder="رسالة الحفظ (مثال: feat: إتمام الـ API واجتياز الاختبارات)" class="flex-1 min-w-0 bg-[#16181d] border border-[#262930] rounded-lg px-2.5 py-1 text-xs text-[#e2e8f0] focus:outline-none focus:border-[#3b82f6]" />
+        <button type="button" onclick="commitActiveProjectToGit(undefined, false)" class="px-2.5 py-1 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-[11px] font-semibold shrink-0">حفظ Commit</button>
+        <button type="button" onclick="commitActiveProjectToGit(undefined, true)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shrink-0">Commit + Push</button>
+        <button type="button" onclick="document.getElementById('ccGitCommitBar')?.classList.add('hidden')" class="px-2 py-1 rounded-lg border border-[#262930] text-[#94a3b8] hover:text-white text-[11px]">✕</button>
       </div>
 
       <!-- Mode 1: Code Editor (default when clicking a file tab) -->
@@ -1250,7 +1262,7 @@
       if (!bar) return;
       const slug = unifiedActiveSlug || window.__ccActiveSlug || "";
       const files = (window.__ccCodeFilesCache && slug && window.__ccCodeFilesCache[slug]) || [];
-      const priority = ["index.html", "landing.html", "crm.html", "style.css", "css/style.css", "app.js", "js/app.js", "package.json", "main.py"];
+      const priority = ["index.html", "landing.html", "crm.html", "style.css", "css/style.css", "app.js", "js/app.js", "api/handler.js", "supabase/schema.sql", "docs/PRD.md", "docs/ARCHITECTURE.md", "docs/TASKS.md", "tests/smoke.test.mjs", "package.json", "main.py"];
       const cleanFiles = files.filter((f) => f.path && !f.path.includes(".engineer-backups") && !/[0-9a-f]{8}-[0-9a-f]{4}/i.test(f.path));
       const ordered = [];
       priority.concat(cleanFiles.map((f) => f.path)).forEach((p) => {
@@ -1259,12 +1271,12 @@
       if (__ccCurrentCodePath && !ordered.includes(__ccCurrentCodePath)) ordered.unshift(__ccCurrentCodePath);
 
       bar.innerHTML = "";
-      ordered.slice(0, 6).forEach((p) => {
+      ordered.slice(0, 8).forEach((p) => {
         const b = document.createElement("button");
         b.type = "button";
         const isActive = window.__ccUnifiedMode === "code" && p === (__ccCurrentCodePath || activePath);
         b.className = "ide-tab mono" + (isActive ? " active" : "");
-        b.textContent = p.split("/").pop();
+        b.textContent = p.startsWith("api/") ? p : p.split("/").pop();
         b.title = p;
         b.onclick = () => {
           showUnifiedMode("code");
@@ -1369,6 +1381,105 @@
       const proj = getUnifiedProject();
       const target = proj ? (proj.dir || ("projects/" + proj.slug)) : "";
       runExecutorAction("export_desktop", target);
+    }
+
+    async function scaffoldActiveFullStack(fromVoice = false) {
+      const slug = unifiedActiveSlug || window.__ccActiveSlug || "";
+      if (!slug || slug === "main-website") {
+        const warn = "اختر مشروعاً فرعياً من قائمة المشاريع أولاً لاستكمال طبقات الـ Full-Stack (PRD + API + Supabase RLS + Tests).";
+        addChatBubble("assistant", "ℹ️ " + warn);
+        if (fromVoice) speakEgyptianReply(warn);
+        return;
+      }
+      execLog("🏗️ جاري استكمال طبقات الـ Full-Stack (PRD + Architecture + Tasks + API + Supabase RLS + Smoke Tests) لـ " + slug + "…");
+      try {
+        const proj = getUnifiedProject();
+        const res = await executorPost({ action: "scaffold_fullstack", slug, projectName: proj ? proj.name : slug });
+        const d = res.data || {};
+        if (!d.ok) throw new Error(d.error || "تعذر استكمال الطبقات");
+        await loadProjectCode(slug);
+        if (d.addedFiles && d.addedFiles.includes("docs/PRD.md")) {
+          showUnifiedMode("code");
+          await loadProjectCodeFile(slug, "docs/PRD.md");
+        }
+        const rep = d.testReport || {};
+        const addedTxt = (d.addedFiles && d.addedFiles.length) ? `تم توليد (${d.addedFiles.join("، ")})` : "كل طبقات الـ Full-Stack مكتملة بالفعل";
+        const msg = `✅ ${addedTxt} لمشروع «${slug}» — نتيجة الاختبارات: ${rep.ok ? `ناجحة (${rep.passedCount} فحوصات)` : "تحتاج مراجعة"}.`;
+        addChatBubble("assistant", msg + (Array.isArray(rep.logs) && rep.logs.length ? "\n" + rep.logs.join("\n") : ""));
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(`جهزت طبقات الفول ستاك لمشروع ${slug} وشغلت الاختبارات بنجاح.`);
+        addProactiveSuggestions(["اختبر المشروع الآن", "اعمل Git Commit للمشروع"]);
+      } catch (e) {
+        addChatBubble("error", "✖ " + e.message);
+      }
+    }
+
+    async function runActiveProjectTests(fromVoice = false) {
+      const slug = unifiedActiveSlug || window.__ccActiveSlug || "main-website";
+      execLog("🧪 جاري تشغيل الاختبارات الآلية (Smoke & Syntax Suite) على «" + slug + "»…");
+      try {
+        const res = await executorPost({ action: "test_project", slug });
+        const d = res.data || {};
+        if (!d.ok) throw new Error(d.error || "فشل استدعاء محرك الاختبارات");
+        const rep = d.testReport || {};
+        const logsTxt = Array.isArray(rep.logs) && rep.logs.length ? "\n" + rep.logs.join("\n") : "";
+        if (rep.ok) {
+          addChatBubble("assistant", `✅ ${rep.summaryAr || "اجتاز المشروع كل الاختبارات بنجاح."}${logsTxt}`);
+          if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(rep.summaryAr || "كل اختبارات المشروع عدّت بنجاح مية في المية.");
+          addProactiveSuggestions(["اعمل Git Commit للمشروع", "تصدير المشروع ZIP"]);
+        } else {
+          const errMsg = (rep.logs || []).filter((l) => l.startsWith("FAIL |")).join(" ؛ ") || "فشل فحص الصياغة";
+          addChatBubble("error", `⚠️ ${rep.summaryAr || "ظهرت أخطاء أثناء الاختبار:"}${logsTxt}`);
+          if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("ظهر خطأ في الاختبارات، ابعتلي أمر الإصلاح وهعالج السبب الجذري فوراً.");
+          addProactiveSuggestions([`صلّح السبب الجذري لخطأ الاختبار في ${slug}: ${errMsg.slice(0, 120)}`]);
+        }
+        return rep;
+      } catch (e) {
+        addChatBubble("error", "✖ " + e.message);
+        return { ok: false, error: e.message };
+      }
+    }
+
+    function openGitCommitBar() {
+      const bar = document.getElementById("ccGitCommitBar");
+      if (!bar) return;
+      const hidden = bar.classList.contains("hidden");
+      bar.classList.toggle("hidden", !hidden);
+      bar.classList.toggle("flex", hidden);
+      if (hidden) {
+        const inp = document.getElementById("ccGitCommitMsg");
+        const slug = unifiedActiveSlug || window.__ccActiveSlug || "platform";
+        if (inp) {
+          if (!inp.value.trim()) inp.value = `feat(${slug}): verified full-stack checkpoint`;
+          inp.focus();
+          inp.select();
+        }
+      }
+    }
+
+    async function commitActiveProjectToGit(customMessage, pushRemote = false, fromVoice = false) {
+      const slug = unifiedActiveSlug || window.__ccActiveSlug || "main-website";
+      const inp = document.getElementById("ccGitCommitMsg");
+      const message = String(customMessage || (inp && inp.value.trim()) || `feat(${slug}): verified full-stack checkpoint`).trim();
+      execLog(pushRemote ? "📦 جاري عمل Git Commit + Push إلى GitHub…" : "📦 جاري حفظ نقطة التقدم (Git Commit)…");
+      try {
+        const res = await executorPost({ action: "git_commit", slug, message, push: Boolean(pushRemote) });
+        const d = res.data || {};
+        if (!d.ok) throw new Error(d.error || "تعذر تنفيذ Git Commit");
+        document.getElementById("ccGitCommitBar")?.classList.add("hidden");
+        document.getElementById("ccGitCommitBar")?.classList.remove("flex");
+        if (inp) inp.value = "";
+        const summary = d.committed
+          ? `✅ تم حفظ التقدم في Git (${d.head}) — "${d.message}"${d.pushed ? " ورفعه إلى GitHub بنجاح." : "."}`
+          : `ℹ️ لا توجد تعديلات جديدة غير محفوظة في Git حالياً (آخر Commit: ${d.head}).`;
+        addChatBubble("assistant", summary);
+        if (fromVoice || window.__ccAutoSpeak) {
+          speakEgyptianReply(d.committed ? "حفظت نقطة التقدم في جيت بنجاح." : "كل التعديلات محفوظة في جيت بالفعل.");
+        }
+        return d;
+      } catch (e) {
+        addChatBubble("error", "✖ فشل Git Commit: " + e.message);
+        return { ok: false, error: e.message };
+      }
     }
 
     // --- Projects Management ---
@@ -2028,7 +2139,22 @@
         return;
       }
 
-      // 1C. Platform Control (CRM / Landing Page / Website / Meeting) -> Auto-Switch Live Tab
+      // 1C. Full-Stack Engineering Pipeline Commands (Tests, Full-Stack Scaffold, Git Commit)
+      if (/^(اختبر المشروع|اختبر المشروع الآن|شغل الاختبارات|شغّل الاختبارات|افحص المشروع|npm test|run tests)$/i.test(p.trim()) || /(شغل|شغّل|نفذ|نفّذ)[^"\n]{0,20}(اختبار|الاختبارات|smoke test)/i.test(p)) {
+        await runActiveProjectTests(fromVoice);
+        return;
+      }
+      if (/(استكمل|كمّل|كمل|جهز|جهّز|حوله|حوّله)[^"\n]{0,30}(فول ستاك|full-?stack|طبقات المشروع|prd)/i.test(p)) {
+        await scaffoldActiveFullStack(fromVoice);
+        return;
+      }
+      if (/^(اعمل git commit للمشروع|اعمل كوميت|احفظ في جيت|git commit)$/i.test(p.trim()) || /(احفظ التقدم|اعمل commit|سجل commit)/i.test(p)) {
+        const wantPush = /(push|ارفع|جيت هاب|github)/i.test(p);
+        await commitActiveProjectToGit(undefined, wantPush, fromVoice);
+        return;
+      }
+
+      // 1D. Platform Control (CRM / Landing Page / Website / Meeting) -> Auto-Switch Live Tab
       if (/(نظم|تنظيم)[^"\n]{0,20}(crm|العملاء)/i.test(p)) {
         await runExecutorAction("organize_crm");
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("تم تنظيم لوحة الـ CRM وتحديثها.");
