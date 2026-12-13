@@ -77,21 +77,34 @@
     #mrJokerHumanStage .joker-character-wrap { width: 82px !important; height: 82px !important; }
     #mrJokerHumanStage .joker-avatar-portal { width: 76px !important; height: 76px !important; }
 
-    /* 3-Column IDE Shell */
+    /* 3-Column IDE Shell + Subtle Approved MQ Watermark */
     #ccAppShell {
+      position: relative;
       display: flex;
       width: 100vw;
       height: 100vh;
       overflow: hidden;
       background: var(--bg-base);
     }
+    #ccAppShell::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: url('assets/mq-watermark.jpg') center center / min(54vmin, 500px) no-repeat;
+      opacity: 0.06;
+      filter: saturate(1.1);
+    }
     /* Column 1: Thin Sidebar (250px) */
     #ccSidebar {
+      position: relative;
+      z-index: 1;
       width: 250px;
       min-width: 250px;
       max-width: 250px;
       height: 100vh;
-      background: var(--bg-panel);
+      background: rgba(22, 24, 29, 0.92);
       border-inline-end: 1px solid var(--border);
       display: flex;
       flex-direction: column;
@@ -99,10 +112,12 @@
     }
     /* Column 2: Chat & Execution (38%) */
     #ccChatColumn {
+      position: relative;
+      z-index: 1;
       width: 38%;
       min-width: 320px;
       height: 100vh;
-      background: var(--bg-base);
+      background: rgba(17, 19, 23, 0.88);
       border-inline-end: 1px solid var(--border);
       display: flex;
       flex-direction: column;
@@ -110,10 +125,12 @@
     }
     /* Column 3: Code & Preview Workspace (remaining width) */
     #ccWorkspaceColumn {
+      position: relative;
+      z-index: 1;
       flex: 1;
       min-width: 0;
       height: 100vh;
-      background: var(--bg-base);
+      background: rgba(17, 19, 23, 0.90);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -981,11 +998,51 @@
     function findExistingProject(text) {
       const list = window.__ccProjectsList || [];
       if (!list.length) return null;
-      const t = String(text || "").toLowerCase();
-      return list.find((p) =>
-        t.includes(p.slug.toLowerCase()) ||
-        (p.name && t.includes(String(p.name).toLowerCase()))
-      ) || null;
+      const norm = (s) => String(s || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[-_]/g, " ").trim();
+      const t = norm(text);
+      const aliases = [
+        ["main-website", ["الموقع الرئيسي", "الصفحة الرئيسية", "لاندينج", "landing", "بورتفوليو", "الويب سايت", "ويبسايت"]],
+        ["movie-night", ["movie night", "movienight", "موفي نايت", "موفي نيت", "انجلش"]],
+        ["mr-speak", ["mr speak", "مستر سبيك", "مستر اسبيك", "سبيك"]],
+        ["aqar-crm-pro", ["عقارات", "اقار", "aqar"]],
+        ["car-service-landing", ["صيانة سيارات", "ورشة سيارات", "سيارات", "car service"]],
+        ["smart-branch-manager", ["الفرع الذكي", "سمارت برانش", "smart branch"]],
+        ["qutb-crm-system", ["قطب سي ار ام", "qutb crm"]],
+        ["clinics-management-system", ["عيادات", "عيادة", "clinics"]],
+      ];
+      for (const [slug, keys] of aliases) {
+        const found = list.find((p) => p.slug === slug);
+        if (found && keys.some((k) => t.includes(norm(k)))) return found;
+      }
+      // Direct / token fuzzy match
+      const direct = list.find((p) => t.includes(norm(p.slug)) || (p.name && t.includes(norm(p.name))));
+      if (direct) return direct;
+      const words = t.split(/\s+/).filter((w) => w.length >= 3);
+      return list.find((p) => {
+        const pn = norm(p.slug + " " + (p.name || ""));
+        return words.some((w) => pn.includes(w));
+      }) || null;
+    }
+
+    function addProactiveSuggestions(items) {
+      const stream = document.getElementById("ccChatStream");
+      if (!stream || !Array.isArray(items) || !items.length) return;
+      const row = document.createElement("div");
+      row.className = "flex flex-wrap gap-1.5 pt-0.5 pb-1";
+      items.slice(0, 2).forEach((label) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "px-2.5 py-1 rounded-lg text-[11px] border border-[#262930] bg-[#16181d] text-[#94a3b8] hover:text-white hover:border-[#3b82f6]/60 transition";
+        b.textContent = "✨ " + label;
+        b.onclick = () => {
+          const inp = document.getElementById("ccUnifiedPrompt");
+          if (inp) inp.value = label;
+          runUnifiedCommand();
+        };
+        row.appendChild(b);
+      });
+      stream.appendChild(row);
+      stream.scrollTop = stream.scrollHeight;
     }
 
     // --- Backend Execution (Executor, Engineer, Brain, Self-Evolve) ---
@@ -1165,6 +1222,7 @@
         const msg = d.summaryAr || ("تم حقن الكود وحفظه في " + d.path + " وتحديث المعاينة الحية.");
         addChatBubble("assistant", "✅ " + msg);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+        addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "تصدير المشروع ZIP"]);
         return true;
       } catch (e) {
         execLog("✖ " + e.message);
@@ -1300,6 +1358,7 @@
         const msg = "تم فتح مشروع «" + existing.name + "»";
         addChatBubble("assistant", msg);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+        addProactiveSuggestions(["اعرض لي تصميمات لمشروع " + existing.name, "سجّل المشروع الحالي كصفقة في الـ CRM"]);
         return;
       }
 
@@ -1311,6 +1370,7 @@
         if (d && d.ok !== false && (fromVoice || window.__ccAutoSpeak)) {
           speakEgyptianReply("تم تنفيذ أمرك بنجاح والمشروع معروض قدامك دلوقتي.");
         }
+        addProactiveSuggestions(["اعرض لي تصميمات للمشروع النشط", "سجّل المشروع الحالي كصفقة في الـ CRM"]);
         return;
       }
 
@@ -1335,11 +1395,26 @@
         addChatBubble("assistant", reply);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(reply);
 
-        if (d.action && (d.action.type === "build_project" || d.action.type === "edit_project" || d.action.type === "upgrade_site")) {
+        const actType = d.action && d.action.type;
+        if (actType === "show_designs") {
+          showUnifiedMode("designs");
+          await regenerateUnifiedDesigns();
+        } else if (actType === "show_project") {
+          const proj = findExistingProject(d.action.target || p);
+          if (proj) { setUnifiedProject(proj.slug, true); showUnifiedMode("live"); }
+        } else if (actType === "build_project" || actType === "edit_project" || actType === "upgrade_site") {
           await runExecutorAction("run_custom_task", "", d.action.prompt || p);
-        } else if (d.action && d.action.type === "open_crm") {
+        } else if (actType === "open_crm") {
           openPlatformInPreview("/crm", "لوحة الـ CRM");
+        } else if (actType === "open_url" && d.action.target) {
+          if (String(d.action.target).startsWith("/")) openPlatformInPreview(d.action.target, d.action.target);
+          else window.open(d.action.target, "_blank", "noopener");
         }
+        addProactiveSuggestions(
+          Array.isArray(d.suggestions) && d.suggestions.length
+            ? d.suggestions
+            : ["اعرض لي تصميمات للمشروع النشط", "سجّل المشروع الحالي كصفقة في الـ CRM"]
+        );
       } catch (e) {
         execLog("✖ " + e.message);
       }
