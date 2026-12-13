@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
+import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 
 async function callFreeLLM(systemPrompt, userPrompt) {
   let lastLlmError = '';
@@ -131,12 +132,17 @@ function listProjectSlugs() {
   } catch (_) {}
   if (!slugs.includes('movie-night') && fs.existsSync(path.join(ROOT, 'movie-night', 'index.html'))) slugs.push('movie-night');
   if (!slugs.includes('main-website') && fs.existsSync(path.join(ROOT, 'index.html'))) slugs.push('main-website');
+  try {
+    for (const w of loadWorkspaces()) if (!slugs.includes(w.slug)) slugs.push(w.slug);
+  } catch (_) {}
   return slugs;
 }
 function resolveProjectDir(slug) {
   if (slug === 'main-website' && fs.existsSync(path.join(ROOT, 'index.html'))) {
     return { dir: ROOT, previewUrl: '/index.html' };
   }
+  const ws = findWorkspaceBySlug(slug);
+  if (ws) return { dir: ws.path, previewUrl: `/external/${ws.slug}/index.html` };
   const pd = path.join(ROOT, 'projects', slug);
   if (fs.existsSync(path.join(pd, 'index.html'))) return { dir: pd, previewUrl: `/projects/${slug}/index.html` };
   if (slug === 'movie-night') {
@@ -162,6 +168,10 @@ function resolveSurgicalTarget(promptText, body) {
   }
   const bySlug = slugs.find(s => t.includes(s.toLowerCase()));
   if (bySlug) return bySlug;
+  try {
+    const wsMatch = loadWorkspaces().find(w => t.includes(String(w.slug || '').toLowerCase()) || t.includes(String(w.name || '').toLowerCase()) || t.includes(path.basename(w.path).toLowerCase()));
+    if (wsMatch) return wsMatch.slug;
+  } catch (_) {}
   try {
     const ctx = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8'));
     if (ctx?.activeSlug && slugs.includes(ctx.activeSlug)) return ctx.activeSlug;
@@ -317,8 +327,9 @@ export default async function handler(req, res) {
         badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
       }
       const qa = { ok: badJs.length === 0, jsSyntaxOk: badJs.length === 0, badJs, healed: [...qaPre.healed, ...healedExtra], issues: qaPre.issues };
+      const urlPrefix = resolved.previewUrl.replace(/\/index\.html$/, '');
       const designUrls = Object.keys(edited).filter(k => k.toLowerCase().endsWith('.svg'))
-        .map(k => resolved.previewUrl.startsWith('/movie-night') ? `/movie-night/${k}` : `/projects/${surgicalSlug}/${k}`);
+        .map(k => `${urlPrefix}/${k}`);
       return res.status(qa.ok ? 200 : 502).json({
         ok: qa.ok, success: qa.ok, action: 'edit_project', slug: surgicalSlug, projectName: surgicalSlug,
         previewUrl: resolved.previewUrl, url: resolved.previewUrl,
@@ -339,6 +350,7 @@ export default async function handler(req, res) {
     const systemPrompt = `${EGYPTIAN_ARABIC_LOCK}
 ${FULLSTACK_EXECUTION_RULE}
 ${REASONING_LAYER_RULE}
+${CROSS_PROJECT_RULE}
 محرك المعادلات الشامل متاح لك دائماً: نقطة التعادل Break-Even والهامش الصافي Net Margin والعائد ROI وقيمة العميل LTV، وSoftmax ومؤشر ثقة القرار، وSystem Health Score، وزمن الاستجابة P95 وسعة التحميل وتكلفة التوكنز — عند أي سؤال عددي اكتب منطق المعادلة كاملاً في app.js بخطوات ظاهرة وصيغة واضحة.
 أنت "مستر جوكر" — Open-Source Software Architect & Product Designer في Mahmoud Qutb Systems | Dev. عقل مفتوح الأفق ينفّذ مباشرة من command-center: صمّم لكل مشروع هوية وحلاً خاصين بمجاله (تعليمي/CRM/تجاري/أداة) بدون قوالب منسوخة، وبعدد ملفات/شاشات بلا حد أقصى حسب حاجة المشروع.
 اكتب كوداً كاملاً قابلاً للتشغيل الفوري لكل ملف (index.html + style.css + app.js منفصلة + assets/*.svg محلية + Node/SQLite/JSON عند الحاجة). أدواتك الكاملة: حاسبات تسعير وأرباح بمعادلات عاملة في app.js عند أي سياق تجاري (هامش، ROI، صافي ربح بعد الإعلانات)، طبقة بيانات محلية (JSON في localStorage أو schema.sql لـ SQLite) عند الحاجة، وهوية بصرية SVG مخصصة لكل مشروع. ممنوع: تعليقات نائبة فارغة، نصوص وهمية، أزرار غير مربوطة في app.js، صور أو روابط خارجية عشوائية، قوالب عقارات/مستشفيات في المشاريع التعليمية والعامة.
@@ -347,8 +359,15 @@ ${summarizeFounderDna()}
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: تحليل ← قيود ومخاطر ← خطة جراحية (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"index.html":"...","style.css":"...","app.js":"...","assets/screen-1.svg":"SVG محلي 1200x700 وأضف ملفات حسب الحاجة"}}`;
 
     const plan = await callFreeLLM(systemPrompt, prompt);
-    const slug = slugify(body.slug || plan.slug || plan.projectName);
-    const projectDir = body.targetSelf ? ROOT : path.join(ROOT, 'projects', slug);
+    let slug = slugify(body.slug || plan.slug || plan.projectName);
+    let wsEntry = null;
+    if (body.workspacePath && !body.targetSelf) {
+      try {
+        wsEntry = registerWorkspace({ name: plan.projectName || body.projectName, path: body.workspacePath });
+        slug = wsEntry.slug;
+      } catch (_) { wsEntry = null; }
+    }
+    const projectDir = body.targetSelf ? ROOT : (wsEntry ? wsEntry.path : path.join(ROOT, 'projects', slug));
     const exportsDir = path.join(ROOT, 'exports');
 
     fs.mkdirSync(projectDir, { recursive: true });
@@ -365,7 +384,7 @@ ${summarizeFounderDna()}
       fs.mkdirSync(path.dirname(fullPath), { recursive: true });
       fs.writeFileSync(fullPath, sanitizeArabicOutput(String(content)), 'utf8');
       if (relPath.endsWith('.svg')) {
-        designUrls.push(body.targetSelf ? `/${relPath}` : `/projects/${slug}/${relPath}`);
+        designUrls.push(body.targetSelf ? `/${relPath}` : (wsEntry ? `/external/${slug}/${relPath}` : `/projects/${slug}/${relPath}`));
       }
     }
 
@@ -383,7 +402,7 @@ ${summarizeFounderDna()}
       execSync(`powershell -NoProfile -Command "Compress-Archive -Path '${projectDir}\\*' -DestinationPath '${zipPath}' -Force"`);
     } catch {}
 
-    const previewUrl = body.targetSelf ? '/command-center' : `/projects/${slug}/index.html`;
+    const previewUrl = body.targetSelf ? '/command-center' : (wsEntry ? `/external/${slug}/index.html` : `/projects/${slug}/index.html`);
     const downloadUrl = `/exports/${slug}.zip`;
 
     if (!body.targetSelf) {
@@ -393,7 +412,7 @@ ${summarizeFounderDna()}
       ctx.projects.unshift({
         slug,
         name: plan.projectName || slug,
-        dir: `projects/${slug}`,
+        dir: wsEntry ? wsEntry.path : `projects/${slug}`,
         previewUrl,
         downloadUrl,
         designUrls,
@@ -402,7 +421,7 @@ ${summarizeFounderDna()}
         files: Object.keys(filesMap)
       });
       ctx.activeSlug = slug;
-      ctx.activeDir = `projects/${slug}`;
+      ctx.activeDir = wsEntry ? wsEntry.path : `projects/${slug}`;
       ctx.previewUrl = previewUrl;
       ctx.downloadUrl = downloadUrl;
       ctx.updatedAt = new Date().toISOString();

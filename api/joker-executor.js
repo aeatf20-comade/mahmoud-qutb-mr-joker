@@ -18,6 +18,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
+import { loadWorkspaces, registerWorkspace } from './_workspaces.js';
 
 const ZIP_EXCLUDED_SEGMENTS = new Set([
   'node_modules', '.git', '.vercel', 'exports', '_archive',
@@ -36,7 +37,11 @@ function resolveInsideRoot(targetPath) {
   if (!raw) return ROOT;
   const resolved = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(ROOT, raw);
   const rootResolved = path.resolve(ROOT);
-  if (resolved !== rootResolved && !resolved.startsWith(rootResolved + path.sep)) return null;
+  if (resolved !== rootResolved && !resolved.startsWith(rootResolved + path.sep)) {
+    // مساحات عمل خارجية مسجلة مسموحة صراحة (داخل جذرها فقط)
+    const hit = loadWorkspaces().find(w => { const wp = path.resolve(w.path); return resolved === wp || resolved.startsWith(wp + path.sep); });
+    if (!hit) return null;
+  }
   return resolved;
 }
 
@@ -272,11 +277,16 @@ async function runCustomTask(req, body) {
     json(obj) { captured = obj; this.headersSent = true; return this; },
     end() { this.headersSent = true; return this; },
   };
+  // مسار خارجي مذكور في الأمر نفسه (C:\... أو D:\... أو ~/...) يُمرر كمساحة عمل مستهدفة
+  if (!body.workspacePath) {
+    const pm = prompt.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
+    if (pm) body = { ...body, workspacePath: pm[0] };
+  }
   const fakeReq = {
     method: 'POST',
     headers: { ...(req.headers || {}) },
     query: req.query || {},
-    body: { prompt, slug: body.slug, projectName: body.projectName, activeSlug: body.activeSlug },
+    body: { prompt, slug: body.slug, projectName: body.projectName, activeSlug: body.activeSlug, workspacePath: body.workspacePath },
   };
   await engineerHandler(fakeReq, fakeRes);
   if (!captured || captured.ok === false) {
@@ -286,9 +296,10 @@ async function runCustomTask(req, body) {
   }
   const slug = captured.slug;
   // تنفيذ حقيقي فقط: أي رد بلا ملفات مكتوبة على القرص يُرفض كمشروع وهمي
+  const wsHit = loadWorkspaces().find(w => w.slug === slug);
   const indexOnDisk = slug === 'main-website'
     ? fs.existsSync(path.join(ROOT, 'index.html'))
-    : fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'));
+    : (wsHit ? fs.existsSync(path.join(wsHit.path, 'index.html')) : fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html')));
   if (!slug || !Array.isArray(captured.filesCreated) || !captured.filesCreated.length || !indexOnDisk) {
     const err = Object.assign(new Error('المحرك لم يكتب ملفات حقيقية على القرص — تم رفض النتيجة الوهمية وسيُعاد التنفيذ الكامل'), { status: 502 });
     err.steps = steps;
@@ -313,7 +324,7 @@ async function runCustomTask(req, body) {
     steps.push('Exported: الموقع الرئيسي يُنشر من جذر المشروع مباشرة — ZIP كامل عند الطلب من زر تصدير Desktop');
   } else {
     try {
-      const exp = exportDesktop({ slug, targetPath: `projects/${slug}` });
+      const exp = exportDesktop({ slug, targetPath: wsHit ? wsHit.path : `projects/${slug}` });
       steps.push(...exp.steps);
       desktopPath = exp.desktopPath;
     } catch (e) {
@@ -404,6 +415,32 @@ function listProjects() {
       _mtimeMs: mainMtimeMs,
     });
   }
+  // مساحات عمل خارجية مسجلة (أي مجلد على الجهاز) تنضم لنفس القائمة
+  try {
+    for (const ws of loadWorkspaces()) {
+      if (list.some(p => p.slug === ws.slug)) continue;
+      const assetsDir = path.join(ws.path, 'assets');
+      const wsAssets = fs.existsSync(assetsDir)
+        ? fs.readdirSync(assetsDir).filter(f => /\.(svg|png|webp|jpe?g)$/i.test(f)).sort().map(f => `/external/${ws.slug}/assets/${f}`)
+        : [];
+      let mtimeMs = 0;
+      try { mtimeMs = fs.statSync(path.join(ws.path, 'index.html')).mtimeMs; } catch (_) { try { mtimeMs = fs.statSync(ws.path).mtimeMs; } catch (_) {} }
+      list.push({
+        slug: ws.slug,
+        name: ws.name,
+        dir: ws.path,
+        path: ws.path,
+        kind: 'external',
+        tech: ws.tech,
+        techLabel: ws.techLabel,
+        previewUrl: `/external/${ws.slug}/index.html`,
+        downloadUrl: '',
+        hasIndex: fs.existsSync(path.join(ws.path, 'index.html')),
+        assets: wsAssets,
+        _mtimeMs: mtimeMs,
+      });
+    }
+  } catch (_) {}
   let activeSlug = null;
   try {
     const ctx = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8'));
@@ -474,6 +511,12 @@ export default async function handler(req, res) {
       case 'export_desktop': data = exportDesktop(body); break;
       case 'run_custom_task': data = await runCustomTask(req, body); break;
       case 'list_projects': data = listProjects(); break;
+      case 'register_workspace': {
+        const entry = registerWorkspace({ name: body.name, path: body.path || body.workspacePath || body.targetPath });
+        const merged = listProjects();
+        data = { steps: [`Registered Workspace: ${entry.path} (${entry.techLabel}) — slug: ${entry.slug}`], workspace: entry, projects: merged.projects, activeSlug: merged.activeSlug };
+        break;
+      }
       case 'status': data = executorStatus(); break;
       case 'git_deploy': data = gitDeploy(body); break;
       default:

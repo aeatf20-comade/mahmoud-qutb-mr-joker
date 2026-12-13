@@ -216,6 +216,37 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // 1.65) External workspaces: /external/<slug>/* served only from registered workspace roots
+    if (pathname.startsWith("/external/")) {
+      try {
+        const rest = pathname.slice("/external/".length);
+        const slashIdx = rest.indexOf("/");
+        const wsSlug = slashIdx === -1 ? rest : rest.slice(0, slashIdx);
+        const rel = slashIdx === -1 ? "index.html" : (decodeURIComponent(rest.slice(slashIdx + 1)) || "index.html");
+        if (/(^|\\)(\.env[^\\/]*|credentials\.json|gdrive-token\.json|node_modules|\.git)(\\|$)/i.test(rel)) {
+          res.statusCode = 404; res.end("404 Not Found"); return;
+        }
+        const workspaces = JSON.parse(fs.readFileSync(path.join(__dirname, "workspaces.json"), "utf8"));
+        const ws = Array.isArray(workspaces) ? workspaces.find(w => w.slug === wsSlug) : null;
+        if (!ws || !ws.path) { res.statusCode = 404; res.setHeader("Content-Type", "application/json; charset=utf-8"); res.end(JSON.stringify({ ok: false, error: "Workspace not registered: " + wsSlug })); return; }
+        const wsRoot = path.resolve(ws.path);
+        let filePath = path.resolve(wsRoot, rel);
+        if (filePath !== wsRoot && !filePath.startsWith(wsRoot + path.sep)) { res.statusCode = 403; res.end("Forbidden"); return; }
+        if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+          if (fs.existsSync(`${filePath}.html`)) filePath = `${filePath}.html`;
+          else if (fs.existsSync(path.join(filePath, "index.html"))) filePath = path.join(filePath, "index.html");
+          else { res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); res.end(`404 Not Found: ${pathname}`); return; }
+        }
+        res.setHeader("Content-Type", MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream");
+        res.setHeader("Cache-Control", "no-cache");
+        fs.createReadStream(filePath).pipe(res);
+      } catch (e) {
+        res.statusCode = 404; res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(JSON.stringify({ ok: false, error: "External workspace unavailable" }));
+      }
+      return;
+    }
+
     // 1.7) Project static files: /projects/<slug>/*  (served only from projects/)
     if (pathname.startsWith("/projects/")) {
       const projectsRoot = path.join(__dirname, "projects");

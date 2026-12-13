@@ -132,7 +132,7 @@
           <!-- وضع 1: المعاينة الحية -->
           <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col">
             <div class="flex flex-wrap items-center gap-2 p-2.5 border-b border-white/10">
-              <select id="ccUnifiedProjectSelect" onchange="setUnifiedProject(this.value)" title="اختر مشروعاً حقيقياً من projects/ للمعاينة الفورية" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-slate-900 border border-cyan-400/40 text-cyan-100 max-w-[220px]"><option value="">📂 اختر مشروعاً حقيقياً…</option></select>
+              <select id="ccUnifiedProjectSelect" onchange="onUnifiedProjectSelectChange()" title="اختر مشروعاً حقيقياً (داخلي أو خارجي مرتبط) للمعاينة الفورية — أو مشروع جديد من الصفر" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-slate-900 border border-cyan-400/40 text-cyan-100 max-w-[260px]"><option value="">📂 اختر مشروعاً حقيقياً…</option><option value="__new_project__">➕ مشروع جديد من الصفر</option></select>
               <strong id="ccUnifiedLiveTitle" class="text-xs text-emerald-300">👁️ Mr. Speak — مشروع حي</strong>
               <span class="flex-1"></span>
               <button type="button" onclick="setUnifiedSize('100%')" class="px-2.5 py-1 rounded-lg text-[11px] border border-cyan-400/40 bg-cyan-400/10 text-cyan-200">🖥️ Desktop</button>
@@ -1518,7 +1518,7 @@
           if (usel) {
             const uo = document.createElement("option");
             uo.value = p.slug;
-            uo.textContent = "📂 " + p.name + " (" + p.slug + ")";
+            uo.textContent = "📂 " + p.name + " (" + p.slug + ")" + (p.kind === "external" ? " — خارجي: " + (p.techLabel || p.tech || "") : "");
             uo.setAttribute("data-proj", "1");
             usel.appendChild(uo);
           }
@@ -1575,6 +1575,23 @@
     function getUnifiedProject() {
       return (window.__ccProjectsList || []).find(function (p) { return p.slug === unifiedActiveSlug; }) || null;
     }
+    function onUnifiedProjectSelectChange() {
+      var sel = document.getElementById("ccUnifiedProjectSelect");
+      if (!sel) return;
+      if (sel.value === "__new_project__") {
+        sel.value = unifiedActiveSlug || "";
+        showUnifiedMode("live");
+        var inp = document.getElementById("ccUnifiedPrompt");
+        if (inp) {
+          inp.focus();
+          inp.placeholder = "🏗️ اكتب فكرة المشروع الجديد أو مسار مجلده الخارجي… مثال: ابنِ متجر إلكتروني من الصفر أو اعمل في D:\\MyShop";
+        }
+        execLog("🏗️ مشروع جديد من الصفر — اكتب الفكرة أو المسار الخارجي في حقل الأمر واضغط نفّذ، والمشروع هيتولّد ويتحفظ ويتعرض فوراً");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      setUnifiedProject(sel.value);
+    }
     function setUnifiedProject(slug, keepMode) {
       var proj = (window.__ccProjectsList || []).find(function (p) { return p.slug === slug; });
       if (!proj) return false;
@@ -1612,7 +1629,7 @@
         var found = list.find(function (p) { return p.slug === slug; });
         if (found && aliases[i][1].some(function (k) { return t.includes(k); })) return found;
       }
-      return list.find(function (p) { return t.includes(p.slug.toLowerCase()) || (p.name && t.includes(String(p.name).toLowerCase())); }) || null;
+      return list.find(function (p) { return t.includes(p.slug.toLowerCase()) || (p.name && t.includes(String(p.name).toLowerCase())) || (p.path && t.includes(String(p.path).toLowerCase())); }) || null;
     }
     // 🎨 وضع التصميمات من أصول المشروع النشط الحقيقية (SVG/شاشات داخل projects/<slug>/assets/)
     // أو من اتجاهات مولّدة حديثاً عبر joker-engineer generate_preset باسم المشروع النشط — بلا قالب ثابت
@@ -1769,6 +1786,7 @@
         const d = await r.json().catch(function () { return { ok: false, error: "رد غير صالح من محرك التطور" }; });
         (d.checks || []).forEach(function (c) { execLog((c.ok ? "✔ " : "⚠️ ") + c.name + " — " + String(c.detail || "").slice(0, 110)); });
         (d.patchesApplied || []).forEach(function (p) { execLog("✔ Evolved: " + p.file + " — " + p.action); });
+        if (d.workspaceScan) execLog("🔍 مساحة مستهدفة: " + d.workspaceScan.path + " (" + d.workspaceScan.techLabel + ") — " + d.workspaceScan.totalFiles + " ملف، JS مكسور: " + (d.workspaceScan.badJs || []).length + "، صور بلا بديل: " + d.workspaceScan.imgNoAlt);
         (d.suggestions || []).forEach(function (s) { execLog("💡 اقتراح تطوير قادم: " + s); });
         if (d.briefingAr) {
           execLog("🧬 " + d.briefingAr);
@@ -1924,7 +1942,8 @@
       }
       // مشروع جديد (عقارات/عيادة/متجر/أي فكرة): توليد فعلي عبر المهندس وحفظ على القرص ثم عرض فوري
       execLog("🏗️ مشروع جديد — بيتبني فعلياً ملفات حقيقية في projects/ وبعدين بيظهر هنا في المعاينة…");
-      await runExecutorAction("run_custom_task", "", p);
+      var pathMatch = p.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
+      await runExecutorAction("run_custom_task", "", p, pathMatch ? { workspacePath: pathMatch[0] } : undefined);
     }
     function initUnifiedViewport() {
       showUnifiedMode("live");

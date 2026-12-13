@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna } from "./_shared.js";
+import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna } from "./_shared.js";
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 
 const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
@@ -17,6 +17,7 @@ const SYSTEM_INSTRUCTION = `${IDENTITY_GUARD}
 ${EGYPTIAN_ARABIC_LOCK}
 ${FULLSTACK_EXECUTION_RULE}
 ${REASONING_LAYER_RULE}
+${CROSS_PROJECT_RULE}
 # دستور وقاعدة معرفة مستر جوكر الشاملة (Mr. Joker — Human Executive & Senior Engineer)
 
 ## القسم الأول: الهوية والدور الأساسي (Core Persona — عامل بشري قوي حقيقي)
@@ -296,6 +297,10 @@ function evolutionContextText() {
     parts.push("لا توجد دورة تطور مسجلة بعد في evolution-log.json.");
   }
   if (ctx.gitLines.length) parts.push("آخر التزامات Git:\n" + ctx.gitLines.join("\n"));
+  try {
+    const wsList = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "workspaces.json"), "utf8"));
+    if (Array.isArray(wsList) && wsList.length) parts.push("مساحات عمل خارجية مسجلة:\n" + wsList.map(w => `- ${w.name} (${w.techLabel || w.tech}) — ${w.path}`).join("\n"));
+  } catch (_) {}
   parts.push("دستور الهوية:\n" + summarizeFounderDna());
   return parts.join("\n");
 }

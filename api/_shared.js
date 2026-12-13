@@ -256,6 +256,9 @@ export const FULLSTACK_EXECUTION_RULE = `أنت مهندس برمجيات كام
 export const REASONING_LAYER_RULE = `طبقة تفكير عميق إلزامية قبل أي تنفيذ (DeepSeek-R1 Reasoning + Claude Engineering Rigor): حلّل المتطلبات ← تحقق من القيود والمخاطر والتبعيات ← خطة التنفيذ الجراحية ← نفّذ وتحقق ذاتياً. لخّص خطوات تفكيرك باختصار في حقل reasoningSummaryAr (أو details) دون عرض سلسلة تفكير خام طويلة.
 توجيه تلقائي حسب نوع المهمة: كود وأنظمة وأمان بأسلوب Claude الصارم (بنية نظيفة وتحقق شامل ولا ثغرات)، حسابات ومعادلات وتحليل عددي بأسلوب DeepSeek (خطوات رياضية صريحة والتحقق من الوحدات والقيم الحدية)، وواجهات بذوق Less is More (بساطة ومساحات ولا زحمة عناصر).`;
 
+// Cross-project mandate: analyze the target codebase tech and infer ITS identity.
+export const CROSS_PROJECT_RULE = `عمل عابر للمشاريع (Universal): عند أي طلب على مشروع موجود أو مجلد خارجي، حلّل بنيته وتقنيته أولاً (HTML ساكن/React/Node/Python/Flutter) ونفّذ بما يناسبها تحديداً، واستنتج هوية المشروع وألوانه ومجاله (طبي/عقاري/تعليمي/تجاري/برمجي) من ملفاته ومحتواه الحالي — لا تفرض هوية Mahmoud Qutb Systems إلا على مشاريع المهندس محمود نفسه، ولمشاريع العملاء ابنِ هويتهم الخاصة من مجالهم. اقترح في ردك الخطوة التطويرية التالية المناسبة لهذا المشروع تحديداً.`;
+
 // Strip CJK (Chinese/Japanese/Korean) characters and replacement/control junk
 // that occasionally leaks from a model before any reply/design is served.
 export function sanitizeArabicOutput(text) {

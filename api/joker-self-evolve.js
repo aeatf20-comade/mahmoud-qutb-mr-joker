@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, nodeCheck, callGeminiGenerate, geminiApiKeys, sanitizeArabicOutput } from './_shared.js';
+import { findWorkspaceBySlug, detectTech, normalizeWorkspacePath } from './_workspaces.js';
 
 const LOG_PATH = path.join(ROOT, 'evolution-log.json');
 const BACKUP_ROOT = path.join(ROOT, '.engineer-backups');
@@ -138,7 +139,52 @@ function scanOnce() {
   return { checks, findings, healthScore };
 }
 
-function applySafePatches(ts) {
+function scanWorkspace(dirAbs) {
+  const byExt = {};
+  const htmlFiles = [];
+  const badJs = [];
+  let totalFiles = 0;
+  const walk = (d, base, depth) => {
+    if (depth > 3) return;
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of entries) {
+      if (['node_modules', '.git', 'build', 'dist', '.next'].includes(e.name)) continue;
+      const full = path.join(d, e.name);
+      const rel = base ? base + '/' + e.name : e.name;
+      if (e.isDirectory()) walk(full, rel, depth + 1);
+      else {
+        totalFiles++;
+        const ext = path.extname(e.name).toLowerCase();
+        if (ext) byExt[ext] = (byExt[ext] || 0) + 1;
+        if (ext === '.html' && htmlFiles.length < 30) htmlFiles.push(rel);
+        if (ext === '.js' && badJs.length < 25 && !nodeCheck(full)) badJs.push(rel);
+      }
+    }
+  };
+  walk(dirAbs, '', 0);
+  let imgNoAlt = 0;
+  for (const rel of htmlFiles) {
+    try {
+      const html = fs.readFileSync(path.join(dirAbs, rel), 'utf8');
+      imgNoAlt += (html.match(/<img(?![^>]*\balt\s*=)[^>]*>/gi) || []).length;
+    } catch (_) {}
+  }
+  const tech = detectTech(dirAbs);
+  return {
+    path: dirAbs,
+    tech: tech.tech,
+    techLabel: tech.label,
+    totalFiles,
+    byExt,
+    htmlFiles,
+    badJs,
+    imgNoAlt,
+    entryExists: fs.existsSync(path.join(dirAbs, 'index.html')) || fs.existsSync(path.join(dirAbs, 'package.json')) || fs.existsSync(path.join(dirAbs, 'pubspec.yaml')),
+  };
+}
+
+function applySafePatches(ts, targetDir) {
   const patches = [];
   const backupRoot = path.join(BACKUP_ROOT, `self-evolve-${ts}`);
   const backup = (rel) => {
@@ -213,6 +259,38 @@ function applySafePatches(ts) {
     }
   } catch (_) {}
 
+  // رقعة المشروع المستهدف: نصوص بديلة لصوره (بنسخ احتياطي لكل ملف)
+  if (targetDir) {
+    try {
+      const htmls = [];
+      const walkW = (d, base, depth) => {
+        if (depth > 3) return;
+        let entries = [];
+        try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+        for (const e of entries) {
+          if (['node_modules', '.git', 'build', 'dist'].includes(e.name)) continue;
+          const rel = base ? base + '/' + e.name : e.name;
+          if (e.isDirectory()) walkW(path.join(d, e.name), rel, depth + 1);
+          else if (/\.html$/i.test(e.name) && htmls.length < 30) htmls.push(rel);
+        }
+      };
+      walkW(targetDir, '', 0);
+      let idx = 0;
+      for (const rel of htmls) {
+        const full = path.join(targetDir, rel);
+        const html = fs.readFileSync(full, 'utf8');
+        const fixed = html.replace(/<img(?![^>]*\balt\s*=)([^>]*)>/gi, '<img$1 alt="">');
+        if (fixed !== html) {
+          const bd = path.join(backupRoot, `workspace-${idx++}-${path.basename(rel)}`);
+          fs.mkdirSync(path.dirname(bd), { recursive: true });
+          fs.copyFileSync(full, bd);
+          fs.writeFileSync(full, fixed, 'utf8');
+          patches.push({ file: `${path.basename(targetDir)}/${rel}`, action: 'إضافة نصوص بديلة للصور داخل المشروع المستهدف' });
+        }
+      }
+    } catch (_) {}
+  }
+
   return { patches, backupDir: patches.length ? backupRoot : null };
 }
 
@@ -226,8 +304,25 @@ function buildBriefing(healthScore, patchesApplied, checks) {
 
 async function runCycle(body) {
   const ts = Date.now();
+  let targetDir = null;
+  try {
+    const rawTarget = String((body && (body.targetPath || body.path || body.workspacePath)) || '');
+    if (rawTarget) {
+      const abs = normalizeWorkspacePath(rawTarget);
+      if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) targetDir = abs;
+    }
+    if (!targetDir && body && body.slug) {
+      const wsHit = findWorkspaceBySlug(String(body.slug));
+      if (wsHit) targetDir = wsHit.path;
+      else {
+        const pd = path.join(ROOT, 'projects', String(body.slug));
+        if (fs.existsSync(pd)) targetDir = pd;
+      }
+    }
+  } catch (_) {}
   const before = scanOnce();
-  const { patches, backupDir } = applySafePatches(ts);
+  const { patches, backupDir } = applySafePatches(ts, targetDir);
+  const workspaceScan = targetDir ? scanWorkspace(targetDir) : null;
   const after = scanOnce();
   const suggestions = [];
   if (body && body.useLlm === true && geminiApiKeys().length) {
@@ -250,12 +345,14 @@ async function runCycle(body) {
     checks: after.checks,
     patchesApplied: patches,
     backupDir: backupDir ? path.relative(ROOT, backupDir) : null,
+    workspaceScan: workspaceScan ? { path: workspaceScan.path, tech: workspaceScan.tech, techLabel: workspaceScan.techLabel, totalFiles: workspaceScan.totalFiles, badJs: workspaceScan.badJs, imgNoAlt: workspaceScan.imgNoAlt } : null,
     suggestions,
     briefingAr,
   };
   appendEvolutionLog(entry);
   return {
     steps: [
+      ...(workspaceScan ? [`🔍 Workspace Scan: ${workspaceScan.path} (${workspaceScan.techLabel}) — ${workspaceScan.totalFiles} ملف، JS مكسور: ${workspaceScan.badJs.length}، صور بلا بديل: ${workspaceScan.imgNoAlt}`] : []),
       `Self-Evolve Scan: صحة النظام قبل ${before.healthScore}% ← بعد ${after.healthScore}% (${after.checks.filter(c => c.ok).length}/${after.checks.length} فحوصات سليمة)`,
       ...patches.map(p => `Self Patch: ${p.file} — ${p.action}`),
       ...(backupDir ? [`Backup: ${backupDir}`] : []),
@@ -271,6 +368,7 @@ async function runCycle(body) {
     suggestions,
     briefingAr,
     backupDir: entry.backupDir,
+    workspaceScan,
   };
 }
 
