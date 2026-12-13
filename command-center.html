@@ -63,6 +63,10 @@
     .cc-more summary::-webkit-details-marker { display:none; }
     .cc-more > div { position:absolute; inset-inline-end:0; top:calc(100% + 8px); z-index:70; min-width:248px; }
     .cc-more:not([open]) > div { display:none !important; }
+    /* 🎨 هيكلة Antigravity: الهيدر الكبير واللوحة الجانبية القديمة اتشالوا — سايدبار + شات تنفيذ + كانفس */
+    header.glass { display:none !important; }
+    #ccChatColumn { width:38%; min-width:310px; }
+    @media (max-width: 1100px) { #ccChatColumn { width:44%; min-width:260px; } }
     /* نافذة ReAct العائمة: مصغّرة زجاجية في الركن فقط على شاشة القيادة — لا تغطي المعاينة */
     #jokerAntigravityDrawer { left:170px !important; right:12px !important; width:auto !important; max-height:190px !important; bottom:12px !important; background:linear-gradient(165deg,rgba(7,13,31,.88),rgba(11,19,40,.88)) !important; backdrop-filter:blur(14px); }
     #jokerAntigravityDrawer #jagCode { display:none !important; }
@@ -149,8 +153,22 @@
           <button type="button" id="ccTabCode" class="unified-tab" onclick="showUnifiedMode('code')">💻 الكود</button>
         </div>
       </div>
-      <div class="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[65fr_35fr] gap-4">
-        <div class="min-h-0 flex flex-col rounded-2xl border border-white/10 bg-slate-950/60 overflow-hidden">
+      <div class="flex-1 min-h-0 flex gap-4 overflow-hidden">
+        <!-- عمود المحادثة والتنفيذ (روح Antigravity): كل الخطوات والأوامر هنا والتتيجة في الكانفس جنبها -->
+        <div id="ccChatColumn" class="shrink-0 flex flex-col gap-2 min-h-0">
+          <div class="text-[12px] font-extrabold text-cyan-300 px-1">💬 التنفيذ والمحادثة — كل حاجة بتتعرض هنا وفي الكانفس اللي جنبها</div>
+          <div id="ccChatLogSlot" class="flex-1 min-h-0 glass rounded-2xl overflow-hidden flex flex-col">
+            <div class="px-3 py-1.5 border-b border-white/10 text-[10px] text-slate-400">📋 سجل التنفيذ الفعلي</div>
+            <!-- سجل التنفيذ الموحد (ccUnifiedLog) يتنقل هنا عند التهيئة -->
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="runExecutorAction('organize_crm')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">📊 تنظيم الـ CRM</button>
+            <button type="button" onclick="runExecutorAction('organize_mrspeak')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">🎤 تنظيم مستر سبيك</button>
+            <button type="button" onclick="runExecutorAction('export_desktop', (document.getElementById('ccExportTarget')||{}).value || '')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">🗜️ تصدير Desktop</button>
+            <button type="button" onclick="runExecutorAction('git_deploy')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold border border-white/15 bg-white/5 text-slate-100">🚀 حفظ ورفع GitHub</button>
+          </div>
+        </div>
+        <div class="min-h-0 flex-1 min-w-0 flex flex-col rounded-2xl border border-white/10 bg-slate-950/60 overflow-hidden">
           <!-- وضع 1: المعاينة الحية -->
           <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col">
             <div id="ccGreeting" class="text-center pt-4 pb-1 px-4">
@@ -317,7 +335,7 @@
             </div>
           </div>
         </div>
-        <aside class="min-h-0 flex flex-col gap-3 rounded-2xl border border-white/10 bg-slate-900/40 p-3 overflow-y-auto">
+        <aside class="min-h-0 flex-col gap-3 rounded-2xl border border-white/10 bg-slate-900/40 p-3 overflow-y-auto hidden">
           <div>
             <label for="ccUnifiedPrompt" class="text-[12px] font-bold text-cyan-300">💬 أمر لمستر جوكر — بالعامية المصرية</label>
             <textarea id="ccUnifiedPrompt" rows="3" placeholder="مثال: عرض لي تصميمات لمشروع Movie Night Let's English — أو احسب هامش ربح منتج — أو ابنِ مشروع جديد…" class="w-full mt-1.5 px-3 py-2 rounded-xl bg-slate-950/90 border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-400"></textarea>
@@ -2206,6 +2224,12 @@
         var islot = document.getElementById("ccPillInputSlot");
         var pta = document.getElementById("ccUnifiedPrompt");
         if (islot && pta && !islot.contains(pta)) { islot.appendChild(pta); pta.rows = 2; }
+        var logSlot = document.getElementById("ccChatLogSlot");
+        var ulog = document.getElementById("ccUnifiedLog");
+        if (logSlot && ulog && !logSlot.contains(ulog)) {
+          logSlot.appendChild(ulog);
+          ulog.style.cssText = "flex:1;min-height:0;height:100%;border:none;border-radius:0";
+        }
       } catch (_) {}
       execLog("🖥️ الشاشة الموحدة جاهزة: معاينة حية · 3 تصميمات · حاسبة معادلات — كلها في نفس الإطار بدون نوافذ منبثقة.");
       refreshSelfEvolvePill();

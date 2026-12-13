@@ -16,7 +16,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync, execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 import { loadWorkspaces, registerWorkspace } from './_workspaces.js';
 
