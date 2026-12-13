@@ -844,7 +844,7 @@ export default async function handler(req, res) {
     const cloudRules = await loadCloudJokerRules(req.headers.authorization || "");
     const mergedRules = Array.from(
       new Set([...cloudRules, ...trainingNotes.map((r) => String(r || "").trim())].filter(Boolean))
-    ).slice(0, 24);
+    ).slice(0, 8);
 
     const customRulesBlock = mergedRules.length
       ? `\n\n## المعادلات وقواعد التطوير الذاتي المحفوظة من المهندس محمود (التزم بها حرفياً في كل حساباتك وقراراتك):\n${mergedRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`

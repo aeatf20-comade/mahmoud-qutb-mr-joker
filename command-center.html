@@ -1957,6 +1957,15 @@
       return true;
     }
 
+    window.__ccExecuteVoiceCommand = async function (spokenText) {
+      const clean = String(spokenText || "").trim();
+      if (!clean) return;
+      const inp = document.getElementById("ccUnifiedPrompt");
+      if (inp) inp.value = clean;
+      __ccVoiceActive = true;
+      return await runUnifiedCommand();
+    };
+
     async function runUnifiedCommand() {
       const g = document.getElementById("ccGreeting");
       if (g) g.classList.add("hidden");

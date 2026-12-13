@@ -2623,6 +2623,9 @@ create table if not exists public.projects (
   }
 
   async function handleBrainTurn(userText, skipUserPush = false) {
+    if (window.__CC_UNIFIED_SCREEN__ && typeof window.__ccExecuteVoiceCommand === "function") {
+      return await window.__ccExecuteVoiceCommand(userText);
+    }
     const t = String(userText || "").trim();
     if (!t) return;
 
@@ -5877,6 +5880,10 @@ create table if not exists public.projects (
       }
       if (interimText.trim()) {
         setStatusPill(`🎙️ ${interimText.trim().slice(0, 48)}`, "listening");
+        if (window.__CC_UNIFIED_SCREEN__) {
+          const ccInp = document.getElementById("ccUnifiedPrompt");
+          if (ccInp) ccInp.value = interimText.trim();
+        }
       }
       const transcript = finalText.trim();
       if (!transcript) return;
