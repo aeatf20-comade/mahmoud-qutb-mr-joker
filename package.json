@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node dev-server.mjs",
-    "start": "node dev-server.mjs"
+    "start": "node dev-server.mjs",
+    "test": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "edge-tts-universal": "^1.4.0",
