@@ -24,6 +24,20 @@
       };
     })();
     window.__CC_UNIFIED_SCREEN__ = true;
+    // Dock Mr. Joker guest stage into the chat column (above composer) once mr-joker-live.js builds it
+    (function () {
+      let tries = 0;
+      const timer = setInterval(() => {
+        tries++;
+        const stage = document.getElementById("mrJokerHumanStage");
+        const chatCol = document.getElementById("ccChatColumn");
+        const wrap = document.getElementById("ccComposerWrap");
+        if (stage && chatCol && wrap && stage.parentElement !== chatCol) {
+          chatCol.insertBefore(stage, wrap);
+        }
+        if ((stage && stage.parentElement === chatCol) || tries > 80) clearInterval(timer);
+      }, 250);
+    })();
   </script>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -61,14 +75,25 @@
     ::-webkit-scrollbar-thumb { background: #2a2e37; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #3b414e; }
 
-    /* Hide all floating overlays on the unified screen (voice/chat live in the composer) */
+    /* Hide legacy floating overlays; Mr. Joker guest is docked inside the chat column */
     #jokerAntigravityDrawer,
     #jokerMeetingOverlay,
-    .joker-live-fab,
-    #mrJokerHumanStage,
-    #jokerCommDrawer {
+    .joker-live-fab {
       display: none !important;
     }
+    #ccChatColumn #mrJokerHumanStage {
+      position: static !important;
+      width: auto !important;
+      flex-shrink: 0;
+      align-self: center;
+      pointer-events: auto;
+      padding: 4px 0 0;
+      filter: none;
+      z-index: auto;
+    }
+    #ccChatColumn #mrJokerHumanStage .joker-character-wrap { width: 88px !important; height: 88px !important; }
+    #ccChatColumn #mrJokerHumanStage .joker-avatar-portal { width: 80px !important; height: 80px !important; }
+    #ccChatColumn #mrJokerHumanStage .joker-live-pill { margin-bottom: 4px !important; }
 
     /* 3-Column IDE Shell + Subtle Approved MQ Watermark */
     #ccAppShell {
@@ -415,7 +440,7 @@
       <pre id="ccUnifiedLog" style="display:none"></pre>
 
       <!-- Single Composer Box -->
-      <div class="p-3 pt-1 relative shrink-0">
+      <div id="ccComposerWrap" class="p-3 pt-1 relative shrink-0">
         <div id="ccSkillAutocomplete" class="hidden absolute bottom-full inset-x-3 mb-1 rounded-xl bg-[#16181d] border border-[#262930] shadow-2xl p-1.5 z-50 max-h-[180px] overflow-y-auto space-y-0.5"></div>
         <div id="ccComposerBox" class="rounded-xl bg-[#16181d] border border-[#262930] focus-within:border-[#3b82f6]/60 transition p-2.5 flex flex-col gap-2">
           <div id="ccImagePreviewBar" class="hidden items-center gap-2 pb-1.5 border-b border-[#262930]/70">
