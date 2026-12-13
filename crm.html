@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="crm-assets/crm.css">
+  <style>body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:url('assets/logo.png') center center/min(56vmin,500px) no-repeat;opacity:.07}</style>
 </head>
 <body>
 
@@ -735,20 +736,6 @@
   <script defer src="mr-joker-live.js?v=20261210_v58_dna"></script>
   <script src="crm-assets/crm-script-4.js"></script>
   <script src="crm-assets/crm-script-5.js"></script>
-  <script>
-    // 💼 استلام صفقة من مركز قيادة مستر جوكر: تعبئة نموذج عميل جديد دون خلط ملفات المشروع بالـ CRM
-    document.addEventListener("DOMContentLoaded", function () {
-      try {
-        var raw = localStorage.getItem("mq_crm_pending_deal");
-        if (!raw) return;
-        var deal = JSON.parse(raw);
-        localStorage.removeItem("mq_crm_pending_deal");
-        if (typeof openAddLeadModal === "function") openAddLeadModal();
-        var desc = document.getElementById("newLeadDesc");
-        if (desc) desc.value = "صفقة مسجلة من مركز قيادة مستر جوكر:\nالمشروع: " + (deal.name || "") + "\nرابط الديمو: " + (deal.demoUrl || "") + "\nالتسعير المقترح: " + (deal.price || "") + "\n";
-        if (typeof showToast === "function") showToast("💼 اتستلمت الصفقة من مركز القيادة — كمّل بيانات العميل واضغط حفظ");
-      } catch (_) {}
-    });
-  </script>
+  <script src="crm-assets/crm-script-1.js"></script>
 </body>
 </html>

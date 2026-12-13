@@ -336,15 +336,26 @@
         </div>
       </div>
 
-      <div class="p-2.5 border-t border-[#262930]">
-        <button type="button" id="ccSelfEvolvePill" onclick="runSelfEvolve()" title="اضغط لتشغيل دورة التطور الذاتي" class="w-full py-1.5 px-2.5 rounded-lg text-[11px] text-[#94a3b8] bg-[#111317] border border-[#262930] hover:border-[#3b82f6]/50 hover:text-[#e2e8f0] transition text-center truncate">
+      <div class="p-2.5 border-t border-[#262930] space-y-1.5">
+        <div id="ccSelfEvolvePill" class="w-full py-1 px-2 rounded-lg text-[11px] text-[#94a3b8] bg-[#111317] border border-[#262930] text-center truncate">
           🧬 التطور الذاتي: نشط
+        </div>
+        <button type="button" onclick="runSelfEvolve()" class="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-[#1c1f26] border border-[#262930] text-[#e2e8f0] hover:border-[#3b82f6]/60 transition text-center">
+          🚀 طوّر نفسك الآن
         </button>
       </div>
     </aside>
 
     <!-- COLUMN 2: Chat & Execution Stream (38%) -->
     <section id="ccChatColumn">
+      <div id="ccGreeting" class="px-4 pt-4 pb-2 border-b border-[#262930]/70 text-center space-y-2 shrink-0">
+        <div class="text-sm font-semibold text-[#e2e8f0]">أهلا يا محمود، هنبني إيه النهاردة؟</div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <button type="button" onclick="runGreetingChip('اعرض لي تصميمات لمشروع Movie Night Let\'s English')" class="px-2.5 py-1 rounded-lg text-[11px] border border-[#262930] bg-[#16181d] text-[#cbd5e1] hover:border-[#3b82f6]/60 transition">🎨 اعرض تصميمات Movie Night</button>
+          <button type="button" onclick="runGreetingChip('احسب نقطة التعادل لو المصاريف الثابتة 5000 وسعر البيع 150 وتكلفة القطعة 100')" class="px-2.5 py-1 rounded-lg text-[11px] border border-[#262930] bg-[#16181d] text-[#cbd5e1] hover:border-[#3b82f6]/60 transition">🧮 احسب نقطة تعادل</button>
+          <button type="button" onclick="runGreetingChip('طوّر نفسك')" class="px-2.5 py-1 rounded-lg text-[11px] border border-[#262930] bg-[#16181d] text-[#cbd5e1] hover:border-[#3b82f6]/60 transition">🧬 طوّر نفسك</button>
+        </div>
+      </div>
       <div id="ccChatStream" class="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5"></div>
       <pre id="ccUnifiedLog" style="display:none"></pre>
 
@@ -385,6 +396,7 @@
           <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
           <button type="button" id="ccTabDesigns" class="ide-tab" onclick="showUnifiedMode('designs')">🎨 تصميمات</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
+          <button type="button" id="ccTabCode" class="ide-tab" onclick="showUnifiedMode('code')">💻 الكود</button>
           <button type="button" onclick="toggleIdeFileMenu()" title="فتح ملف آخر من المشروع" class="ide-tab px-3 text-[#94a3b8]">+</button>
         </div>
       </div>
@@ -415,15 +427,25 @@
         <div class="flex items-center justify-between px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
           <span id="ccUnifiedLiveTitle" class="text-[#94a3b8] truncate">معاينة حية</span>
           <div class="flex items-center gap-1">
+            <button type="button" onclick="document.getElementById('ccLiveCodePane')?.classList.toggle('hidden')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">💻 كود جانبي</button>
             <button type="button" onclick="setUnifiedSize('100%')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">Desktop</button>
             <button type="button" onclick="setUnifiedSize('768px')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">Tablet</button>
             <button type="button" onclick="setUnifiedSize('390px')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">Mobile</button>
           </div>
         </div>
-        <div class="flex-1 min-h-0 overflow-auto flex justify-center bg-[#0d0f13]">
-          <div id="ccUnifiedLiveBox" style="width:100%" class="h-full transition-all">
-            <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview"></iframe>
+        <div class="flex-1 min-h-0 flex overflow-hidden bg-[#0d0f13]">
+          <div class="flex-1 min-w-0 overflow-auto flex justify-center">
+            <div id="ccUnifiedLiveBox" style="width:100%" class="h-full transition-all">
+              <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview"></iframe>
+            </div>
           </div>
+          <aside id="ccLiveCodePane" class="w-[34%] min-w-[220px] border-s border-[#262930] bg-[#111317] flex flex-col min-h-0 overflow-hidden">
+            <div class="px-2.5 py-1.5 border-b border-[#262930] bg-[#16181d] flex items-center justify-between gap-2 shrink-0">
+              <span id="ccLiveCodePath" dir="ltr" class="mono text-[10.5px] text-[#94a3b8] truncate">—</span>
+              <button type="button" onclick="showUnifiedMode('code')" class="text-[10px] text-[#3b82f6] hover:underline shrink-0">تحرير ↗</button>
+            </div>
+            <pre id="ccLiveCodeView" dir="ltr" class="flex-1 min-h-0 overflow-auto p-2.5 mono text-[11px] leading-5 text-[#cbd5e1] text-left whitespace-pre m-0">// كود الملف النشط</pre>
+          </aside>
         </div>
       </div>
 
@@ -720,9 +742,11 @@
       const tabLive = document.getElementById("ccTabLive");
       const tabDesigns = document.getElementById("ccTabDesigns");
       const tabCalc = document.getElementById("ccTabCalc");
+      const tabCode = document.getElementById("ccTabCode");
       if (tabLive) tabLive.classList.toggle("active", mode === "live");
       if (tabDesigns) tabDesigns.classList.toggle("active", mode === "designs");
       if (tabCalc) tabCalc.classList.toggle("active", mode === "calc");
+      if (tabCode) tabCode.classList.toggle("active", mode === "code");
 
       if (mode !== "code") {
         document.querySelectorAll("#ccIdeTabs .ide-tab").forEach((t) => t.classList.remove("active"));
@@ -847,6 +871,10 @@
       __ccCurrentCodePath = relPath || "";
       const cv = document.getElementById("ccCodeView");
       if (cv) cv.textContent = content || "";
+      const lcv = document.getElementById("ccLiveCodeView");
+      if (lcv) lcv.textContent = content || "";
+      const lcp = document.getElementById("ccLiveCodePath");
+      if (lcp) lcp.textContent = relPath || "—";
       updateLineNumbers(content || "");
       updateBreadcrumb(relPath);
       renderIdeTabs(relPath);
@@ -1214,7 +1242,15 @@
       while (hist.children.length > 15) hist.removeChild(hist.lastChild);
     }
 
+    function runGreetingChip(text) {
+      const inp = document.getElementById("ccUnifiedPrompt");
+      if (inp) inp.value = text;
+      runUnifiedCommand();
+    }
+
     function newUnifiedCommand() {
+      const g = document.getElementById("ccGreeting");
+      if (g) g.classList.remove("hidden");
       const stream = document.getElementById("ccChatStream");
       if (stream) stream.innerHTML = "";
       addChatBubble("assistant", "أهلاً يا محمود، جاهز لأي أمر جديد — اكتب أو اتكلم.");
@@ -1349,6 +1385,8 @@
     }
 
     async function runUnifiedCommand() {
+      const g = document.getElementById("ccGreeting");
+      if (g) g.classList.add("hidden");
       const inp = document.getElementById("ccUnifiedPrompt");
       const p = inp ? inp.value.trim() : "";
       const attachedImage = window.__ccPendingImageDataUrl || "";
