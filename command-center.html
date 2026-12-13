@@ -462,7 +462,6 @@
         <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto"></div>
         <div class="flex items-center shrink-0 border-s border-[#262930]">
           <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
-          <button type="button" id="ccTabDesigns" class="ide-tab" onclick="showUnifiedMode('designs')">🎨 تصميمات</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
           <button type="button" id="ccTabSkills" class="ide-tab" onclick="showUnifiedMode('skills')">🧠 المهارات</button>
           <button type="button" id="ccTabCode" class="ide-tab" onclick="showUnifiedMode('code')">💻 الكود</button>
@@ -502,6 +501,14 @@
             <button type="button" onclick="setUnifiedSize('390px')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">Mobile</button>
           </div>
         </div>
+        <div id="ccDesignSwitcherBar" class="hidden flex items-center justify-between gap-2 px-3 py-1.5 bg-[#111317] border-b border-[#262930] text-[11px] shrink-0">
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-design-btn="0" onclick="selectDesignPreview(0)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#16181d] text-[#e2e8f0] hover:border-[#3b82f6]">تصميم 1</button>
+            <button type="button" data-design-btn="1" onclick="selectDesignPreview(1)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#16181d] text-[#e2e8f0] hover:border-[#3b82f6]">تصميم 2</button>
+            <button type="button" data-design-btn="2" onclick="selectDesignPreview(2)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#16181d] text-[#e2e8f0] hover:border-[#3b82f6]">تصميم 3</button>
+          </div>
+          <button type="button" onclick="adoptActiveDesignPreview()" class="px-3 py-1 rounded-md bg-[#22c55e] hover:bg-[#16a34a] text-[#052e16] font-semibold transition">✅ اعتماد وبناء كمشروع جديد</button>
+        </div>
         <div class="flex-1 min-h-0 flex overflow-hidden bg-[#0d0f13]">
           <div class="flex-1 min-w-0 overflow-auto flex justify-center">
             <div id="ccUnifiedLiveBox" style="width:100%" class="h-full transition-all">
@@ -516,18 +523,6 @@
             <pre id="ccLiveCodeView" dir="ltr" class="flex-1 min-h-0 overflow-auto p-2.5 mono text-[11px] leading-5 text-[#cbd5e1] text-left whitespace-pre m-0">// كود الملف النشط</pre>
           </aside>
         </div>
-      </div>
-
-      <!-- Mode 2B: Designs Gallery (3 Live Directions) -->
-      <div id="ccModeDesigns" class="flex-1 min-h-0 flex flex-col bg-[#111317]" style="display:none">
-        <div class="flex items-center justify-between gap-2 px-3 py-2 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
-          <span id="ccUnifiedDesignTitle" class="text-[#cbd5e1] font-semibold truncate">🎨 3 اتجاهات تصميم للمشروع النشط</span>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="regenerateUnifiedDesigns(null, true)" class="px-2.5 py-1 rounded-md bg-[#3b82f6] hover:bg-[#2563eb] text-white font-semibold transition">🌌 توليد تصميم 5D تفاعلي</button>
-            <button type="button" onclick="regenerateUnifiedDesigns(null, false)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#e2e8f0] hover:border-[#3b82f6]/50 transition">🔄 توليد 3 تصميمات الآن</button>
-          </div>
-        </div>
-        <div id="ccUnifiedDesignStage" class="flex-1 min-h-0 overflow-y-auto p-3"></div>
       </div>
 
       <!-- Mode 2C: Skills & Rules Manager (.joker/skills & .joker/rules) -->
@@ -766,26 +761,60 @@
       addChatBubble(kind, msg);
     }
 
-    // --- Egyptian Voice Helper (/api/joker-voice + MrJokerLiveEngine) ---
+    // --- Global Audio Singleton Lock + Egyptian Voice (/api/joker-voice + MrJokerLiveEngine) ---
+    window.__jokerAudioLock = window.__jokerAudioLock || { controller: null, audio: null, blobUrl: null, recognition: null, lastText: "", lastAt: 0 };
+    if (typeof window.stopAllJokerAudio !== "function") {
+      window.stopAllJokerAudio = function () {
+        const lk = window.__jokerAudioLock;
+        try { if (lk.controller) lk.controller.abort(); } catch (_) {}
+        lk.controller = null;
+        try { if (lk.audio) { lk.audio.pause(); lk.audio.currentTime = 0; lk.audio.src = ""; } } catch (_) {}
+        lk.audio = null;
+        try { if (lk.blobUrl) URL.revokeObjectURL(lk.blobUrl); } catch (_) {}
+        lk.blobUrl = null;
+        try { if (lk.recognition) lk.recognition.abort(); } catch (_) {}
+        try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      };
+    }
+
     async function speakEgyptianReply(text) {
-      if (!text) return;
+      const clean = String(text || "").trim();
+      if (!clean) return;
+      const lk = window.__jokerAudioLock;
+      const now = Date.now();
+      if (lk.lastText === clean && (now - lk.lastAt) < 2500) return;
+
       try {
         if (window.MrJokerLiveEngine && typeof window.MrJokerLiveEngine.speak === "function") {
-          window.MrJokerLiveEngine.speak(text);
+          window.MrJokerLiveEngine.speak(clean);
           return;
         }
       } catch (_) {}
+
+      lk.lastText = clean;
+      lk.lastAt = now;
+      window.stopAllJokerAudio();
+      const ctrl = new AbortController();
+      lk.controller = ctrl;
       try {
         const r = await fetch("/api/joker-voice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: String(text).slice(0, 600), voice: "ar-EG" }),
+          body: JSON.stringify({ text: clean.slice(0, 600), voice: "ar-EG" }),
+          signal: ctrl.signal,
         });
-        if (r.ok) {
+        if (r.ok && lk.controller === ctrl) {
           const blob = await r.blob();
+          if (lk.controller !== ctrl) return;
           const url = URL.createObjectURL(blob);
+          lk.blobUrl = url;
           const audio = new Audio(url);
-          audio.onended = () => URL.revokeObjectURL(url);
+          lk.audio = audio;
+          audio.onended = () => {
+            try { URL.revokeObjectURL(url); } catch (_) {}
+            if (lk.blobUrl === url) lk.blobUrl = null;
+            if (lk.audio === audio) lk.audio = null;
+          };
           audio.play().catch(() => {});
         }
       } catch (_) {}
@@ -815,6 +844,7 @@
         return;
       }
       const rec = new SR();
+      window.__jokerAudioLock.recognition = rec;
       rec.lang = "ar-EG";
       rec.interimResults = false;
       if (btn) btn.style.borderColor = "#3b82f6";
@@ -838,6 +868,10 @@
     window.__ccUnifiedGeneratedDesigns = {};
 
     function openPlatformInPreview(url, title) {
+      const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
         fr.removeAttribute("srcdoc");
@@ -850,32 +884,30 @@
     }
 
     function showUnifiedMode(mode) {
-      window.__ccUnifiedMode = mode;
-      const modes = { code: "ccModeCode", live: "ccModeLive", designs: "ccModeDesigns", calc: "ccModeCalc", skills: "ccModeSkills" };
+      const normalized = mode === "designs" ? "live" : mode;
+      window.__ccUnifiedMode = normalized;
+      const modes = { code: "ccModeCode", live: "ccModeLive", calc: "ccModeCalc", skills: "ccModeSkills" };
       Object.keys(modes).forEach((k) => {
         const el = document.getElementById(modes[k]);
-        if (el) el.style.display = k === mode ? (k === "calc" ? "block" : "flex") : "none";
+        if (el) el.style.display = k === normalized ? (k === "calc" ? "block" : "flex") : "none";
       });
       const tabLive = document.getElementById("ccTabLive");
-      const tabDesigns = document.getElementById("ccTabDesigns");
       const tabCalc = document.getElementById("ccTabCalc");
       const tabSkills = document.getElementById("ccTabSkills");
       const tabCode = document.getElementById("ccTabCode");
-      if (tabLive) tabLive.classList.toggle("active", mode === "live");
-      if (tabDesigns) tabDesigns.classList.toggle("active", mode === "designs");
-      if (tabCalc) tabCalc.classList.toggle("active", mode === "calc");
-      if (tabSkills) tabSkills.classList.toggle("active", mode === "skills");
-      if (tabCode) tabCode.classList.toggle("active", mode === "code");
+      if (tabLive) tabLive.classList.toggle("active", normalized === "live");
+      if (tabCalc) tabCalc.classList.toggle("active", normalized === "calc");
+      if (tabSkills) tabSkills.classList.toggle("active", normalized === "skills");
+      if (tabCode) tabCode.classList.toggle("active", normalized === "code");
 
-      if (mode !== "code") {
+      if (normalized !== "code") {
         document.querySelectorAll("#ccIdeTabs .ide-tab").forEach((t) => t.classList.remove("active"));
         const bc = document.getElementById("ccBreadcrumbPath");
         if (bc) {
           const slug = unifiedActiveSlug || "workspace";
-          bc.textContent = mode === "live" ? `${slug} > live-preview` : mode === "designs" ? `${slug} > designs` : mode === "skills" ? `.joker > skills & rules` : `${slug} > equations`;
+          bc.textContent = normalized === "live" ? `${slug} > live-preview` : normalized === "skills" ? `.joker > skills & rules` : `${slug} > equations`;
         }
-        if (mode === "designs") renderUnifiedDesigns();
-        if (mode === "skills") loadSkillsRegistry();
+        if (normalized === "skills") loadSkillsRegistry();
       } else {
         renderIdeTabs(__ccCurrentCodePath);
         updateBreadcrumb(__ccCurrentCodePath);
@@ -1034,52 +1066,27 @@
       pop.classList.remove("hidden");
     }
 
-    function renderUnifiedDesigns() {
-      const stage = document.getElementById("ccUnifiedDesignStage");
-      if (!stage) return;
-      const brief = window.__ccLastDesignTopic || "منصة حديثة";
-      const lbl = document.getElementById("ccUnifiedDesignTitle");
-      if (lbl) lbl.textContent = "🎨 3 اتجاهات تصميم — " + brief;
+    window.__ccDesignList = [];
+    window.__ccActiveDesignIdx = 0;
 
-      const dirs = [
-        { preset: "cyber_navy", name: "هندسي نظيف داكن", bg: "#0B0D12", accent: "#22D3EE", accent2: "#818CF8", text: "#F8FAFC" },
-        { preset: "luxury_gold", name: "عصري فاتح فاخر", bg: "#FFF8EC", accent: "#B45309", accent2: "#D97706", text: "#1E1B18" },
-        { preset: "emerald_saas", name: "زمردي حديث", bg: "#052E2B", accent: "#34D399", accent2: "#22D3EE", text: "#ECFDF5" },
-      ];
-      const gen = window.__ccUnifiedGeneratedDesigns || {};
-      stage.innerHTML = "";
-      const grid = document.createElement("div");
-      grid.className = "grid grid-cols-1 md:grid-cols-3 gap-3";
-      dirs.forEach((d) => {
-        const card = document.createElement("div");
-        card.className = "rounded-xl border border-[#262930] bg-[#16181d] overflow-hidden flex flex-col";
-        const preview = document.createElement("div");
-        if (gen[d.preset]) {
-          const f = document.createElement("iframe");
-          f.style.cssText = "width:100%;height:220px;border:0;background:#fff";
-          f.srcdoc = gen[d.preset];
-          preview.appendChild(f);
-        } else {
-          preview.innerHTML = `<div style="background:${d.bg};color:${d.text};padding:18px;height:220px;display:flex;flex-direction:column;justify-content:space-between">
-            <span style="display:inline-block;width:fit-content;padding:2px 8px;border-radius:999px;font-size:10px;border:1px solid ${d.accent};color:${d.accent}">Mahmoud Qutb | Dev</span>
-            <div><div style="font-size:16px;font-weight:700;margin-bottom:4px">${String(brief).replace(/</g, "&lt;")}</div><div style="font-size:11px;opacity:.8">${d.name}</div></div>
-            <div style="display:flex;gap:6px"><span style="padding:5px 12px;border-radius:8px;font-size:11px;font-weight:700;background:${d.accent};color:#0b0d12">ابدأ الآن</span></div>
-          </div>`;
-        }
-        card.appendChild(preview);
-        const foot = document.createElement("div");
-        foot.className = "p-2.5 border-t border-[#262930] flex items-center justify-between gap-2";
-        foot.innerHTML = `<span class="text-xs font-semibold text-[#e2e8f0]">${d.name}</span>`;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#3b82f6] hover:bg-[#2563eb] text-white";
-        btn.textContent = "✅ اعتماد وبناء كمشروع جديد";
-        btn.onclick = () => adoptUnifiedDesignFor(d.preset, d.name, d);
-        foot.appendChild(btn);
-        card.appendChild(foot);
-        grid.appendChild(card);
+    function selectDesignPreview(idx) {
+      const item = window.__ccDesignList[idx];
+      if (!item || !item.previewHtml) return;
+      window.__ccActiveDesignIdx = idx;
+      const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
+      if (fr) {
+        fr.removeAttribute("src");
+        fr.srcdoc = item.previewHtml;
+      }
+      const lt = document.getElementById("ccUnifiedLiveTitle");
+      if (lt) lt.textContent = `👁️ ${window.__ccLastDesignTopic || "تصميم"} — تصميم ${idx + 1} (${item.name || item.preset})`;
+      document.querySelectorAll("[data-design-btn]").forEach((b) => {
+        const active = Number(b.getAttribute("data-design-btn")) === idx;
+        b.style.borderColor = active ? "#3b82f6" : "#262930";
+        b.style.background = active ? "rgba(59,130,246,0.18)" : "#16181d";
       });
-      stage.appendChild(grid);
     }
 
     async function regenerateUnifiedDesigns(customTopic, is5D) {
@@ -1088,6 +1095,8 @@
       window.__ccLastDesignTopic = brief;
       execLog((use5D ? "🌌 جاري توليد 3 تصميمات 5D تفاعلية لـ «" : "🎨 جاري توليد 3 مواقع حقيقية مختلفة بـ Gemini لـ «") + brief + "»…");
       window.__ccUnifiedGeneratedDesigns = {};
+      window.__ccDesignList = [];
+      showUnifiedMode("live");
       try {
         const r = await fetch("/api/joker-engineer", {
           method: "POST",
@@ -1096,6 +1105,7 @@
         });
         const d = await r.json();
         if (d && d.ok && Array.isArray(d.designs)) {
+          window.__ccDesignList = d.designs;
           d.designs.forEach((item) => {
             if (item && item.preset && item.previewHtml) {
               window.__ccUnifiedGeneratedDesigns[item.preset] = item.previewHtml;
@@ -1103,10 +1113,21 @@
           });
         }
       } catch (_) {}
-      renderUnifiedDesigns();
-      const msg = `تم توليد 3 تصميمات ${use5D ? "5D تفاعلية " : "حقيقية مختلفة "}لـ «${brief}» — اضغط اعتماد لحفظ أي تصميم كمشروع جديد.`;
+
+      const bar = document.getElementById("ccDesignSwitcherBar");
+      if (window.__ccDesignList.length) {
+        if (bar) bar.classList.remove("hidden");
+        selectDesignPreview(0);
+      }
+      const msg = `تم توليد 3 تصميمات ${use5D ? "5D تفاعلية " : "حقيقية مختلفة "}لـ «${brief}» — بدّل بينهم من الأعلى واضغط اعتماد لبناء المشروع.`;
       addChatBubble("assistant", msg);
       if (window.__ccAutoSpeak) speakEgyptianReply(msg);
+    }
+
+    function adoptActiveDesignPreview() {
+      const item = window.__ccDesignList[window.__ccActiveDesignIdx || 0];
+      if (!item) return;
+      adoptUnifiedDesignFor(item.preset, item.name);
     }
 
     async function adoptUnifiedDesignFor(preset, name) {
@@ -1128,9 +1149,13 @@
           execLog("✖ " + (d.error || "فشل حفظ التصميم"));
           return;
         }
+        const bar = document.getElementById("ccDesignSwitcherBar");
+        if (bar) bar.classList.add("hidden");
         await loadExecutorProjects();
         if (d.slug) setUnifiedProject(d.slug, true);
-        const fr = document.getElementById("ccUnifiedFrame");
+        const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
         if (fr && d.previewUrl) {
           fr.removeAttribute("srcdoc");
           fr.src = d.previewUrl + "?t=" + Date.now();
@@ -1297,7 +1322,9 @@
       if (d.ok === false) execLog("✖ " + (d.error || "فشل حفظ الملف"));
       else {
         execLog("💾 تم حفظ " + __ccCurrentCodePath);
-        const fr = document.getElementById("ccUnifiedFrame");
+        const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
         if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
       }
     }
@@ -1322,6 +1349,8 @@
       const sel = document.getElementById("ccUnifiedProjectSelect");
       if (sel) sel.value = slug;
 
+      const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr && proj.previewUrl) {
         fr.removeAttribute("srcdoc");
@@ -1582,7 +1611,9 @@
         await loadExecutorProjects();
         if (d.slug || unifiedActiveSlug) await loadProjectCode(d.slug || unifiedActiveSlug);
         if (d.previewUrl) {
-          const fr = document.getElementById("ccUnifiedFrame");
+          const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
           const box = document.getElementById("ccUnifiedLiveBox");
           if (fr) {
             fr.removeAttribute("srcdoc");
@@ -1633,7 +1664,9 @@
           addChatBubble("assistant", "✅ " + msg);
           if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
           if (unifiedActiveSlug) await loadProjectCode(unifiedActiveSlug);
-          const fr = document.getElementById("ccUnifiedFrame");
+          const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
           const box = document.getElementById("ccUnifiedLiveBox");
           if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
           if (box) { box.classList.add("cc-preview-pulse"); setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200); }
@@ -1824,7 +1857,9 @@
         streamCodeIntoEditor(d.path, d.content || "", parsed.code);
 
         // Refresh Live Preview iframe immediately with subtle pulse
-        const fr = document.getElementById("ccUnifiedFrame");
+        const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
         const box = document.getElementById("ccUnifiedLiveBox");
         if (fr && d.previewUrl) {
           fr.removeAttribute("srcdoc");
@@ -2224,7 +2259,9 @@
         const d = (e && e.detail) || {};
         const url = d.previewUrl || d.url || (d.slug ? "/projects/" + d.slug + "/index.html" : "");
         if (url) {
-          const fr = document.getElementById("ccUnifiedFrame");
+          const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
           if (fr) { fr.removeAttribute("srcdoc"); fr.src = url; }
           showUnifiedMode("live");
         }

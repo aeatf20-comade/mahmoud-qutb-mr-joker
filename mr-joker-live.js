@@ -743,8 +743,18 @@
     );
   }
 
+  window.__jokerAudioLock = window.__jokerAudioLock || { controller: null, audio: null, blobUrl: null, recognition: null, lastText: "", lastAt: 0 };
   function stopAllJokerAudio() {
     speechTurnCounter++;
+    const lk = window.__jokerAudioLock;
+    try { if (lk.controller) lk.controller.abort(); } catch (_) {}
+    lk.controller = null;
+    try { if (lk.audio) { lk.audio.pause(); lk.audio.currentTime = 0; lk.audio.src = ""; } } catch (_) {}
+    lk.audio = null;
+    try { if (lk.blobUrl) URL.revokeObjectURL(lk.blobUrl); } catch (_) {}
+    lk.blobUrl = null;
+    try { if (lk.recognition) lk.recognition.abort(); } catch (_) {}
+    try { if (recognition && isListening) recognition.abort(); } catch (_) {}
     // قفل أحادي: ألغِ أي تحميل صوت جارٍ وأي طابور متصفح قبل أي صوت جديد
     try { if (activeVoiceAbort) activeVoiceAbort.abort(); } catch (_) {}
     activeVoiceAbort = null;
@@ -985,6 +995,11 @@
       return;
     }
 
+    const lk = window.__jokerAudioLock || (window.__jokerAudioLock = { controller: null, audio: null, blobUrl: null, recognition: null, lastText: "", lastAt: 0 });
+    const nowTs = Date.now();
+    if (lk.lastText === clean && (nowTs - lk.lastAt) < 2500) return;
+    lk.lastText = clean;
+    lk.lastAt = nowTs;
     stopAllJokerAudio();
     clearTimeout(micRestartTimer);
     const myTurnId = ++speechTurnCounter;
@@ -7055,6 +7070,7 @@ create table if not exists public.projects (
     return { ok: true, waitingForImage: true };
   }
 
+  window.stopAllJokerAudio = stopAllJokerAudio;
   window.MrJokerLiveEngine = {
     openStudio: (mode, tab) => {
       buildLivingHumanDOM(true);
