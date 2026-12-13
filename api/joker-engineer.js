@@ -5,6 +5,24 @@ import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 
+function safeParseJsonPlan(rawText) {
+  const cleaned = String(rawText || '{}')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned || '{}');
+  } catch (e) {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      const slice = cleaned.slice(start, end + 1);
+      try { return JSON.parse(slice); } catch (_) {}
+    }
+    throw e;
+  }
+}
+
 async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '') {
   let lastLlmError = '';
   const imgMatch = String(imageDataUrl || '').trim().match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
@@ -17,11 +35,11 @@ async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '') {
   if (geminiApiKeys().length) {
     try {
       const { data } = await callGeminiGenerate(promptInput, {
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.35 },
-        timeoutMs: 60000,
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 },
+        timeoutMs: 90000,
       });
-      const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
-      return JSON.parse(text || '{}');
+      const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      return safeParseJsonPlan(text);
     } catch (e) {
       lastLlmError = e?.message || String(e);
     }

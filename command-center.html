@@ -86,15 +86,15 @@
       overflow: hidden;
       background: var(--bg-base);
     }
-    #ccAppShell::before {
+    #ccAppShell::after {
       content: "";
       position: fixed;
       inset: 0;
-      z-index: 0;
+      z-index: 5;
       pointer-events: none;
-      background: url('assets/mq-watermark.jpg') center center / min(54vmin, 500px) no-repeat;
-      opacity: 0.06;
-      filter: saturate(1.1);
+      background: url('assets/mq-watermark.jpg') center center / min(54vmin, 480px) no-repeat;
+      opacity: 0.11;
+      mix-blend-mode: screen;
     }
     /* Column 1: Thin Sidebar (250px) */
     #ccSidebar {
