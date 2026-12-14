@@ -906,6 +906,22 @@
         } catch (_) {}
       }
 
+      // بث العميل فوراً عبر JokerBridge ليظهر لحظياً في crm.html بدون إعادة تحميل
+      try {
+        if (window.JokerBridge && typeof window.JokerBridge.pushLead === 'function') {
+          window.JokerBridge.pushLead({
+            name,
+            full_name: name,
+            phone,
+            whatsapp_number: phone,
+            service_type: service,
+            project_description: details || 'طلب تنفيذ مشروع جديد',
+            status: 'new',
+            source: 'website',
+          }).catch(() => {});
+        }
+      } catch (_) {}
+
       if (btn) btn.disabled = false;
 
       if (cleanWa) {
@@ -988,5 +1004,6 @@
     });
   })();
   </script>
+  <script src="/joker-bridge.js"></script>
 </body>
 </html>

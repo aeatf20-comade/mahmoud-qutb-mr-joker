@@ -81,6 +81,17 @@
       </div>
 
       <div class="card">
+        <strong>🔄 مزامنة المشروع والصفحات (Joker Hub)</strong>
+        <p id="meetingSyncStatus">المشروع النشط: <b id="meetingActiveProjectLabel">—</b></p>
+        <input id="meetingProjectSlugInput" class="room-inp" placeholder="اسم/slug المشروع (مثال: aqar-crm-pro)" />
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" id="meetingSyncProjectBtn">⚡ مزامنة المشروع</button>
+          <button type="button" class="btn" id="meetingOpenCommandBtn">🖥️ Command Center</button>
+          <button type="button" class="btn" id="meetingOpenCrmBtn">📊 CRM</button>
+        </div>
+      </div>
+
+      <div class="card">
         <strong>🤖 عندك لينك Zoom أو Google Meet خارجي؟</strong>
         <p>لو العميل بعتلك لينك Zoom أو Google Meet وعايز مستر جوكر يدخل جوه قائمة الحضور كعضو مستقل (<code>Mr. Joker AI</code>)، شغّل <b>بوت الدخول التلقائي المحلي</b> على جهازك من ملف <code>meeting-bot/joker-meeting-bot.mjs</code>.</p>
       </div>
@@ -95,6 +106,7 @@
     </section>
   </main>
 
+  <script src="/joker-bridge.js"></script>
   <script>
     (function () {
       const params = new URLSearchParams(location.search || "");
@@ -141,6 +153,54 @@
           window.MrJokerLiveEngine.enableLiveMode();
         }
       };
+
+      // Unified JokerBridge sync for Meeting Room
+      const activeProjLabel = document.getElementById("meetingActiveProjectLabel");
+      const slugInput = document.getElementById("meetingProjectSlugInput");
+      const syncProjBtn = document.getElementById("meetingSyncProjectBtn");
+      const openCmdBtn = document.getElementById("meetingOpenCommandBtn");
+      const openCrmBtn = document.getElementById("meetingOpenCrmBtn");
+
+      if (window.JokerBridge) {
+        window.JokerBridge.getState().then((st) => {
+          if (st && st.activeProject) {
+            if (activeProjLabel) activeProjLabel.textContent = st.activeProject;
+            if (slugInput && !slugInput.value) slugInput.value = st.activeProject;
+          }
+        }).catch(() => {});
+
+        window.JokerBridge.sendMeetingSignal({ room, role, status: "active" }).catch(() => {});
+
+        window.JokerBridge.onEvent((msg) => {
+          if (!msg) return;
+          if (msg.type === "init" && msg.state && msg.state.activeProject) {
+            if (activeProjLabel) activeProjLabel.textContent = msg.state.activeProject;
+          } else if (msg.type === "set_project" && msg.payload && msg.payload.slug) {
+            if (activeProjLabel) activeProjLabel.textContent = msg.payload.slug;
+            if (slugInput) slugInput.value = msg.payload.slug;
+          }
+        });
+
+        if (syncProjBtn) {
+          syncProjBtn.onclick = () => {
+            const slug = (slugInput && slugInput.value || "").trim();
+            if (!slug) return;
+            if (activeProjLabel) activeProjLabel.textContent = slug;
+            window.JokerBridge.selectProject(slug, { room, from: "/meeting" }).catch(() => {});
+            window.JokerBridge.sendMeetingSignal({ room, slug, status: "project_synced" }).catch(() => {});
+          };
+        }
+        if (openCmdBtn) {
+          openCmdBtn.onclick = () => {
+            window.JokerBridge.openPage("/command-center", { title: "Command Center", from: "/meeting" }).catch(() => {});
+          };
+        }
+        if (openCrmBtn) {
+          openCrmBtn.onclick = () => {
+            window.JokerBridge.openPage("/crm", { title: "لوحة الـ CRM", from: "/meeting" }).catch(() => {});
+          };
+        }
+      }
     })();
   </script>
   <script defer src="js/joker-voiceprint.js?v=20261206_v35_vp"></script>

@@ -674,6 +674,7 @@
   </div>
 
   <!-- Egyptian Voice Engine & Voiceprint (background only, UI overlays hidden) -->
+  <script src="/joker-bridge.js"></script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
   <script defer src="mr-joker-live.js?v=20261209_v57_antigravity"></script>
 
@@ -919,8 +920,7 @@
     window.__ccAutoSpeak = true;
     window.__ccUnifiedGeneratedDesigns = {};
 
-    function openPlatformInPreview(url, title) {
-      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
+    function openPlatformInPreview(url, title, fromBridge) {
       document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
@@ -931,6 +931,9 @@
       if (lt) lt.textContent = title || url;
       showUnifiedMode("live");
       addChatBubble("assistant", "تم فتح " + (title || url) + " في المعاينة الحية.");
+      if (!fromBridge && window.JokerBridge && typeof window.JokerBridge.openPage === "function") {
+        window.JokerBridge.openPage(url, { title: title || url }).catch(() => {});
+      }
     }
 
     function showUnifiedMode(mode) {
@@ -1487,7 +1490,7 @@
       return (window.__ccProjectsList || []).find((p) => p.slug === unifiedActiveSlug) || null;
     }
 
-    function setUnifiedProject(slug, keepMode) {
+    function setUnifiedProject(slug, keepMode, fromBridge) {
       const proj = (window.__ccProjectsList || []).find((p) => p.slug === slug);
       if (!proj) return false;
       unifiedActiveSlug = slug;
@@ -1511,6 +1514,9 @@
 
       loadProjectCode(slug);
       if (!keepMode) showUnifiedMode("code");
+      if (!fromBridge && window.JokerBridge && typeof window.JokerBridge.selectProject === "function") {
+        window.JokerBridge.selectProject(slug, { name: proj.name, previewUrl: proj.previewUrl || "" }).catch(() => {});
+      }
       return true;
     }
 
@@ -2056,6 +2062,19 @@
           }),
         });
         const d = await r.json().catch(() => ({ ok: false }));
+        if (window.JokerBridge && typeof window.JokerBridge.pushLead === "function") {
+          window.JokerBridge.pushLead({
+            name: fullName,
+            full_name: fullName,
+            phone,
+            whatsapp_number: phone,
+            service_type: service,
+            project_description: "مسجل عبر مستر جوكر Command Center",
+            notes: "مسجل عبر مستر جوكر Command Center",
+            status: "new",
+            source: "command-center",
+          }).catch(() => {});
+        }
         const msg = d.ok
           ? `✅ تم تسجيل «${fullName}» في الـ CRM بنجاح وفتح اللوحة.`
           : `⚠️ تعذر التسجيل في الـ CRM: ${d.error || "تحقق من البيانات"}`;
@@ -2438,6 +2457,25 @@
       loadSkillsRegistry();
       refreshSelfEvolvePill();
       initSupabaseRealtime();
+
+      // Unified Cross-Page Bridge Sync (JokerBridge)
+      if (window.JokerBridge && typeof window.JokerBridge.onEvent === "function") {
+        window.JokerBridge.onEvent((msg) => {
+          if (!msg || msg._originTabId === window.JokerBridge.tabId) return;
+          if (msg.type === "set_project" && msg.payload && msg.payload.slug) {
+            if (msg.payload.slug !== unifiedActiveSlug) {
+              setUnifiedProject(msg.payload.slug, true, true);
+              execLog("🔄 تمت مزامنة المشروع النشط من صفحة أخرى: " + msg.payload.slug);
+            }
+          } else if (msg.type === "navigate" && msg.payload && msg.payload.route) {
+            openPlatformInPreview(msg.payload.route, msg.payload.title || msg.payload.route, true);
+          } else if (msg.type === "meeting_signal" && msg.payload && msg.payload.slug) {
+            if (msg.payload.slug !== unifiedActiveSlug) {
+              setUnifiedProject(msg.payload.slug, true, true);
+            }
+          }
+        });
+      }
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initCommandCenter);

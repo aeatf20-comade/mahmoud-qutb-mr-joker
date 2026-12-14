@@ -705,6 +705,14 @@
         e.target.reset();
         closeModal("addLeadModal");
         showToast("تم إضافة العميل في المبيعات ✅");
+        try {
+          if (window.JokerBridge && typeof window.JokerBridge.syncCrm === "function") {
+            window.JokerBridge.syncCrm({
+              action: "lead_added",
+              full_name: document.getElementById("newLeadName")?.value?.trim() || "",
+            }).catch(() => {});
+          }
+        } catch (_) {}
         await loadLeads();
         renderOverview();
       } finally { btn.disabled = false; }
@@ -933,5 +941,75 @@
           }
         }
       } catch (_) {}
+    })();
+
+    /* ================= JOKER BRIDGE LIVE SYNC ================= */
+    (function initJokerCrmBridge() {
+      function normalizeHubLead(lead) {
+        if (!lead || typeof lead !== "object") return null;
+        const fullName = String(lead.full_name || lead.name || "").trim();
+        if (!fullName) return null;
+        return {
+          id: lead.id || ("hub_" + Date.now().toString(36)),
+          full_name: fullName,
+          whatsapp_number: lead.whatsapp_number || lead.phone || "",
+          service_type: lead.service_type || lead.service || "تطوير موقع / نظام ذكي",
+          project_description: lead.project_description || lead.details || lead.notes || "طلب تنفيذ مشروع جديد",
+          "مشروع_وصف": lead["مشروع_وصف"] || lead.project_description || lead.details || "طلب تنفيذ مشروع جديد",
+          status: lead.status || "new",
+          deal_value: Number(lead.deal_value || 0),
+          assigned_to: lead.assigned_to || "",
+          notes: lead.notes || "",
+          source: lead.source || "joker-hub",
+          created_at: lead.created_at || lead.createdAt || new Date().toISOString(),
+        };
+      }
+
+      function applyIncomingLead(rawLead, notify) {
+        const lead = normalizeHubLead(rawLead);
+        if (!lead) return;
+        const exists = allLeads.some(
+          (l) =>
+            (l.id && l.id === lead.id) ||
+            (l.full_name === lead.full_name && l.whatsapp_number === lead.whatsapp_number && Math.abs(new Date(l.created_at || 0).getTime() - new Date(lead.created_at || 0).getTime()) < 60000)
+        );
+        if (exists) return;
+
+        allLeads = [lead, ...allLeads];
+        const cntEl = document.getElementById("cntSales");
+        const kpiNewEl = document.getElementById("sKpiNew");
+        const kpiActEl = document.getElementById("sKpiActive");
+        const kpiWonEl = document.getElementById("sKpiWon");
+        const kpiRevEl = document.getElementById("sKpiRevenue");
+        if (cntEl) cntEl.textContent = allLeads.length;
+        if (kpiNewEl) kpiNewEl.textContent = allLeads.filter((l) => l.status === "new").length;
+        if (kpiActEl) kpiActEl.textContent = allLeads.filter((l) => l.status === "contacted" || l.status === "proposal").length;
+        if (kpiWonEl) kpiWonEl.textContent = allLeads.filter((l) => l.status === "won").length;
+        if (kpiRevEl) {
+          const rev = allLeads.filter((l) => l.status === "won").reduce((a, b) => a + Number(b.deal_value || 0), 0);
+          kpiRevEl.textContent = rev.toLocaleString("en-US");
+        }
+        try { populateServiceFilter(); } catch (_) {}
+        try { renderLeads(); } catch (_) {}
+        try { renderOverview(); } catch (_) {}
+        if (notify && typeof showToast === "function") {
+          showToast("✨ عميل جديد وصل فوراً: " + lead.full_name);
+        }
+      }
+
+      if (window.JokerBridge && typeof window.JokerBridge.onEvent === "function") {
+        window.JokerBridge.onEvent((msg) => {
+          if (!msg) return;
+          if (msg.type === "add_lead" && msg.payload) {
+            applyIncomingLead(msg.payload, true);
+          } else if (msg.type === "init" && msg.state && Array.isArray(msg.state.leads)) {
+            [...msg.state.leads].reverse().forEach((l) => applyIncomingLead(l, false));
+          } else if (msg.type === "sync_crm" && msg._originTabId !== window.JokerBridge.tabId) {
+            if (typeof loadLeads === "function" && session?.access_token) {
+              loadLeads().then(() => renderOverview()).catch(() => {});
+            }
+          }
+        });
+      }
     })();
   

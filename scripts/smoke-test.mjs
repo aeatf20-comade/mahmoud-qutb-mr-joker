@@ -45,6 +45,7 @@ check("Backend & modular client JS syntax (node --check)", () => {
   const targets = [
     "dev-server.mjs",
     "mr-joker-live.js",
+    "joker-bridge.js",
     ...fs.readdirSync(path.join(ROOT, "js")).filter((f) => f.endsWith(".js")).map((f) => path.join("js", f)),
     ...fs.readdirSync(path.join(ROOT, "api")).filter((f) => f.endsWith(".js")).map((f) => path.join("api", f)),
   ];
@@ -67,7 +68,7 @@ check("Modular mr-joker-live.js (<120 KB) & slimmed joker-brain.js invariants", 
 
 // 5. HTML inline <script> syntax checks on HTML pages
 check("HTML inline <script> syntax", () => {
-  for (const htmlFile of ["command-center.html", "crm.html", "index.html", "landing.html"]) {
+  for (const htmlFile of ["command-center.html", "crm.html", "index.html", "landing.html", "meeting.html"]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), "utf8");
     const re = /<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi;
     let m;
@@ -112,6 +113,122 @@ check("Full-Stack Web Scaffolder (PRD + API + Supabase RLS + Smoke Runner)", () 
     assert(rep.ok && rep.passedCount >= 5, `Generated project smoke tests failed: ${rep.logs.join(" | ")}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// 8. Joker Hub API (GET ?action=state & POST events) + Cross-Page Bridge Wiring
+async function checkAsync(name, fn) {
+  try {
+    await fn();
+    console.log(`PASS | ${name}`);
+  } catch (err) {
+    failures++;
+    console.error(`FAIL | ${name}: ${err.message}`);
+  }
+}
+
+await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wiring", async () => {
+  for (const htmlFile of ["index.html", "command-center.html", "crm.html", "meeting.html"]) {
+    const html = fs.readFileSync(path.join(ROOT, htmlFile), "utf8");
+    assert(html.includes('<script src="/joker-bridge.js"></script>'), `Missing /joker-bridge.js in ${htmlFile}`);
+  }
+  const devSrv = fs.readFileSync(path.join(ROOT, "dev-server.mjs"), "utf8");
+  assert(devSrv.includes('"joker-hub"'), "Missing joker-hub registration in dev-server.mjs");
+
+  const { default: hubHandler } = await import("../api/joker-hub.js");
+  const statePath = path.join(ROOT, ".joker", "hub-state.json");
+  const hadPrev = fs.existsSync(statePath);
+  const prevRaw = hadPrev ? fs.readFileSync(statePath, "utf8") : null;
+
+  function makeMockRes() {
+    const headers = {};
+    let statusCode = 200;
+    let body = "";
+    return {
+      get statusCode() { return statusCode; },
+      set statusCode(v) { statusCode = v; },
+      setHeader(k, v) { headers[k.toLowerCase()] = v; },
+      writeHead(code, hdrs = {}) {
+        statusCode = code;
+        for (const [k, v] of Object.entries(hdrs)) headers[k.toLowerCase()] = v;
+      },
+      write(chunk) { body += String(chunk); },
+      end(chunk = "") { body += String(chunk); },
+      jsonBody() { return JSON.parse(body); },
+    };
+  }
+
+  try {
+    // 1) GET /api/joker-hub?action=state
+    const resGet1 = makeMockRes();
+    await hubHandler({ method: "GET", url: "/api/joker-hub?action=state", headers: { host: "localhost:3000" } }, resGet1);
+    assert(resGet1.statusCode === 200, `Expected 200 on GET state, got ${resGet1.statusCode}`);
+    const dataGet1 = resGet1.jsonBody();
+    assert(dataGet1.ok === true && dataGet1.state && Array.isArray(dataGet1.state.leads), "Invalid GET state response");
+
+    // 2) POST set_project
+    const resProj = makeMockRes();
+    await hubHandler({
+      method: "POST",
+      url: "/api/joker-hub",
+      headers: { host: "localhost:3000" },
+      body: { type: "set_project", source: "/command-center", payload: { slug: "smoke-hub-proj" } },
+    }, resProj);
+    const dataProj = resProj.jsonBody();
+    assert(resProj.statusCode === 200 && dataProj.ok && dataProj.state.activeProject === "smoke-hub-proj", "POST set_project failed");
+
+    // 3) POST navigate
+    const resNav = makeMockRes();
+    await hubHandler({
+      method: "POST",
+      url: "/api/joker-hub",
+      headers: { host: "localhost:3000" },
+      body: { type: "navigate", source: "/meeting", payload: { route: "/crm" } },
+    }, resNav);
+    const dataNav = resNav.jsonBody();
+    assert(resNav.statusCode === 200 && dataNav.ok && dataNav.state.activePage === "/crm", "POST navigate failed");
+
+    // 4) POST add_lead
+    const resLead = makeMockRes();
+    await hubHandler({
+      method: "POST",
+      url: "/api/joker-hub",
+      headers: { host: "localhost:3000" },
+      body: { type: "add_lead", source: "/index.html", target: "/crm", payload: { name: "Smoke Hub Lead", phone: "01012345678" } },
+    }, resLead);
+    const dataLead = resLead.jsonBody();
+    assert(resLead.statusCode === 200 && dataLead.ok && dataLead.state.leads.some((l) => l.name === "Smoke Hub Lead"), "POST add_lead failed");
+
+    // 5) POST meeting_signal & sync_crm
+    const resSig = makeMockRes();
+    await hubHandler({
+      method: "POST",
+      url: "/api/joker-hub",
+      headers: { host: "localhost:3000" },
+      body: { type: "meeting_signal", source: "/meeting", payload: { room: "SmokeRoom-1" } },
+    }, resSig);
+    assert(resSig.statusCode === 200 && resSig.jsonBody().state.meeting?.room === "SmokeRoom-1", "POST meeting_signal failed");
+
+    const resSync = makeMockRes();
+    await hubHandler({
+      method: "POST",
+      url: "/api/joker-hub",
+      headers: { host: "localhost:3000" },
+      body: { type: "sync_crm", source: "/crm", payload: { action: "ping" } },
+    }, resSync);
+    assert(resSync.statusCode === 200 && Boolean(resSync.jsonBody().state.lastCrmSync), "POST sync_crm failed");
+
+    // 6) Re-read GET /api/joker-hub?action=state to verify disk persistence
+    const resGet2 = makeMockRes();
+    await hubHandler({ method: "GET", url: "/api/joker-hub?action=state", headers: { host: "localhost:3000" } }, resGet2);
+    const dataGet2 = resGet2.jsonBody();
+    assert(dataGet2.state.activeProject === "smoke-hub-proj" && dataGet2.state.activePage === "/crm", "Hub state did not persist");
+  } finally {
+    if (hadPrev && prevRaw !== null) {
+      fs.writeFileSync(statePath, prevRaw, "utf8");
+    } else if (fs.existsSync(statePath)) {
+      fs.rmSync(statePath, { force: true });
+    }
   }
 });
 
