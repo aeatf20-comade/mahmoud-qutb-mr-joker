@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna } from "./_shared.js";
+import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM } from "./_shared.js";
+export { calcPertTime, calcProjectPricing, calcProjectEVM };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 import { loadActiveSkillsAndRules } from "./joker-skills.js";
 

@@ -44,3 +44,12 @@ Invoke with `@engineering-formulas-reference` or when solving multi-variable bus
 - **Converter Efficiency:** `eta = (Pout / Pin) * 100%`
 - **Battery Runtime:** `Capacity (Ah) / Load Current (A)`
 - **ML Classification Metrics:** `Precision = TP / (TP + FP)`, `Recall = TP / (TP + FN)`, `F1 = 2 * (Precision * Recall) / (Precision + Recall)`
+
+## Project Execution Equations (Deterministic Math)
+- **PERT Expected Time (`calcPertTime`):** `Expected = (O + 4M + P) / 6`, `StdDev = (P - O) / 6`, `FinalWithBuffer = Expected * (1 + bufferPct)` (default `bufferPct = 0.20`).
+- **Project Pricing & Margin (`calcProjectPricing`):** `ActualCost = (Hours * HourlyRate) + ToolsCost`, `SuggestedPrice = ActualCost / (1 - TargetMargin)` (default `TargetMargin = 0.35`), `NetProfit = SuggestedPrice - ActualCost`.
+- **Earned Value Management (`calcProjectEVM`):**
+  - `SPI = EV / PV` (`> 1.02` سابق الجدول, `< 0.98` متأخر عن الجدول, else ملتزم بالجدول)
+  - `CPI = EV / AC` (`> 1.02` داخل الميزانية, `< 0.98` تجاوز الميزانية, else ضمن الميزانية)
+  - `EAC = BAC / CPI` (Estimated Cost at Completion)
+  - `SV = EV - PV`, `CV = EV - AC`

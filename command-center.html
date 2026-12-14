@@ -669,6 +669,67 @@
             <div class="rounded-lg bg-[#111317] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">تكلفة (جنيه)</div><strong id="ccPerfTokEg" class="text-xs text-emerald-400">—</strong></div>
           </div>
         </details>
+
+        <!-- 3) Project Execution Equations (PERT · Pricing · EVM) -->
+        <details open id="ccProjectExecCard" class="rounded-xl border border-cyan-500/40 bg-[#16181d] p-3">
+          <summary class="text-xs font-semibold text-cyan-300 cursor-pointer select-none">٣) 📐 معادلات تنفيذ المشاريع — تقدير الوقت PERT · التسعير والربح · مؤشرات الإنجاز EVM</summary>
+          <p dir="ltr" class="text-left mono text-[11px] text-[#64748b] mt-2 mb-3">PERT = (O + 4M + P)/6 · Price = Cost/(1 − Margin) · SPI = EV/PV · CPI = EV/AC · EAC = BAC/CPI</p>
+
+          <!-- Sub-calculator A: PERT Time -->
+          <div class="rounded-lg border border-[#262930] bg-[#111317] p-2.5 mb-2.5">
+            <div class="text-[11px] font-semibold text-[#e2e8f0] mb-2">⏱️ ١. تقدير الوقت (PERT)</div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-[12px]">
+              <label class="text-[#94a3b8]">المتفائل O (يوم)<input id="ccPertO" data-calc-field type="number" min="0" step="any" value="5" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">الأكثر احتمالاً M<input id="ccPertM" data-calc-field type="number" min="0" step="any" value="8" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">المتشائم P (يوم)<input id="ccPertP" data-calc-field type="number" min="0" step="any" value="14" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">هامش الأمان Buffer %<input id="ccPertBuf" data-calc-field type="number" min="0" max="100" step="any" value="20" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-2 text-center">
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">الوقت المتوقع</div><strong id="ccPertExpected" class="text-xs text-[#e2e8f0]">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">الانحراف المعياري σ</div><strong id="ccPertSd" class="text-xs text-amber-300">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">المدة النهائية بالـ Buffer</div><strong id="ccPertFinal" class="text-xs text-cyan-300">—</strong></div>
+            </div>
+          </div>
+
+          <!-- Sub-calculator B: Project Pricing & Profit -->
+          <div class="rounded-lg border border-[#262930] bg-[#111317] p-2.5 mb-2.5">
+            <div class="text-[11px] font-semibold text-[#e2e8f0] mb-2">💰 ٢. تسعير المشروع والربح</div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-[12px]">
+              <label class="text-[#94a3b8]">ساعات التنفيذ<input id="ccProjHours" data-calc-field type="number" min="0" step="any" value="80" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">سعر الساعة (جنيه)<input id="ccProjRate" data-calc-field type="number" min="0" step="any" value="300" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">تكلفة الأدوات/السيرفر<input id="ccProjTools" data-calc-field type="number" min="0" step="any" value="2000" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">هامش الربح المستهدف %<input id="ccProjMargin" data-calc-field type="number" min="0" max="95" step="any" value="35" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-2 text-center">
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">التكلفة الفعلية</div><strong id="ccProjActualCost" class="text-xs text-[#e2e8f0]">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">سعر البيع المقترح</div><strong id="ccProjSellPrice" class="text-xs text-cyan-300">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">صافي الربح</div><strong id="ccProjNetProfit" class="text-xs text-emerald-400">—</strong></div>
+            </div>
+          </div>
+
+          <!-- Sub-calculator C: EVM Performance -->
+          <div class="rounded-lg border border-[#262930] bg-[#111317] p-2.5 mb-2.5">
+            <div class="text-[11px] font-semibold text-[#e2e8f0] mb-2">📊 ٣. مؤشرات الإنجاز والأداء (EVM)</div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-[12px]">
+              <label class="text-[#94a3b8]">القيمة المخططة PV<input id="ccEvmPv" data-calc-field type="number" min="0" step="any" value="50000" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">القيمة المكتسبة EV<input id="ccEvmEv" data-calc-field type="number" min="0" step="any" value="45000" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">التكلفة الفعلية AC<input id="ccEvmAc" data-calc-field type="number" min="0" step="any" value="40000" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+              <label class="text-[#94a3b8]">الميزانية الكلية BAC<input id="ccEvmBac" data-calc-field type="number" min="0" step="any" value="100000" class="w-full mt-1 px-2 py-1 rounded bg-[#16181d] border border-[#262930] text-[#e2e8f0]" /></label>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-2 text-center">
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">SPI (الجدول)</div><strong id="ccEvmSpi" class="text-xs text-[#e2e8f0]">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">CPI (التكلفة)</div><strong id="ccEvmCpi" class="text-xs text-[#e2e8f0]">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">EAC (الإتمام)</div><strong id="ccEvmEac" class="text-xs text-amber-300">—</strong></div>
+              <div class="rounded bg-[#16181d] border border-[#262930] p-2"><div class="text-[10px] text-[#64748b]">حالة المشروع</div><strong id="ccEvmStatus" class="text-[11px] text-emerald-400">—</strong></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 items-center">
+            <button type="button" id="ccCopyQuotePlanBtn" onclick="copyProjectQuotePlan(false)" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-semibold transition">📋 نسخ كعرض سعر / خطة</button>
+            <button type="button" id="ccSendQuoteCrmBtn" onclick="copyProjectQuotePlan(true)" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 text-xs font-semibold transition">📊 إرسال للـ CRM فوراً</button>
+            <span id="ccQuoteCopyStatus" class="text-[11px] text-emerald-300"></span>
+          </div>
+        </details>
       </div>
     </main>
   </div>
@@ -2336,7 +2397,76 @@
       set("ccPerfTokUsd", "$" + tokUsd.toFixed(2));
       set("ccPerfTokEg", fmtMoney(tokEg));
 
-      return { marginUnit, marginPct, net, breakeven, revenue, conv, cpa, roi };
+      // 3) Project Execution Equations (PERT · Pricing · EVM)
+      const pertO = calcRaw("ccPertO"), pertM = calcRaw("ccPertM"), pertP = calcRaw("ccPertP");
+      const pertBufPct = calcRaw("ccPertBuf") / 100;
+      const pertExpected = (pertO + 4 * pertM + pertP) / 6;
+      const pertSd = (pertP - pertO) / 6;
+      const pertFinal = pertExpected * (1 + pertBufPct);
+      set("ccPertExpected", isFinite(pertExpected) ? pertExpected.toFixed(1) + " يوم" : "—");
+      set("ccPertSd", isFinite(pertSd) ? "±" + pertSd.toFixed(1) + " يوم" : "—");
+      set("ccPertFinal", isFinite(pertFinal) ? pertFinal.toFixed(1) + " يوم" : "—");
+
+      const projHours = calcRaw("ccProjHours"), projRate = calcRaw("ccProjRate"), projTools = calcRaw("ccProjTools");
+      const projMargin = Math.min(0.95, Math.max(0, calcRaw("ccProjMargin") / 100));
+      const projActualCost = projHours * projRate + projTools;
+      const projSellPrice = projActualCost / (1 - projMargin);
+      const projNetProfit = projSellPrice - projActualCost;
+      set("ccProjActualCost", fmtMoney(projActualCost));
+      set("ccProjSellPrice", fmtMoney(projSellPrice));
+      set("ccProjNetProfit", fmtMoney(projNetProfit));
+
+      const evmPv = calcRaw("ccEvmPv"), evmEv = calcRaw("ccEvmEv"), evmAc = calcRaw("ccEvmAc"), evmBac = calcRaw("ccEvmBac");
+      const evmSpi = evmPv > 0 ? evmEv / evmPv : NaN;
+      const evmCpi = evmAc > 0 ? evmEv / evmAc : NaN;
+      const evmEac = evmCpi > 0 ? evmBac / evmCpi : NaN;
+      const schedSt = !isFinite(evmSpi) ? "—" : evmSpi > 1.02 ? "سابق الجدول" : evmSpi < 0.98 ? "متأخر" : "ملتزم";
+      const budgSt = !isFinite(evmCpi) ? "—" : evmCpi > 1.02 ? "داخل الميزانية" : evmCpi < 0.98 ? "تجاوز الميزانية" : "ضمن الميزانية";
+      set("ccEvmSpi", isFinite(evmSpi) ? evmSpi.toFixed(2) : "—");
+      set("ccEvmCpi", isFinite(evmCpi) ? evmCpi.toFixed(2) : "—");
+      set("ccEvmEac", fmtMoney(evmEac));
+      set("ccEvmStatus", `${schedSt} · ${budgSt}`);
+
+      const projectExec = {
+        pertExpected, pertSd, pertFinal, pertBufPct,
+        projHours, projRate, projTools, projMargin, projActualCost, projSellPrice, projNetProfit,
+        evmSpi, evmCpi, evmEac, evmStatus: `${schedSt} · ${budgSt}`,
+      };
+      window.__ccLastProjectExec = projectExec;
+
+      return { marginUnit, marginPct, net, breakeven, revenue, conv, cpa, roi, projectExec };
+    }
+
+    function copyProjectQuotePlan(sendToCrm) {
+      const c = updateUnifiedCalc();
+      const pe = c.projectExec;
+      const proj = getUnifiedProject();
+      const projTitle = proj ? proj.name : (unifiedActiveSlug || "مشروع جديد");
+      const summary = [
+        `📐 عرض سعر وخطة تنفيذ — ${projTitle}`,
+        `⏱️ تقدير الوقت (PERT): المتوقع ${pe.pertExpected.toFixed(1)} يوم (±${pe.pertSd.toFixed(1)}) · بالـ Buffer (${Math.round(pe.pertBufPct * 100)}%): ${pe.pertFinal.toFixed(1)} يوم`,
+        `💰 التسعير والربح: التكلفة ${fmtMoney(pe.projActualCost)} · سعر البيع المقترح ${fmtMoney(pe.projSellPrice)} · صافي الربح ${fmtMoney(pe.projNetProfit)} (هامش ${Math.round(pe.projMargin * 100)}%)`,
+        `📊 مؤشرات الأداء (EVM): SPI=${isFinite(pe.evmSpi) ? pe.evmSpi.toFixed(2) : "—"} · CPI=${isFinite(pe.evmCpi) ? pe.evmCpi.toFixed(2) : "—"} · EAC=${fmtMoney(pe.evmEac)} (${pe.evmStatus})`,
+      ].join("\n");
+
+      try { if (navigator.clipboard) navigator.clipboard.writeText(summary).catch(() => {}); } catch (_) {}
+      addChatBubble("assistant", summary);
+      const stEl = document.getElementById("ccQuoteCopyStatus");
+      if (sendToCrm && window.JokerBridge && typeof window.JokerBridge.pushLead === "function") {
+        window.JokerBridge.pushLead({
+          name: "عرض سعر: " + projTitle,
+          full_name: "عرض سعر: " + projTitle,
+          service_type: projTitle,
+          deal_value: Math.round(pe.projSellPrice || 0),
+          project_description: summary,
+          status: "proposal",
+          source: "command-center-equations",
+        }).catch(() => {});
+        if (stEl) stEl.textContent = "✅ تم النسخ والإرسال للـ CRM والشات فوراً";
+      } else if (stEl) {
+        stEl.textContent = "✅ تم النسخ وإرسال عرض السعر إلى الشات";
+      }
+      if (stEl) setTimeout(() => { stEl.textContent = ""; }, 3500);
     }
 
     // --- Supabase Realtime Background ---

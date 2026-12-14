@@ -41,6 +41,87 @@ export function loadFounderDna() {
 // Compact DNA summary for LLM prompts (~500 chars instead of raw JSON slice)
 // Deterministic equation solver for Egyptian-Arabic chat requests.
 // Returns {kind, reply, details} with explicit arithmetic steps, or null.
+export function calcPertTime(optimistic, mostLikely, pessimistic, bufferPct = 0.2) {
+  const O = Number(optimistic);
+  const M = Number(mostLikely);
+  const P = Number(pessimistic);
+  const bufPct = Number(bufferPct ?? 0.2);
+  const expected = (O + 4 * M + P) / 6;
+  const stdDev = (P - O) / 6;
+  const variance = stdDev * stdDev;
+  const buffer = expected * bufPct;
+  const finalWithBuffer = expected + buffer;
+  return {
+    optimistic: O,
+    mostLikely: M,
+    pessimistic: P,
+    bufferPct: bufPct,
+    expected,
+    stdDev,
+    variance,
+    buffer,
+    finalWithBuffer,
+    range68: [expected - stdDev, expected + stdDev],
+    range95: [expected - 2 * stdDev, expected + 2 * stdDev],
+  };
+}
+
+export function calcProjectPricing(hours, hourlyRate, toolsCost = 0, targetMargin = 0.35) {
+  const h = Number(hours);
+  const rate = Number(hourlyRate);
+  const tools = Number(toolsCost ?? 0);
+  let margin = Number(targetMargin ?? 0.35);
+  if (margin >= 1) margin = margin / 100;
+  if (margin >= 0.99) margin = 0.99;
+  if (margin < 0) margin = 0;
+  const laborCost = h * rate;
+  const actualCost = laborCost + tools;
+  const suggestedPrice = actualCost / (1 - margin);
+  const netProfit = suggestedPrice - actualCost;
+  const effectiveMarginPct = suggestedPrice > 0 ? (netProfit / suggestedPrice) * 100 : 0;
+  return {
+    hours: h,
+    hourlyRate: rate,
+    toolsCost: tools,
+    targetMargin: margin,
+    laborCost,
+    actualCost,
+    suggestedPrice,
+    netProfit,
+    effectiveMarginPct,
+  };
+}
+
+export function calcProjectEVM(plannedValue, earnedValue, actualCost, totalBudget) {
+  const PV = Number(plannedValue);
+  const EV = Number(earnedValue);
+  const AC = Number(actualCost);
+  const BAC = Number(totalBudget);
+  const spi = PV > 0 ? EV / PV : 0;
+  const cpi = AC > 0 ? EV / AC : 0;
+  const eac = cpi > 0 ? BAC / cpi : Infinity;
+  const etc = isFinite(eac) ? Math.max(0, eac - AC) : Infinity;
+  const sv = EV - PV;
+  const cv = EV - AC;
+  const scheduleStatus = spi > 1.02 ? 'سابق الجدول' : spi < 0.98 ? 'متأخر عن الجدول' : 'ملتزم بالجدول';
+  const budgetStatus = cpi > 1.02 ? 'داخل الميزانية' : cpi < 0.98 ? 'تجاوز الميزانية' : 'ضمن الميزانية';
+  return {
+    plannedValue: PV,
+    earnedValue: EV,
+    actualCost: AC,
+    totalBudget: BAC,
+    spi,
+    cpi,
+    eac,
+    etc,
+    sv,
+    cv,
+    scheduleStatus,
+    budgetStatus,
+    overallStatus: `${scheduleStatus} · ${budgetStatus}`,
+  };
+}
+
 export function solveEquationIntent(message, ctx) {
   const text = String(message || '');
   if (!text.trim()) return null;
@@ -53,6 +134,87 @@ export function solveEquationIntent(message, ctx) {
     }
     return null;
   };
+  // 1) معادلات تنفيذ المشاريع: أداء المشروع (EVM: SPI / CPI / EAC)
+  if (/(أداء مشروع|اداء مشروع|إنجاز مشروع|انجاز مشروع|مؤشرات.*مشروع|evm|spi|cpi|خلصت منه|أنجزت منه|انجزت منه)/i.test(text) && nums.length >= 1) {
+    const pvPick = pick('المخطط|مخطط|pv|planned');
+    const evPick = pick('المنجز|المكتسب|خلصت منه|أنجزت منه|انجزت منه|ev|earned');
+    const acPick = pick('الفعلي|المصروف|صرف|تكلفته|ac|actual');
+    const bacPick = pick('الميزانية|ميزانية|الإجمالي|اجمالي|bac|budget');
+
+    let pv, ev, ac, bac, assumedNote = '';
+    if (nums.length >= 4) {
+      pv = pvPick ?? nums[0];
+      ev = evPick ?? nums[1];
+      ac = acPick ?? nums[2];
+      bac = bacPick ?? nums[3];
+    } else if (evPick != null || /%/.test(text)) {
+      const pct = evPick ?? nums[0];
+      bac = bacPick ?? (nums.length >= 2 && nums[1] > 100 ? nums[1] : 100);
+      ev = pct <= 100 ? (bac * pct) / 100 : pct;
+      pv = pvPick ?? (bac * 0.7);
+      ac = acPick ?? (nums.length >= 2 && nums[1] <= 100 ? (bac * nums[1]) / 100 : ev);
+      assumedNote = ` (بافتراض مخطط PV=${fmt(pv)} وتكلفة فعلية AC=${fmt(ac)} وميزانية BAC=${fmt(bac)})`;
+    } else if (nums.length >= 3) {
+      pv = nums[0]; ev = nums[1]; ac = nums[2]; bac = nums[2] * 1.25;
+    }
+
+    if (pv > 0 && ac > 0 && bac > 0) {
+      const r = calcProjectEVM(pv, ev, ac, bac);
+      return {
+        kind: 'project_evm',
+        data: r,
+        reply: `أداء المشروع: ${r.overallStatus} — مؤشر الجدول SPI = ${r.spi.toFixed(2)}، مؤشر التكلفة CPI = ${r.cpi.toFixed(2)}، والتكلفة المتوقعة عند الإتمام EAC = ${fmt(r.eac)}.`,
+        details: `خطوات التفكير (EVM)${assumedNote}: SPI = EV(${fmt(r.earnedValue)}) ÷ PV(${fmt(r.plannedValue)}) = ${r.spi.toFixed(2)} (${r.scheduleStatus}) · CPI = EV(${fmt(r.earnedValue)}) ÷ AC(${fmt(r.actualCost)}) = ${r.cpi.toFixed(2)} (${r.budgetStatus}) · EAC = BAC(${fmt(r.totalBudget)}) ÷ CPI = ${fmt(r.eac)}.`,
+      };
+    }
+  }
+
+  // 2) معادلات تنفيذ المشاريع: تقدير الوقت PERT (+ تسعير تلقائي إذا طُلب السعر)
+  const isPertOrDuration = /(pert|بيرت|مدة.*مشروع|وقت.*مشروع|هياخد\s*من|ياخد\s*من|تقدير.*وقت)/i.test(text);
+  const asksPriceToo = /(سعر|تسعير|بكام|تكلفة|عرض سعر)/i.test(text);
+  if (isPertOrDuration && nums.length >= 2) {
+    const isHours = /(ساعة|ساعات|hour)/i.test(text) && !/(يوم|أيام|ايام|day)/i.test(text);
+    const unitLabel = isHours ? 'ساعة' : 'يوم';
+    const O = nums[0];
+    const P = nums.length >= 3 ? nums[2] : nums[1];
+    const M = nums.length >= 3 ? nums[1] : (O + P) / 2;
+    const bufPick = pick('بافر|buffer|هامش أمان|احتياطي');
+    const bufPct = bufPick != null ? (bufPick > 1 ? bufPick / 100 : bufPick) : 0.2;
+    const pert = calcPertTime(Math.min(O, P), M, Math.max(O, P), bufPct);
+
+    let reply = `تقدير PERT: الوقت المتوقع ${pert.expected.toFixed(1)} ${unitLabel} (±${pert.stdDev.toFixed(1)})، والمدة النهائية بـ Buffer ${(bufPct * 100).toFixed(0)}% هي ${pert.finalWithBuffer.toFixed(1)} ${unitLabel}.`;
+    let details = `خطوات PERT: المتوقع = (${fmt(pert.optimistic)} + 4×${fmt(pert.mostLikely)} + ${fmt(pert.pessimistic)}) ÷ 6 = ${pert.expected.toFixed(2)} ${unitLabel} · الانحراف σ = (${fmt(pert.pessimistic)} − ${fmt(pert.optimistic)}) ÷ 6 = ${pert.stdDev.toFixed(2)} · بالـ Buffer (${(bufPct * 100).toFixed(0)}%) = ${pert.finalWithBuffer.toFixed(2)} ${unitLabel}.`;
+
+    if (asksPriceToo) {
+      const estHours = isHours ? pert.finalWithBuffer : pert.finalWithBuffer * 8;
+      const rate = pick('ساعة ب|سعر الساعة|معدل الساعة|rate') ?? 300;
+      const tools = pick('أدوات|ادوات|سيرفر|استضافة|tools') ?? 0;
+      const pricing = calcProjectPricing(estHours, rate, tools, 0.35);
+      reply += ` السعر المقترح حوالي ${fmt(Math.round(pricing.suggestedPrice), 0)} جنيه (صافي ربح ${fmt(Math.round(pricing.netProfit), 0)} جنيه على هامش 35%).`;
+      details += `\nتسعير المشروع (${fmt(estHours, 1)} ساعة × ${fmt(rate, 0)} ج/ساعة): التكلفة الفعلية = ${fmt(pricing.actualCost, 0)} جنيه · سعر البيع المقترح = التكلفة ÷ (1 − 0.35) = ${fmt(pricing.suggestedPrice, 0)} جنيه · صافي الربح = ${fmt(pricing.netProfit, 0)} جنيه.`;
+      return { kind: 'project_pert_pricing', data: { pert, pricing }, reply, details };
+    }
+    return { kind: 'project_pert', data: pert, reply, details };
+  }
+
+  // 3) معادلات تنفيذ المشاريع: تسعير المشروع والربح (Pricing)
+  if (/(تسعير مشروع|سعر مشروع|سعرلي مشروع|احسب.*تسعير|عرض سعر.*مشروع)/i.test(text) && nums.length >= 2) {
+    const hours = pick('ساعة|ساعات|hours') ?? nums[0];
+    const rate = pick('سعر الساعة|معدل|بـ|ب|rate') ?? nums[1];
+    const tools = pick('أدوات|ادوات|استضافة|سيرفر|tools') ?? (nums[2] && nums[2] > 1 ? nums[2] : 0);
+    const marginPick = pick('هامش|ربح|margin');
+    const margin = marginPick != null ? (marginPick >= 1 ? marginPick / 100 : marginPick) : 0.35;
+    if (hours > 0 && rate > 0) {
+      const pr = calcProjectPricing(hours, rate, tools, margin);
+      return {
+        kind: 'project_pricing',
+        data: pr,
+        reply: `تسعير المشروع: التكلفة الفعلية ${fmt(pr.actualCost, 0)} جنيه، السعر المقترح ${fmt(Math.round(pr.suggestedPrice), 0)} جنيه، وصافي الربح ${fmt(Math.round(pr.netProfit), 0)} جنيه (هامش ${(pr.targetMargin * 100).toFixed(0)}%).`,
+        details: `خطوات التسعير: تكلفة الساعات (${fmt(pr.hours)} × ${fmt(pr.hourlyRate)}) + أدوات (${fmt(pr.toolsCost)}) = ${fmt(pr.actualCost)} جنيه · سعر البيع = ${fmt(pr.actualCost)} ÷ (1 − ${pr.targetMargin.toFixed(2)}) = ${fmt(pr.suggestedPrice)} جنيه · صافي الربح = ${fmt(pr.netProfit)} جنيه.`,
+      };
+    }
+  }
+
   if (/صحة النظام|نقاط الصحة|system health|health score/i.test(text)) {
     let passed = null, total = null;
     if (ctx && Array.isArray(ctx.checks) && ctx.checks.length) {

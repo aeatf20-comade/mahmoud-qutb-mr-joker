@@ -232,6 +232,44 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
   }
 });
 
+// 9. Project Execution Equations (PERT, Pricing, EVM + Egyptian Arabic Intent + UI)
+await checkAsync("Project Execution Equations (calcPertTime, calcProjectPricing, calcProjectEVM)", async () => {
+  const { calcPertTime, calcProjectPricing, calcProjectEVM, solveEquationIntent } = await import("../api/_shared.js");
+  const brainMod = await import("../api/joker-brain.js");
+  assert(typeof brainMod.calcPertTime === "function" && typeof brainMod.calcProjectPricing === "function" && typeof brainMod.calcProjectEVM === "function", "Equations must be exported from api/joker-brain.js");
+
+  // PERT: O=6, M=9, P=18, buffer=20% => expected=10, stdDev=2, final=12
+  const pert = calcPertTime(6, 9, 18, 0.2);
+  assert(Math.abs(pert.expected - 10) < 1e-9, `PERT expected mismatch: ${pert.expected}`);
+  assert(Math.abs(pert.stdDev - 2) < 1e-9, `PERT stdDev mismatch: ${pert.stdDev}`);
+  assert(Math.abs(pert.finalWithBuffer - 12) < 1e-9, `PERT finalWithBuffer mismatch: ${pert.finalWithBuffer}`);
+
+  // Pricing: 100h * 200 + 6000 tools = 26000 cost; margin 35% => sell = 40000, profit = 14000
+  const pricing = calcProjectPricing(100, 200, 6000, 0.35);
+  assert(Math.abs(pricing.actualCost - 26000) < 1e-9, `Pricing actualCost mismatch: ${pricing.actualCost}`);
+  assert(Math.abs(pricing.suggestedPrice - 40000) < 1e-6, `Pricing suggestedPrice mismatch: ${pricing.suggestedPrice}`);
+  assert(Math.abs(pricing.netProfit - 14000) < 1e-6, `Pricing netProfit mismatch: ${pricing.netProfit}`);
+
+  // EVM: PV=50000, EV=45000, AC=40000, BAC=100000 => SPI=0.9, CPI=1.125, EAC=88888.888...
+  const evm = calcProjectEVM(50000, 45000, 40000, 100000);
+  assert(Math.abs(evm.spi - 0.9) < 1e-9, `EVM SPI mismatch: ${evm.spi}`);
+  assert(Math.abs(evm.cpi - 1.125) < 1e-9, `EVM CPI mismatch: ${evm.cpi}`);
+  assert(Math.abs(evm.eac - (100000 / 1.125)) < 1e-6, `EVM EAC mismatch: ${evm.eac}`);
+  assert(evm.scheduleStatus.includes("متأخر"), `Unexpected scheduleStatus: ${evm.scheduleStatus}`);
+  assert(evm.budgetStatus.includes("داخل الميزانية"), `Unexpected budgetStatus: ${evm.budgetStatus}`);
+
+  // Egyptian Arabic intent tests
+  const q1 = solveEquationIntent("احسبلي مدة وسعر مشروع هياخد من 5 لـ 12 يوم");
+  assert(q1 && q1.kind === "project_pert_pricing" && q1.data?.pert?.expected > 0 && q1.data?.pricing?.suggestedPrice > 0, "Egyptian PERT+Pricing intent failed");
+
+  const q2 = solveEquationIntent("احسبلي أداء مشروع خلصت منه 60%");
+  assert(q2 && q2.kind === "project_evm" && isFinite(q2.data?.spi) && isFinite(q2.data?.cpi), "Egyptian EVM intent failed");
+
+  // UI check in command-center.html
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes("ccProjectExecCard") && cc.includes("ccCopyQuotePlanBtn") && cc.includes("copyProjectQuotePlan"), "Missing Project Execution Equations UI in command-center.html");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);
