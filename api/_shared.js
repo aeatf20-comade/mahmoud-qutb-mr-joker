@@ -122,6 +122,287 @@ export function calcProjectEVM(plannedValue, earnedValue, actualCost, totalBudge
   };
 }
 
+function safeEvalArithmetic(expr) {
+  const clean = String(expr || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').trim();
+  if (!clean || !/^[0-9+\-*/().,\s]+$/.test(clean)) return NaN;
+  try {
+    const val = Function(`"use strict"; return (${clean});`)();
+    return typeof val === 'number' && isFinite(val) ? val : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+export function buildEquationTraces(promptText, ctx = {}) {
+  const text = String(promptText || '');
+  const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  const fmt = (n, d = 2) => {
+    const v = Number(n);
+    return isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '—';
+  };
+  const pick = (...keys) => {
+    for (const k of keys) {
+      const m = text.match(new RegExp('((?:' + k + '))[^0-9-]{0,25}(-?\\d+(?:\\.\\d+)?)', 'i'));
+      if (m && m[2] != null) return Number(m[2]);
+    }
+    return null;
+  };
+
+  const traces = [];
+  let seq = 1;
+  const makeId = (kind) => `eq_${kind}_${seq++}`;
+
+  const mentionsPert = /(pert|بيرت|مدة|وقت|هياخد|ياخد|ايام|أيام|يوم|جدول|مشروع|تنفيذ|ابني|ابنِ|صمم)/i.test(text);
+  const mentionsPricing = /(سعر|تسعير|بكام|تكلفة|ربح|هامش|عرض سعر|ميزانية|مشروع|تنفيذ)/i.test(text);
+  const mentionsEvm = /(أداء|اداء|إنجاز|انجاز|evm|spi|cpi|eac|خلصت منه|أنجزت منه|انجزت منه)/i.test(text);
+
+  // 1) PERT Time Trace
+  if (mentionsPert) {
+    const isHours = /(ساعة|ساعات|hour)/i.test(text) && !/(يوم|أيام|ايام|day)/i.test(text);
+    const unit = isHours ? 'ساعة' : 'يوم';
+    const bufPick = pick('بافر|buffer|هامش أمان|احتياطي');
+    const bufPct = bufPick != null ? (bufPick > 1 ? bufPick / 100 : bufPick) : 0.2;
+
+    let O, M, P, status = 'valid', warning = '';
+    if (nums.length >= 3) {
+      O = nums[0]; M = nums[1]; P = nums[2];
+      if (!(O <= M && M <= P) || O < 0) {
+        status = 'warning';
+        warning = '⚠️ قيمة غير منطقية في PERT: يجب أن يكون O ≤ M ≤ P وقيم غير سالبة.';
+      }
+    } else if (nums.length === 2) {
+      O = Math.min(nums[0], nums[1]);
+      P = Math.max(nums[0], nums[1]);
+      M = (O + P) / 2;
+      status = 'warning';
+      warning = `⚠️ قيمة ناقصة: لم تُحدد القيمة الأكثر احتمالاً (M)، تم استخدام المتوسط (${fmt(M, 1)}) مؤقتاً — اضغط «✏️ تصحيح» لتعديلها.`;
+    } else {
+      O = 5; M = 8; P = 14;
+      status = 'missing';
+      warning = '⚠️ معادلة/قيمة ناقصة: لم تُحدد أرقام المدة (O, M, P) في الأمر — معروض نموذج تقديري قابل للتصحيح الفوري.';
+    }
+
+    const r = calcPertTime(O, M, P, bufPct);
+    traces.push({
+      event: 'equation_trace',
+      id: makeId('pert'),
+      kind: 'pert',
+      name: 'PERT Time',
+      formula: 'PERT Time: E = (O + 4M + P) / 6 · Final = E × (1 + Buffer)',
+      substitution: `E = (${fmt(O)} + 4×${fmt(M)} + ${fmt(P)}) / 6 · σ = (${fmt(P)} − ${fmt(O)}) / 6 · Final = ${r.expected.toFixed(2)} × (1 + ${bufPct.toFixed(2)})`,
+      result: `= ${r.expected.toFixed(1)} ${unit} (±${r.stdDev.toFixed(1)}) · بالـ Buffer (${Math.round(bufPct * 100)}%): ${r.finalWithBuffer.toFixed(1)} ${unit}`,
+      status,
+      warning,
+      inputs: { optimistic: O, mostLikely: M, pessimistic: P, bufferPct: Math.round(bufPct * 100), unit },
+      data: r,
+    });
+  }
+
+  // 2) Project Pricing Trace
+  if (mentionsPricing) {
+    const pertTrace = traces.find((t) => t.kind === 'pert');
+    const explicitHours = pick('ساعة|ساعات|hours');
+    const explicitRate = pick('سعر الساعة|معدل الساعة|rate|ساعة ب');
+    const explicitTools = pick('أدوات|ادوات|سيرفر|استضافة|tools');
+    const explicitMargin = pick('هامش|margin');
+
+    const hours = explicitHours ?? (pertTrace ? Number((pertTrace.data.finalWithBuffer * (pertTrace.inputs.unit === 'ساعة' ? 1 : 8)).toFixed(1)) : null);
+    const hourlyRate = explicitRate ?? 300;
+    const toolsCost = explicitTools ?? 0;
+    const targetMargin = explicitMargin != null ? (explicitMargin >= 1 ? explicitMargin / 100 : explicitMargin) : 0.35;
+
+    let status = 'valid', warning = '';
+    if (hours == null || hours <= 0) {
+      status = 'missing';
+      warning = '⚠️ قيمة ناقصة: عدد ساعات التنفيذ غير محدد — اضغط «✏️ تصحيح» لإدخال الساعات وسعر الساعة.';
+    } else if (explicitRate == null) {
+      status = 'warning';
+      warning = `⚠️ قيمة ناقصة: لم يُحدد سعر الساعة، تم افتراض ${fmt(hourlyRate, 0)} جنيه/ساعة وهامش ${Math.round(targetMargin * 100)}% — يمكنك التصحيح فوراً.`;
+    } else if (targetMargin >= 0.95 || targetMargin < 0) {
+      status = 'warning';
+      warning = '⚠️ قيمة غير منطقية: هامش الربح يجب أن يكون بين 0% و 95%.';
+    }
+
+    const effHours = hours != null && hours > 0 ? hours : 40;
+    const pr = calcProjectPricing(effHours, hourlyRate, toolsCost, targetMargin);
+    traces.push({
+      event: 'equation_trace',
+      id: makeId('pricing'),
+      kind: 'pricing',
+      name: 'Project Pricing',
+      formula: 'Project Pricing: Cost = (Hours × Rate) + Tools · Price = Cost / (1 − Margin)',
+      substitution: `Cost = (${fmt(effHours, 1)} × ${fmt(hourlyRate, 0)}) + ${fmt(toolsCost, 0)} = ${fmt(pr.actualCost, 0)} · Price = ${fmt(pr.actualCost, 0)} / (1 − ${pr.targetMargin.toFixed(2)})`,
+      result: `= ${fmt(Math.round(pr.suggestedPrice), 0)} جنيه (صافي ربح: ${fmt(Math.round(pr.netProfit), 0)} جنيه)`,
+      status,
+      warning,
+      inputs: { hours: effHours, hourlyRate, toolsCost, targetMargin: Math.round(pr.targetMargin * 100) },
+      data: pr,
+    });
+  }
+
+  // 3) Project EVM Trace
+  if (mentionsEvm) {
+    const pvPick = pick('المخطط|مخطط|pv|planned');
+    const evPick = pick('المنجز|المكتسب|خلصت منه|أنجزت منه|انجزت منه|ev|earned');
+    const acPick = pick('الفعلي|المصروف|صرف|تكلفته|ac|actual');
+    const bacPick = pick('الميزانية|ميزانية|الإجمالي|اجمالي|bac|budget');
+
+    let pv, ev, ac, bac, status = 'valid', warning = '';
+    if (nums.length >= 4) {
+      pv = pvPick ?? nums[0]; ev = evPick ?? nums[1]; ac = acPick ?? nums[2]; bac = bacPick ?? nums[3];
+    } else if (evPick != null || /%/.test(text)) {
+      const pct = evPick ?? nums[0] ?? 60;
+      bac = bacPick ?? 100000;
+      ev = pct <= 100 ? (bac * pct) / 100 : pct;
+      pv = pvPick ?? (bac * 0.7);
+      ac = acPick ?? (bac * 0.65);
+      status = 'warning';
+      warning = `⚠️ قيم ناقصة في EVM: تم تحديد نسبة الإنجاز (${fmt(pct)}%) فقط — تم افتراض PV=${fmt(pv, 0)} و AC=${fmt(ac, 0)} و BAC=${fmt(bac, 0)}، اضغط «✏️ تصحيح» لإدخال الأرقام الفعلية.`;
+    } else {
+      pv = 50000; ev = 45000; ac = 40000; bac = 100000;
+      status = 'missing';
+      warning = '⚠️ معادلة/قيمة ناقصة: أدخل قيم PV و EV و AC و BAC لحساب EVM الفعلي.';
+    }
+
+    if (pv <= 0 || ac <= 0 || bac <= 0) {
+      status = 'warning';
+      warning = '⚠️ قيمة غير منطقية في EVM: يجب أن تكون PV و AC و BAC أكبر من صفر.';
+    }
+
+    const evm = calcProjectEVM(pv, ev, ac, bac);
+    traces.push({
+      event: 'equation_trace',
+      id: makeId('evm'),
+      kind: 'evm',
+      name: 'Project EVM (SPI / CPI / EAC)',
+      formula: 'EVM: SPI = EV / PV · CPI = EV / AC · EAC = BAC / CPI',
+      substitution: `SPI = ${fmt(ev, 0)} / ${fmt(pv, 0)} · CPI = ${fmt(ev, 0)} / ${fmt(ac, 0)} · EAC = ${fmt(bac, 0)} / ${evm.cpi.toFixed(2)}`,
+      result: `= SPI ${evm.spi.toFixed(2)} · CPI ${evm.cpi.toFixed(2)} · EAC ${fmt(Math.round(evm.eac), 0)} (${evm.overallStatus})`,
+      status,
+      warning,
+      inputs: { plannedValue: pv, earnedValue: ev, actualCost: ac, totalBudget: bac },
+      data: evm,
+    });
+  }
+
+  // Fallback: never stay silent during execution
+  if (!traces.length) {
+    const pert = calcPertTime(5, 8, 14, 0.2);
+    traces.push({
+      event: 'equation_trace',
+      id: makeId('pert'),
+      kind: 'pert',
+      name: 'PERT Time (تقدير التنفيذ)',
+      formula: 'PERT Time: E = (O + 4M + P) / 6 · Final = E × (1 + Buffer)',
+      substitution: 'E = (5 + 4×8 + 14) / 6 · Final = 8.50 × (1 + 0.20)',
+      result: `= ${pert.expected.toFixed(1)} يوم (±${pert.stdDev.toFixed(1)}) · بالـ Buffer: ${pert.finalWithBuffer.toFixed(1)} يوم`,
+      status: 'missing',
+      warning: '⚠️ معادلة/قيمة ناقصة: لم تُذكر أرقام صريحة في الأمر — يمكنك تعديلها من «✏️ تصحيح» أو إضافة معادلة جديدة.',
+      inputs: { optimistic: 5, mostLikely: 8, pessimistic: 14, bufferPct: 20, unit: 'يوم' },
+      data: pert,
+    });
+  }
+
+  return traces;
+}
+
+export function recalculateEquationTrace(spec = {}) {
+  const kind = String(spec.kind || 'custom').toLowerCase();
+  const inputs = spec.inputs && typeof spec.inputs === 'object' ? spec.inputs : {};
+  const fmt = (n, d = 2) => {
+    const v = Number(n);
+    return isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '—';
+  };
+
+  if (kind === 'pert') {
+    const O = Number(inputs.optimistic);
+    const M = Number(inputs.mostLikely);
+    const P = Number(inputs.pessimistic);
+    const bufNum = Number(inputs.bufferPct ?? 20);
+    const bufPct = bufNum > 1 ? bufNum / 100 : bufNum;
+    const unit = inputs.unit || 'يوم';
+    const invalid = !isFinite(O) || !isFinite(M) || !isFinite(P) || O < 0 || !(O <= M && M <= P);
+    const r = calcPertTime(O, M, P, bufPct);
+    return {
+      event: 'equation_trace',
+      id: spec.id || `eq_pert_${Date.now().toString(36)}`,
+      kind: 'pert',
+      name: spec.name || 'PERT Time',
+      formula: 'PERT Time: E = (O + 4M + P) / 6 · Final = E × (1 + Buffer)',
+      substitution: `E = (${fmt(O)} + 4×${fmt(M)} + ${fmt(P)}) / 6 · σ = (${fmt(P)} − ${fmt(O)}) / 6 · Final = ${r.expected.toFixed(2)} × (1 + ${bufPct.toFixed(2)})`,
+      result: `= ${r.expected.toFixed(1)} ${unit} (±${r.stdDev.toFixed(1)}) · بالـ Buffer (${Math.round(bufPct * 100)}%): ${r.finalWithBuffer.toFixed(1)} ${unit}`,
+      status: invalid ? 'warning' : 'valid',
+      warning: invalid ? '⚠️ قيمة غير منطقية: تأكد أن O ≤ M ≤ P وقيم غير سالبة.' : '',
+      inputs: { optimistic: O, mostLikely: M, pessimistic: P, bufferPct: Math.round(bufPct * 100), unit },
+      data: r,
+    };
+  }
+
+  if (kind === 'pricing') {
+    const hours = Number(inputs.hours);
+    const hourlyRate = Number(inputs.hourlyRate);
+    const toolsCost = Number(inputs.toolsCost ?? 0);
+    const mRaw = Number(inputs.targetMargin ?? 35);
+    const margin = mRaw >= 1 ? mRaw / 100 : mRaw;
+    const invalid = !isFinite(hours) || hours <= 0 || !isFinite(hourlyRate) || hourlyRate <= 0 || margin >= 0.99 || margin < 0;
+    const pr = calcProjectPricing(hours, hourlyRate, toolsCost, margin);
+    return {
+      event: 'equation_trace',
+      id: spec.id || `eq_pricing_${Date.now().toString(36)}`,
+      kind: 'pricing',
+      name: spec.name || 'Project Pricing',
+      formula: 'Project Pricing: Cost = (Hours × Rate) + Tools · Price = Cost / (1 − Margin)',
+      substitution: `Cost = (${fmt(hours, 1)} × ${fmt(hourlyRate, 0)}) + ${fmt(toolsCost, 0)} = ${fmt(pr.actualCost, 0)} · Price = ${fmt(pr.actualCost, 0)} / (1 − ${pr.targetMargin.toFixed(2)})`,
+      result: `= ${fmt(Math.round(pr.suggestedPrice), 0)} جنيه (صافي ربح: ${fmt(Math.round(pr.netProfit), 0)} جنيه)`,
+      status: invalid ? 'warning' : 'valid',
+      warning: invalid ? '⚠️ تحقق من الساعات وسعر الساعة وهامش الربح (< 99%).' : '',
+      inputs: { hours, hourlyRate, toolsCost, targetMargin: Math.round(pr.targetMargin * 100) },
+      data: pr,
+    };
+  }
+
+  if (kind === 'evm') {
+    const PV = Number(inputs.plannedValue);
+    const EV = Number(inputs.earnedValue);
+    const AC = Number(inputs.actualCost);
+    const BAC = Number(inputs.totalBudget);
+    const invalid = !isFinite(PV) || PV <= 0 || !isFinite(AC) || AC <= 0 || !isFinite(BAC) || BAC <= 0 || !isFinite(EV) || EV < 0;
+    const evm = calcProjectEVM(PV, EV, AC, BAC);
+    return {
+      event: 'equation_trace',
+      id: spec.id || `eq_evm_${Date.now().toString(36)}`,
+      kind: 'evm',
+      name: spec.name || 'Project EVM (SPI / CPI / EAC)',
+      formula: 'EVM: SPI = EV / PV · CPI = EV / AC · EAC = BAC / CPI',
+      substitution: `SPI = ${fmt(EV, 0)} / ${fmt(PV, 0)} · CPI = ${fmt(EV, 0)} / ${fmt(AC, 0)} · EAC = ${fmt(BAC, 0)} / ${evm.cpi.toFixed(2)}`,
+      result: `= SPI ${evm.spi.toFixed(2)} · CPI ${evm.cpi.toFixed(2)} · EAC ${fmt(Math.round(evm.eac), 0)} (${evm.overallStatus})`,
+      status: invalid ? 'warning' : 'valid',
+      warning: invalid ? '⚠️ تحقق أن PV و AC و BAC أكبر من صفر.' : '',
+      inputs: { plannedValue: PV, earnedValue: EV, actualCost: AC, totalBudget: BAC },
+      data: evm,
+    };
+  }
+
+  // Custom user-added or corrected formula expression
+  const expr = String(spec.customExpr || inputs.expression || '').trim();
+  const unit = String(inputs.unit || '').trim();
+  const val = safeEvalArithmetic(expr);
+  const ok = isFinite(val);
+  return {
+    event: 'equation_trace',
+    id: spec.id || `eq_custom_${Date.now().toString(36)}`,
+    kind: 'custom',
+    name: spec.name || 'معادلة مخصصة',
+    formula: spec.formula || `${spec.name || 'Custom'}: ${expr || '—'}`,
+    substitution: expr || '—',
+    result: ok ? `= ${fmt(val)}${unit ? ' ' + unit : ''}` : '= تعذّر الحساب',
+    status: ok ? 'valid' : 'missing',
+    warning: ok ? '' : '⚠️ معادلة/قيمة ناقصة: أدخل تعبيراً حسابياً رقمياً صحيحاً مثل (5 + 4*8 + 14) / 6.',
+    inputs: { expression: expr, unit },
+    data: { value: val },
+  };
+}
+
 export function solveEquationIntent(message, ctx) {
   const text = String(message || '');
   if (!text.trim()) return null;

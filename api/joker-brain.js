@@ -8,8 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM } from "./_shared.js";
-export { calcPertTime, calcProjectPricing, calcProjectEVM };
+import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
+export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 import { loadActiveSkillsAndRules } from "./joker-skills.js";
 
@@ -588,11 +588,13 @@ export default async function handler(req, res) {
     if (message && !hasAudio) {
       const eqSolve = solveEquationIntent(message, screenContext);
       if (eqSolve) {
+        const equation_traces = buildEquationTraces(message, { eqSolve, ...screenContext });
         return res.status(200).json({
           ok: true, tier: "free", mode: "local_equation_engine", silent: false, unclear: false,
           heard: sanitizeArabicOutput(message),
           reply: sanitizeArabicOutput(eqSolve.reply),
           details: sanitizeArabicOutput(eqSolve.details),
+          equation_traces,
           action: { type: "none", target: "" },
         });
       }

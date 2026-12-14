@@ -1693,13 +1693,63 @@
       stream.scrollTop = stream.scrollHeight;
     }
 
-    // --- Antigravity Live Execution Timeline & Code Streaming ---
+    // --- Antigravity Live Execution Timeline & Live Equation Traces ---
     function createAgentTimeline(goalText, thoughtDetail) {
       const stream = document.getElementById("ccChatStream");
       const card = document.createElement("div");
       card.className = "ag-timeline";
       const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const tracesState = [];
+      let summaryText = "";
+
+      function buildCopyPayload() {
+        const lines = [
+          `⚡ مسار التنفيذ الحي — ${goalText || "مهمة تنفيذية"}`,
+          "────────────────────────────────",
+        ];
+        if (!tracesState.length) {
+          lines.push("لا توجد معادلات مسجلة بعد.");
+        } else {
+          tracesState.forEach((tr, idx) => {
+            lines.push(`${idx + 1}) ${tr.formula || tr.name}`);
+            lines.push(`   التعويض: ${tr.substitution || "—"}`);
+            lines.push(`   النتيجة: ${tr.result || "—"}`);
+            lines.push(`   التحقق: [${tr.status || "valid"}]${tr.warning ? " " + tr.warning : ""}`);
+          });
+        }
+        if (summaryText) {
+          lines.push("────────────────────────────────");
+          lines.push("ملخص التنفيذ: " + summaryText);
+        }
+        return lines.join("\n");
+      }
+
+      function handleCopyAll(btn) {
+        const txt = buildCopyPayload();
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).catch(() => {});
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = txt;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand("copy"); } catch (_) {}
+            ta.remove();
+          }
+        } catch (_) {}
+        const prev = btn.textContent;
+        btn.textContent = "✅ تم النسخ";
+        setTimeout(() => { btn.textContent = prev; }, 2200);
+      }
+
       card.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-2 mb-1 border-b border-[#262930]">
+          <span class="text-xs font-bold text-cyan-300">⚡ مسار التنفيذ الحي</span>
+          <button type="button" data-copy-all class="px-2 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold transition">📋 نسخ الكل (Copy)</button>
+        </div>
         <div class="ag-step running" data-ag="analyze">
           <div class="ag-step-head"><span>🧠 جاري تحليل الهدف والملفات...</span><span class="text-[10px] text-[#64748b]" data-st>⏳</span></div>
           <details class="text-[11px] text-[#94a3b8]">
@@ -1712,16 +1762,192 @@
           <div class="flex flex-wrap gap-1" data-files></div>
         </div>
         <div class="ag-step" data-ag="edit">
-          <div class="ag-step-head"><span>⚡ كتابة وتعديل الكود مباشرة...</span><span class="ag-diff-badge hidden" data-diff></span></div>
+          <div class="ag-step-head"><span>⏳ جاري التنفيذ</span><span class="ag-diff-badge hidden" data-diff></span></div>
+          <!-- Always-open Live Equations Trace Box -->
+          <div data-eq-box class="mt-2 rounded-lg border border-cyan-500/35 bg-[#0e1118] p-2.5">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-[11px] font-bold text-cyan-300">📐 المعادلات المباشرة</span>
+              <span data-eq-count class="text-[10px] text-[#94a3b8]">0 معادلات</span>
+            </div>
+            <div data-eq-list class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+            <div class="mt-2 pt-2 border-t border-[#262930] flex flex-wrap items-center gap-2">
+              <button type="button" data-add-eq class="px-2.5 py-1 rounded bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200 text-[11px] font-semibold transition">➕ إضافة معادلة ناقصة</button>
+            </div>
+            <div data-add-eq-form class="hidden mt-2 p-2 rounded bg-[#16181d] border border-purple-400/40 space-y-1.5 text-[11px]">
+              <input type="text" data-new-eq-name placeholder="اسم المعادلة (مثال: هامش أمان إضافي)" class="w-full px-2 py-1 rounded bg-[#111317] border border-[#262930] text-[#e2e8f0]" />
+              <input type="text" data-new-eq-expr dir="ltr" placeholder="القانون بالأرقام (مثال: (5 + 4*8 + 14) / 6)" class="w-full px-2 py-1 rounded bg-[#111317] border border-[#262930] text-[#e2e8f0] mono" />
+              <div class="flex gap-1.5 items-center">
+                <input type="text" data-new-eq-unit placeholder="الوحدة (يوم / جنيه)" class="flex-1 px-2 py-1 rounded bg-[#111317] border border-[#262930] text-[#e2e8f0]" />
+                <button type="button" data-save-new-eq class="px-2.5 py-1 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-semibold">⚡ احسب وأضف</button>
+                <button type="button" data-cancel-new-eq class="px-2 py-1 rounded bg-[#111317] border border-[#262930] text-[#94a3b8]">إلغاء</button>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="ag-step" data-ag="verify">
           <div class="ag-step-head"><span>✅ التحقق والمعاينة الحية...</span><span class="text-[10px] text-[#64748b]" data-st>—</span></div>
           <div class="text-[11px] text-[#94a3b8]" data-detail></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[#262930]">
+          <span class="text-[10px] text-[#64748b]" data-eq-summary>جاهز للنسخ والتصحيح الفوري</span>
+          <button type="button" data-copy-all class="px-2 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold transition">📋 نسخ الكل (Copy)</button>
         </div>`;
+
       if (stream) {
         stream.appendChild(card);
         stream.scrollTop = stream.scrollHeight;
       }
+
+      card.querySelectorAll("[data-copy-all]").forEach((b) => {
+        b.addEventListener("click", () => handleCopyAll(b));
+      });
+
+      const eqListEl = card.querySelector("[data-eq-list]");
+      const eqCountEl = card.querySelector("[data-eq-count]");
+      const eqSummaryEl = card.querySelector("[data-eq-summary]");
+      const addEqBtn = card.querySelector("[data-add-eq]");
+      const addEqForm = card.querySelector("[data-add-eq-form]");
+
+      function statusBadgeHtml(st) {
+        if (st === "valid") return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-bold">valid ✅</span>`;
+        if (st === "warning") return `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-bold">warning ⚠️</span>`;
+        return `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/40 text-[10px] font-bold">missing ❌</span>`;
+      }
+
+      function updateFinalSummaryFromTraces() {
+        if (!tracesState.length) return;
+        const parts = tracesState.map((t) => `${t.name}: ${t.result}`);
+        summaryText = parts.join(" | ");
+        const dt = card.querySelector('[data-ag="verify"] [data-detail]');
+        if (dt && tracesState.length) dt.textContent = summaryText;
+        if (eqCountEl) eqCountEl.textContent = `${tracesState.length} معادلات`;
+        if (eqSummaryEl) eqSummaryEl.textContent = `آخر تحديث: ${tracesState.length} معادلات`;
+      }
+
+      function renderEquationRow(tr, index) {
+        const row = document.createElement("div");
+        row.className = "rounded-lg border border-[#262930] bg-[#16181d] p-2 text-[11px] space-y-1";
+        row.setAttribute("data-eq-id", tr.id || String(index));
+
+        const inp = tr.inputs || {};
+        let editorFieldsHtml = "";
+        if (tr.kind === "pert") {
+          editorFieldsHtml = `
+            <div class="grid grid-cols-4 gap-1">
+              <label class="text-[10px] text-[#94a3b8]">O<input data-f="optimistic" type="number" step="any" value="${esc(inp.optimistic ?? 5)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">M<input data-f="mostLikely" type="number" step="any" value="${esc(inp.mostLikely ?? 8)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">P<input data-f="pessimistic" type="number" step="any" value="${esc(inp.pessimistic ?? 14)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">Buf%<input data-f="bufferPct" type="number" step="any" value="${esc(inp.bufferPct ?? 20)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+            </div>`;
+        } else if (tr.kind === "pricing") {
+          editorFieldsHtml = `
+            <div class="grid grid-cols-4 gap-1">
+              <label class="text-[10px] text-[#94a3b8]">ساعات<input data-f="hours" type="number" step="any" value="${esc(inp.hours ?? 80)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">سعر الساعة<input data-f="hourlyRate" type="number" step="any" value="${esc(inp.hourlyRate ?? 300)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">أدوات<input data-f="toolsCost" type="number" step="any" value="${esc(inp.toolsCost ?? 0)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">هامش%<input data-f="targetMargin" type="number" step="any" value="${esc(inp.targetMargin ?? 35)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+            </div>`;
+        } else if (tr.kind === "evm") {
+          editorFieldsHtml = `
+            <div class="grid grid-cols-4 gap-1">
+              <label class="text-[10px] text-[#94a3b8]">PV<input data-f="plannedValue" type="number" step="any" value="${esc(inp.plannedValue ?? 50000)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">EV<input data-f="earnedValue" type="number" step="any" value="${esc(inp.earnedValue ?? 45000)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">AC<input data-f="actualCost" type="number" step="any" value="${esc(inp.actualCost ?? 40000)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+              <label class="text-[10px] text-[#94a3b8]">BAC<input data-f="totalBudget" type="number" step="any" value="${esc(inp.totalBudget ?? 100000)}" class="w-full px-1.5 py-0.5 rounded bg-[#111317] border border-[#262930] text-white" /></label>
+            </div>`;
+        } else {
+          editorFieldsHtml = `
+            <input data-f="expression" type="text" dir="ltr" value="${esc(inp.expression || tr.substitution || "")}" class="w-full px-2 py-1 rounded bg-[#111317] border border-[#262930] text-white mono" />`;
+        }
+
+        row.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="mono text-[11px] font-bold text-cyan-200" dir="ltr">${esc(tr.formula || tr.name)}</div>
+            <button type="button" data-edit-eq class="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[10px] font-semibold">✏️ تصحيح</button>
+          </div>
+          <div class="mono text-[11px] text-[#cbd5e1]" dir="ltr">${esc(tr.substitution || "—")}</div>
+          <div class="text-[11px] font-bold text-emerald-300">${esc(tr.result || "—")}</div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${statusBadgeHtml(tr.status || "valid")}
+            ${tr.warning ? `<span class="text-[10px] text-amber-300">${esc(tr.warning)}</span>` : ""}
+          </div>
+          <div data-edit-panel class="hidden mt-1.5 pt-1.5 border-t border-[#262930] space-y-1.5">
+            ${editorFieldsHtml}
+            <div class="flex gap-1.5">
+              <button type="button" data-apply-eq class="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[10px] font-semibold">⚡ إعادة حساب فوراً</button>
+              <button type="button" data-cancel-eq class="px-2 py-0.5 rounded bg-[#111317] border border-[#262930] text-[#94a3b8] text-[10px]">إغلاق</button>
+            </div>
+          </div>`;
+
+        const editBtn = row.querySelector("[data-edit-eq]");
+        const editPanel = row.querySelector("[data-edit-panel]");
+        const cancelBtn = row.querySelector("[data-cancel-eq]");
+        const applyBtn = row.querySelector("[data-apply-eq]");
+
+        if (editBtn && editPanel) {
+          editBtn.addEventListener("click", () => editPanel.classList.toggle("hidden"));
+        }
+        if (cancelBtn && editPanel) {
+          cancelBtn.addEventListener("click", () => editPanel.classList.add("hidden"));
+        }
+        if (applyBtn) {
+          applyBtn.addEventListener("click", async () => {
+            const newInputs = { ...(tr.inputs || {}) };
+            row.querySelectorAll("[data-f]").forEach((el) => {
+              const k = el.getAttribute("data-f");
+              newInputs[k] = el.type === "number" ? Number(el.value) : el.value;
+            });
+            try {
+              const r = await executorPost({
+                action: "recalc_equation",
+                spec: { id: tr.id, kind: tr.kind, name: tr.name, formula: tr.formula, inputs: newInputs, customExpr: newInputs.expression },
+              });
+              if (r.data && r.data.ok && r.data.trace) {
+                tracesState[index] = r.data.trace;
+                const replacement = renderEquationRow(r.data.trace, index);
+                row.replaceWith(replacement);
+                updateFinalSummaryFromTraces();
+              }
+            } catch (_) {}
+          });
+        }
+        return row;
+      }
+
+      function pushEquationTrace(tr) {
+        if (!tr || !eqListEl) return;
+        const idx = tracesState.length;
+        tracesState.push(tr);
+        eqListEl.appendChild(renderEquationRow(tr, idx));
+        eqListEl.scrollTop = eqListEl.scrollHeight;
+        updateFinalSummaryFromTraces();
+        if (stream) stream.scrollTop = stream.scrollHeight;
+      }
+
+      if (addEqBtn && addEqForm) {
+        addEqBtn.addEventListener("click", () => addEqForm.classList.toggle("hidden"));
+        card.querySelector("[data-cancel-new-eq]")?.addEventListener("click", () => addEqForm.classList.add("hidden"));
+        card.querySelector("[data-save-new-eq]")?.addEventListener("click", async () => {
+          const name = (card.querySelector("[data-new-eq-name]")?.value || "").trim() || "معادلة مضافة";
+          const expr = (card.querySelector("[data-new-eq-expr]")?.value || "").trim();
+          const unit = (card.querySelector("[data-new-eq-unit]")?.value || "").trim();
+          if (!expr) return;
+          try {
+            const r = await executorPost({
+              action: "recalc_equation",
+              spec: { kind: "custom", name, formula: `${name}: ${expr}`, customExpr: expr, inputs: { expression: expr, unit } },
+            });
+            if (r.data && r.data.ok && r.data.trace) {
+              pushEquationTrace(r.data.trace);
+              addEqForm.classList.add("hidden");
+              const nEl = card.querySelector("[data-new-eq-name]"); if (nEl) nEl.value = "";
+              const eEl = card.querySelector("[data-new-eq-expr]"); if (eEl) eEl.value = "";
+              const uEl = card.querySelector("[data-new-eq-unit]"); if (uEl) uEl.value = "";
+            }
+          } catch (_) {}
+        });
+      }
+
       const setStep = (key, state, icon) => {
         const el = card.querySelector(`[data-ag="${key}"]`);
         if (!el) return el;
@@ -1733,6 +1959,9 @@
         return el;
       };
       return {
+        card,
+        pushEquationTrace,
+        getTraces: () => tracesState,
         setAnalyzeDone(thought) {
           const el = setStep("analyze", "done", "✔");
           if (el && thought) { const t = el.querySelector("[data-thought]"); if (t) t.textContent = thought; }
@@ -1760,9 +1989,54 @@
         },
         setVerifyDone(ok, detailText) {
           const el = setStep("verify", ok ? "done" : "error", ok ? "✔" : "✖");
+          if (detailText) summaryText = detailText;
           if (el && detailText) { const dt = el.querySelector("[data-detail]"); if (dt) dt.textContent = detailText; }
         },
       };
+    }
+
+    async function streamLiveEquationTraces(tl, promptText) {
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch("/api/joker-executor", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action: "equation_trace", stream: true, prompt: promptText }),
+        });
+        if (!res.ok) return [];
+        const ct = String(res.headers.get("content-type") || "");
+        if (ct.includes("text/event-stream") && res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "";
+          const received = [];
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const chunks = buf.split("\n\n");
+            buf = chunks.pop() || "";
+            for (const ch of chunks) {
+              const line = ch.split("\n").find((l) => l.startsWith("data:"));
+              if (!line) continue;
+              try {
+                const ev = JSON.parse(line.slice(5).trim());
+                if (ev.event === "equation_trace") {
+                  received.push(ev);
+                  tl.pushEquationTrace(ev);
+                }
+              } catch (_) {}
+            }
+          }
+          return received;
+        }
+        const d = await res.json().catch(() => ({}));
+        const list = d.traces || d.equation_traces || [];
+        list.forEach((tr) => tl.pushEquationTrace(tr));
+        return list;
+      } catch (_) {
+        return [];
+      }
     }
 
     function streamCodeIntoEditor(relPath, fullContent, addedSnippet) {
@@ -1812,6 +2086,9 @@
         tl.setAnalyzeDone(`تحليل الطلب داخل ${body.slug || "workspace"} وتجهيز خطة التنفيذ`);
         tl.setReadDone([__ccCurrentCodePath || "index.html", "style.css", "app.js"]);
         tl.setEditRunning("جاري التنفيذ…");
+
+        // Stream live equation traces immediately during step_start (no silence)
+        await streamLiveEquationTraces(tl, prompt || action);
 
         const res = await executorPost(body);
         const d = res.data;
@@ -2256,19 +2533,21 @@
         return;
       }
 
-      // 2. Equations / Calculator
-      if (/(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|\bربح\b)/i.test(p)) {
+      // 2. Equations / Calculator -> Live Equation Trace Streaming under ⚡ مسار التنفيذ الحي
+      if (/(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|\bربح\b|pert|evm|spi|cpi|مدة.*مشروع|أداء مشروع|اداء مشروع)/i.test(p)) {
+        const tl = createAgentTimeline(p, "تحليل المعادلات الحتمية وبث خطوات التعويض والتحقق لحظياً");
+        tl.setAnalyzeDone("تم رصد معادلات تنفيذ/تسعير/أداء في الأمر");
+        tl.setReadDone([".joker/skills/engineering-formulas-reference.md", "api/_shared.js"]);
+        tl.setEditRunning("جاري حساب وبث المعادلات…");
+
+        const traces = await streamLiveEquationTraces(tl, p);
+        tl.setEditDone(`${traces.length} معادلات`);
+        const summary = traces.length
+          ? traces.map((t) => `${t.name}: ${t.result}`).join(" | ")
+          : "تم فتح حاسبة المعادلات.";
+        tl.setVerifyDone(true, summary);
         showUnifiedMode("calc");
-        const nums = (p.match(/\d+(?:\.\d+)?/g) || []).map(Number);
-        const fields = ["ccCalcCost", "ccCalcPrice", "ccCalcUnits", "ccCalcAds", "ccCalcOpex", "ccCalcVisitors", "ccCalcCustomers", "ccCalcGroups"];
-        nums.slice(0, fields.length).forEach((n, i) => {
-          const el = document.getElementById(fields[i]);
-          if (el) el.value = n;
-        });
-        const c = updateUnifiedCalc();
-        const msg = "تم الحساب: ربح القطعة " + fmtMoney(c.marginUnit) + " · الهامش " + (isFinite(c.marginPct) ? c.marginPct.toFixed(1) + "%" : "—") + " · صافي الربح " + fmtMoney(c.net);
-        addChatBubble("assistant", msg);
-        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(summary);
         return;
       }
 

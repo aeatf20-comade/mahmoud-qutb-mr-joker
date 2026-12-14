@@ -18,6 +18,8 @@ import { execFileSync, execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
+import { buildEquationTraces, recalculateEquationTrace } from './_shared.js';
+export { buildEquationTraces, recalculateEquationTrace };
 import { loadWorkspaces, registerWorkspace } from './_workspaces.js';
 import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
 
@@ -687,6 +689,30 @@ export default async function handler(req, res) {
   const action = String(body.action || 'status').trim();
 
   try {
+    // Live SSE streaming mode for step_start + equation_trace events
+    if (action === 'equation_trace') {
+      const traces = buildEquationTraces(body.prompt || body.message || '', body.context || {});
+      if (body.stream === true) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        res.write(`data: ${JSON.stringify({ event: 'step_start', step: body.step || 'جاري التنفيذ وتحليل المعادلات', at: new Date().toISOString() })}\n\n`);
+        for (const tr of traces) {
+          res.write(`data: ${JSON.stringify(tr)}\n\n`);
+        }
+        res.write(`data: ${JSON.stringify({ event: 'step_done', ok: true, count: traces.length, at: new Date().toISOString() })}\n\n`);
+        return res.end();
+      }
+      return res.status(200).json({ ok: true, success: true, action, event: 'equation_trace', traces, equation_traces: traces });
+    }
+
+    if (action === 'recalc_equation') {
+      const trace = recalculateEquationTrace(body.spec || body);
+      return res.status(200).json({ ok: true, success: true, action, event: 'equation_trace', trace });
+    }
+
     let data;
     switch (action) {
       case 'organize_crm': data = organizeCrm(); break;
@@ -709,9 +735,12 @@ export default async function handler(req, res) {
       case 'git_commit': data = gitCommitCheckpoint(body); break;
       case 'git_deploy': data = gitDeploy(body); break;
       default:
-        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy'] });
+        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy', 'equation_trace', 'recalc_equation'] });
     }
-    return res.status(200).json({ ok: true, success: true, action, ...data });
+    const equation_traces = (action === 'run_custom_task' || action === 'scaffold_fullstack' || action === 'test_project')
+      ? buildEquationTraces(body.prompt || action, { slug: body.slug })
+      : undefined;
+    return res.status(200).json({ ok: true, success: true, action, ...(equation_traces ? { equation_traces } : {}), ...data });
   } catch (err) {
     const payload = { ok: false, success: false, action, error: err?.message || String(err) };
     if (Array.isArray(err?.steps) && err.steps.length) payload.steps = err.steps;

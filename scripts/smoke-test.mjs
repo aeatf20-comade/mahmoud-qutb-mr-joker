@@ -270,6 +270,57 @@ await checkAsync("Project Execution Equations (calcPertTime, calcProjectPricing,
   assert(cc.includes("ccProjectExecCard") && cc.includes("ccCopyQuotePlanBtn") && cc.includes("copyProjectQuotePlan"), "Missing Project Execution Equations UI in command-center.html");
 });
 
+// 10. Live Equation Trace Streaming (step_start -> equation_trace with formula, substitution, result, status)
+await checkAsync("Live Equation Trace Streaming & Inline Recalc (joker-executor + UI)", async () => {
+  const { default: executorHandler, buildEquationTraces, recalculateEquationTrace } = await import("../api/joker-executor.js");
+
+  // Direct trace validation: valid, warning, missing
+  const trFull = buildEquationTraces("احسبلي مدة وسعر مشروع هياخد 5 و 8 و 14 يوم بسعر ساعة 300");
+  assert(Array.isArray(trFull) && trFull.length >= 2, "Expected >=2 traces for PERT+Pricing");
+  for (const tr of trFull) {
+    assert(tr.event === "equation_trace", "Missing event=equation_trace");
+    assert(typeof tr.formula === "string" && tr.formula.length > 5, "Missing formula");
+    assert(typeof tr.substitution === "string" && tr.substitution.length > 5, "Missing substitution");
+    assert(typeof tr.result === "string" && tr.result.startsWith("="), "Missing result");
+    assert(["valid", "warning", "missing"].includes(tr.status), `Invalid status: ${tr.status}`);
+  }
+
+  const trMissing = buildEquationTraces("نفذ خطة مشروع بدون أرقام");
+  assert(trMissing.some((t) => t.status === "missing" && t.warning.includes("⚠️")), "Expected missing status warning when numbers are omitted");
+
+  // Inline correction recalc
+  const recalc = recalculateEquationTrace({ kind: "pert", inputs: { optimistic: 6, mostLikely: 9, pessimistic: 18, bufferPct: 20, unit: "يوم" } });
+  assert(recalc.status === "valid" && recalc.result.includes("10.0") && recalc.result.includes("12.0"), `Unexpected recalc result: ${recalc.result}`);
+
+  // SSE Stream check on api/joker-executor.js (step_start -> equation_trace -> step_done)
+  const chunks = [];
+  let statusCode = 200;
+  const mockRes = {
+    status(c) { statusCode = c; return this; },
+    setHeader() {},
+    writeHead(c) { statusCode = c; },
+    write(c) { chunks.push(String(c)); },
+    end(c) { if (c) chunks.push(String(c)); },
+    json(o) { chunks.push(JSON.stringify(o)); },
+  };
+  await executorHandler({
+    method: "POST",
+    url: "/api/joker-executor",
+    headers: { host: "localhost:3000", "x-joker-local": "1" },
+    socket: { remoteAddress: "127.0.0.1" },
+    body: { action: "equation_trace", stream: true, prompt: "احسبلي مدة وسعر مشروع هياخد من 5 لـ 12 يوم" },
+  }, mockRes);
+  const sseText = chunks.join("");
+  assert(statusCode === 200, `Expected 200 SSE stream, got ${statusCode}`);
+  assert(sseText.includes('"event":"step_start"'), "Missing step_start event in SSE stream");
+  assert(sseText.includes('"event":"equation_trace"'), "Missing equation_trace event in SSE stream");
+  assert(sseText.includes('"formula"') && sseText.includes('"substitution"') && sseText.includes('"result"') && sseText.includes('"status"'), "Missing required fields in SSE equation_trace");
+
+  // UI invariants in command-center.html
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes("data-eq-box") && cc.includes("data-edit-eq") && cc.includes("data-add-eq") && cc.includes("data-copy-all"), "Missing Live Equations Trace UI controls in command-center.html");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);
