@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Mahmoud Qutb CRM - نظام إدارة المبيعات والعمليات</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="app-container">
+ <aside class="sidebar">
+ <div class="logo-area">
+ <h2>Mahmoud Qutb</h2>
+ <span>نظام الـ CRM المتكامل</span>
+ </div>
+ <nav class="nav-menu">
+ <button class="nav-btn active" data-tab="dashboard">لوحة المؤشرات</button>
+ <button class="nav-btn" data-tab="sales">المبيعات والصفقات</button>
+ <button class="nav-btn" data-tab="operations">العمليات والأدوات</button>
+ <button class="nav-btn" data-tab="calculator">حاسبة العائد والعمولات</button>
+ </nav>
+ </aside>
+ <main class="main-content">
+ <header class="top-bar">
+ <h1 id="page-title">لوحة المؤشرات العامة</h1>
+ <div class="user-profile">
+ <span>مرحباً بك، مدير النظام</span>
+ </div>
+ </header>
+ <div class="content-body">
+ <!-- تبويب لوحة المؤشرات -->
+ <section id="dashboard" class="tab-content active">
+ <div class="stats-grid">
+ <div class="stat-card">
+ <h3>إجمالي العملاء</h3>
+ <p id="stat-clients">1,240</p>
+ </div>
+ <div class="stat-card">
+ <h3>الصفقات النشطة</h3>
+ <p id="stat-deals">85</p>
+ </div>
+ <div class="stat-card">
+ <h3>إيرادات الشهر</h3>
+ <p id="stat-revenue">$45,200</p>
+ </div>
+ <div class="stat-card">
+ <h3>معدل الإنجاز</h3>
+ <p id="stat-rate">94%</p>
+ </div>
+ </div>
+ <div class="dashboard-banner">
+ <img src="assets/screen-1.svg" alt="مخطط الأداء" class="banner-svg">
+ </div>
+ </section>
+
+ <!-- تبويب المبيعات -->
+ <section id="sales" class="tab-content">
+ <div class="section-header">
+ <h2>إدارة صفقات المبيعات</h2>
+ <button id="add-deal-btn" class="primary-btn">إضافة صفقة جديدة</button>
+ </div>
+ <div class="table-container">
+ <table id="deals-table">
+ <thead>
+ <tr>
+ <th>اسم العميل</th>
+ <th>قيمة الصفقة</th>
+ <th>المرحلة</th>
+ <th>تاريخ المتابعة</th>
+ </tr>
+ </thead>
+ <tbody id="deals-tbody">
+ <tr>
+ <td>شركة النور للتجارة</td>
+ <td>$5,000</td>
+ <td><span class="badge success">مكتملة</span></td>
+ <td>2023-10-25</td>
+ </tr>
+ <tr>
+ <td>مؤسسة الفجر الرقمي</td>
+ <td>$3,200</td>
+ <td><span class="badge warning">قيد التفاوض</span></td>
+ <td>2023-10-28</td>
+ </tr>
+ </tbody>
+ </table>
+ </div>
+ </section>
+
+ <!-- تبويب العمليات والأدوات -->
+ <section id="operations" class="tab-content">
+ <div class="section-header">
+ <h2>إدارة العمليات والأدوات وربط الموقع</h2>
+ </div>
+ <div class="ops-grid">
+ <div class="ops-card">
+ <h3>ربط الموقع الإلكتروني (Website Integration)</h3>
+ <p>تفعيل استمارات التواصل وربطها المباشر بقاعدة بيانات الـ CRM لجلب العملاء المحتملين تلقائياً.</p>
+ <button class="secondary-btn" onclick="alert('تم ربط الموقع بنجاح!')">تحديث الربط</button>
+ </div>
+ <div class="ops-card">
+ <h3>أدوات المتابعة والمهام اليومية</h3>
+ <p>تنظيم المهام الداخلية للموظفين ومتابعة حالة إنجاز العمليات التشغيلية أولاً بأول.</p>
+ <button class="secondary-btn" onclick="alert('تم تحديث المهام بنجاح!')">عرض المهام</button>
+ </div>
+ </div>
+ </section>
+
+ <!-- تبويب الحاسبة -->
+ <section id="calculator" class="tab-content">
+ <div class="section-header">
+ <h2>حاسبة العائد والعمولات (ROI & Commission)</h2>
+ </div>
+ <div class="calc-box">
+ <div class="input-group">
+ <label for="calc-amount">إجمالي إيرادات الصفقة ($):</label>
+ <input type="number" id="calc-amount" value="10000">
+ </div>
+ <div class="input-group">
+ <label for="calc-rate">نسبة عمولة المبيعات (%):</label>
+ <input type="number" id="calc-rate" value="10">
+ </div>
+ <button id="calc-btn" class="primary-btn">احسب العائد والعمولة</button>
+ <div id="calc-result" class="calc-result">
+ <p>اختر القيم واضغط حساب لعرض النتائج هنا.</p>
+ </div>
+ </div>
+ </section>
+ </div>
+ </main>
+ </div>
+ <script src="app.js"></script>
+</body>
+</html>
