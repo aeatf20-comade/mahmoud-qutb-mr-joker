@@ -1,0 +1,1 @@
+المعمارية: Frontend (HTML/CSS/JS) + Backend (Node.js Serverless) + Database (Supabase Postgres).

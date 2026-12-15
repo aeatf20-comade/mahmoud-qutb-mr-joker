@@ -1,0 +1,1 @@
+create table tasks (id bigint generated always as identity primary key, content text, is_done boolean default false, created_at timestamp with time zone default now());

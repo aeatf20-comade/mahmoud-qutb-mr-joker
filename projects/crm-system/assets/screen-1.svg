@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+ <rect width="1200" height="700" fill="#0B0D12"/>
+ <rect x="40" y="40" width="240" height="620" rx="12" fill="#121722" stroke="#1E293B"/>
+ <rect x="310" y="40" width="850" height="100" rx="12" fill="#121722" stroke="#1E293B"/>
+ <rect x="310" y="160" width="850" height="500" rx="12" fill="#121722" stroke="#1E293B"/>
+ <text x="75" y="90" fill="#22D3EE" font-size="24" font-family="sans-serif" font-weight="bold">MQ Systems</text>
+ <text x="350" y="100" fill="#F8FAFC" font-size="28" font-family="sans-serif" font-weight="bold">لوحة تحكم العمليات والمبيعات</text>
+</svg>

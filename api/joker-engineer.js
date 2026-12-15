@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verifyJokerRequest } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
 import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
@@ -690,7 +690,7 @@ ${summarizeFounderDna()}
 
     const zipPath = path.join(exportsDir, `${slug}.zip`);
     try {
-      execSync(`powershell -NoProfile -Command "Compress-Archive -Path '${projectDir}\\*' -DestinationPath '${zipPath}' -Force"`);
+      execSync(`powershell -NoProfile -Command "Compress-Archive -Path ${psQuote(path.join(projectDir, '*'))} -DestinationPath ${psQuote(zipPath)} -Force"`, { stdio: 'pipe', timeout: 180000 });
     } catch {}
 
     const previewUrl = body.targetSelf ? '/command-center' : (wsEntry ? `/external/${slug}/index.html` : `/projects/${slug}/index.html`);

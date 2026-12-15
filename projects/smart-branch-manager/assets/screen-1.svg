@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="100%" height="100%">
+ <rect width="1200" height="700" fill="#121722" rx="12"/>
+ <path d="M100 550 L300 400 L500 480 L700 250 L900 320 L1100 150" fill="none" stroke="#22D3EE" stroke-width="4"/>
+ <path d="M100 550 L300 400 L500 480 L700 250 L900 320 L1100 150 L1100 600 L100 600 Z" fill="url(#grad)" opacity="0.2"/>
+ <defs>
+ <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0%" stop-color="#22D3EE"/>
+ <stop offset="100%" stop-color="#121722"/>
+ </linearGradient>
+ </defs>
+ <text x="100" y="80" fill="#F8FAFC" font-size="24" font-family="sans-serif" font-weight="bold">تحليل أداء الفروع الشهري - محمود قطب Systems</text>
+</svg>

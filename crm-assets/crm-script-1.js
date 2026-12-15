@@ -1,23 +1,15 @@
 
-    // Electron-Safe Global Override for window.prompt & window.confirm (prevents "prompt() is not supported" crashes)
-    (function () {
-      const nativePrompt = typeof window.prompt === "function" ? window.prompt.bind(window) : null;
-      const nativeConfirm = typeof window.confirm === "function" ? window.confirm.bind(window) : null;
-      const isElectron = /Electron/i.test(navigator.userAgent || "");
-      window.prompt = function (msg, defVal) {
-        if (!isElectron && nativePrompt) {
-          try { return nativePrompt(msg, defVal); } catch (_) {}
-        }
-        if (typeof window.jokerCustomPrompt === "function") {
-          window.jokerCustomPrompt(String(msg || "أدخل القيمة:"), String(defVal ?? ""));
-        }
-        return defVal !== undefined ? String(defVal) : "";
-      };
-      window.confirm = function (msg) {
-        if (!isElectron && nativeConfirm) {
-          try { return nativeConfirm(msg); } catch (_) {}
-        }
-        return true;
-      };
-    })();
+    // 💼 استلام صفقة من مركز قيادة مستر جوكر: تعبئة نموذج عميل جديد دون خلط ملفات المشروع بالـ CRM
+    document.addEventListener("DOMContentLoaded", function () {
+      try {
+        var raw = localStorage.getItem("mq_crm_pending_deal");
+        if (!raw) return;
+        var deal = JSON.parse(raw);
+        localStorage.removeItem("mq_crm_pending_deal");
+        if (typeof openAddLeadModal === "function") openAddLeadModal();
+        var desc = document.getElementById("newLeadDesc");
+        if (desc) desc.value = "صفقة مسجلة من مركز قيادة مستر جوكر:\nالمشروع: " + (deal.name || "") + "\nرابط الديمو: " + (deal.demoUrl || "") + "\nالتسعير المقترح: " + (deal.price || "") + "\n";
+        if (typeof showToast === "function") showToast("💼 اتستلمت الصفقة من مركز القيادة — كمّل بيانات العميل واضغط حفظ");
+      } catch (_) {}
+    });
   

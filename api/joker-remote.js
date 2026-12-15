@@ -199,14 +199,19 @@ async function executeLaptopControl(cmd) {
 
   if (action === "open_app") {
     if (targetKey === "powershell" || targetKey === "terminal" || targetKey === "pwsh") {
-      const child = spawn("cmd.exe", ["/c", "start", "", "powershell.exe", "-NoExit"], {
+      const pwshExe = firstExistingPath([
+        "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        path.join(process.env.LOCALAPPDATA || "", "Microsoft\\WindowsApps\\pwsh.exe"),
+      ]);
+      const shellBin = pwshExe || "powershell.exe";
+      const child = spawn("cmd.exe", ["/c", "start", "", shellBin, "-NoExit"], {
         cwd: WEB_ROOT,
         detached: true,
         stdio: "ignore",
         windowsHide: true,
       });
       child.unref();
-      return `🖥️ تم فتح نافذة PowerShell على اللابتوب في: ${WEB_ROOT}`;
+      return `🖥️ تم فتح نافذة PowerShell (${pwshExe ? "PS 7" : "PS 5.1"}) على اللابتوب في: ${WEB_ROOT}`;
     }
     if (targetKey === "vscode" || targetKey === "code") {
       const codeExe = firstExistingPath(VSCODE_CANDIDATES);

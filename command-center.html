@@ -24,20 +24,7 @@
       };
     })();
     window.__CC_UNIFIED_SCREEN__ = true;
-    // Dock Mr. Joker guest stage into the chat column (above composer) once mr-joker-live.js builds it
-    (function () {
-      let tries = 0;
-      const timer = setInterval(() => {
-        tries++;
-        const stage = document.getElementById("mrJokerHumanStage");
-        const chatCol = document.getElementById("ccChatColumn");
-        const wrap = document.getElementById("ccComposerWrap");
-        if (stage && chatCol && wrap && stage.parentElement !== chatCol) {
-          chatCol.insertBefore(stage, wrap);
-        }
-        if ((stage && stage.parentElement === chatCol) || tries > 80) clearInterval(timer);
-      }, 250);
-    })();
+    // Keep Mr. Joker floating freely on the left (draggable & movable across the screen)
   </script>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -75,36 +62,40 @@
     ::-webkit-scrollbar-thumb { background: #2a2e37; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #3b414e; }
 
-    /* Hide legacy floating overlays; Mr. Joker guest is docked inside the chat column */
+    /* Hide legacy floating overlays; keep Mr. Joker floating freely on the left and draggable */
     #jokerAntigravityDrawer,
     #jokerMeetingOverlay,
     .joker-live-fab {
       display: none !important;
     }
-    #ccChatColumn #mrJokerHumanStage {
-      position: static !important;
-      width: auto !important;
-      flex-shrink: 0;
-      align-self: center;
-      pointer-events: auto;
-      padding: 4px 0 0;
-      filter: none;
-      z-index: auto;
+    #mrJokerHumanStage {
+      position: fixed;
+      left: 18px;
+      bottom: 18px;
+      right: auto;
+      top: auto;
+      width: 256px;
+      z-index: 9995;
+      pointer-events: none;
+      filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.6));
     }
-    /* Mr. Joker as a rectangular live presenter tile (PiP like the reference video) */
-    #ccChatColumn #mrJokerHumanStage .joker-character-wrap {
+    /* Mr. Joker as a rectangular live presenter tile (positioned on the left & freely draggable) */
+    #mrJokerHumanStage .joker-character-wrap {
       width: 248px !important;
       height: 150px !important;
       border-radius: 12px;
       background: #000;
       border: 1px solid #262930;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      pointer-events: auto;
+      cursor: grab;
     }
-    #ccChatColumn #mrJokerHumanStage .joker-spin-ring { border-radius: 13px; inset: -3px; animation: none !important; opacity: 0.55; }
-    #ccChatColumn #mrJokerHumanStage .joker-avatar-portal { width: 100% !important; height: 100% !important; border-radius: 12px; }
-    #ccChatColumn #mrJokerHumanStage .joker-avatar-inner { border-radius: 12px; border: none; }
-    #ccChatColumn #mrJokerHumanStage .joker-avatar-img { object-position: center 12%; }
-    #ccChatColumn #mrJokerHumanStage .joker-live-pill {
+    #mrJokerHumanStage .joker-character-wrap:active { cursor: grabbing; }
+    #mrJokerHumanStage .joker-spin-ring { border-radius: 13px; inset: -3px; animation: none !important; opacity: 0.55; }
+    #mrJokerHumanStage .joker-avatar-portal { width: 100% !important; height: 100% !important; border-radius: 12px; }
+    #mrJokerHumanStage .joker-avatar-inner { border-radius: 12px; border: none; }
+    #mrJokerHumanStage .joker-avatar-img { object-position: center 12%; -webkit-user-drag: none; user-select: none; pointer-events: none; }
+    #mrJokerHumanStage .joker-live-pill {
       position: relative;
       z-index: 3;
       align-self: flex-end;
@@ -115,6 +106,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
       backdrop-filter: blur(4px);
+      pointer-events: none;
     }
 
     /* 3-Column IDE Shell + Subtle Approved MQ Watermark */

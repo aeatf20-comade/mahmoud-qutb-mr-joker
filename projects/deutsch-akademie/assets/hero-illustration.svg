@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 400" width="100%" height="100%">
+ <rect x="50" y="50" width="400" height="300" rx="16" fill="#121722" stroke="#1E293B" stroke-width="2"/>
+ <circle cx="100" cy="90" r="8" fill="#EF4444"/>
+ <circle cx="125" cy="90" r="8" fill="#F59E0B"/>
+ <circle cx="150" cy="90" r="8" fill="#10B981"/>
+ <text x="180" y="95" fill="#94A3B8" font-family="monospace" font-size="14">deutsch-akademie.app</text>
+ <path d="M100 160H250M100 200H350M100 240H280" stroke="#22D3EE" stroke-width="6" stroke-linecap="round"/>
+ <circle cx="380" cy="220" r="50" fill="url(#heroGrad)" opacity="0.2"/>
+ <path d="M360 210L375 225L405 195" stroke="#22D3EE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <defs>
+ <linearGradient id="heroGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+ <stop offset="0%" stop-color="#22D3EE"/>
+ <stop offset="100%" stop-color="#A855F7"/>
+ </linearGradient>
+ </defs>
+</svg>

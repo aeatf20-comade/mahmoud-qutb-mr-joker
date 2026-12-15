@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Deutsch Akademie | أكاديمية اللغة الألمانية</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <header class="navbar">
+ <div class="container nav-container">
+ <div class="logo">
+ <img src="assets/logo.svg" alt="شعار الأكاديمية">
+ <span>Deutsch Akademie</span>
+ </div>
+ <nav class="nav-links">
+ <a href="#courses">الكورسات</a>
+ <a href="#placement-test">حدد مستواك</a>
+ <a href="#calculator">حاسبة الخصم والأقساط</a>
+ <a href="#contact" class="btn-primary">ابدأ دلوقتي</a>
+ </nav>
+ </div>
+ </header>
+
+ <main>
+ <section class="hero">
+ <div class="container hero-content">
+ <div class="hero-text">
+ <h1>اتعلم ألماني من الصفر لحد الاحتراف</h1>
+ <p>مناهج معتمدة، تدريب على النطق والكتابة، ومتابعة شخصية مع خبراء اللغة الألمانية بأسلوب سهل وبسيط.</p>
+ <div class="hero-buttons">
+ <a href="#courses" class="btn-primary">استعرض الكورسات</a>
+ <a href="#placement-test" class="btn-secondary">اعمل اختبار مستوى</a>
+ </div>
+ </div>
+ <div class="hero-image">
+ <img src="assets/hero-illustration.svg" alt="رسم توضيحي للمنصة">
+ </div>
+ </div>
+ </section>
+
+ <section id="courses" class="section">
+ <div class="container">
+ <h2 class="section-title">كورسات الألمانية المتاحة</h2>
+ <p class="section-subtitle">اختر المستوى المناسب ليك وابدأ رحلة التعلم فوراً</p>
+ <div class="grid-courses" id="courses-grid">
+ <!-- يتم تعبئتها عبر الجافاسكريبت -->
+ </div>
+ </div>
+ </section>
+
+ <section id="placement-test" class="section bg-surface">
+ <div class="container">
+ <h2 class="section-title">اختبار تحديد المستوى السريع</h2>
+ <p class="section-subtitle">جاوب على الأسئلة دي واعرف مستواك التقريبي في اللغة الألمانية</p>
+ <div class="test-box" id="test-container">
+ <div id="question-box">
+ <h3 id="q-title">السؤال الأول: ...</h3>
+ <div class="options" id="q-options">
+ <!-- خيارات الإجابة -->
+ </div>
+ </div>
+ <div id="test-result" class="hidden">
+ <h3>نتيجة الاختبار:</h3>
+ <p id="result-text"></p>
+ <button class="btn-primary" id="restart-test">إعادة الاختبار</button>
+ </div>
+ </div>
+ </div>
+ </section>
+
+ <section id="calculator" class="section">
+ <div class="container">
+ <h2 class="section-title">حاسبة تكلفة وباقات الكورسات</h2>
+ <p class="section-subtitle">احسب إجمالي التكلفة مع الخصم والأقساط المتاحة</p>
+ <div class="calc-card">
+ <div class="form-group">
+ <label for="course-select">اختر الكورس:</label>
+ <select id="course-select">
+ <option value="1500">مستوى A1 (تأسيس كامل) - 1500 جنيه</option>
+ <option value="1800">مستوى A2 (محادثة متوسطة) - 1800 جنيه</option>
+ <option value="2200">مستوى B1 (مستوى متقدم) - 2200 جنيه</option>
+ <option value="2500">مستوى B2 (احترافي) - 2500 جنيه</option>
+ </select>
+ </div>
+ <div class="form-group">
+ <label for="months-select">عدد أقساط الدفع:</label>
+ <select id="months-select">
+ <option value="1">كاش (بدون أقساط - خصم 10%)</option>
+ <option value="3">3 أقساط شهرية</option>
+ <option value="6">6 أقساط شهرية</option>
+ </select>
+ </div>
+ <div class="calc-result">
+ <div>الإجمالي النهائي: <span id="total-price">1350</span> جنيه</div>
+ <div>القسط الشهري: <span id="monthly-installment">1350</span> جنيه</div>
+ </div>
+ </div>
+ </div>
+ </section>
+ </main>
+
+ <footer class="footer">
+ <div class="container">
+ <p>جميع الحقوق محفوظة © 2025 - Deutsch Akademie | إشراف Mahmoud Qutb Systems</p>
+ </div>
+ </footer>
+
+ <script src="app.js"></script>
+</body>
+</html>
