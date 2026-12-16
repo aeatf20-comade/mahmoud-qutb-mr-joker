@@ -3,6 +3,7 @@ node_modules/
 .evolve-backups/
 .self-upgrade-backups/
 .engineer-backups/
+.agents/mcp_config.json
 generated-projects/
 uploads/self-upgrade-history.json
 uploads/proof-of-work-state.json

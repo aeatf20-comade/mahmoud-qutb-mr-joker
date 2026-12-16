@@ -31,7 +31,10 @@ node dev-server.mjs
 أو من VS Code: `Ctrl+Shift+P` → `Tasks: Run Task` → **مستر جوكر: تشغيل السيرفر**.
 أو من الإضافة نفسها: اضغط على **شغّله دلوقتي** في شريط التنبيه لو السيرفر مقفول.
 
-2. اضغط أيقونة **MQ** في الـ Activity Bar (أو `Ctrl+Shift+P` → `مستر جوكر: افتح الشات`).
+2. هتلاقي شات **مستر جوكر** في مكانين:
+   - جوه Sidebar بتاع **Antigravity** تحت البانل بتاعه (قسم **مستر جوكر**).
+   - أيقونة **MQ** في الـ Activity Bar تحت أيقونة Antigravity مباشرةً.
+   أو `Ctrl+Shift+P` → `مستر جوكر: افتح الشات`.
 
 ### بتعمل إيه
 
@@ -74,7 +77,43 @@ node dev-server.mjs
 
 ---
 
-## ٢) MCP Server مع Copilot Chat
+## ٢) التكامل مع Google Antigravity
+
+مستر جوكر متوصّل بـ Antigravity بطريقتين:
+
+1. **شات مستر جوكر جوه Antigravity نفسه** — بعد تثبيت الإضافة و Reload لـ VS Code، هتلاقي قسم **مستر جوكر** جوه الـ Sidebar بتاع Antigravity تحت البانل بتاعه على طول، وكمان أيقونة **MQ** في الـ Activity Bar تحت أيقونة Antigravity.
+2. **أدوات MCP جوه عقل Antigravity** — Antigravity يقدر ينادي `joker_chat` و`joker_equations` و`joker_projects` وغيرهم أثناء أي محادثة.
+
+### إعداد MCP لـ Antigravity
+
+شغّل مرة واحدة:
+
+```powershell
+node scripts\setup-antigravity-mcp.mjs
+```
+
+بيعمل ملفين:
+
+- `~/.gemini/config/mcp_config.json` (عام لكل المشاريع)
+- `.agents/mcp_config.json` (جوه المشروع الحالي)
+
+وفيهم سيرفر `mr-joker` بنفس أدوات الـ MCP (شغّال على `http://localhost:3000`).
+
+للتأكد إن Antigravity شايفه:
+
+```powershell
+agy mcp list
+```
+
+المفروض يظهر: `mr-joker  stdio  enabled  ...node.exe ...mcp-server.mjs`
+
+ولو Antigravity كان مفتوح: من **...** فوق البانل → **MCP Servers** → **mr-joker** → **Restart** (أو اعمل Reload للنافذة).
+
+> `joker_save_file` و`joker_self_evolve` بيعدّلوا ملفات، وAntigravity بيطلب موافقتك قبل تشغيل أي أداة MCP افتراضياً.
+
+---
+
+## ٣) MCP Server مع Copilot Chat
 
 الملف `.vscode/mcp.json` جاهز في المستودع:
 

@@ -535,9 +535,30 @@ class ChatViewProvider {
   }
 }
 
+function hasAntigravity() {
+  try {
+    return Boolean(vscode.extensions && vscode.extensions.getExtension("google.google-antigravity"));
+  } catch (_) {
+    return false;
+  }
+}
+
 async function activate(context) {
   const client = new JokerClient(context);
   const provider = new ChatViewProvider(context, client);
+  const antigravityProvider = new ChatViewProvider(context, client);
+  const primaryProvider = () => (hasAntigravity() ? antigravityProvider : provider);
+  const focusChat = async () => {
+    const target = hasAntigravity() ? "mrJoker.antigravityView" : "mrJoker.chatView";
+    try {
+      await vscode.commands.executeCommand(target + ".focus");
+    } catch (_) {
+      await vscode.commands.executeCommand("mrJoker.chatView.focus");
+    }
+    const active = primaryProvider();
+    active.postStatus();
+    active.postContext();
+  };
 
   const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   statusItem.command = "mrJoker.openChat";
@@ -568,38 +589,42 @@ async function activate(context) {
   );
 
   context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider("mrJoker.antigravityView", antigravityProvider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    })
+  );
+
+  context.subscriptions.push(
     vscode.commands.registerCommand("mrJoker.openChat", async () => {
-      await vscode.commands.executeCommand("mrJoker.chatView.focus");
-      provider.postStatus();
-      provider.postContext();
+      await focusChat();
     })
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand("mrJoker.askSelection", async () => {
-      await vscode.commands.executeCommand("mrJoker.chatView.focus");
-      await provider.askSelection();
+      await focusChat();
+      await primaryProvider().askSelection();
     })
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand("mrJoker.explainFile", async () => {
-      await vscode.commands.executeCommand("mrJoker.chatView.focus");
-      await provider.explainCurrentFile();
+      await focusChat();
+      await primaryProvider().explainCurrentFile();
     })
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand("mrJoker.fixFile", async () => {
-      await vscode.commands.executeCommand("mrJoker.chatView.focus");
-      await provider.fixCurrentFile();
+      await focusChat();
+      await primaryProvider().fixCurrentFile();
     })
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand("mrJoker.reviewWorkspace", async () => {
-      await vscode.commands.executeCommand("mrJoker.chatView.focus");
-      await provider.reviewWorkspace();
+      await focusChat();
+      await primaryProvider().reviewWorkspace();
     })
   );
 
@@ -631,18 +656,22 @@ async function activate(context) {
       await startServer(client);
       await refreshStatus();
       provider.postStatus();
+      antigravityProvider.postStatus();
     })
   );
 
   context.subscriptions.push(
     vscode.commands.registerCommand("mrJoker.resetChat", async () => {
-      provider.reset();
-      await vscode.commands.executeCommand("mrJoker.chatView.focus");
+      primaryProvider().reset();
+      await focusChat();
     })
   );
 
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor(() => provider.postContext())
+    vscode.window.onDidChangeActiveTextEditor(() => {
+      provider.postContext();
+      antigravityProvider.postContext();
+    })
   );
 
   context.subscriptions.push(
@@ -650,6 +679,7 @@ async function activate(context) {
       if (event.affectsConfiguration("mrJoker")) {
         refreshStatus();
         provider.postStatus();
+        antigravityProvider.postStatus();
       }
     })
   );

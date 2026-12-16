@@ -25,6 +25,7 @@
   ],
   "activationEvents": [
     "onView:mrJoker.chatView",
+    "onView:mrJoker.antigravityView",
     "onCommand:mrJoker.openChat"
   ],
   "main": "./extension.js",
@@ -43,6 +44,14 @@
         {
           "id": "mrJoker.chatView",
           "name": "المحادثة",
+          "type": "webview",
+          "contextualTitle": "مستر جوكر"
+        }
+      ],
+      "antigravity-sidebar": [
+        {
+          "id": "mrJoker.antigravityView",
+          "name": "مستر جوكر",
           "type": "webview",
           "contextualTitle": "مستر جوكر"
         }
@@ -103,12 +112,12 @@
       "view/title": [
         {
           "command": "mrJoker.openCommandCenter",
-          "when": "view == mrJoker.chatView",
+          "when": "view == mrJoker.chatView || view == mrJoker.antigravityView",
           "group": "navigation@1"
         },
         {
           "command": "mrJoker.resetChat",
-          "when": "view == mrJoker.chatView",
+          "when": "view == mrJoker.chatView || view == mrJoker.antigravityView",
           "group": "navigation@2"
         }
       ]

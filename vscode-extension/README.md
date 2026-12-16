@@ -26,7 +26,11 @@ node dev-server.mjs
 code --install-extension exports\mr-joker-vscode-1.0.0.vsix --force
 ```
 
-3. افتح VS Code → أيقونة **MQ** في الـ Activity Bar → اكتب طلبك.
+3. اعمل Reload لـ VS Code، وهتلاقي شات **مستر جوكر** في مكانين:
+   - جوه Sidebar بتاع **Antigravity** تحت البانل بتاعه.
+   - أو من أيقونة **MQ** في الـ Activity Bar تحت أيقونة Antigravity.
+
+   ولربط أدوات مستر جوكر بعقل Antigravity نفسه: `node scripts\setup-antigravity-mcp.mjs` (التفاصيل في `VSCODE.md`).
 
 ## الإعدادات
 
