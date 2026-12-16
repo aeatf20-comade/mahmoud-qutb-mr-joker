@@ -46,8 +46,9 @@ export function calcPertTime(optimistic, mostLikely, pessimistic, bufferPct = 0.
   const M = Number(mostLikely);
   const P = Number(pessimistic);
   const bufPct = Number(bufferPct ?? 0.2);
+  const valid = isFinite(O) && isFinite(M) && isFinite(P) && O >= 0 && M >= 0 && P >= 0 && O <= M && M <= P;
   const expected = (O + 4 * M + P) / 6;
-  const stdDev = (P - O) / 6;
+  const stdDev = Math.abs(P - O) / 6;
   const variance = stdDev * stdDev;
   const buffer = expected * bufPct;
   const finalWithBuffer = expected + buffer;
@@ -56,6 +57,9 @@ export function calcPertTime(optimistic, mostLikely, pessimistic, bufferPct = 0.
     mostLikely: M,
     pessimistic: P,
     bufferPct: bufPct,
+    valid,
+    orderWarning: valid ? '' : '⚠️ ترتيب PERT غير منطقي: يجب أن يكون O ≤ M ≤ P وقيم غير سالبة.',
+    belowPessimistic: isFinite(P) && finalWithBuffer < P,
     expected,
     stdDev,
     variance,
@@ -72,8 +76,10 @@ export function calcProjectPricing(hours, hourlyRate, toolsCost = 0, targetMargi
   const tools = Number(toolsCost ?? 0);
   let margin = Number(targetMargin ?? 0.35);
   if (margin >= 1) margin = margin / 100;
-  if (margin >= 0.99) margin = 0.99;
+  const marginClamped = margin > 0.95;
+  if (marginClamped) margin = 0.95;
   if (margin < 0) margin = 0;
+  const valid = isFinite(h) && h > 0 && isFinite(rate) && rate > 0 && isFinite(tools) && tools >= 0 && !marginClamped;
   const laborCost = h * rate;
   const actualCost = laborCost + tools;
   const suggestedPrice = actualCost / (1 - margin);
@@ -84,6 +90,8 @@ export function calcProjectPricing(hours, hourlyRate, toolsCost = 0, targetMargi
     hourlyRate: rate,
     toolsCost: tools,
     targetMargin: margin,
+    marginClamped,
+    valid,
     laborCost,
     actualCost,
     suggestedPrice,
@@ -103,8 +111,9 @@ export function calcProjectEVM(plannedValue, earnedValue, actualCost, totalBudge
   const etc = isFinite(eac) ? Math.max(0, eac - AC) : Infinity;
   const sv = EV - PV;
   const cv = EV - AC;
-  const scheduleStatus = spi > 1.02 ? 'سابق الجدول' : spi < 0.98 ? 'متأخر عن الجدول' : 'ملتزم بالجدول';
-  const budgetStatus = cpi > 1.02 ? 'داخل الميزانية' : cpi < 0.98 ? 'تجاوز الميزانية' : 'ضمن الميزانية';
+  const valid = isFinite(PV) && PV > 0 && isFinite(AC) && AC > 0 && isFinite(BAC) && BAC > 0 && isFinite(EV) && EV >= 0;
+  const scheduleStatus = !valid ? 'بيانات ناقصة' : spi > 1.02 ? 'سابق الجدول' : spi < 0.98 ? 'متأخر عن الجدول' : 'ملتزم بالجدول';
+  const budgetStatus = !valid ? 'بيانات ناقصة' : cpi > 1.02 ? 'داخل الميزانية' : cpi < 0.98 ? 'تجاوز الميزانية' : 'ضمن الميزانية';
   return {
     plannedValue: PV,
     earnedValue: EV,
@@ -112,6 +121,7 @@ export function calcProjectEVM(plannedValue, earnedValue, actualCost, totalBudge
     totalBudget: BAC,
     spi,
     cpi,
+    valid,
     eac,
     etc,
     sv,
@@ -124,7 +134,7 @@ export function calcProjectEVM(plannedValue, earnedValue, actualCost, totalBudge
 
 function safeEvalArithmetic(expr) {
   const clean = String(expr || '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').trim();
-  if (!clean || !/^[0-9+\-*/().,\s]+$/.test(clean)) return NaN;
+  if (!clean || !/^[0-9eE+\-*/().,\s]+$/.test(clean)) return NaN;
   try {
     const val = Function(`"use strict"; return (${clean});`)();
     return typeof val === 'number' && isFinite(val) ? val : NaN;
@@ -141,9 +151,14 @@ export function buildEquationTraces(promptText, ctx = {}) {
     return isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '—';
   };
   const pick = (...keys) => {
-    for (const k of keys) {
-      const m = text.match(new RegExp('((?:' + k + '))[^0-9-]{0,25}(-?\\d+(?:\\.\\d+)?)', 'i'));
-      if (m && m[2] != null) return Number(m[2]);
+    for (const rawKey of keys) {
+      for (const token of String(rawKey).split('|')) {
+        const t = token.trim();
+        if (!t) continue;
+        const pattern = /^[\x00-\x7F]+$/.test(t) ? `\\b${t}\\b` : t;
+        const m = text.match(new RegExp('((?:' + pattern + '))[^0-9-]{0,25}(-?\\d+(?:\\.\\d+)?)', 'i'));
+        if (m && m[2] != null) return Number(m[2]);
+      }
     }
     return null;
   };
@@ -152,7 +167,7 @@ export function buildEquationTraces(promptText, ctx = {}) {
   let seq = 1;
   const makeId = (kind) => `eq_${kind}_${seq++}`;
 
-  const mentionsPert = /(pert|بيرت|مدة|وقت|هياخد|ياخد|ايام|أيام|يوم|جدول|مشروع|تنفيذ|ابني|ابنِ|صمم)/i.test(text);
+  const mentionsPert = /(pert|بيرت|مدة|وقت المشروع|هياخد|ياخد|ايام|أيام|يوم|جدول زمني|تقدير (المدة|الوقت))/i.test(text);
   const mentionsPricing = /(سعر|تسعير|بكام|تكلفة|ربح|هامش|عرض سعر|ميزانية|مشروع|تنفيذ)/i.test(text);
   const mentionsEvm = /(أداء|اداء|إنجاز|انجاز|evm|spi|cpi|eac|خلصت منه|أنجزت منه|انجزت منه)/i.test(text);
 
@@ -161,10 +176,19 @@ export function buildEquationTraces(promptText, ctx = {}) {
     const isHours = /(ساعة|ساعات|hour)/i.test(text) && !/(يوم|أيام|ايام|day)/i.test(text);
     const unit = isHours ? 'ساعة' : 'يوم';
     const bufPick = pick('بافر|buffer|هامش أمان|احتياطي');
-    const bufPct = bufPick != null ? (bufPick > 1 ? bufPick / 100 : bufPick) : 0.2;
+    const bufPct = bufPick != null ? (bufPick >= 1 ? bufPick / 100 : bufPick) : 0.2;
 
     let O, M, P, status = 'valid', warning = '';
-    if (nums.length >= 3) {
+    const oPick = pick('متفائل|optimistic');
+    const mPick = pick('الأكثر احتمالاً|الاكثر احتمالا|mostLikely');
+    const pPick = pick('متشائم|pessimistic');
+    if (oPick != null && mPick != null && pPick != null) {
+      O = oPick; M = mPick; P = pPick;
+      if (!(O <= M && M <= P) || O < 0) {
+        status = 'warning';
+        warning = '⚠️ قيمة غير منطقية في PERT: يجب أن يكون O ≤ M ≤ P وقيم غير سالبة.';
+      }
+    } else if (nums.length >= 3) {
       O = nums[0]; M = nums[1]; P = nums[2];
       if (!(O <= M && M <= P) || O < 0) {
         status = 'warning';
@@ -183,6 +207,7 @@ export function buildEquationTraces(promptText, ctx = {}) {
     }
 
     const r = calcPertTime(O, M, P, bufPct);
+    if (r.belowPessimistic) warning = (warning ? warning + ' ' : '') + 'ملحوظة: المدة بالبافر لسه أقل من المتشائم P — راجع البافر أو تقدير المتشائم.';
     traces.push({
       event: 'equation_trace',
       id: makeId('pert'),
@@ -198,10 +223,51 @@ export function buildEquationTraces(promptText, ctx = {}) {
     });
   }
 
+  // 1B) Break-Even Trace (own trace — takes priority over generic pricing defaults)
+  let breakevenEmitted = false;
+  if (/(نقطة التعادل|break[\s-]*even)/i.test(text)) {
+    const fixed = pick('ثابتة|ثابت|إيجار|مصاريف ثابتة|إعلانات|fixed') ?? nums[0];
+    const price = pick('سعر البيع|السعر|سعر') ?? nums[1];
+    const variable = pick('تكلفة القطعة|تكلفة متغيرة|تكلفة الوحدة|تكلفتها|variable') ?? nums[2];
+    if (fixed != null && price != null && variable != null && price > variable) {
+      const beUnits = fixed / (price - variable);
+      breakevenEmitted = true;
+      traces.push({
+        event: 'equation_trace',
+        id: makeId('breakeven'),
+        kind: 'breakeven',
+        name: 'Break-Even Point',
+        formula: 'Break-Even Units = Fixed Costs ÷ (Price − Variable Cost)',
+        substitution: `Units = ${fmt(fixed, 0)} ÷ (${fmt(price, 0)} − ${fmt(variable, 0)}) = ${fmt(fixed, 0)} ÷ ${fmt(price - variable, 0)}`,
+        result: `= ${fmt(Math.ceil(beUnits), 0)} قطعة`,
+        status: 'valid',
+        warning: '',
+        inputs: { fixedCosts: fixed, price, variableCost: variable },
+        data: { fixedCosts: fixed, price, variableCost: variable, breakEvenUnits: beUnits },
+      });
+    } else {
+      traces.push({
+        event: 'equation_trace',
+        id: makeId('breakeven'),
+        kind: 'breakeven',
+        name: 'Break-Even Point',
+        formula: 'Break-Even Units = Fixed Costs ÷ (Price − Variable Cost)',
+        substitution: 'Units = Fixed ÷ (Price − Variable)',
+        result: '= غير محسوب بعد — ناقص أرقام نقطة التعادل',
+        status: 'missing',
+        warning: price != null && variable != null && price <= variable
+          ? '⚠️ سعر البيع لازم يكون أكبر من تكلفة القطعة وإلا مفيش نقطة تعادل.'
+          : '⚠️ حدد المصاريف الثابتة وسعر البيع وتكلفة القطعة لحساب نقطة التعادل.',
+        inputs: { fixedCosts: fixed, price, variableCost: variable },
+        data: { fixedCosts: fixed, price, variableCost: variable },
+      });
+    }
+  }
+
   // 2) Project Pricing Trace
-  if (mentionsPricing) {
+  if (mentionsPricing && (!breakevenEmitted || /(تسعير|عرض سعر|سعر المشروع|سعّر)/i.test(text))) {
     const pertTrace = traces.find((t) => t.kind === 'pert');
-    const explicitHours = pick('ساعة|ساعات|hours');
+    const explicitHours = pick('ساعات|hours|ساعة');
     const explicitRate = pick('سعر الساعة|معدل الساعة|rate|ساعة ب');
     const explicitTools = pick('أدوات|ادوات|سيرفر|استضافة|tools');
     const explicitMargin = pick('هامش|margin');
@@ -218,7 +284,7 @@ export function buildEquationTraces(promptText, ctx = {}) {
     } else if (explicitRate == null) {
       status = 'warning';
       warning = `⚠️ قيمة ناقصة: لم يُحدد سعر الساعة، تم افتراض ${fmt(hourlyRate, 0)} جنيه/ساعة وهامش ${Math.round(targetMargin * 100)}% — يمكنك التصحيح فوراً.`;
-    } else if (targetMargin >= 0.95 || targetMargin < 0) {
+    } else if (targetMargin > 0.95 || targetMargin < 0) {
       status = 'warning';
       warning = '⚠️ قيمة غير منطقية: هامش الربح يجب أن يكون بين 0% و 95%.';
     }
@@ -232,7 +298,9 @@ export function buildEquationTraces(promptText, ctx = {}) {
       name: 'Project Pricing',
       formula: 'Project Pricing: Cost = (Hours × Rate) + Tools · Price = Cost / (1 − Margin)',
       substitution: `Cost = (${fmt(effHours, 1)} × ${fmt(hourlyRate, 0)}) + ${fmt(toolsCost, 0)} = ${fmt(pr.actualCost, 0)} · Price = ${fmt(pr.actualCost, 0)} / (1 − ${pr.targetMargin.toFixed(2)})`,
-      result: `= ${fmt(Math.round(pr.suggestedPrice), 0)} جنيه (صافي ربح: ${fmt(Math.round(pr.netProfit), 0)} جنيه)`,
+      result: status === 'missing'
+        ? '= غير محسوب بعد — حدد عدد الساعات وسعر الساعة من «✏️ تصحيح»'
+        : `= ${fmt(Math.round(pr.suggestedPrice), 0)} جنيه (صافي ربح: ${fmt(Math.round(pr.netProfit), 0)} جنيه)`,
       status,
       warning,
       inputs: { hours: effHours, hourlyRate, toolsCost, targetMargin: Math.round(pr.targetMargin * 100) },
@@ -319,7 +387,7 @@ export function recalculateEquationTrace(spec = {}) {
     const M = Number(inputs.mostLikely);
     const P = Number(inputs.pessimistic);
     const bufNum = Number(inputs.bufferPct ?? 20);
-    const bufPct = bufNum > 1 ? bufNum / 100 : bufNum;
+    const bufPct = bufNum >= 1 ? bufNum / 100 : bufNum;
     const unit = inputs.unit || 'يوم';
     const invalid = !isFinite(O) || !isFinite(M) || !isFinite(P) || O < 0 || !(O <= M && M <= P);
     const r = calcPertTime(O, M, P, bufPct);
@@ -338,13 +406,34 @@ export function recalculateEquationTrace(spec = {}) {
     };
   }
 
+  if (kind === 'breakeven') {
+    const fixed = Number(inputs.fixedCosts);
+    const price = Number(inputs.price);
+    const variable = Number(inputs.variableCost);
+    const valid = isFinite(fixed) && fixed >= 0 && isFinite(price) && isFinite(variable) && variable >= 0 && price > variable;
+    const units = valid ? fixed / (price - variable) : NaN;
+    return {
+      event: 'equation_trace',
+      id: spec.id || `eq_breakeven_${Date.now().toString(36)}`,
+      kind: 'breakeven',
+      name: spec.name || 'Break-Even Point',
+      formula: 'Break-Even Units = Fixed Costs ÷ (Price − Variable Cost)',
+      substitution: `Units = ${fmt(fixed, 0)} ÷ (${fmt(price, 0)} − ${fmt(variable, 0)})`,
+      result: valid ? `= ${fmt(Math.ceil(units), 0)} قطعة` : '= غير محسوب بعد — تأكد أن سعر البيع أكبر من تكلفة القطعة',
+      status: valid ? 'valid' : 'warning',
+      warning: valid ? '' : '⚠️ تحقق من المصاريف الثابتة وسعر البيع وتكلفة القطعة (السعر لازم أكبر من التكلفة).',
+      inputs: { fixedCosts: fixed, price, variableCost: variable },
+      data: { fixedCosts: fixed, price, variableCost: variable, breakEvenUnits: units },
+    };
+  }
+
   if (kind === 'pricing') {
     const hours = Number(inputs.hours);
     const hourlyRate = Number(inputs.hourlyRate);
     const toolsCost = Number(inputs.toolsCost ?? 0);
     const mRaw = Number(inputs.targetMargin ?? 35);
     const margin = mRaw >= 1 ? mRaw / 100 : mRaw;
-    const invalid = !isFinite(hours) || hours <= 0 || !isFinite(hourlyRate) || hourlyRate <= 0 || margin >= 0.99 || margin < 0;
+    const invalid = !isFinite(hours) || hours <= 0 || !isFinite(hourlyRate) || hourlyRate <= 0 || margin > 0.95 || margin < 0;
     const pr = calcProjectPricing(hours, hourlyRate, toolsCost, margin);
     return {
       event: 'equation_trace',
@@ -355,7 +444,7 @@ export function recalculateEquationTrace(spec = {}) {
       substitution: `Cost = (${fmt(hours, 1)} × ${fmt(hourlyRate, 0)}) + ${fmt(toolsCost, 0)} = ${fmt(pr.actualCost, 0)} · Price = ${fmt(pr.actualCost, 0)} / (1 − ${pr.targetMargin.toFixed(2)})`,
       result: `= ${fmt(Math.round(pr.suggestedPrice), 0)} جنيه (صافي ربح: ${fmt(Math.round(pr.netProfit), 0)} جنيه)`,
       status: invalid ? 'warning' : 'valid',
-      warning: invalid ? '⚠️ تحقق من الساعات وسعر الساعة وهامش الربح (< 99%).' : '',
+      warning: invalid ? '⚠️ تحقق من الساعات وسعر الساعة وهامش الربح (بين 0% و 95%).' : '',
       inputs: { hours, hourlyRate, toolsCost, targetMargin: Math.round(pr.targetMargin * 100) },
       data: pr,
     };
@@ -409,9 +498,14 @@ export function solveEquationIntent(message, ctx) {
   const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
   const fmt = (n, d = 2) => { const v = Number(n); return isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '—'; };
   const pick = (...keys) => {
-    for (const k of keys) {
-      const m = text.match(new RegExp('((?:' + k + '))[^0-9-]{0,25}(-?\\d+(?:\\.\\d+)?)', 'i'));
-      if (m && m[2] != null) return Number(m[2]);
+    for (const rawKey of keys) {
+      for (const token of String(rawKey).split('|')) {
+        const t = token.trim();
+        if (!t) continue;
+        const pattern = /^[\x00-\x7F]+$/.test(t) ? `\\b${t}\\b` : t;
+        const m = text.match(new RegExp('((?:' + pattern + '))[^0-9-]{0,25}(-?\\d+(?:\\.\\d+)?)', 'i'));
+        if (m && m[2] != null) return Number(m[2]);
+      }
     }
     return null;
   };
@@ -430,7 +524,7 @@ export function solveEquationIntent(message, ctx) {
       bac = bacPick ?? nums[3];
     } else if (evPick != null || /%/.test(text)) {
       const pct = evPick ?? nums[0];
-      bac = bacPick ?? (nums.length >= 2 && nums[1] > 100 ? nums[1] : 100);
+      bac = bacPick ?? (nums.length >= 2 && nums[1] > 100 ? nums[1] : 100000);
       ev = pct <= 100 ? (bac * pct) / 100 : pct;
       pv = pvPick ?? (bac * 0.7);
       ac = acPick ?? (nums.length >= 2 && nums[1] <= 100 ? (bac * nums[1]) / 100 : ev);
@@ -460,11 +554,11 @@ export function solveEquationIntent(message, ctx) {
     const P = nums.length >= 3 ? nums[2] : nums[1];
     const M = nums.length >= 3 ? nums[1] : (O + P) / 2;
     const bufPick = pick('بافر|buffer|هامش أمان|احتياطي');
-    const bufPct = bufPick != null ? (bufPick > 1 ? bufPick / 100 : bufPick) : 0.2;
-    const pert = calcPertTime(Math.min(O, P), M, Math.max(O, P), bufPct);
+    const bufPct = bufPick != null ? (bufPick >= 1 ? bufPick / 100 : bufPick) : 0.2;
+    const pert = calcPertTime(O, M, P, bufPct);
 
     let reply = `تقدير PERT: الوقت المتوقع ${pert.expected.toFixed(1)} ${unitLabel} (±${pert.stdDev.toFixed(1)})، والمدة النهائية بـ Buffer ${(bufPct * 100).toFixed(0)}% هي ${pert.finalWithBuffer.toFixed(1)} ${unitLabel}.`;
-    let details = `خطوات PERT: المتوقع = (${fmt(pert.optimistic)} + 4×${fmt(pert.mostLikely)} + ${fmt(pert.pessimistic)}) ÷ 6 = ${pert.expected.toFixed(2)} ${unitLabel} · الانحراف σ = (${fmt(pert.pessimistic)} − ${fmt(pert.optimistic)}) ÷ 6 = ${pert.stdDev.toFixed(2)} · بالـ Buffer (${(bufPct * 100).toFixed(0)}%) = ${pert.finalWithBuffer.toFixed(2)} ${unitLabel}.`;
+    let details = `${pert.valid ? '' : pert.orderWarning + '\n'}خطوات PERT: المتوقع = (${fmt(pert.optimistic)} + 4×${fmt(pert.mostLikely)} + ${fmt(pert.pessimistic)}) ÷ 6 = ${pert.expected.toFixed(2)} ${unitLabel} · الانحراف σ = (${fmt(pert.pessimistic)} − ${fmt(pert.optimistic)}) ÷ 6 = ${pert.stdDev.toFixed(2)} · بالـ Buffer (${(bufPct * 100).toFixed(0)}%) = ${pert.finalWithBuffer.toFixed(2)} ${unitLabel}.`;
 
     if (asksPriceToo) {
       const estHours = isHours ? pert.finalWithBuffer : pert.finalWithBuffer * 8;
@@ -480,7 +574,7 @@ export function solveEquationIntent(message, ctx) {
 
   // 3) معادلات تنفيذ المشاريع: تسعير المشروع والربح (Pricing)
   if (/(تسعير مشروع|سعر مشروع|سعرلي مشروع|احسب.*تسعير|عرض سعر.*مشروع)/i.test(text) && nums.length >= 2) {
-    const hours = pick('ساعة|ساعات|hours') ?? nums[0];
+    const hours = pick('ساعات|hours|ساعة') ?? nums[0];
     const rate = pick('سعر الساعة|معدل|بـ|ب|rate') ?? nums[1];
     const tools = pick('أدوات|ادوات|استضافة|سيرفر|tools') ?? (nums[2] && nums[2] > 1 ? nums[2] : 0);
     const marginPick = pick('هامش|ربح|margin');
