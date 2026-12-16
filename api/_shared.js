@@ -686,7 +686,7 @@ export async function callGeminiGenerate(textOrParts, { models = GEMINI_MODELS, 
 }
 
 // ---- Egyptian Arabic lock + output sanitizer (applies to every LLM surface) ----
-export const EGYPTIAN_ARABIC_LOCK = 'التزم حصرياً باللغة العربية باللهجة المصرية الطبيعية في كل الردود، الواجهات، الأزرار، العناوين، والبيانات التجريبية داخل التصميمات. يُمنع منعاً باتاً إدخال أي حروف صينية أو كورية أو كلمات إنجليزية عشوائية (يُسمح فقط بكتابة اسم المشروع التجاري مثل Movie Night أو Let\'s English كما طلبه المستخدم أو المصطلحات التقنية الضرورية في الكود الخلفي فقط).';
+export const EGYPTIAN_ARABIC_LOCK = 'التزم حصرياً باللغة العربية باللهجة المصرية الطبيعية في كل الردود، الواجهات، الأزرار، العناوين، والبيانات التجريبية داخل التصميمات. يُمنع منعاً باتاً إدخال أي حروف صينية أو كورية أو كلمات إنجليزية عشوائية (يُسمح فقط بكتابة اسم المشروع التجاري المطلوب من المستخدم أو المصطلحات التقنية الضرورية في الكود الخلفي فقط).';
 
 // Full-stack execution mandate injected at the top of every system prompt:
 // real files on disk or it did not happen. No excuses, no phantom projects.

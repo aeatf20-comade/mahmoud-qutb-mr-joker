@@ -128,44 +128,51 @@
       opacity: 0.07;
       mix-blend-mode: screen;
     }
-    /* Column 1: Thin Sidebar (250px) */
+    /* Column 1: Compact Sidebar (205px) so Project Workspace gets maximum space */
     #ccSidebar {
       position: relative;
       z-index: 1;
-      width: 250px;
-      min-width: 250px;
-      max-width: 250px;
+      width: 205px;
+      min-width: 195px;
+      max-width: 215px;
       height: 100vh;
       background: rgba(22, 24, 29, 0.92);
       border-inline-end: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: width 0.2s ease;
     }
-    /* Column 2: Chat & Execution (38%) */
+    /* Column 2: Chat & Execution (29%) */
     #ccChatColumn {
       position: relative;
       z-index: 1;
-      width: 38%;
-      min-width: 320px;
+      width: 29%;
+      min-width: 280px;
+      max-width: 400px;
       height: 100vh;
       background: rgba(17, 19, 23, 0.88);
       border-inline-end: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: width 0.2s ease;
     }
-    /* Column 3: Code & Preview Workspace (remaining width) */
+    /* Column 3: Code & Preview Workspace (takes >=55% by default, 100% when expanded) */
     #ccWorkspaceColumn {
       position: relative;
       z-index: 1;
       flex: 1;
-      min-width: 0;
+      min-width: 420px;
       height: 100vh;
       background: rgba(17, 19, 23, 0.90);
       display: flex;
       flex-direction: column;
       overflow: hidden;
+    }
+    #ccAppShell.cc-workspace-expanded #ccSidebar,
+    #ccAppShell.cc-workspace-expanded #ccChatColumn {
+      display: none !important;
     }
 
     /* Sidebar items */
@@ -539,6 +546,7 @@
         <div class="flex items-center justify-between px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
           <span id="ccUnifiedLiveTitle" class="text-[#94a3b8] truncate">معاينة حية</span>
           <div class="flex items-center gap-1">
+            <button type="button" id="ccExpandWorkspaceBtn" onclick="toggleWorkspaceExpand()" class="px-2 py-0.5 rounded border border-[#3b82f6]/50 bg-[#1c1f26] text-[#93c5fd] hover:text-white">⛶ تكبير اللوحة</button>
             <button type="button" onclick="document.getElementById('ccLiveCodePane')?.classList.toggle('hidden')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">💻 كود جانبي</button>
             <button type="button" onclick="setUnifiedSize('100%')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">Desktop</button>
             <button type="button" onclick="setUnifiedSize('768px')" class="px-2 py-0.5 rounded border border-[#262930] text-[#cbd5e1] hover:bg-[#1c1f26]">Tablet</button>
@@ -559,7 +567,7 @@
               <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview"></iframe>
             </div>
           </div>
-          <aside id="ccLiveCodePane" class="w-[34%] min-w-[220px] border-s border-[#262930] bg-[#111317] flex flex-col min-h-0 overflow-hidden">
+          <aside id="ccLiveCodePane" class="hidden w-[34%] min-w-[220px] border-s border-[#262930] bg-[#111317] flex flex-col min-h-0 overflow-hidden">
             <div class="px-2.5 py-1.5 border-b border-[#262930] bg-[#16181d] flex items-center justify-between gap-2 shrink-0">
               <span id="ccLiveCodePath" dir="ltr" class="mono text-[10.5px] text-[#94a3b8] truncate">—</span>
               <button type="button" onclick="showUnifiedMode('code')" class="text-[10px] text-[#3b82f6] hover:underline shrink-0">تحرير ↗</button>
@@ -1291,8 +1299,30 @@
       });
     }
 
+    function toggleWorkspaceExpand() {
+      const shell = document.getElementById("ccAppShell");
+      const btn = document.getElementById("ccExpandWorkspaceBtn");
+      if (!shell) return;
+      const expanded = shell.classList.toggle("cc-workspace-expanded");
+      if (btn) btn.textContent = expanded ? "🗗 تصغير اللوحة" : "⛶ تكبير اللوحة";
+    }
+
+    function resolveActiveProjectTopic(rawTopic) {
+      const clean = String(rawTopic || "").trim();
+      const isGenericActive = !clean || /^(اعرض\s*لي\s*)?(تصميمات\s*)?(لـ?\s*)?(المشروع\s*النشط|هذا\s*المشروع|المشروع\s*الحالي)$/i.test(clean);
+      if (!isGenericActive) return clean;
+      const sel = document.getElementById("ccUnifiedProjectSelect");
+      const optText = sel && sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent.trim() : "";
+      const slug = unifiedActiveSlug || (sel ? sel.value : "") || "";
+      if (slug && slug !== "main-website") {
+        const label = optText && !optText.includes("مشروع / تصميم جديد") ? optText : slug;
+        return `تصميم واجهة احترافية لمشروع ${label} (${slug})`;
+      }
+      return window.__ccLastDesignTopic || "منصة أعمال ذكية حديثة";
+    }
+
     async function regenerateUnifiedDesigns(customTopic, is5D) {
-      const brief = String(customTopic || window.__ccLastDesignTopic || "منصة ذكية حديثة").trim();
+      const brief = resolveActiveProjectTopic(customTopic);
       const use5D = Boolean(is5D) || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
       window.__ccLastDesignTopic = brief;
       execLog((use5D ? "🌌 جاري توليد 3 تصميمات 5D تفاعلية لـ «" : "🎨 جاري توليد 3 مواقع حقيقية مختلفة بـ Gemini لـ «") + brief + "»…");
@@ -2725,11 +2755,26 @@
           const proj = findExistingProject(d.action.target || p);
           if (proj) { setUnifiedProject(proj.slug, true); showUnifiedMode("live"); }
         } else if (actType === "build_project" || actType === "edit_project" || actType === "upgrade_site") {
-          // Phase 0A (P0-4): Never auto-execute AI-proposed build/edit actions without explicit user confirmation
-          addChatBubble(
-            "assistant",
-            `🛡️ اقترح المساعد تنفيذ عملية (${actType}) — تم إيقاف التنفيذ التلقائي لأسباب أمنية. إذا أردت التنفيذ اكتب الأمر بشكل صريح.`
-          );
+          // Phase 0A (P0-4): Never auto-execute AI-proposed actions — show an explicit one-click confirmation button instead
+          const stream = document.getElementById("ccChatStream");
+          if (stream) {
+            const box = document.createElement("div");
+            box.className = "cc-msg cc-msg-assistant flex items-center justify-between gap-2 flex-wrap";
+            const txt = document.createElement("span");
+            txt.textContent = `🛡️ العملية المقترحة (${actType}) تحتاج تأكيدك الصريح قبل التنفيذ على المشروع النشط.`;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "px-3 py-1 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-semibold transition";
+            btn.textContent = "✅ نفّذ التعديل الآن";
+            btn.onclick = () => {
+              btn.disabled = true;
+              btn.textContent = "⏳ جاري التنفيذ…";
+              runExecutorAction("run_custom_task", "", p);
+            };
+            box.append(txt, btn);
+            stream.appendChild(box);
+            stream.scrollTop = stream.scrollHeight;
+          }
         } else if (actType === "open_crm") {
           openPlatformInPreview("/crm", "لوحة الـ CRM");
         } else if (actType === "open_url" && d.action.target) {
