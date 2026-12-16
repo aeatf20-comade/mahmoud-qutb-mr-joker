@@ -1,0 +1,155 @@
+{
+  "name": "mr-joker-vscode",
+  "displayName": "Mr. Joker — مستر جوكر",
+  "description": "اربط مستر جوكر بـ VS Code: شات بالمصري، قراءة الملف الحالي، تطبيق الكود، وفتح مركز القيادة.",
+  "version": "1.0.0",
+  "publisher": "mahmoud-qutb",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aeatf20-comade/mahmoud-qutb-mr-joker.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "arabic",
+    "egyptian",
+    "ai",
+    "joker",
+    "mahmoud-qutb"
+  ],
+  "activationEvents": [
+    "onView:mrJoker.chatView",
+    "onCommand:mrJoker.openChat"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mrJoker",
+          "title": "مستر جوكر",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "mrJoker": [
+        {
+          "id": "mrJoker.chatView",
+          "name": "المحادثة",
+          "type": "webview",
+          "contextualTitle": "مستر جوكر"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "mrJoker.openChat",
+        "title": "مستر جوكر: افتح الشات",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "mrJoker.askSelection",
+        "title": "مستر جوكر: اسأل عن التحديد"
+      },
+      {
+        "command": "mrJoker.explainFile",
+        "title": "مستر جوكر: اشرح الملف الحالي"
+      },
+      {
+        "command": "mrJoker.fixFile",
+        "title": "مستر جوكر: صلّح الملف الحالي"
+      },
+      {
+        "command": "mrJoker.reviewWorkspace",
+        "title": "مستر جوكر: راجع المشروع"
+      },
+      {
+        "command": "mrJoker.openCommandCenter",
+        "title": "مستر جوكر: افتح مركز القيادة",
+        "icon": "$(browser)"
+      },
+      {
+        "command": "mrJoker.checkServer",
+        "title": "مستر جوكر: افحص الاتصال"
+      },
+      {
+        "command": "mrJoker.startServer",
+        "title": "مستر جوكر: شغّل السيرفر"
+      },
+      {
+        "command": "mrJoker.resetChat",
+        "title": "مستر جوكر: محادثة جديدة"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "mrJoker.askSelection",
+          "when": "editorHasSelection",
+          "group": "1_modification@9"
+        },
+        {
+          "command": "mrJoker.fixFile",
+          "group": "1_modification@10"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "mrJoker.openCommandCenter",
+          "when": "view == mrJoker.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mrJoker.resetChat",
+          "when": "view == mrJoker.chatView",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "مستر جوكر",
+      "properties": {
+        "mrJoker.serverUrl": {
+          "type": "string",
+          "default": "http://localhost:3000",
+          "description": "عنوان سيرفر مستر جوكر المحلي (dev-server.mjs)."
+        },
+        "mrJoker.repoPath": {
+          "type": "string",
+          "default": "",
+          "description": "مسار مستودع mahmoud-landing اللي فيه dev-server.mjs. لو فاضي، الإضافة بتدوّر عليه في مجلد المشروع المفتوح وبعدين في المسار المعروف."
+        },
+        "mrJoker.nodePath": {
+          "type": "string",
+          "default": "",
+          "description": "مسار Node.js لو مش موجود في PATH. لو فاضي، الإضافة بتستخدم node أو C:\\Program Files\\nodejs\\node.exe."
+        },
+        "mrJoker.autoStart": {
+          "type": "boolean",
+          "default": false,
+          "description": "شغّل سيرفر مستر جوكر تلقائياً أول ما الإضافة تشتغل لو كان مقفول."
+        },
+        "mrJoker.includeContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "ابعت سياق الملف الحالي (المسار، اللغة، التحديد، الأخطاء) مع كل رسالة."
+        },
+        "mrJoker.maxCodeChars": {
+          "type": "number",
+          "default": 24000,
+          "description": "أقصى عدد حروف من كود الملف تتبعت لمستر جوكر في أوامر الشرح والإصلاح."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository"
+  }
+}

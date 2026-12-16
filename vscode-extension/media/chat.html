@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src {{cspSource}} 'unsafe-inline'; script-src 'nonce-{{nonce}}'; img-src {{cspSource}} data:; font-src {{cspSource}};"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستر جوكر</title>
+  <style>
+    :root {
+      --bg: #111317;
+      --panel: #16181d;
+      --panel-2: #1b1e24;
+      --border: #262930;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --blue: #3b82f6;
+      --blue-2: #2563eb;
+      --gold: #eab308;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(900px 400px at 100% -10%, rgba(59, 130, 246, 0.09), transparent 60%),
+        radial-gradient(700px 320px at 0% 0%, rgba(234, 179, 8, 0.06), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.55;
+      overflow: hidden;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 0;
+      color: inherit;
+      background: transparent;
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: linear-gradient(180deg, rgba(22, 24, 29, 0.98), rgba(17, 19, 23, 0.94));
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+      background:
+        linear-gradient(145deg, rgba(234, 179, 8, 0.2), rgba(59, 130, 246, 0.18)),
+        #1b1e24;
+      border: 1px solid rgba(234, 179, 8, 0.35);
+      box-shadow: inset 0 0 18px rgba(234, 179, 8, 0.08);
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      color: #fde68a;
+    }
+
+    .brandText { min-width: 0; }
+
+    .titleRow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--dim);
+      box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.12);
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .dot.online {
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+    }
+
+    .dot.offline {
+      background: var(--red);
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+    }
+
+    .sub {
+      margin-top: 1px;
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 210px;
+    }
+
+    .headerActions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .headerActions button {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 15px;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .headerActions button:hover {
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    .offline {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(245, 158, 11, 0.1);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.28);
+      color: #fcd34d;
+      font-size: 11.5px;
+    }
+
+    .offline button {
+      flex: 0 0 auto;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 700;
+      transition: background 0.15s;
+    }
+
+    .offline button:hover { background: rgba(245, 158, 11, 0.3); }
+
+    main {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scroll-behavior: smooth;
+    }
+
+    main::-webkit-scrollbar { width: 8px; }
+    main::-webkit-scrollbar-track { background: transparent; }
+    main::-webkit-scrollbar-thumb { background: #2b2f37; border-radius: 999px; }
+    main::-webkit-scrollbar-thumb:hover { background: #3a3f49; }
+
+    .welcome {
+      margin: auto 0;
+      padding: 16px 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background:
+        linear-gradient(160deg, rgba(234, 179, 8, 0.05), transparent 45%),
+        var(--panel);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    }
+
+    .welcomeTitle {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 6px;
+    }
+
+    .welcome p {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.7;
+    }
+
+    .quickGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .quickGrid button {
+      text-align: right;
+      padding: 8px 9px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: #cbd5e1;
+      font-size: 11px;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    }
+
+    .quickGrid button:hover {
+      border-color: #3b4250;
+      background: #20242b;
+      transform: translateY(-1px);
+    }
+
+    .msg {
+      max-width: 94%;
+      padding: 9px 11px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+      animation: rise 0.16s ease-out;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      color: #eff6ff;
+      border-end-end-radius: 4px;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.18);
+    }
+
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-inline-start: 2px solid rgba(234, 179, 8, 0.55);
+      border-end-start-radius: 4px;
+    }
+
+    .msg.system {
+      align-self: center;
+      max-width: 100%;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: var(--muted);
+      font-size: 10.5px;
+      text-align: center;
+    }
+
+    .msg.error {
+      align-self: stretch;
+      max-width: 100%;
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px solid rgba(239, 68, 68, 0.28);
+      color: #fecaca;
+    }
+
+    .msg strong { color: #f8fafc; font-weight: 700; }
+    .msg.user strong { color: #ffffff; }
+
+    .inline {
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 5px;
+      padding: 0 4px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    .code {
+      margin: 8px 0 4px;
+      border: 1px solid #2a2e36;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0b0d12;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .codeHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      background: #14171d;
+      border-bottom: 1px solid #242832;
+    }
+
+    .lang {
+      color: #7dd3fc;
+      font-family: Consolas, monospace;
+      font-size: 10px;
+      text-transform: lowercase;
+      direction: ltr;
+    }
+
+    .codeActions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .codeActions button {
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid #2c313b;
+      background: #1a1e26;
+      color: #cbd5e1;
+      font-size: 9.5px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .codeActions button:hover {
+      background: #232936;
+      border-color: #3b4351;
+      color: #fff;
+    }
+
+    .code pre {
+      margin: 0;
+      padding: 9px 10px;
+      overflow-x: auto;
+      max-height: 320px;
+    }
+
+    .code pre code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #d7e0ea;
+      white-space: pre;
+    }
+
+    .meta {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      color: var(--dim);
+      font-size: 9.5px;
+    }
+
+    .meta span {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.07);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+    }
+
+    .actionBtn {
+      margin-top: 8px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      background: rgba(59, 130, 246, 0.12);
+      color: #93c5fd;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .actionBtn:hover { background: rgba(59, 130, 246, 0.22); }
+
+    details {
+      margin-top: 8px;
+      border-top: 1px dashed #2a2e36;
+      padding-top: 6px;
+    }
+
+    summary {
+      cursor: pointer;
+      color: #93c5fd;
+      font-size: 10.5px;
+      user-select: none;
+    }
+
+    summary:hover { color: #bfdbfe; }
+
+    .detailsBody {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+
+    .typing {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 14px 7px;
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+
+    .dots {
+      display: inline-flex;
+      gap: 3px;
+      align-items: center;
+    }
+
+    .dots i {
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--gold);
+      animation: blink 1.1s infinite ease-in-out;
+    }
+
+    .dots i:nth-child(2) { animation-delay: 0.16s; }
+    .dots i:nth-child(3) { animation-delay: 0.32s; }
+
+    @keyframes blink {
+      0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+      40% { opacity: 1; transform: translateY(-2px); }
+    }
+
+    footer {
+      flex: 0 0 auto;
+      border-top: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(17, 19, 23, 0.96), #101216);
+      padding: 8px 10px 7px;
+    }
+
+    .ctxRow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .ctxToggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--muted);
+      font-size: 10px;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .ctxToggle input {
+      accent-color: var(--blue);
+      width: 12px;
+      height: 12px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .ctxLabel {
+      color: var(--dim);
+      font-size: 9.5px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      direction: ltr;
+      text-align: left;
+      max-width: 60%;
+    }
+
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    textarea {
+      flex: 1 1 auto;
+      min-height: 36px;
+      max-height: 140px;
+      resize: none;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      line-height: 1.5;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    textarea::placeholder { color: #5b6676; }
+
+    textarea:focus {
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
+    }
+
+    #sendBtn {
+      flex: 0 0 36px;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--blue), var(--blue-2));
+      color: #fff;
+      font-size: 15px;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
+      transition: filter 0.15s, transform 0.1s;
+    }
+
+    #sendBtn:hover:not(:disabled) { filter: brightness(1.1); }
+    #sendBtn:active:not(:disabled) { transform: scale(0.96); }
+
+    .hint {
+      margin-top: 4px;
+      text-align: center;
+      color: #4b5563;
+      font-size: 9px;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 300px) {
+      .quickGrid { grid-template-columns: 1fr; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="avatar">MQ</div>
+      <div class="brandText">
+        <div class="titleRow">
+          <h1>مستر جوكر</h1>
+          <span class="dot" id="serverDot"></span>
+        </div>
+        <div class="sub" id="serverLabel">بفحص الاتصال…</div>
+      </div>
+    </div>
+    <div class="headerActions">
+      <button id="openCcBtn" title="افتح مركز القيادة" aria-label="افتح مركز القيادة">↗</button>
+      <button id="newChatBtn" title="محادثة جديدة" aria-label="محادثة جديدة">＋</button>
+    </div>
+  </header>
+
+  <div class="offline hidden" id="offlineBar">
+    <span>السيرفر مش شغال — شغّله عشان أقدر أرد عليك.</span>
+    <button id="startServerBtn">شغّله دلوقتي</button>
+  </div>
+
+  <main id="messages" aria-live="polite">
+    <div class="welcome" id="welcome">
+      <div class="welcomeTitle">أنا مستر جوكر — مربوط بالملف اللي قدامك.</div>
+      <p>
+        اسألني عن الكود، خلّيني أراجع الملف أو المشروع كله، وأي بلوك كود هرجعه
+        تقدر تطبّقه على الملف بضغطة.
+      </p>
+      <div class="quickGrid">
+        <button type="button" data-quick="fix">🛠️ صلّح الملف الحالي</button>
+        <button type="button" data-quick="explain">📖 اشرح الملف الحالي</button>
+        <button type="button" data-quick="selection">🔍 اسأل عن التحديد</button>
+        <button type="button" data-quick="review">🧪 راجع المشروع</button>
+      </div>
+    </div>
+  </main>
+
+  <div class="typing hidden" id="typing">
+    <span class="dots"><i></i><i></i><i></i></span>
+    مستر جوكر بيفكر…
+  </div>
+
+  <footer>
+    <div class="ctxRow">
+      <label class="ctxToggle">
+        <input type="checkbox" id="attachContext" checked />
+        <span>أرفق سياق الملف</span>
+      </label>
+      <span class="ctxLabel" id="ctxLabel">مفيش ملف مفتوح</span>
+    </div>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="اكتب طلبك لمستر جوكر…" aria-label="رسالتك"></textarea>
+      <button id="sendBtn" aria-label="إرسال">➤</button>
+    </div>
+    <div class="hint">Enter يرسل · Shift+Enter سطر جديد</div>
+  </footer>
+
+  <script nonce="{{nonce}}">
+    (function () {
+      const vscode = acquireVsCodeApi();
+      const SERVER_URL = {{serverUrl}};
+      const $ = (id) => document.getElementById(id);
+      const messagesEl = $("messages");
+      const inputEl = $("input");
+      const sendBtn = $("sendBtn");
+      const typingEl = $("typing");
+      const offlineBar = $("offlineBar");
+      const serverDot = $("serverDot");
+      const serverLabel = $("serverLabel");
+      const ctxLabel = $("ctxLabel");
+      const attachContext = $("attachContext");
+      let busy = false;
+
+      function esc(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => {
+          if (ch === "&") return "&amp;";
+          if (ch === "<") return "&lt;";
+          if (ch === ">") return "&gt;";
+          if (ch === '"') return "&quot;";
+          return "&#39;";
+        });
+      }
+
+      function renderText(value) {
+        let out = esc(value);
+        out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        out = out.replace(/`([^`\n]+)`/g, '<code class="inline">$1</code>');
+        out = out.replace(/\n/g, "<br />");
+        return out;
+      }
+
+      function renderRich(value) {
+        const text = String(value == null ? "" : value);
+        const parts = text.split(/```([\w+#.-]*)\r?\n?([\s\S]*?)```/g);
+        let html = "";
+        for (let i = 0; i < parts.length; i += 3) {
+          html += renderText(parts[i] || "");
+          if (i + 2 < parts.length) {
+            const lang = parts[i + 1] || "code";
+            const code = parts[i + 2] || "";
+            html +=
+              '<div class="code">' +
+                '<div class="codeHead">' +
+                  '<span class="lang">' + esc(lang) + "</span>" +
+                  '<span class="codeActions">' +
+                    '<button type="button" data-act="apply" title="طبّق في الملف الحالي">طبّق</button>' +
+                    '<button type="button" data-act="newfile" title="افتح في ملف جديد">ملف جديد</button>' +
+                    '<button type="button" data-act="copy" title="انسخ الكود">نسخ</button>' +
+                  "</span>" +
+                "</div>" +
+                "<pre><code>" + esc(code) + "</code></pre>" +
+              "</div>";
+          }
+        }
+        return html;
+      }
+
+      function hideWelcome() {
+        const current = document.getElementById("welcome");
+        if (current) current.classList.add("hidden");
+      }
+
+      function scrollDown() {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function addBubble(role, html) {
+        hideWelcome();
+        const bubble = document.createElement("div");
+        bubble.className = "msg " + role;
+        bubble.innerHTML = html;
+        messagesEl.appendChild(bubble);
+        scrollDown();
+        return bubble;
+      }
+
+      function addUser(text) {
+        addBubble("user", renderText(text));
+      }
+
+      function addSystem(text) {
+        addBubble("system", renderText(text));
+      }
+
+      function addError(text, canStart) {
+        const bubble = addBubble("error", "⚠️ " + renderText(text));
+        if (canStart) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "actionBtn";
+          btn.textContent = "شغّل السيرفر";
+          btn.addEventListener("click", () => {
+            btn.disabled = true;
+            btn.textContent = "بشغّل…";
+            vscode.postMessage({ type: "startServer" });
+          });
+          bubble.appendChild(btn);
+          offlineBar.classList.remove("hidden");
+        }
+      }
+
+      function addAssistant(message) {
+        let html = renderRich(message.reply || "");
+        if (message.details) {
+          html +=
+            "<details><summary>تفاصيل إضافية</summary><div class=\"detailsBody\">" +
+            renderRich(message.details) +
+            "</div></details>";
+        }
+        const bubble = addBubble("assistant", html);
+
+        const metaBits = [];
+        if (message.mode) metaBits.push(String(message.mode).slice(0, 40));
+        if (message.contextLabel) metaBits.push(message.contextLabel);
+        if (metaBits.length) {
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          metaBits.forEach((bit) => {
+            const span = document.createElement("span");
+            span.textContent = bit;
+            meta.appendChild(span);
+          });
+          bubble.appendChild(meta);
+        }
+
+        const action = message.action || {};
+        const target = action && action.target ? String(action.target) : "";
+        const isExternal = /^https?:\/\//i.test(target);
+        const isLocal = target.indexOf("/") === 0;
+        if (target && (isExternal || isLocal)) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "actionBtn";
+          btn.textContent = isExternal ? "افتح الرابط" : "افتح في المتصفح";
+          btn.addEventListener("click", () => {
+            vscode.postMessage({ type: "openUrl", url: target });
+          });
+          bubble.appendChild(btn);
+        }
+        scrollDown();
+      }
+
+      function send() {
+        if (busy) return;
+        const text = inputEl.value.trim();
+        if (!text) return;
+        vscode.postMessage({
+          type: "send",
+          text: text,
+          attachContext: attachContext.checked,
+        });
+        inputEl.value = "";
+        inputEl.style.height = "auto";
+        inputEl.focus();
+      }
+
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (_) {
+          const area = document.createElement("textarea");
+          area.value = text;
+          area.style.position = "fixed";
+          area.style.opacity = "0";
+          document.body.appendChild(area);
+          area.select();
+          let ok = false;
+          try {
+            ok = document.execCommand("copy");
+          } catch (_) {}
+          area.remove();
+          return ok;
+        }
+      }
+
+      sendBtn.addEventListener("click", send);
+
+      inputEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          send();
+        }
+      });
+
+      inputEl.addEventListener("input", () => {
+        inputEl.style.height = "auto";
+        inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + "px";
+      });
+
+      document.querySelectorAll("[data-quick]").forEach((button) => {
+        button.addEventListener("click", () => {
+          if (busy) return;
+          vscode.postMessage({ type: "quick", id: button.getAttribute("data-quick") });
+        });
+      });
+
+      document.addEventListener("click", async (event) => {
+        const button = event.target.closest("button[data-act]");
+        if (!button) return;
+        const block = button.closest(".code");
+        if (!block) return;
+        const codeEl = block.querySelector("code");
+        const langEl = block.querySelector(".lang");
+        const code = codeEl ? codeEl.textContent : "";
+        const act = button.getAttribute("data-act");
+        if (act === "apply") {
+          vscode.postMessage({ type: "applyCode", code: code });
+        } else if (act === "newfile") {
+          vscode.postMessage({
+            type: "newFile",
+            code: code,
+            language: langEl ? langEl.textContent : "",
+          });
+        } else if (act === "copy") {
+          const ok = await copyText(code);
+          const original = button.textContent;
+          button.textContent = ok ? "اتنسخ" : "فشل";
+          setTimeout(() => {
+            button.textContent = original;
+          }, 1200);
+        }
+      });
+
+      $("newChatBtn").addEventListener("click", () => {
+        vscode.postMessage({ type: "reset" });
+      });
+
+      $("openCcBtn").addEventListener("click", () => {
+        vscode.postMessage({ type: "openCommandCenter" });
+      });
+
+      $("startServerBtn").addEventListener("click", () => {
+        const btn = $("startServerBtn");
+        btn.disabled = true;
+        btn.textContent = "بشغّل…";
+        vscode.postMessage({ type: "startServer" });
+      });
+
+      window.addEventListener("message", (event) => {
+        const message = event.data || {};
+        const type = message.type;
+
+        if (type === "status") {
+          const online = Boolean(message.online);
+          serverDot.classList.toggle("online", online);
+          serverDot.classList.toggle("offline", !online);
+          const clean = String(message.serverUrl || "").replace(/^https?:\/\//i, "");
+          serverLabel.textContent = online ? "متصل · " + clean : "مش متصل · " + clean;
+          offlineBar.classList.toggle("hidden", online);
+          const startBtn = $("startServerBtn");
+          startBtn.disabled = false;
+          startBtn.textContent = "شغّله دلوقتي";
+          return;
+        }
+
+        if (type === "context") {
+          ctxLabel.textContent = message.label || "مفيش ملف مفتوح";
+          attachContext.disabled = !message.hasEditor;
+          if (!message.hasEditor) attachContext.checked = false;
+          return;
+        }
+
+        if (type === "busy") {
+          busy = Boolean(message.busy);
+          typingEl.classList.toggle("hidden", !busy);
+          sendBtn.disabled = busy;
+          document.querySelectorAll("[data-quick]").forEach((button) => {
+            button.disabled = busy;
+          });
+          if (busy) scrollDown();
+          return;
+        }
+
+        if (type === "user") {
+          addUser(message.text || "");
+          return;
+        }
+
+        if (type === "reply") {
+          addAssistant(message);
+          return;
+        }
+
+        if (type === "error") {
+          addError(message.text || "حصلت مشكلة.", Boolean(message.canStart));
+          return;
+        }
+
+        if (type === "notice") {
+          addSystem(message.text || "");
+          return;
+        }
+
+        if (type === "reset") {
+          messagesEl.innerHTML = "";
+          const welcome = document.createElement("div");
+          welcome.className = "welcome";
+          welcome.innerHTML =
+            '<div class="welcomeTitle">أنا مستر جوكر — مربوط بالملف اللي قدامك.</div>' +
+            "<p>اسألني عن الكود، خلّيني أراجع الملف أو المشروع كله، وأي بلوك كود هرجعه تقدر تطبّقه على الملف بضغطة.</p>" +
+            '<div class="quickGrid">' +
+              '<button type="button" data-quick="fix">🛠️ صلّح الملف الحالي</button>' +
+              '<button type="button" data-quick="explain">📖 اشرح الملف الحالي</button>' +
+              '<button type="button" data-quick="selection">🔍 اسأل عن التحديد</button>' +
+              '<button type="button" data-quick="review">🧪 راجع المشروع</button>' +
+            "</div>";
+          messagesEl.appendChild(welcome);
+          welcome.querySelectorAll("[data-quick]").forEach((button) => {
+            button.addEventListener("click", () => {
+              if (busy) return;
+              vscode.postMessage({ type: "quick", id: button.getAttribute("data-quick") });
+            });
+          });
+          inputEl.value = "";
+          inputEl.focus();
+          return;
+        }
+      });
+
+      vscode.postMessage({ type: "ready" });
+    })();
+  </script>
+</body>
+</html>
