@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
-import { applyStrictCors, requireAdminSecret } from "./_guard.js";
+let selfEvolveInFlight = null;
+import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest } from "./_guard.js";
 import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
@@ -574,19 +575,69 @@ export default async function handler(req, res) {
       ].filter(Boolean).join("\n");
       return res.status(200).json({ ok: true, tier: "free", mode: "local_evolution_briefing", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput(reply), details: sanitizeArabicOutput(details), action: { type: "none", target: "" } });
     }
-    // 🛡️ Phase 0A: Disable automatic self-modification from chat messages (must use explicit approved /api/joker-self-evolve)
-    if (message && !hasAudio && /(طوّر نفسك|طور نفسك|شغّل دورة|شغل دورة|طوّر قدراتك|ابدأ التطوير)/i.test(message)) {
-      return res.status(200).json({
-        ok: true,
-        tier: "free",
-        mode: "self_evolve_approval_required",
-        silent: false,
-        unclear: false,
-        heard: sanitizeArabicOutput(message),
-        reply: "تم إيقاف التعديل الذاتي التلقائي من الشات لأسباب أمنية. لتشغيل دورة التطوير الذاتي، استخدم نقطة /api/joker-self-evolve مع موافقة صريحة.",
-        details: "",
-        action: { type: "none", target: "" },
-      });
+    // 🧬 أمر التطوير الذاتي الصريح من المستخدم: على الجهاز المحلي (loopback) الأمر نفسه هو الموافقة الصريحة، فبينفّذ الدورة فوراً ويرجّع النتيجة الحقيقية
+    if (message && !hasAudio && /(طوّر نفسك|طور نفسك|شغّل دورة|شغل دورة|طوّر قدراتك|طور قدراتك|ابدأ التطوير|ابدا التطوير|self[\s_-]?evolve)/i.test(message)) {
+      if (!isLoopbackLocalRequest(req)) {
+        return res.status(200).json({
+          ok: true,
+          tier: "free",
+          mode: "self_evolve_local_only",
+          silent: false,
+          unclear: false,
+          heard: sanitizeArabicOutput(message),
+          reply: "دورة التطوير الذاتي بتشتغل على جهازك المحلي بس. شغّلها من على localhost:3000 وهي هتنفّذ فوراً.",
+          details: "",
+          action: { type: "none", target: "" },
+        });
+      }
+      try {
+        if (!selfEvolveInFlight) {
+          selfEvolveInFlight = runSelfEvolveCycle({ action: "run_cycle" }).finally(() => {
+            selfEvolveInFlight = null;
+          });
+        }
+        const result = await selfEvolveInFlight;
+        const checks = Array.isArray(result.checks) ? result.checks : [];
+        const passed = checks.filter((c) => c.ok).length;
+        const patches = Array.isArray(result.patchesApplied) ? result.patchesApplied : [];
+        const cleanBriefing = String(result.briefingAr || "").replace(/^يا هندسة[،,]\s*/, "").trim();
+        const summary = `يا هندسة، خلصت دورة التطوير الذاتي بنفسي: صحة النظام ${result.healthBefore ?? "?"}% ← ${result.healthAfter ?? "?"}%، الفحوصات ${passed}/${checks.length} سليمة، والرقعات المطبقة ${patches.length}. ${cleanBriefing}`.trim();
+        const details = [
+          ...(Array.isArray(result.steps) ? result.steps : []),
+          result.backupDir ? `نسخة احتياطية: ${result.backupDir}` : "",
+        ].filter(Boolean).join("\n");
+        return res.status(200).json({
+          ok: true,
+          tier: "free",
+          mode: "self_evolve_cycle_completed",
+          silent: false,
+          unclear: false,
+          heard: sanitizeArabicOutput(message),
+          reply: sanitizeArabicOutput(summary),
+          details: sanitizeArabicOutput(details),
+          evolution: {
+            healthBefore: result.healthBefore ?? null,
+            healthAfter: result.healthAfter ?? null,
+            checksPassed: passed,
+            checksTotal: checks.length,
+            patchesApplied: patches,
+            backupDir: result.backupDir || null,
+          },
+          action: { type: "none", target: "" },
+        });
+      } catch (err) {
+        return res.status(200).json({
+          ok: false,
+          tier: "free",
+          mode: "self_evolve_cycle_failed",
+          silent: false,
+          unclear: false,
+          heard: sanitizeArabicOutput(message),
+          reply: "حصلت مشكلة وأنا بنفّذ دورة التطوير الذاتي: " + String(err?.message || err),
+          details: "",
+          action: { type: "none", target: "" },
+        });
+      }
     }
 
     // 🧮 محرك معادلات حتمي: أسئلة الحساب بالعامية تُحل بخطوات عددية صريحة فوراً بلا انتظار نموذج

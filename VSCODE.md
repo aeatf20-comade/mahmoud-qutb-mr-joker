@@ -110,6 +110,8 @@ agy mcp list
 ولو Antigravity كان مفتوح: من **...** فوق البانل → **MCP Servers** → **mr-joker** → **Restart** (أو اعمل Reload للنافذة).
 
 > `joker_save_file` و`joker_self_evolve` بيعدّلوا ملفات، وAntigravity بيطلب موافقتك قبل تشغيل أي أداة MCP افتراضياً.
+>
+> لما تطلب من Antigravity صراحةً «طوّر نفسك» أو «شغّل دورة التطوير الذاتي»، هو بينادي `joker_self_evolve` بـ `confirmed: true` فالدورة تتنفذ كاملة في نداء واحد (نسخة احتياطية → فحص → إصلاح → تسجيل في `evolution-log.json` → رد بالنتيجة). ونفس الأمر لو كتبت «طوّر نفسك» في شات مستر جوكر نفسه (في الـ Sidebar أو الـ Command Center) بيتنفّذ فوراً على الجهاز المحلي.
 
 ---
 
@@ -148,9 +150,9 @@ agy mcp list
 | `joker_read_file` | قراءة ملف من مشروع مسجل |
 | `joker_save_file` | حفظ ملف في مشروع مسجل (نسخة احتياطية + فحص صياغة) |
 | `joker_status` | حالة المنفّذ + التطور الذاتي + العقل |
-| `joker_self_evolve` | دورة تطوير ذاتي بتأكيد صريح (توكن من النداء الأول) |
+| `joker_self_evolve` | دورة تطوير ذاتي كاملة: `confirmed: true` لما المستخدم يطلب التطوير الذاتي صراحةً، أو `confirmToken` من النداء الأول |
 
-> `joker_save_file` و`joker_self_evolve` بيعدّلوا ملفات — Copilot بيطلب موافقتك قبل كل نداء، و`joker_self_evolve` كمان محتاج `confirmToken` من نداء أول.
+> `joker_save_file` و`joker_self_evolve` بيعدّلوا ملفات — Copilot بيطلب موافقتك قبل كل نداء، و`joker_self_evolve` بيقبل `confirmed: true` (تنفيذ فوري في نداء واحد) أو `confirmToken` من نداء أول.
 
 ### تجربة سريعة بدون Copilot
 

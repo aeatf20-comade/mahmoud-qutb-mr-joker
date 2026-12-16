@@ -81,5 +81,10 @@ console.log("projects:", textOf(projects).replace(/\s+/g, " ").slice(0, 220), pr
 const status = await rpc("tools/call", { name: "joker_status", arguments: {} });
 console.log("status:", textOf(status).slice(0, 120).replace(/\s+/g, " "), status.result?.isError ? "[ERR]" : "[OK]");
 
+if (process.env.JOKER_SMOKE_EVOLVE === "1") {
+  const evolve = await rpc("tools/call", { name: "joker_self_evolve", arguments: { confirmed: true } });
+  console.log("self_evolve:", textOf(evolve).replace(/\s+/g, " ").slice(0, 320), evolve.result?.isError ? "[ERR]" : "[OK]");
+}
+
 child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "exit" }) + "\n");
 setTimeout(() => child.kill(), 300);
