@@ -4,27 +4,33 @@
 // محادثة صوتية بشرية فورية ثنائية الاتجاه (Sub-second latency) بدون كشف مفتاح API
 // ============================================================================
 
-export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.setHeader("Cache-Control", "no-store");
+import { applyStrictCors, requireAdminSecret } from "./_guard.js";
 
-  if (req.method === "OPTIONS") return res.status(200).end();
+export default async function handler(req, res) {
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  res.setHeader("Cache-Control", "no-store");
+  if (!requireAdminSecret(req, res)) return;
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return res.status(503).json({ ok: false, error: "GEMINI_API_KEY not configured" });
   }
 
-  if (req.method === "GET" && String(req.query?.health || "") === "1") {
-    return res.status(200).json({
-      ok: true,
-      service: "mr-joker-gemini-3.8-live-ephemeral-token",
-      tier: "100% Free Tier",
-      model: "models/gemini-3.8-live",
-      geminiConfigured: true,
-    });
+  if (req.method === "GET") {
+    if (String(req.query?.health || "") === "1") {
+      return res.status(200).json({
+        ok: true,
+        service: "mr-joker-gemini-3.8-live-ephemeral-token",
+        tier: "100% Free Tier",
+        model: "models/gemini-3.8-live",
+        geminiConfigured: true,
+      });
+    }
+    return res.status(405).json({ ok: false, error: "Method Not Allowed — POST required to mint token" });
+  }
+  if (req.method !== "POST") {
+    return res.status(405).json({ ok: false, error: "Method Not Allowed" });
   }
 
   try {

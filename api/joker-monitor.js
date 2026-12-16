@@ -110,15 +110,21 @@ function buildResolutionReport(alarms, allChecks) {
   };
 }
 
-export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") return res.status(200).end();
+import { applyStrictCors, requireAdminSecret } from "./_guard.js";
 
-  const body = req.method === "POST"
-    ? (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {})
-    : req.query || {};
+export default async function handler(req, res) {
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
+
+  let body = {};
+  try {
+    body = req.method === "POST"
+      ? (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {})
+      : req.query || {};
+  } catch {
+    return res.status(400).json({ ok: false, error: "Invalid JSON body" });
+  }
 
   const action = String(body.action || "run_health_check");
 
@@ -131,9 +137,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const host = req.headers?.host || "";
-    const proto = host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https";
-    const baseOrigin = host ? `${proto}://${host}` : "https://mahmoud-qutb-systems.vercel.app";
+    // Pin baseOrigin to known local or production origin (eliminates Host-header SSRF)
+    const baseOrigin =
+      process.env.LOCAL_DEV_SERVER === "1"
+        ? `http://127.0.0.1:${Number(process.env.PORT || 3000) || 3000}`
+        : "https://mahmoud-qutb-systems.vercel.app";
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), 12000);
     const allChecks = await runHealthCheck(ctrl, baseOrigin);

@@ -6,6 +6,8 @@ import { execFileSync } from "node:child_process";
 import { ensureFullStackFiles, runProjectSmokeTests } from "../api/_fullstack-scaffold.js";
 
 const ROOT = process.cwd();
+process.env.LOCAL_DEV_SERVER = "1";
+delete process.env.VERCEL;
 let failures = 0;
 
 function check(name, fn) {
@@ -144,9 +146,11 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
     const headers = {};
     let statusCode = 200;
     let body = "";
-    return {
+    const res = {
       get statusCode() { return statusCode; },
       set statusCode(v) { statusCode = v; },
+      status(code) { statusCode = code; return res; },
+      json(obj) { body = JSON.stringify(obj); return res; },
       setHeader(k, v) { headers[k.toLowerCase()] = v; },
       writeHead(code, hdrs = {}) {
         statusCode = code;
@@ -156,12 +160,15 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
       end(chunk = "") { body += String(chunk); },
       jsonBody() { return JSON.parse(body); },
     };
+    return res;
   }
 
   try {
+    const localLoopback = { headers: { host: "localhost:3000" }, socket: { remoteAddress: "127.0.0.1" } };
+
     // 1) GET /api/joker-hub?action=state
     const resGet1 = makeMockRes();
-    await hubHandler({ method: "GET", url: "/api/joker-hub?action=state", headers: { host: "localhost:3000" } }, resGet1);
+    await hubHandler({ method: "GET", url: "/api/joker-hub?action=state", ...localLoopback }, resGet1);
     assert(resGet1.statusCode === 200, `Expected 200 on GET state, got ${resGet1.statusCode}`);
     const dataGet1 = resGet1.jsonBody();
     assert(dataGet1.ok === true && dataGet1.state && Array.isArray(dataGet1.state.leads), "Invalid GET state response");
@@ -171,7 +178,7 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
     await hubHandler({
       method: "POST",
       url: "/api/joker-hub",
-      headers: { host: "localhost:3000" },
+      ...localLoopback,
       body: { type: "set_project", source: "/command-center", payload: { slug: "smoke-hub-proj" } },
     }, resProj);
     const dataProj = resProj.jsonBody();
@@ -182,7 +189,7 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
     await hubHandler({
       method: "POST",
       url: "/api/joker-hub",
-      headers: { host: "localhost:3000" },
+      ...localLoopback,
       body: { type: "navigate", source: "/meeting", payload: { route: "/crm" } },
     }, resNav);
     const dataNav = resNav.jsonBody();
@@ -193,7 +200,7 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
     await hubHandler({
       method: "POST",
       url: "/api/joker-hub",
-      headers: { host: "localhost:3000" },
+      ...localLoopback,
       body: { type: "add_lead", source: "/index.html", target: "/crm", payload: { name: "Smoke Hub Lead", phone: "01012345678" } },
     }, resLead);
     const dataLead = resLead.jsonBody();
@@ -204,7 +211,7 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
     await hubHandler({
       method: "POST",
       url: "/api/joker-hub",
-      headers: { host: "localhost:3000" },
+      ...localLoopback,
       body: { type: "meeting_signal", source: "/meeting", payload: { room: "SmokeRoom-1" } },
     }, resSig);
     assert(resSig.statusCode === 200 && resSig.jsonBody().state.meeting?.room === "SmokeRoom-1", "POST meeting_signal failed");
@@ -213,14 +220,14 @@ await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wirin
     await hubHandler({
       method: "POST",
       url: "/api/joker-hub",
-      headers: { host: "localhost:3000" },
+      ...localLoopback,
       body: { type: "sync_crm", source: "/crm", payload: { action: "ping" } },
     }, resSync);
     assert(resSync.statusCode === 200 && Boolean(resSync.jsonBody().state.lastCrmSync), "POST sync_crm failed");
 
     // 6) Re-read GET /api/joker-hub?action=state to verify disk persistence
     const resGet2 = makeMockRes();
-    await hubHandler({ method: "GET", url: "/api/joker-hub?action=state", headers: { host: "localhost:3000" } }, resGet2);
+    await hubHandler({ method: "GET", url: "/api/joker-hub?action=state", ...localLoopback }, resGet2);
     const dataGet2 = resGet2.jsonBody();
     assert(dataGet2.state.activeProject === "smoke-hub-proj" && dataGet2.state.activePage === "/crm", "Hub state did not persist");
   } finally {

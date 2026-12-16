@@ -8,6 +8,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
+import { applyStrictCors, requireAdminSecret } from "./_guard.js";
 
 const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
 const DEFAULT_SB_KEY =
@@ -68,7 +69,11 @@ function scanVideosInProject(root) {
 }
 
 function buildResponsiveVideoPlayer(url, title = "فيديو تعريفي — Mahmoud Qutb Systems") {
-  const safeUrl = String(url || "").trim();
+  const rawUrl = String(url || "").trim();
+  if (!/^(https?:\/\/|\/|assets\/)/i.test(rawUrl) || /["'<>]/.test(rawUrl)) {
+    throw new Error("Unsafe video URL blocked");
+  }
+  const safeUrl = rawUrl;
   const safeTitle = String(title || "Video").replace(/[<>"]/g, "");
   // دعم روابط YouTube تلقائياً
   const ytMatch = safeUrl.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{6,})/);
@@ -78,8 +83,20 @@ function buildResponsiveVideoPlayer(url, title = "فيديو تعريفي — Ma
   return `<video class="joker-managed-video" controls playsinline preload="metadata" style="width:100%;border-radius:16px;border:1px solid rgba(34,211,238,0.35);background:#050b16;" title="${safeTitle}"><source src="${safeUrl}" type="video/mp4" />متصفحك لا يدعم تشغيل الفيديو.</video>`;
 }
 
+const ALLOWED_MEDIA_MIMES = new Set([
+  "video/mp4",
+  "video/webm",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "audio/mpeg",
+  "audio/wav",
+]);
+const MAX_MEDIA_BYTES = 15 * 1024 * 1024; // 15 MB cap
+
 async function uploadToSupabaseStorage(fileName, mimeType, buffer, authHeader) {
-  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim() || process.env.SUPABASE_SERVICE_ROLE_KEY || DEFAULT_SB_KEY;
+  // Never fall back to SUPABASE_SERVICE_ROLE_KEY for request uploads
+  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim() || DEFAULT_SB_KEY;
   const safeName = `${Date.now()}_${String(fileName || "media.mp4").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
   const uploadUrl = `${DEFAULT_SB_URL}/storage/v1/object/${MEDIA_BUCKET}/${safeName}`;
 
@@ -103,10 +120,9 @@ async function uploadToSupabaseStorage(fileName, mimeType, buffer, authHeader) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
 
   const root = process.cwd();
   const writable = isWritableLocalEnv();
@@ -128,10 +144,16 @@ export default async function handler(req, res) {
 
     if (action === "upload_asset") {
       const fileName = String(body.fileName || "video.mp4").trim();
-      const mimeType = String(body.mimeType || "video/mp4").trim();
+      const mimeType = String(body.mimeType || "video/mp4").split(";")[0].trim().toLowerCase();
+      if (!ALLOWED_MEDIA_MIMES.has(mimeType)) {
+        return res.status(400).json({ ok: false, error: `Unsupported media MIME type: ${mimeType}` });
+      }
       const b64 = String(body.base64Data || "").replace(/^data:[^;]+;base64,/, "").trim();
       if (!b64) return res.status(400).json({ ok: false, error: "base64Data مطلوب لرفع الملف." });
       const buffer = Buffer.from(b64, "base64");
+      if (buffer.length > MAX_MEDIA_BYTES) {
+        return res.status(413).json({ ok: false, error: "File exceeds 15 MB limit." });
+      }
 
       // 1) Try Supabase Storage first
       const sbRes = await uploadToSupabaseStorage(fileName, mimeType, buffer, authHeader);

@@ -160,7 +160,8 @@
       if (!isElectron && origConfirm) {
         try { return origConfirm(msg); } catch (_) {}
       }
-      return true;
+      // Phase 0A: Never auto-approve destructive confirmations in Electron (fail-closed)
+      return false;
     };
   })();
 
@@ -1917,9 +1918,53 @@
     }, { passive: true });
 
     if (wrap && stage) {
-      let startX = 0, startY = 0, origLeft = 20, origBottom = 18, moved = false;
+      const POS_KEY = "mq_joker_widget_pos";
+      const clampWidgetPos = (left, bottom) => {
+        const stageW = stage.offsetWidth || 244;
+        const stageH = stage.offsetHeight || 220;
+        return {
+          left: Math.max(8, Math.min(Math.max(8, window.innerWidth - stageW - 8), Number(left) || 16)),
+          bottom: Math.max(8, Math.min(Math.max(8, window.innerHeight - stageH - 8), Number(bottom) || 16)),
+        };
+      };
+      const applyWidgetPos = (left, bottom) => {
+        const p = clampWidgetPos(left, bottom);
+        stage.style.setProperty("left", `${Math.round(p.left)}px`, "important");
+        stage.style.setProperty("bottom", `${Math.round(p.bottom)}px`, "important");
+        stage.style.setProperty("right", "auto", "important");
+        stage.style.setProperty("top", "auto", "important");
+        stage.style.setProperty("transform", "none", "important");
+        return p;
+      };
+      // Restore saved position; clear any legacy centered coordinates on load
+      try {
+        const rawPos = localStorage.getItem(POS_KEY);
+        if (rawPos) {
+          const saved = JSON.parse(rawPos);
+          const stageW = stage.offsetWidth || 244;
+          const centerX = (Number(saved?.left) || 0) + stageW / 2;
+          const isLegacyCenter =
+            !Number.isFinite(Number(saved?.left)) ||
+            !Number.isFinite(Number(saved?.bottom)) ||
+            (centerX > window.innerWidth * 0.32 && centerX < window.innerWidth * 0.68);
+          if (isLegacyCenter) {
+            localStorage.removeItem(POS_KEY);
+            applyWidgetPos(16, 16);
+          } else {
+            applyWidgetPos(saved.left, saved.bottom);
+          }
+        } else {
+          applyWidgetPos(16, 16);
+        }
+      } catch (_) {
+        try { localStorage.removeItem(POS_KEY); } catch (_2) {}
+        applyWidgetPos(16, 16);
+      }
+
+      let startX = 0, startY = 0, origLeft = 16, origBottom = 16, moved = false, lastPos = { left: 16, bottom: 16 };
       wrap.addEventListener("pointerdown", (e) => {
         if (e.button !== 0 && e.pointerType === "mouse") return;
+        if (e.target && e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
         isDraggingJoker = true;
         moved = false;
         startX = e.clientX;
@@ -1927,6 +1972,7 @@
         const rect = stage.getBoundingClientRect();
         origLeft = Math.max(8, rect.left);
         origBottom = Math.max(8, window.innerHeight - rect.bottom);
+        stage.classList.add("is-dragging");
         stage.style.transition = "none";
         try { wrap.setPointerCapture(e.pointerId); } catch (_) { }
       });
@@ -1937,21 +1983,18 @@
         const dy = e.clientY - startY;
         if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
         if (!moved) return;
-        const stageW = stage.offsetWidth || 244;
-        const newLeft = Math.max(8, Math.min(window.innerWidth - stageW, origLeft + dx));
-        const newBottom = Math.max(8, Math.min(window.innerHeight - 210, origBottom - dy));
-        stage.style.right = "auto";
-        stage.style.top = "auto";
-        stage.style.left = `${newLeft}px`;
-        stage.style.bottom = `${newBottom}px`;
+        lastPos = applyWidgetPos(origLeft + dx, origBottom - dy);
       });
 
       const endDrag = (e) => {
         if (!isDraggingJoker) return;
         isDraggingJoker = false;
-        stage.style.transition = "left 0.95s cubic-bezier(0.22,1,0.36,1), bottom 0.95s cubic-bezier(0.22,1,0.36,1)";
+        stage.classList.remove("is-dragging");
+        stage.style.transition = "left 0.35s cubic-bezier(0.22,1,0.36,1), bottom 0.35s cubic-bezier(0.22,1,0.36,1)";
         try { wrap.releasePointerCapture(e.pointerId); } catch (_) { }
-        if (!moved) {
+        if (moved) {
+          try { localStorage.setItem(POS_KEY, JSON.stringify({ left: Math.round(lastPos.left), bottom: Math.round(lastPos.bottom) })); } catch (_) {}
+        } else {
           if (isMicListening || isLiveConversation) {
             finishOrStopMicClick();
           } else {
@@ -1962,6 +2005,10 @@
       };
       wrap.addEventListener("pointerup", endDrag);
       wrap.addEventListener("pointercancel", endDrag);
+      window.addEventListener("resize", () => {
+        const rect = stage.getBoundingClientRect();
+        applyWidgetPos(rect.left, window.innerHeight - rect.bottom);
+      }, { passive: true });
     }
 
     if (micBtn) {

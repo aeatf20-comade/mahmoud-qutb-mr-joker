@@ -213,6 +213,7 @@ async function listRulesFromSupabase(authHeader) {
 export default async function handler(req, res) {
   const cors = applyStrictCors(req, res, "GET, POST, DELETE, OPTIONS");
   if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
 
   const writable = isWritableLocalProject(ROOT_DIR);
   const authHeader = req.headers?.authorization || "";

@@ -1,40 +1,58 @@
 // Vercel Serverless API Route: POST /api/leads
-// يستقبل بيانات نموذج الموقع ويحفظها مباشرة في جدول public.leads داخل Supabase
+// يستقبل بيانات نموذج الموقع العام ويحفظها في جدول public.leads داخل Supabase بصلاحية ANON فقط (لا يستخدم SERVICE_ROLE أبداً)
+import { applyStrictCors } from "./_guard.js";
 
 const DEFAULT_SUPABASE_URL = "https://cdtmqkaxjoslteoodoou.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
 
-export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_MAX_REQ = 5;
+const ipHits = new Map();
 
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
+function checkRateLimit(req) {
+  const ip =
+    String(req.headers?.["cf-connecting-ip"] || req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "unknown")
+      .split(",")[0]
+      .trim();
+  const now = Date.now();
+  const entry = ipHits.get(ip) || { count: 0, resetAt: now + RATE_WINDOW_MS };
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + RATE_WINDOW_MS;
   }
+  entry.count += 1;
+  ipHits.set(ip, entry);
+  return entry.count <= RATE_MAX_REQ;
+}
+
+export default async function handler(req, res) {
+  const cors = applyStrictCors(req, res, "POST, OPTIONS");
+  if (cors.handled) return;
 
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method not allowed. Use POST." });
   }
 
+  if (!checkRateLimit(req)) {
+    return res.status(429).json({ ok: false, error: "Too many submissions. Please try again later." });
+  }
+
   const SUPABASE_URL = (process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/$/, "");
-  const SUPABASE_KEY =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    DEFAULT_SUPABASE_ANON_KEY;
+  // Strictly use ANON key for public lead form — NEVER SUPABASE_SERVICE_ROLE_KEY
+  const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
 
-    const full_name = String(body.full_name || body.name || "").trim();
-    const whatsapp_number = String(body.whatsapp_number || body.phone || "").trim();
-    const service_type = String(body.service_type || body.service || "").trim();
+    const full_name = String(body.full_name || body.name || "").trim().slice(0, 120);
+    const whatsapp_number = String(body.whatsapp_number || body.phone || "").trim().slice(0, 30);
+    const service_type = String(body.service_type || body.service || "").trim().slice(0, 100);
     const desc =
-      String(body.project_description || body["مشروع_وصف"] || body.details || "").trim() ||
-      "استشارة مبدئية";
+      (String(body.project_description || body["مشروع_وصف"] || body.details || "").trim() || "استشارة مبدئية").slice(0, 1500);
 
-    const allowedSources = ["website", "landing_page", "crm_manual"];
+    // Public form can only set public sources (blocks crm_manual spoofing)
+    const allowedSources = ["website", "landing_page"];
     const source = allowedSources.includes(body.source) ? body.source : "website";
 
     if (!full_name || !whatsapp_number || !service_type) {
@@ -42,6 +60,9 @@ export default async function handler(req, res) {
         ok: false,
         error: "الحقول المطلوبة ناقصة: full_name, whatsapp_number, service_type",
       });
+    }
+    if (!/^[+\d\s()-]{6,30}$/.test(whatsapp_number)) {
+      return res.status(400).json({ ok: false, error: "صيغة رقم الواتساب غير صالحة." });
     }
 
     const response = await fetch(`${SUPABASE_URL}/rest/v1/leads`, {
@@ -63,18 +84,17 @@ export default async function handler(req, res) {
     });
 
     if (!response.ok) {
-      const errData = await response.json().catch(() => null);
-      return res.status(response.status).json({
+      return res.status(502).json({
         ok: false,
-        error: errData?.message || errData?.error || "Supabase insert failed",
+        error: "تعذر حفظ البيانات حالياً، يرجى المحاولة مرة أخرى.",
       });
     }
 
     return res.status(201).json({ ok: true });
-  } catch (err) {
+  } catch (_) {
     return res.status(500).json({
       ok: false,
-      error: err?.message || "Unexpected server error",
+      error: "Unexpected server error",
     });
   }
 }

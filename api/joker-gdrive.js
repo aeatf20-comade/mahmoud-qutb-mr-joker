@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, isBlockedSecretPath } from "./_guard.js";
 import { ROOT_DIR } from "./_shared.js";
 const DEFAULT_CREDS_PATH = process.env.GDRIVE_CREDENTIALS_PATH || path.join(ROOT_DIR, "credentials.json");
 const DNA_PATH = path.join(ROOT_DIR, "Founder_DNA.json");
@@ -155,16 +155,21 @@ export default async function handler(req, res) {
 
     if (action === "upload_file") {
       const targetPath = String(body.filePath || "").trim();
-      const allowedRoot = path.resolve(ROOT_DIR, "..");
+      const allowedRoot = path.resolve(ROOT_DIR);
       const resolved = path.resolve(targetPath);
-      if (!targetPath || !resolved.startsWith(allowedRoot)) {
-        return res.status(400).json({ ok: false, error: "filePath غير مسموح به." });
+      if (!targetPath || (resolved !== allowedRoot && !resolved.startsWith(allowedRoot + path.sep))) {
+        return res.status(400).json({ ok: false, error: "filePath خارج نطاق المشروع المسموح به." });
       }
+      const relNorm = path.relative(allowedRoot, resolved).replace(/\\/g, "/");
+      if (isBlockedSecretPath(relNorm, { blockSystemCore: true })) {
+        return res.status(403).json({ ok: false, error: "محظور رفع الملفات السرية أو ملفات النظام." });
+      }
+      const safeMime = String(body.mimeType || "application/octet-stream").replace(/[\r\n]/g, "").trim();
       const uploaded = await uploadFileToDrive({
         filePath: resolved,
-        fileName: String(body.fileName || path.basename(resolved)),
-        folderId,
-        mimeType: String(body.mimeType || "application/octet-stream"),
+        fileName: String(body.fileName || path.basename(resolved)).replace(/[\r\n"]/g, ""),
+        folderId: String(folderId || "").replace(/'/g, "\\'"),
+        mimeType: safeMime,
         accessToken: auth.accessToken,
       });
       return res.status(200).json({ ok: true, uploaded });

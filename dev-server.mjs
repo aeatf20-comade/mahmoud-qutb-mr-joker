@@ -9,7 +9,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isLoopbackLocalRequest } from "./api/_guard.js";
+import { isLoopbackLocalRequest, isOriginAllowed, requireAdminSecret } from "./api/_guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.LOCAL_DEV_SERVER = "1";
@@ -69,10 +69,21 @@ const MIME_TYPES = {
   ".md": "text/markdown; charset=utf-8",
 };
 
+const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB cap to prevent memory DoS
+
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on("data", (c) => chunks.push(c));
+    let total = 0;
+    req.on("data", (c) => {
+      total += c.length;
+      if (total > MAX_BODY_BYTES) {
+        req.destroy();
+        reject(Object.assign(new Error("Payload Too Large"), { statusCode: 413 }));
+        return;
+      }
+      chunks.push(c);
+    });
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
@@ -116,7 +127,11 @@ async function proxyToProduction(req, res, rawBody) {
     const v = upstream.headers.get(h);
     if (v) res.setHeader(h, v);
   }
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = String(req.headers?.origin || "").trim();
+  if (origin && isOriginAllowed(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
   const buf = Buffer.from(await upstream.arrayBuffer());
   res.end(buf);
 }
@@ -130,11 +145,16 @@ const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url, `http://localhost:${PORT}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
 
-    // 1) Serverless API routes: /api/<name>
+    // 1) Serverless API routes: /api/<name> (strict allowlist prevents path traversal / RCE)
     if (pathname.startsWith("/api/")) {
       const apiName = pathname.replace(/^\/api\//, "").replace(/\.js$/, "");
-      const apiPath = path.join(__dirname, "api", `${apiName}.js`);
-      if (!fs.existsSync(apiPath)) {
+      if (!/^[a-z0-9][a-z0-9_-]*$/i.test(apiName) || apiName.startsWith("_")) {
+        enhanceResponse(res).status(400).json({ ok: false, error: "Invalid API route name" });
+        return;
+      }
+      const apiDir = path.resolve(__dirname, "api");
+      const apiPath = path.resolve(apiDir, `${apiName}.js`);
+      if (!apiPath.startsWith(apiDir + path.sep) || !fs.existsSync(apiPath)) {
         enhanceResponse(res).status(404).json({ ok: false, error: `API route not found: ${pathname}` });
         return;
       }
@@ -150,7 +170,8 @@ const server = http.createServer(async (req, res) => {
         apiName === "joker-self-upgrade" ||
         apiName === "joker-fullstack" ||
         apiName === "joker-skills" ||
-        apiName === "joker-hub";
+        apiName === "joker-hub" ||
+        apiName === "joker-core";
       const needsGemini = apiName === "joker-brain" || apiName === "joker-voice" || apiName === "joker-engineer" || apiName === "joker-stt";
       if (!alwaysLocal && needsGemini && !process.env.GEMINI_API_KEY && process.env.LOCAL_ONLY !== "1") {
         // Seamless proxy to live Vercel when GEMINI_API_KEY isn't stored locally
@@ -230,9 +251,11 @@ const server = http.createServer(async (req, res) => {
         const slashIdx = rest.indexOf("/");
         const wsSlug = slashIdx === -1 ? rest : rest.slice(0, slashIdx);
         const rel = slashIdx === -1 ? "index.html" : (decodeURIComponent(rest.slice(slashIdx + 1)) || "index.html");
-        if (/(^|\\)(\.env[^\\/]*|credentials\.json|gdrive-token\.json|node_modules|\.git)(\\|$)/i.test(rel)) {
+        const normRel = rel.replace(/\\/g, "/");
+        if (/(^|\/)(\.env[^/]*|credentials\.json|gdrive-token\.json|node_modules|\.git|[^/]*\.pem|[^/]*\.key)(\/|$)/i.test(normRel)) {
           res.statusCode = 404; res.end("404 Not Found"); return;
         }
+        if (!isLoopbackLocalRequest(req) && !requireAdminSecret(req, enhanceResponse(res))) return;
         const workspaces = JSON.parse(fs.readFileSync(path.join(__dirname, "workspaces.json"), "utf8"));
         const ws = Array.isArray(workspaces) ? workspaces.find(w => w.slug === wsSlug) : null;
         if (!ws || !ws.path) { res.statusCode = 404; res.setHeader("Content-Type", "application/json; charset=utf-8"); res.end(JSON.stringify({ ok: false, error: "Workspace not registered: " + wsSlug })); return; }
@@ -257,6 +280,7 @@ const server = http.createServer(async (req, res) => {
     // 1.68) Live Full-Stack Project Serverless APIs: /projects/<slug>/api/<name>
     const projApiMatch = pathname.match(/^\/projects\/([a-z0-9][a-z0-9-_]*)\/api\/([a-z0-9][a-z0-9-_]*)(?:\.js)?$/i);
     if (projApiMatch) {
+      if (!isLoopbackLocalRequest(req) && !requireAdminSecret(req, enhanceResponse(res))) return;
       const [, pSlug, pApiName] = projApiMatch;
       const pRoot = path.resolve(__dirname, "projects", pSlug);
       const pApiPath = path.resolve(pRoot, "api", `${pApiName}.js`);
@@ -307,20 +331,22 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1.8) Never serve secrets / VCS / dependencies through the static handler (LAN + tunnel safe)
-    if (/(^|\/)(\.[^/]+|node_modules|\.git|_archive|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(pathname)
-        && !pathname.startsWith("/.well-known/")) {
+    // 1.8) Never serve secrets / VCS / dependencies through the static handler (LAN + tunnel + Windows-backslash safe)
+    const normPathname = pathname.replace(/\\/g, "/");
+    if (/(^|\/)(\.[^/]+|node_modules|\.git|_archive|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|[^/]*\.key|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(normPathname)
+        && !normPathname.startsWith("/.well-known/")) {
       res.statusCode = 404;
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       res.end(`404 Not Found: ${pathname}`);
       return;
     }
     // 2) Static files + cleanUrls (/crm -> crm.html, /landing -> landing.html)
-    let relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    let filePath = path.join(__dirname, relPath);
+    let relPath = normPathname === "/" ? "index.html" : normPathname.replace(/^\/+/, "");
+    let filePath = path.resolve(__dirname, relPath);
 
-    // Prevent path traversal
-    if (!filePath.startsWith(__dirname)) {
+    // Prevent path traversal (strict separator check)
+    const rootAbs = path.resolve(__dirname);
+    if (filePath !== rootAbs && !filePath.startsWith(rootAbs + path.sep)) {
       res.statusCode = 403;
       res.end("Forbidden");
       return;
@@ -397,6 +423,7 @@ function startCloudflareMobileTunnel(lanUrl) {
       const m = txt.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (m && !published) {
         published = true;
+        process.env.JOKER_ACTIVE_TUNNEL_ORIGIN = m[0];
         console.log(`🌍 [Mobile HTTPS Tunnel Ready] ${m[0]}/command-center`);
         publishTunnelUrlToSupabase(m[0], lanUrl);
       }

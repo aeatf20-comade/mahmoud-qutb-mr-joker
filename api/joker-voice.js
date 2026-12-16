@@ -5,6 +5,7 @@
 // Fallback: Microsoft Edge Free Egyptian Male Neural Voice (ar-EG-ShakirNeural) مع إعادة محاولة مضمونة
 // ============================================================================
 import crypto from "node:crypto";
+import { applyStrictCors, requireAdminSecret } from "./_guard.js";
 import WebSocket from "ws";
 import { EdgeTTS } from "edge-tts-universal";
 
@@ -481,13 +482,9 @@ async function synthesizeGeminiStudioVoice(text) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     const body =
@@ -497,17 +494,23 @@ export default async function handler(req, res) {
           : req.body || {}
         : req.query || {};
 
-    if (req.method === "GET" && body.health === "1") {
-      return res.status(200).json({
-        ok: true,
-        tier: "100% Free Tier",
-        singleVoiceOnly: true,
-        primaryModel: "gemini-3.8-flash-tts",
-        secondaryModel: "gemini-3.8-flash-lite-tts",
-        egyptianVoice: GEMINI_EGYPTIAN_VOICE_ID,
-        edgeFallback: SINGLE_EDGE_EGYPTIAN_VOICE,
-        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-      });
+    if (req.method === "GET") {
+      if (body.health === "1") {
+        return res.status(200).json({
+          ok: true,
+          tier: "100% Free Tier",
+          singleVoiceOnly: true,
+          primaryModel: "gemini-3.8-flash-tts",
+          secondaryModel: "gemini-3.8-flash-lite-tts",
+          egyptianVoice: GEMINI_EGYPTIAN_VOICE_ID,
+          edgeFallback: SINGLE_EDGE_EGYPTIAN_VOICE,
+          geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+        });
+      }
+      return res.status(405).json({ ok: false, error: "Method Not Allowed — POST required for TTS synthesis" });
+    }
+    if (req.method !== "POST") {
+      return res.status(405).json({ ok: false, error: "Method Not Allowed" });
     }
 
     const text = String(body.text || "أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك وجاهز للتنفيذ").trim();

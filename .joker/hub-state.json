@@ -6,6 +6,45 @@
   "lastCrmSync": null,
   "events": [
     {
+      "id": "mxp85pvra9b",
+      "type": "set_project",
+      "source": "/command-center",
+      "target": "all",
+      "payload": {
+        "slug": "crm-system-074v",
+        "name": "crm-system-074v",
+        "previewUrl": "/projects/crm-system-074v/index.html",
+        "_cid": "ev_mxp85pvk_ocy44"
+      },
+      "at": "2026-12-15T21:39:45.351Z"
+    },
+    {
+      "id": "mxp15473di4",
+      "type": "set_project",
+      "source": "/command-center",
+      "target": "all",
+      "payload": {
+        "slug": "crm-system-074v",
+        "name": "crm-system-074v",
+        "previewUrl": "/projects/crm-system-074v/index.html",
+        "_cid": "ev_mxp1546z_1s7ec"
+      },
+      "at": "2026-12-15T18:23:19.935Z"
+    },
+    {
+      "id": "mxp086aefyi",
+      "type": "set_project",
+      "source": "/command-center",
+      "target": "all",
+      "payload": {
+        "slug": "crm-system-074v",
+        "name": "crm-system-074v",
+        "previewUrl": "/projects/crm-system-074v/index.html",
+        "_cid": "ev_mxp086a2_lv8q3"
+      },
+      "at": "2026-12-15T17:57:42.998Z"
+    },
+    {
       "id": "mxnpoweskex",
       "type": "set_project",
       "source": "/command-center",
@@ -97,5 +136,5 @@
       "at": "2026-12-14T17:56:00.945Z"
     }
   ],
-  "updatedAt": "2026-12-14T20:15:01.397Z"
+  "updatedAt": "2026-12-15T21:39:45.352Z"
 }

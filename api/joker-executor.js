@@ -14,8 +14,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFileSync, execSync } from 'node:child_process';
-import { verifyJokerRequest } from './_guard.js';
+import { execFileSync } from 'node:child_process';
+import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed, requireApprovalToken } from './_guard.js';
+import { enforcePolicy, RISK_LEVELS } from './core/policy-engine.js';
 import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 import { buildEquationTraces, recalculateEquationTrace } from './_shared.js';
@@ -249,7 +250,11 @@ function exportDesktop(body) {
 
   const desktopZip = path.join(desktopDir, zipName);
   try {
-    execSync(`powershell -NoProfile -Command "Compress-Archive -Path ${psQuote(path.join(staging, '*'))} -DestinationPath ${psQuote(desktopZip)} -Force"`, { stdio: 'pipe', timeout: 180000 });
+    execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `Compress-Archive -Path ${psQuote(path.join(staging, '*'))} -DestinationPath ${psQuote(desktopZip)} -Force`],
+      { stdio: 'pipe', timeout: 180000, shell: false }
+    );
   } finally {
     try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
   }
@@ -280,10 +285,12 @@ async function runCustomTask(req, body) {
     json(obj) { captured = obj; this.headersSent = true; return this; },
     end() { this.headersSent = true; return this; },
   };
-  // مسار خارجي مذكور في الأمر نفسه (C:\... أو D:\... أو ~/...) يُمرر كمساحة عمل مستهدفة
+  // مسار خارجي مذكور في الأمر يُقبل فقط إذا كان داخل قائمة المسارات المسموحة (Allowlist)
   if (!body.workspacePath) {
     const pm = prompt.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
-    if (pm) body = { ...body, workspacePath: pm[0] };
+    if (pm && isWorkspacePathAllowed(pm[0])) body = { ...body, workspacePath: pm[0] };
+  } else if (!isWorkspacePathAllowed(body.workspacePath)) {
+    throw Object.assign(new Error('workspacePath خارج المسارات المسموحة أمنياً.'), { status: 403 });
   }
   const fakeReq = {
     method: 'POST',
@@ -354,14 +361,15 @@ async function runCustomTask(req, body) {
 // ---------------------------------------------------------------- project code viewer (Antigravity-style file pane)
 function resolveSlugDir(slug) {
   const clean = String(slug || '').trim();
-  if (!clean) return null;
+  if (!clean || !/^[a-z0-9][a-z0-9-_]*$/i.test(clean)) return null;
   if (clean === 'main-website') return ROOT;
   try {
     const ws = loadWorkspaces().find(w => w.slug === clean);
-    if (ws) return path.resolve(ws.path);
+    if (ws && isWorkspacePathAllowed(ws.path)) return path.resolve(ws.path);
   } catch (_) {}
-  const pd = path.join(ROOT, 'projects', clean);
-  if (fs.existsSync(pd)) return pd;
+  const projectsRoot = path.resolve(ROOT, 'projects');
+  const pd = path.resolve(projectsRoot, clean);
+  if (pd.startsWith(projectsRoot + path.sep) && fs.existsSync(pd)) return pd;
   if (clean === 'movie-night') {
     const rd = path.join(ROOT, 'movie-night');
     if (fs.existsSync(rd)) return rd;
@@ -397,14 +405,13 @@ function listProjectFiles(slug) {
 function readProjectFile(slug, relPath) {
   const dir = resolveSlugDir(slug);
   if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
-  const rel = String(relPath || '').replace(/^\/+/, '');
-  if (!rel || rel.includes('..') || /(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(rel)) {
-    throw Object.assign(new Error('مسار ملف غير مسموح: ' + rel), { status: 400 });
+  let resolved;
+  try {
+    resolved = resolveSafePath(dir, relPath, { blockSecrets: true, blockSystemCore: true });
+  } catch (e) {
+    throw Object.assign(new Error('مسار ملف غير مسموح: ' + relPath), { status: 403 });
   }
-  const full = path.join(dir, rel);
-  if (!full.startsWith(path.resolve(dir) + path.sep) && path.resolve(full) !== path.resolve(dir)) {
-    throw Object.assign(new Error('مسار ملف خارج المشروع'), { status: 403 });
-  }
+  const { full, rel } = resolved;
   if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
     throw Object.assign(new Error('الملف غير موجود: ' + rel), { status: 404 });
   }
@@ -418,18 +425,17 @@ function saveProjectFile(body) {
   const slug = body.slug || body.activeSlug;
   const dir = resolveSlugDir(slug);
   if (!dir) throw Object.assign(new Error('المشروع غير موجود: ' + slug), { status: 404 });
-  const rel = String(body.path || body.filePath || '').replace(/^\/+/, '');
+  const rawRel = String(body.path || body.filePath || '');
   const content = String(body.content ?? '');
-  if (!rel || rel.includes('..') || /(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(rel)) {
-    throw Object.assign(new Error('مسار ملف غير مسموح: ' + rel), { status: 400 });
+  let resolved;
+  try {
+    resolved = resolveSafePath(dir, rawRel, { blockSecrets: true, blockSystemCore: true });
+  } catch (e) {
+    throw Object.assign(new Error('مسار ملف غير مسموح: ' + rawRel), { status: 403 });
   }
+  const { full, rel } = resolved;
   if (!content.trim()) throw Object.assign(new Error('محتوى الملف فارغ'), { status: 400 });
   if (content.length > 400000) throw Object.assign(new Error('الملف أكبر من حد الحفظ المباشر'), { status: 413 });
-  const full = path.join(dir, rel);
-  const rootAbs = path.resolve(dir);
-  if (path.resolve(full) !== rootAbs && !path.resolve(full).startsWith(rootAbs + path.sep)) {
-    throw Object.assign(new Error('مسار خارج المشروع'), { status: 403 });
-  }
   const backupDir = path.join(ROOT, '.engineer-backups', `${slug}-save-${Date.now()}`);
   if (fs.existsSync(full)) {
     const bd = path.join(backupDir, rel);
@@ -718,11 +724,19 @@ export default async function handler(req, res) {
       case 'organize_crm': data = organizeCrm(); break;
       case 'organize_mrspeak': data = organizeMrSpeak(); break;
       case 'export_desktop': data = exportDesktop(body); break;
-      case 'run_custom_task': data = await runCustomTask(req, body); break;
+      case 'run_custom_task': {
+        if (!enforcePolicy(req, res, { operation: 'executor.run_custom_task', requiredPermissions: ['workspace:write', 'code:write'], scope: String(body.slug || body.activeSlug || 'default'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: body.slug || body.activeSlug || '', prompt: String(body.prompt || body.task || '').slice(0, 120) } })) return;
+        data = await runCustomTask(req, body);
+        break;
+      }
       case 'list_projects': data = listProjects(); break;
       case 'list_project_files': data = listProjectFiles(body.slug || body.activeSlug); break;
       case 'read_project_file': data = readProjectFile(body.slug || body.activeSlug, body.path || body.filePath); break;
-      case 'save_project_file': data = saveProjectFile(body); break;
+      case 'save_project_file': {
+        if (!enforcePolicy(req, res, { operation: 'executor.save_project_file', requiredPermissions: ['workspace:write', 'code:write'], targetFile: String(body.path || body.filePath || ''), scope: String(body.slug || body.activeSlug || 'default'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: body.slug || body.activeSlug || '', path: body.path || body.filePath || '' } })) return;
+        data = saveProjectFile(body);
+        break;
+      }
       case 'register_workspace': {
         const entry = registerWorkspace({ name: body.name, path: body.path || body.workspacePath || body.targetPath });
         const merged = listProjects();
@@ -732,8 +746,16 @@ export default async function handler(req, res) {
       case 'status': data = executorStatus(); break;
       case 'test_project': data = testProject(body); break;
       case 'scaffold_fullstack': data = scaffoldFullStackProject(body); break;
-      case 'git_commit': data = gitCommitCheckpoint(body); break;
-      case 'git_deploy': data = gitDeploy(body); break;
+      case 'git_commit': {
+        if (!enforcePolicy(req, res, { operation: 'executor.git_commit', requiredPermissions: ['git:write'], scope: String(body.slug || 'main'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: body.slug || 'main', message: String(body.message || '').slice(0, 120) } })) return;
+        data = gitCommitCheckpoint(body);
+        break;
+      }
+      case 'git_deploy': {
+        if (!enforcePolicy(req, res, { operation: 'git_deploy', requiredPermissions: ['git:deploy'], scope: 'main', riskLevel: RISK_LEVELS.CRITICAL, requiresApproval: true, allowLegacyScopeOnlyToken: true, params: { branch: 'main', slug: body.slug || 'main' }, approvalPreview: 'تنفيذ git add -A + commit + push إلى GitHub (origin main).' })) return;
+        data = gitDeploy(body);
+        break;
+      }
       default:
         return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy', 'equation_trace', 'recalc_equation'] });
     }

@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, getConfiguredAdminSecret } from "./_guard.js";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, getConfiguredAdminSecret, resolveSafePath } from "./_guard.js";
+import { enforcePolicy, RISK_LEVELS } from "./core/policy-engine.js";
 
 const SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
 const SB_KEY =
@@ -352,21 +353,29 @@ async function executeSitePageEdit(cmd) {
     return "⛔ ملف joker-voice.js محمي ولا يمكن تعديله.";
   }
 
+  const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
   // إنشاء بيج جديدة لو المطلوب build_new_page
   if (p.mode === "new_page" || /بيج جديدة|صفحة جديدة/i.test(cmd.command_text || "")) {
     const slug = String(p.slug || `page-${Date.now()}`).toLowerCase().replace(/[^a-z0-9-]+/g, "-");
     const outDir = path.join(PROJECT_DIRS["mahmoud-landing"], "generated-projects", slug);
     fs.mkdirSync(outDir, { recursive: true });
-    const title = String(p.title || cmd.command_text || "صفحة جديدة — محمود قطب");
-    const price = String(p.price || "يبدأ من 4,500 ج.م");
-    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>${title}</title><script src="https://cdn.tailwindcss.com"></script></head><body class="bg-[#04070F] text-slate-100 min-h-screen p-8 font-sans"><div class="max-w-4xl mx-auto space-y-6"><h1 class="text-3xl font-extrabold text-cyan-300">${title}</h1><p class="text-slate-300">${String(p.body || cmd.command_text || "")}</p><div class="p-5 rounded-2xl bg-slate-900 border border-cyan-400/40"><strong class="text-emerald-300">الباقة والتسعير:</strong> ${price}</div></div></body></html>`;
+    const title = escHtml(p.title || cmd.command_text || "صفحة جديدة — محمود قطب");
+    const bodyTxt = escHtml(p.body || cmd.command_text || "");
+    const price = escHtml(p.price || "يبدأ من 4,500 ج.م");
+    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>${title}</title><script src="https://cdn.tailwindcss.com"></script></head><body class="bg-[#04070F] text-slate-100 min-h-screen p-8 font-sans"><div class="max-w-4xl mx-auto space-y-6"><h1 class="text-3xl font-extrabold text-cyan-300">${title}</h1><p class="text-slate-300">${bodyTxt}</p><div class="p-5 rounded-2xl bg-slate-900 border border-cyan-400/40"><strong class="text-emerald-300">الباقة والتسعير:</strong> ${price}</div></div></body></html>`;
     const outPath = path.join(outDir, "index.html");
     fs.writeFileSync(outPath, html, "utf8");
     return `✅ تم إنشاء الصفحة الجديدة فعلياً على الهارد: ${outPath} (الرابط المحلي: http://localhost:3000/generated-projects/${slug}/index.html)`;
   }
 
-  // تعديل نص/سعر حقيقي داخل ملف موجود
-  const targetPath = path.join(baseDir, fileRel);
+  // تعديل نص/سعر حقيقي داخل ملف موجود (محمي ضد Path Traversal والملفات السرية)
+  let targetPath;
+  try {
+    targetPath = resolveSafePath(baseDir, fileRel, { blockSecrets: true, blockSystemCore: true }).full;
+  } catch (e) {
+    return `⛔ مسار الملف مرفوض أمنياً: ${e.message}`;
+  }
   if (p.findText && p.replaceText && fs.existsSync(targetPath)) {
     const raw = fs.readFileSync(targetPath, "utf8");
     if (raw.includes(p.findText)) {
@@ -560,8 +569,10 @@ export default async function handler(req, res) {
     }
 
     if (action === "edit_site_page") {
+      const targetProj = String(body.target_project || "mahmoud-landing").trim();
+      if (!enforcePolicy(req, res, { operation: "remote.edit_site_page", requiredPermissions: ["remote:control", "workspace:write"], scope: targetProj, riskLevel: RISK_LEVELS.HIGH, requiresApproval: true, params: { target_project: targetProj, file: String(body.file || body.page || "") }, approvalPreview: `تعديل صفحة موقع عن بُعد في (${targetProj}).` })) return;
       const msg = await executeSitePageEdit({
-        target_project: body.target_project || "mahmoud-landing",
+        target_project: targetProj,
         command_text: body.command_text || "",
         payload: body,
       });

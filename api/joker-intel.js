@@ -63,13 +63,14 @@ function extractMetaAndStructure(html, url) {
   };
 }
 
-export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+import { applyStrictCors, requireAdminSecret, assertSafeExternalUrl } from "./_guard.js";
 
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
+export default async function handler(req, res) {
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
+  if (req.method !== "GET" && req.method !== "POST") {
+    return res.status(405).json({ ok: false, error: "Method Not Allowed" });
   }
 
   try {
@@ -91,15 +92,30 @@ export default async function handler(req, res) {
         targetUrl = "https://" + targetUrl;
       }
 
-      const response = await fetch(targetUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        },
-      });
+      // SSRF protection: block loopback, RFC1918, cloud metadata, non-http(s)
+      try {
+        targetUrl = await assertSafeExternalUrl(targetUrl);
+      } catch (urlErr) {
+        return res.status(400).json({ ok: false, error: `Blocked unsafe URL: ${urlErr.message}` });
+      }
 
-      const html = await response.text();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      let html = "";
+      try {
+        const response = await fetch(targetUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          },
+          redirect: "manual",
+          signal: controller.signal,
+        });
+        html = (await response.text()).slice(0, 512 * 1024);
+      } finally {
+        clearTimeout(timer);
+      }
       const analysis = extractMetaAndStructure(html, targetUrl);
 
       const strengths = [];

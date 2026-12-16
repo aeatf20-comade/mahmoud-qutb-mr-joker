@@ -3,23 +3,27 @@ export default async function handler(req, res) {
 
  if (method === 'GET') {
  return res.status(200).json({
- status: 'success',
- message: 'تم الاتصال بخادم Mahmoud Qutb CRM بنجاح',
+ ok: true,
  data: {
- clientsCount: 1240,
- dealsCount: 85,
- revenue: 45200
+ tasksCount: 3,
+ tasks: [
+ { id: 1, title: 'متابعة عقود العملاء الجدد', category: 'مبيعات', priority: 'عالية', status: 'قيد التنفيذ', dueDate: '2025-03-01' },
+ { id: 2, title: 'تحديث لوحة المؤشرات التشغيلية', category: 'عمليات', priority: 'متوسطة', status: 'جديدة', dueDate: '2025-03-05' },
+ { id: 3, title: 'مراجعة الأداء الأسبوعي للفريق', category: 'إدارة', priority: 'عالية', status: 'مكتملة', dueDate: '2025-02-28' }
+ ]
  }
  });
  }
 
  if (method === 'POST') {
- const body = req.body || {};
- return res.status(201).json({
- status: 'success',
- message: 'تم حفظ البيانات بنجاح',
- receivedData: body
- });
+ const { action, title, category, dueDate } = req.body || {};
+ if (action === 'delete') {
+ return res.status(200).json({ ok: true, message: 'تم حذف المهمة بنجاح' });
+ }
+ if (!title || !category || !dueDate) {
+ return res.status(400).json({ ok: false, message: 'بيانات غير مكتملة' });
+ }
+ return res.status(201).json({ ok: true, message: 'تم حفظ المهمة بنجاح' });
  }
 
  res.setHeader('Allow', ['GET', 'POST']);

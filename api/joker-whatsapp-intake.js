@@ -6,6 +6,9 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
+import { verifyJokerRequest } from "./_guard.js";
+
+const MAX_WA_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB cap
 
 const UPLOADS_DIR = path.join(process.cwd(), "uploads");
 const INBOX_DIR = path.join(UPLOADS_DIR, "whatsapp-inbox");
@@ -26,11 +29,7 @@ function extFromMime(mime) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-
-  if (req.method === "OPTIONS") return res.status(200).end();
+  if (!verifyJokerRequest(req, res)) return;
 
   try {
     if (req.method === "GET") {
@@ -38,7 +37,8 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: false, hasImage: false, error: "لم يتم استلام أي صورة من واتساب ويب بعد." });
       }
       const meta = JSON.parse(fs.readFileSync(META_PATH, "utf8"));
-      return res.status(200).json({ ok: true, hasImage: Boolean(meta?.imageBase64), ...meta });
+      const { filePath: _hiddenPath, ...safeMeta } = meta || {};
+      return res.status(200).json({ ok: true, hasImage: Boolean(safeMeta?.imageBase64), ...safeMeta });
     }
 
     if (req.method === "POST") {
@@ -59,6 +59,12 @@ export default async function handler(req, res) {
       const buf = Buffer.from(rawBase64, "base64");
       if (!buf.length) {
         return res.status(400).json({ ok: false, error: "بيانات الصورة غير صالحة." });
+      }
+      if (buf.length > MAX_WA_IMAGE_BYTES) {
+        return res.status(413).json({ ok: false, error: "حجم الصورة يتجاوز الحد الأقصى (8MB)." });
+      }
+      if (!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(mimeType)) {
+        return res.status(400).json({ ok: false, error: "نوع الصورة غير مدعوم." });
       }
 
       ensureUploadsDir();
@@ -95,7 +101,6 @@ export default async function handler(req, res) {
         url: record.url,
         fileName,
         relativePath,
-        filePath: fullPath,
         bytes: buf.length,
         mimeType,
         chatTitle: record.chatTitle,

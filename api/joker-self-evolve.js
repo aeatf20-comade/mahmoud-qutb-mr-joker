@@ -9,7 +9,8 @@
 // ============================================================================
 import fs from 'node:fs';
 import path from 'node:path';
-import { verifyJokerRequest } from './_guard.js';
+import { verifyJokerRequest, isWorkspacePathAllowed, requireApprovalToken } from './_guard.js';
+import { enforcePolicy, RISK_LEVELS } from './core/policy-engine.js';
 import { ROOT_DIR as ROOT, nodeCheck, callGeminiGenerate, geminiApiKeys, sanitizeArabicOutput } from './_shared.js';
 import { findWorkspaceBySlug, detectTech, normalizeWorkspacePath } from './_workspaces.js';
 
@@ -383,21 +384,27 @@ function buildBriefing(healthScore, patchesApplied, checks) {
 async function runCycle(body) {
   const ts = Date.now();
   let targetDir = null;
-  try {
-    const rawTarget = String((body && (body.targetPath || body.path || body.workspacePath)) || '');
-    if (rawTarget) {
-      const abs = normalizeWorkspacePath(rawTarget);
-      if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) targetDir = abs;
+  const rawTarget = String((body && (body.targetPath || body.path || body.workspacePath)) || '').trim();
+  if (rawTarget) {
+    const abs = normalizeWorkspacePath(rawTarget);
+    if (!isWorkspacePathAllowed(abs)) {
+      throw Object.assign(new Error('targetPath خارج المسارات المسموحة أمنياً.'), { status: 403 });
     }
-    if (!targetDir && body && body.slug) {
-      const wsHit = findWorkspaceBySlug(String(body.slug));
-      if (wsHit) targetDir = wsHit.path;
-      else {
-        const pd = path.join(ROOT, 'projects', String(body.slug));
-        if (fs.existsSync(pd)) targetDir = pd;
-      }
+    if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) targetDir = abs;
+  }
+  if (!targetDir && body && body.slug) {
+    const cleanSlug = String(body.slug).trim();
+    if (!/^[a-z0-9][a-z0-9-_]*$/i.test(cleanSlug)) {
+      throw Object.assign(new Error('slug غير صالح.'), { status: 400 });
     }
-  } catch (_) {}
+    const wsHit = findWorkspaceBySlug(cleanSlug);
+    if (wsHit && isWorkspacePathAllowed(wsHit.path)) targetDir = wsHit.path;
+    else {
+      const projectsRoot = path.resolve(ROOT, 'projects');
+      const pd = path.resolve(projectsRoot, cleanSlug);
+      if (pd.startsWith(projectsRoot + path.sep) && fs.existsSync(pd)) targetDir = pd;
+    }
+  }
   const before = scanOnce();
   const { patches, backupDir } = applySafePatches(ts, targetDir);
   const workspaceScan = targetDir ? scanWorkspace(targetDir) : null;
@@ -497,11 +504,19 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, success: true, action, briefingAr: last?.briefingAr || 'يا هندسة، أنا جاهز — شغّل دورة تطور من زر «طوّر نفسك الآن» وهقولك عملت إيه بالظبط.', healthScore: last?.healthAfter ?? null, lastEvolutionAt: last?.ts || null });
     }
     if (action === 'run_cycle' || action === 'evolve' || action === 'run') {
+      const rawTarget = String((body && (body.targetPath || body.path || body.workspacePath)) || '').trim();
+      if (rawTarget && !isWorkspacePathAllowed(normalizeWorkspacePath(rawTarget))) {
+        return res.status(403).json({ ok: false, error: 'targetPath خارج المسارات المسموحة أمنياً.' });
+      }
+      if (body && body.slug && !/^[a-z0-9][a-z0-9-_]*$/i.test(String(body.slug).trim())) {
+        return res.status(400).json({ ok: false, error: 'slug غير صالح.' });
+      }
+      if (!enforcePolicy(req, res, { operation: 'self_evolve_cycle', requiredPermissions: ['system:evolve'], scope: String(body.slug || 'root'), riskLevel: RISK_LEVELS.HIGH, requiresApproval: true, allowLegacyScopeOnlyToken: true, params: { slug: String(body.slug || 'root'), targetPath: rawTarget }, approvalPreview: 'تشغيل دورة التطوير الذاتي (تعديل ملفات النظام/HTML وحذف الملفات المؤقتة).' })) return;
       const result = await runCycle(body);
       return res.status(200).json({ ok: true, success: true, action: 'run_cycle', ...result });
     }
     return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['run_cycle', 'status', 'briefing'] });
   } catch (err) {
-    return res.status(500).json({ ok: false, success: false, action, error: err?.message || String(err) });
+    return res.status(err?.status || 500).json({ ok: false, success: false, action, error: err?.message || String(err) });
   }
 }

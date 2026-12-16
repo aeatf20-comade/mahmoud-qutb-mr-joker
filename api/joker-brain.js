@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { applyStrictCors, requireAdminSecret } from "./_guard.js";
 import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
@@ -399,11 +400,10 @@ async function loadCloudJokerRules(authHeader) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-joker-token, x-joker-secret");
+  const cors = applyStrictCors(req, res, "POST, GET, OPTIONS");
+  if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
 
-  if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method === "GET") {
     return res.status(200).json({
       ok: true,
@@ -574,14 +574,19 @@ export default async function handler(req, res) {
       ].filter(Boolean).join("\n");
       return res.status(200).json({ ok: true, tier: "free", mode: "local_evolution_briefing", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput(reply), details: sanitizeArabicOutput(details), action: { type: "none", target: "" } });
     }
-    // 🚀 طلب تطوير ذاتي صريح: شغّل دورة التطور فوراً وارد بالإعلان الحقيقي
+    // 🛡️ Phase 0A: Disable automatic self-modification from chat messages (must use explicit approved /api/joker-self-evolve)
     if (message && !hasAudio && /(طوّر نفسك|طور نفسك|شغّل دورة|شغل دورة|طوّر قدراتك|ابدأ التطوير)/i.test(message)) {
-      try {
-        const cyc = await runSelfEvolveCycle({});
-        return res.status(200).json({ ok: true, tier: "free", mode: "local_self_evolve", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput(cyc.briefingAr || "طوّرت نفسي تمام."), details: sanitizeArabicOutput((cyc.steps || []).join("\n")), action: { type: "none", target: "" } });
-      } catch (e) {
-        return res.status(200).json({ ok: true, tier: "free", mode: "local_self_evolve_error", silent: false, unclear: false, heard: sanitizeArabicOutput(message), reply: sanitizeArabicOutput("حاولت أشغل دورة التطور وحصلت مشكلة فنية: " + (e?.message || e)), details: "", action: { type: "none", target: "" } });
-      }
+      return res.status(200).json({
+        ok: true,
+        tier: "free",
+        mode: "self_evolve_approval_required",
+        silent: false,
+        unclear: false,
+        heard: sanitizeArabicOutput(message),
+        reply: "تم إيقاف التعديل الذاتي التلقائي من الشات لأسباب أمنية. لتشغيل دورة التطوير الذاتي، استخدم نقطة /api/joker-self-evolve مع موافقة صريحة.",
+        details: "",
+        action: { type: "none", target: "" },
+      });
     }
 
     // 🧮 محرك معادلات حتمي: أسئلة الحساب بالعامية تُحل بخطوات عددية صريحة فوراً بلا انتظار نموذج

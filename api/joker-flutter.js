@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, execSync } from "node:child_process";
-import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, isWorkspacePathAllowed } from "./_guard.js";
 
 const WEB_ROOT = process.env.LOCAL_WORKSPACE_PATH || process.cwd();
 const DEFAULT_FLUTTER_DIR = process.env.LOCAL_MOBILE_PATH || path.resolve(WEB_ROOT, "..", "mr-joker-mobile");
@@ -449,7 +449,7 @@ export default async function handler(req, res) {
   const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
   if (cors.handled) return;
   if (!requireLocalExecutionEnv(res)) return;
-  if (req.method !== "GET" && !requireAdminSecret(req, res)) return;
+  if (!requireAdminSecret(req, res)) return;
 
   try {
     if (req.method === "GET") {
@@ -461,17 +461,21 @@ export default async function handler(req, res) {
 
     if (action === "open_explorer") {
       const target = String(body.targetPath || DEFAULT_FLUTTER_DIR).trim();
-      const safeTarget = fs.existsSync(target) ? target : DEFAULT_FLUTTER_DIR;
+      const safeTarget = (target && isWorkspacePathAllowed(target) && fs.existsSync(target)) ? path.resolve(target) : DEFAULT_FLUTTER_DIR;
       if (!fs.existsSync(safeTarget)) ensureDir(safeTarget);
       const isFile = fs.statSync(safeTarget).isFile();
-      const arg = isFile ? `/select,"${safeTarget}"` : `"${safeTarget}"`;
-      spawn("explorer.exe", [arg], { shell: true, detached: true, stdio: "ignore" }).unref();
+      const args = isFile ? [`/select,${safeTarget}`] : [safeTarget];
+      spawn("explorer.exe", args, { shell: false, detached: true, stdio: "ignore" }).unref();
       return res.status(200).json({ ok: true, opened: safeTarget });
     }
 
     if (action === "build_flutter_app_now") {
       const useSse = body.stream === true;
-      const projectDir = String(body.targetDir || DEFAULT_FLUTTER_DIR).trim();
+      const requestedDir = String(body.targetDir || DEFAULT_FLUTTER_DIR).trim();
+      if (requestedDir !== DEFAULT_FLUTTER_DIR && !isWorkspacePathAllowed(requestedDir)) {
+        return res.status(403).json({ ok: false, error: "Target Flutter directory is outside allowed workspace roots." });
+      }
+      const projectDir = path.resolve(requestedDir);
       const appTitle = String(body.appTitle || "MR. JOKER AI").trim();
       const logs = [];
 

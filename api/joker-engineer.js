@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
-import { verifyJokerRequest } from './_guard.js';
+import { execFileSync } from 'node:child_process';
+import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed } from './_guard.js';
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
@@ -461,13 +461,13 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         else if (/def\s+\w+\(|import\s+\w+/m.test(code)) relPath = 'main.py';
         else relPath = 'app.js';
       }
-      if (relPath.includes('..') || /(^\.env|credentials\.json|gdrive-token|client_secret|\.pem$)/i.test(relPath)) {
-        return res.status(400).json({ ok: false, error: 'مسار ملف غير مسموح: ' + relPath });
-      }
-      const full = path.join(resolved.dir, relPath);
-      const rootAbs = path.resolve(resolved.dir);
-      if (path.resolve(full) !== rootAbs && !path.resolve(full).startsWith(rootAbs + path.sep)) {
-        return res.status(403).json({ ok: false, error: 'مسار خارج المشروع' });
+      let full;
+      try {
+        const safe = resolveSafePath(resolved.dir, relPath, { blockSecrets: true, blockSystemCore: true });
+        full = safe.full;
+        relPath = safe.rel;
+      } catch (pathErr) {
+        return res.status(403).json({ ok: false, error: 'مسار ملف غير مسموح أمنياً: ' + relPath });
       }
 
       const existed = fs.existsSync(full);
@@ -581,7 +581,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       const existingKeys = surgicalSlug === 'main-website' ? new Set(Object.keys(readProjectFiles(ROOT))) : new Set(Object.keys(existing));
       const qaPre = qaHealFilesMap(edited, surgicalSlug, existingKeys);
       for (const [rel, content] of Object.entries(edited)) {
-        const full = path.join(resolved.dir, rel);
+        const { full } = resolveSafePath(resolved.dir, rel, { blockSecrets: true, blockSystemCore: true });
         fs.mkdirSync(path.dirname(full), { recursive: true });
         fs.writeFileSync(full, sanitizeArabicOutput(String(content)), 'utf8');
       }
@@ -591,16 +591,16 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         try { healedExtra.push(...await qaHealJsOnce(resolved.dir, badJs)); } catch (_) {}
         badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
       }
-      const testReport = !body.targetSelf ? runProjectSmokeTests(projectDir, slug) : null;
-    const qa = {
-      ok: badJs.length === 0 && (!testReport || testReport.ok),
-      jsSyntaxOk: badJs.length === 0,
-      badJs,
-      healed: [...qaPre.healed, ...healedExtra],
-      issues: qaPre.issues,
-      scaffoldAdded,
-      testReport,
-    };
+      const testReport = !body.targetSelf ? runProjectSmokeTests(resolved.dir, surgicalSlug) : null;
+      const qa = {
+        ok: badJs.length === 0 && (!testReport || testReport.ok),
+        jsSyntaxOk: badJs.length === 0,
+        badJs,
+        healed: [...qaPre.healed, ...healedExtra],
+        issues: qaPre.issues,
+        scaffoldAdded: [],
+        testReport,
+      };
       const urlPrefix = resolved.previewUrl.replace(/\/index\.html$/, '');
       const designUrls = Object.keys(edited).filter(k => k.toLowerCase().endsWith('.svg'))
         .map(k => `${urlPrefix}/${k}`);
@@ -620,6 +620,9 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
 
     const prompt = body.prompt || body.instruction || body.message || '';
     if (!prompt.trim()) return res.status(400).json({ ok: false, error: 'اكتب وصف المشروع أو التعديل المطلوب' });
+    if (body.workspacePath && !body.targetSelf && !isWorkspacePathAllowed(body.workspacePath)) {
+      return res.status(403).json({ ok: false, error: 'workspacePath خارج المسارات المسموحة أمنياً.' });
+    }
 
     const systemPrompt = `${EGYPTIAN_ARABIC_LOCK}
 ${FULLSTACK_EXECUTION_RULE}
@@ -641,6 +644,9 @@ ${summarizeFounderDna()}
     }
     let wsEntry = null;
     if (body.workspacePath && !body.targetSelf) {
+      if (!isWorkspacePathAllowed(body.workspacePath)) {
+        return res.status(403).json({ ok: false, error: 'workspacePath خارج المسارات المسموحة أمنياً.' });
+      }
       try {
         wsEntry = registerWorkspace({ name: plan.projectName || body.projectName, path: body.workspacePath });
         slug = wsEntry.slug;
@@ -662,11 +668,11 @@ ${summarizeFounderDna()}
 
     const designUrls = [];
     for (const [relPath, content] of Object.entries(filesMap)) {
-      const fullPath = path.join(projectDir, relPath);
+      const { full: fullPath, rel: safeRel } = resolveSafePath(projectDir, relPath, { blockSecrets: true, blockSystemCore: true });
       fs.mkdirSync(path.dirname(fullPath), { recursive: true });
       fs.writeFileSync(fullPath, sanitizeArabicOutput(String(content)), 'utf8');
-      if (relPath.endsWith('.svg')) {
-        designUrls.push(body.targetSelf ? `/${relPath}` : (wsEntry ? `/external/${slug}/${relPath}` : `/projects/${slug}/${relPath}`));
+      if (safeRel.endsWith('.svg')) {
+        designUrls.push(body.targetSelf ? `/${safeRel}` : (wsEntry ? `/external/${slug}/${safeRel}` : `/projects/${slug}/${safeRel}`));
       }
     }
 
@@ -690,7 +696,11 @@ ${summarizeFounderDna()}
 
     const zipPath = path.join(exportsDir, `${slug}.zip`);
     try {
-      execSync(`powershell -NoProfile -Command "Compress-Archive -Path ${psQuote(path.join(projectDir, '*'))} -DestinationPath ${psQuote(zipPath)} -Force"`, { stdio: 'pipe', timeout: 180000 });
+      execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-Command', `Compress-Archive -Path ${psQuote(path.join(projectDir, '*'))} -DestinationPath ${psQuote(zipPath)} -Force`],
+        { stdio: 'pipe', timeout: 180000, shell: false }
+      );
     } catch {}
 
     const previewUrl = body.targetSelf ? '/command-center' : (wsEntry ? `/external/${slug}/index.html` : `/projects/${slug}/index.html`);

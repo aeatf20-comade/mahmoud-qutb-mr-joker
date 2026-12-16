@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync, execSync } from "node:child_process";
-import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, resolveSafePath, isWorkspacePathAllowed, requireApprovalToken } from "./_guard.js";
+import { enforcePolicy, RISK_LEVELS } from "./core/policy-engine.js";
 
 const DEFAULT_SB_URL = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
 const DEFAULT_SB_KEY =
@@ -122,12 +123,8 @@ function walkTree(dir, root, depth = 0, maxDepth = 4, out = []) {
 }
 
 function safeResolveInside(root, relPath) {
-  const norm = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "");
-  const full = path.resolve(root, norm);
-  if (!full.startsWith(path.resolve(root))) {
-    throw new Error("مسار الملف خارج نطاق المشروع المسموح.");
-  }
-  return { norm, full };
+  const { rel, full } = resolveSafePath(root, relPath, { blockSecrets: true, blockSystemCore: true });
+  return { norm: rel, full };
 }
 
 function verifyFileSyntax(fullPath, content) {
@@ -250,15 +247,16 @@ function runVerifyAndDeploy(root, commitMsg, branch = "main", runVercel = true) 
     }
   }
 
-  // 2) Git add, commit, push
+  // 2) Git add, commit, push (execFileSync — zero shell command injection)
   try {
-    const status = execSync("git status --porcelain", { cwd: root, encoding: "utf8" }).trim();
+    const safeBranch = /^[a-zA-Z0-9._/-]+$/.test(String(branch || "main")) ? String(branch || "main") : "main";
+    const status = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).trim();
     if (status) {
-      execSync("git add -A", { cwd: root, stdio: "pipe", timeout: 30000 });
-      const safeMsg = String(commitMsg || "chore(joker-fullstack): autonomous update").replace(/"/g, "'").slice(0, 140);
-      execSync(`git commit -m "${safeMsg}"`, { cwd: root, stdio: "pipe", timeout: 30000 });
-      execSync(`git push origin ${branch}`, { cwd: root, stdio: "pipe", timeout: 60000 });
-      steps.push({ step: "git_push", status: "done", detail: `تم رفع التعديلات إلى GitHub (${branch}) بنجاح.` });
+      execFileSync("git", ["add", "-A"], { cwd: root, stdio: "pipe", timeout: 30000 });
+      const safeMsg = String(commitMsg || "chore(joker-fullstack): autonomous update").replace(/[\r\n]/g, " ").slice(0, 140);
+      execFileSync("git", ["commit", "-m", safeMsg], { cwd: root, stdio: "pipe", timeout: 30000 });
+      execFileSync("git", ["push", "origin", safeBranch], { cwd: root, stdio: "pipe", timeout: 60000 });
+      steps.push({ step: "git_push", status: "done", detail: `تم رفع التعديلات إلى GitHub (${safeBranch}) بنجاح.` });
     } else {
       steps.push({ step: "git_push", status: "done", detail: "لا توجد ملفات جديدة للـ commit — الكود متزامن مع GitHub." });
     }
@@ -289,6 +287,7 @@ function runVerifyAndDeploy(root, commitMsg, branch = "main", runVercel = true) 
 export default async function handler(req, res) {
   const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
   if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
 
   const authHeader = req.headers.authorization || "";
   const writable = isWritableLocalEnv();
@@ -320,6 +319,10 @@ export default async function handler(req, res) {
     const { proj, root } = resolveProjectRoot(projects, slug);
 
     if (action === "register_project") {
+      const requestedLocalPath = String(body.local_path || "").trim();
+      if (requestedLocalPath && !isWorkspacePathAllowed(requestedLocalPath)) {
+        return res.status(403).json({ ok: false, error: "local_path is outside allowed workspace roots." });
+      }
       const newProj = {
         slug: String(body.slug || "").replace(/[^a-z0-9-_]/gi, "").toLowerCase(),
         name: String(body.name || "").trim(),
@@ -439,6 +442,7 @@ export default async function handler(req, res) {
     }
 
     if (action === "verify_and_deploy") {
+      if (!enforcePolicy(req, res, { operation: "verify_and_deploy", requiredPermissions: ["git:deploy"], scope: slug, riskLevel: RISK_LEVELS.CRITICAL, requiresApproval: true, allowLegacyScopeOnlyToken: true, params: { slug, branch: String(body.branch || "main") }, approvalPreview: `فحص ورفع المشروع (${slug}) إلى GitHub / Vercel الإنتاجي.` })) return;
       const deployHook = String(body.deployHookUrl || process.env.VERCEL_DEPLOY_HOOK_URL || "").trim();
       if (!writable) {
         if (deployHook && /^https:\/\/api\.vercel\.com\/v1\/integrations\/deploy\//i.test(deployHook)) {

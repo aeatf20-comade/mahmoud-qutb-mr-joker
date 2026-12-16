@@ -9,8 +9,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execSync } from "node:child_process";
-import { getConfiguredAdminSecret } from "./_guard.js";
+import { execFileSync } from "node:child_process";
+import { verifyJokerRequest, resolveSafePath, isLoopbackLocalRequest } from "./_guard.js";
 
 function toSmartProjectSlug(prompt) {
   const p = String(prompt || "").toLowerCase();
@@ -60,7 +60,7 @@ function verifySingleFile(file) {
     const tmpFile = path.join(os.tmpdir(), `joker_verify_${Date.now()}_${Math.random().toString(36).slice(2)}.mjs`);
     try {
       fs.writeFileSync(tmpFile, content, "utf8");
-      execSync(`node --check "${tmpFile}"`, { stdio: "pipe", timeout: 8000 });
+      execFileSync(process.execPath, ["--check", tmpFile], { stdio: "pipe", timeout: 8000, shell: false });
     } catch (err) {
       const stderr = String(err?.stderr || err?.message || "JS SyntaxError").trim().split("\n").slice(0, 4).join(" | ");
       errors.push(`SyntaxError (node --check): ${stderr}`);
@@ -83,7 +83,7 @@ function verifySingleFile(file) {
       const tmpJs = path.join(os.tmpdir(), `joker_html_js_${Date.now()}_${idx}.js`);
       try {
         fs.writeFileSync(tmpJs, jsBody, "utf8");
-        execSync(`node --check "${tmpJs}"`, { stdio: "pipe", timeout: 8000 });
+        execFileSync(process.execPath, ["--check", tmpJs], { stdio: "pipe", timeout: 8000, shell: false });
       } catch (err) {
         const stderr = String(err?.stderr || err?.message || "Inline Script SyntaxError").trim().split("\n").slice(0, 3).join(" | ");
         errors.push(`Inline <script #${idx + 1}> SyntaxError: ${stderr}`);
@@ -106,10 +106,7 @@ function verifySingleFile(file) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
+  if (!verifyJokerRequest(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
   res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -122,9 +119,10 @@ export default async function handler(req, res) {
   const projectType = String(body.projectType || "").trim() || undefined;
   const autoDeploy = body.autoDeploy !== false;
   const authHeader = req.headers.authorization || "";
-  const host = req.headers.host || "localhost:3000";
-  const proto = req.headers["x-forwarded-proto"] || (/^(localhost|127\.0\.0\.1)/i.test(host) ? "http" : "https");
-  const selfOrigin = `${proto}://${host}`;
+  const tokenHeader = req.headers["x-joker-token"] || req.headers["x-joker-secret"] || "";
+  const localPort = Number(process.env.PORT || 3000) || 3000;
+  // Pin internal calls to loopback only — never trust req.headers.host (prevents SSRF & secret exfiltration)
+  const selfOrigin = `http://127.0.0.1:${localPort}`;
 
   if (!prompt) {
     sseSend(res, "error", { message: "أدخل فكرة المشروع أو الأمر الهندسي للبدء فوراً." });
@@ -141,13 +139,12 @@ export default async function handler(req, res) {
       sseSend(res, "step", { id: 1, title: "تحويل الطلب مباشرة إلى محرك Flutter الحقيقي (/api/joker-flutter)", status: "running" });
       sseSend(res, "terminal", { line: `📱 [Flutter Router] تم حظر مولد الويب وتوجيه الطلب مباشرة إلى C:\\Users\\Hp\\OneDrive\\Desktop\\mr-joker-mobile` });
 
-      const adminSecret = getConfiguredAdminSecret();
       const flRes = await fetch(`${selfOrigin}/api/joker-flutter`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           ...(authHeader ? { Authorization: authHeader } : {}),
-          ...(adminSecret ? { "x-joker-secret": adminSecret, "x-joker-token": adminSecret } : {}),
+          ...(tokenHeader ? { "x-joker-token": tokenHeader } : {}),
         },
         body: JSON.stringify({ action: "build_flutter_app_now", appTitle: "Mr. Joker AI", stream: false }),
       });
@@ -327,12 +324,12 @@ export default async function handler(req, res) {
     let liveUrl = `${selfOrigin}`;
     let savedDirRel = "";
     if (writable && autoDeploy) {
-      const slug = engData.slug || toSmartProjectSlug(prompt);
+      const slug = String(engData.slug || toSmartProjectSlug(prompt)).replace(/[^a-z0-9-_]/gi, "") || "project";
       savedDirRel = `generated-projects/${slug}`;
-      const outDir = path.join(process.cwd(), savedDirRel);
+      const outDir = path.resolve(process.cwd(), "generated-projects", slug);
       fs.mkdirSync(outDir, { recursive: true });
       for (const f of files) {
-        const dest = path.join(outDir, f.path);
+        const { full: dest } = resolveSafePath(outDir, f.path, { blockSecrets: true });
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.writeFileSync(dest, String(f.content || ""), "utf8");
       }

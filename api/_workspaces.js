@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { ROOT_DIR, slugify } from './_shared.js';
+import { isWorkspacePathAllowed } from './_guard.js';
 
 const FILE = path.join(ROOT_DIR, 'workspaces.json');
 
@@ -64,10 +65,13 @@ export function detectTech(dir) {
 
 export function registerWorkspace({ name, path: wsPath } = {}) {
   const abs = normalizeWorkspacePath(wsPath);
+  if (!isWorkspacePathAllowed(abs)) {
+    throw Object.assign(new Error('مسار مساحة العمل خارج النطاق المسموح به أمنياً.'), { status: 403 });
+  }
   let stat = null;
   try { stat = fs.statSync(abs); } catch (_) {}
   if (!stat || !stat.isDirectory()) {
-    throw Object.assign(new Error('مجلد مساحة العمل غير موجود: ' + abs), { status: 400 });
+    throw Object.assign(new Error('مجلد مساحة العمل غير موجود.'), { status: 400 });
   }
   const list = loadWorkspaces();
   const base = slugify(name || path.basename(abs));

@@ -726,6 +726,26 @@
     </main>
   </div>
 
+  <!-- 🛡️ Phase 0B: Server-Side Security Approval Modal -->
+  <div id="ccApprovalModal" class="hidden fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="ccApprovalTitle">
+    <div class="w-full max-w-md rounded-2xl border border-amber-500/50 bg-[#0d1117] shadow-2xl p-5 text-right" dir="rtl">
+      <div class="flex items-center gap-2 text-amber-300 font-bold text-sm mb-2">
+        <span>🛡️</span>
+        <h3 id="ccApprovalTitle">موافقة أمنية صريحة مطلوبة</h3>
+      </div>
+      <div class="text-[11px] text-slate-400 mb-3">
+        العملية: <code id="ccApprovalAction" class="text-cyan-300 bg-slate-900 px-1.5 py-0.5 rounded"></code>
+        <span class="mx-1">•</span>
+        النطاق: <code id="ccApprovalScope" class="text-amber-200 bg-slate-900 px-1.5 py-0.5 rounded"></code>
+      </div>
+      <p id="ccApprovalPreview" class="text-xs text-slate-200 leading-relaxed bg-[#161b22] border border-slate-800 rounded-xl p-3 mb-4"></p>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" id="ccApprovalCancelBtn" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">إلغاء</button>
+        <button type="button" id="ccApprovalConfirmBtn" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">✅ اعتماد وتنفيذ</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Egyptian Voice Engine & Voiceprint (background only, UI overlays hidden) -->
   <script src="/joker-bridge.js"></script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
@@ -758,20 +778,96 @@
       const token = await getExecutorToken();
       const headers = { "Content-Type": "application/json" };
       if (token) {
-        headers["x-joker-token"] = token;
-        headers["x-joker-secret"] = token;
+        if (token.startsWith("jks_")) {
+          headers["x-joker-session"] = token;
+        } else {
+          headers["x-joker-token"] = token;
+          headers["x-joker-secret"] = token;
+        }
       }
       return headers;
     }
 
-    async function executorPost(payload) {
+    function requestUserApprovalModal(info) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("ccApprovalModal");
+        const actEl = document.getElementById("ccApprovalAction");
+        const scopeEl = document.getElementById("ccApprovalScope");
+        const prevEl = document.getElementById("ccApprovalPreview");
+        const okBtn = document.getElementById("ccApprovalConfirmBtn");
+        const cancelBtn = document.getElementById("ccApprovalCancelBtn");
+        if (!modal || !okBtn || !cancelBtn) return resolve(false);
+        if (actEl) actEl.textContent = String(info?.action || "sensitive_action");
+        if (scopeEl) scopeEl.textContent = String(info?.scope || "default");
+        if (prevEl) prevEl.textContent = String(info?.preview || info?.error || "تأكيد تنفيذ العملية الحساسة؟");
+        modal.classList.remove("hidden");
+        const cleanup = (accepted) => {
+          modal.classList.add("hidden");
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          resolve(accepted);
+        };
+        okBtn.onclick = () => cleanup(true);
+        cancelBtn.onclick = () => cleanup(false);
+      });
+    }
+
+    async function approvedPost(url, payload, fetchOpts = {}) {
       const headers = await getAuthHeaders();
-      const r = await fetch("/api/joker-executor", {
+      const firstRes = await fetch(url, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),
+        ...fetchOpts,
       });
-      return { status: r.status, data: await r.json().catch(() => ({ ok: false, error: "رد غير صالح من السيرفر" })) };
+      const firstData = await firstRes.json().catch(() => ({ ok: false, error: "رد غير صالح من السيرفر" }));
+      if (firstRes.status === 409 && firstData && firstData.requiresApproval && firstData.approvalToken) {
+        const approved = await requestUserApprovalModal(firstData);
+        if (!approved) {
+          return { status: 409, data: { ok: false, cancelled: true, error: "تم إلغاء العملية الحساسة من المستخدم." } };
+        }
+        const retryRes = await fetch(url, {
+          method: "POST",
+          headers: { ...headers, "x-joker-confirm": firstData.approvalToken },
+          body: JSON.stringify({ ...payload, confirmToken: firstData.approvalToken }),
+          ...fetchOpts,
+        });
+        const retryData = await retryRes.json().catch(() => ({ ok: false, error: "رد غير صالح من السيرفر" }));
+        return { status: retryRes.status, data: retryData };
+      }
+      return { status: firstRes.status, data: firstData };
+    }
+
+    async function executorPost(payload) {
+      return approvedPost("/api/joker-executor", payload);
+    }
+
+    async function corePost(payload) {
+      return approvedPost("/api/joker-core", payload);
+    }
+
+    function refreshLivePreview(previewUrl, title, slug) {
+      document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
+      const fr = document.getElementById("ccUnifiedFrame");
+      const box = document.getElementById("ccUnifiedLiveBox");
+      const targetSlug = slug || unifiedActiveSlug || "";
+      const rawUrl =
+        previewUrl ||
+        (fr && fr.src && fr.src !== "about:blank" ? fr.src.split("?")[0] : "") ||
+        (targetSlug === "main-website" ? "/index.html" : targetSlug ? `/projects/${targetSlug}/index.html` : "/crm");
+      const cleanUrl = String(rawUrl).split("?")[0];
+      if (fr && cleanUrl) {
+        fr.removeAttribute("srcdoc");
+        fr.src = cleanUrl + "?t=" + Date.now();
+      }
+      const lt = document.getElementById("ccUnifiedLiveTitle");
+      if (lt && (title || targetSlug || cleanUrl)) lt.textContent = title || targetSlug || cleanUrl;
+      if (slug) unifiedActiveSlug = slug;
+      showUnifiedMode("live");
+      if (box) {
+        box.classList.add("cc-preview-pulse");
+        setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200);
+      }
     }
 
     // --- Chat & Execution Log ---
@@ -2092,23 +2188,9 @@
         tl.setEditDone(`+${filesCount} ملفات`);
         await loadExecutorProjects();
         if (d.slug || unifiedActiveSlug) await loadProjectCode(d.slug || unifiedActiveSlug);
-        if (d.previewUrl) {
-          document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
-      const fr = document.getElementById("ccUnifiedFrame");
-          const box = document.getElementById("ccUnifiedLiveBox");
-          if (fr) {
-            fr.removeAttribute("srcdoc");
-            fr.src = d.previewUrl + "?t=" + Date.now();
-          }
-          const lt = document.getElementById("ccUnifiedLiveTitle");
-          if (lt) lt.textContent = (d.projectName || d.slug || d.previewUrl);
-          if (d.slug) unifiedActiveSlug = d.slug;
-          showUnifiedMode("live");
-          if (box) {
-            box.classList.add("cc-preview-pulse");
-            setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200);
-          }
-        }
+        const isCrmOp = action === "organize_crm" || /crm|عميل|عملاء|صفق/i.test(String(prompt || ""));
+        const nextPreview = d.previewUrl || (isCrmOp ? "/crm" : "");
+        refreshLivePreview(nextPreview, d.projectName || d.slug || (isCrmOp ? "لوحة الـ CRM" : nextPreview), d.slug);
         tl.setVerifyDone(true, d.desktopPath ? `تم التصدير: ${d.desktopPath}` : "تم التحقق وتحديث المعاينة الحية");
         return d;
       } catch (e) {
@@ -2123,19 +2205,16 @@
       tl.setReadDone([__ccCurrentCodePath || "command-center.html", "api/joker-self-upgrade.js"]);
       tl.setEditRunning("جاري التعديل الذاتي…");
       try {
-        const headers = await getAuthHeaders();
-        const r = await fetch("/api/joker-self-upgrade", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
+        const { data: d } = await approvedPost(
+          "/api/joker-self-upgrade",
+          {
             action: "execute_full_engineering_task",
             task: taskText,
             workspace: "mahmoud-landing",
             targetFiles: __ccCurrentCodePath ? [__ccCurrentCodePath] : [],
-          }),
-          signal: AbortSignal.timeout(240000),
-        });
-        const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك التطوير الذاتي" }));
+          },
+          { signal: AbortSignal.timeout(240000) }
+        );
         if (d.ok && Array.isArray(d.modifiedFiles) && d.modifiedFiles.length) {
           const paths = d.modifiedFiles.map((f) => f.path);
           tl.setReadDone(paths);
@@ -2145,11 +2224,8 @@
           addChatBubble("assistant", "✅ " + msg);
           if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
           if (unifiedActiveSlug) await loadProjectCode(unifiedActiveSlug);
-          document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
-      const fr = document.getElementById("ccUnifiedFrame");
-          const box = document.getElementById("ccUnifiedLiveBox");
-          if (fr && fr.src && fr.src !== "about:blank") fr.src = fr.src.split("?")[0] + "?t=" + Date.now();
-          if (box) { box.classList.add("cc-preview-pulse"); setTimeout(() => box.classList.remove("cc-preview-pulse"), 2200); }
+          const isCrmEdit = paths.some((p) => /crm/i.test(p)) || /crm|عميل|عملاء/i.test(taskText);
+          refreshLivePreview(isCrmEdit ? "/crm" : "", isCrmEdit ? "لوحة الـ CRM" : "", unifiedActiveSlug);
           addProactiveSuggestions(["افتح المعاينة الحية للتأكد", "تراجع عن آخر تعديل"]);
         } else {
           const needMsg = d.needs || d.summaryAr || d.error || "محتاج توضيح أكتر أو التأكد من مفتاح الـ API عشان أكمل التعديل.";
@@ -2170,14 +2246,11 @@
     async function runSelfEvolve() {
       execLog("🧬 جاري تشغيل دورة التطور الذاتي…");
       try {
-        const headers = await getAuthHeaders();
-        const r = await fetch("/api/joker-self-evolve", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ action: "run_cycle" }),
-          signal: AbortSignal.timeout(240000),
-        });
-        const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك التطور" }));
+        const { data: d } = await approvedPost(
+          "/api/joker-self-evolve",
+          { action: "run_cycle" },
+          { signal: AbortSignal.timeout(240000) }
+        );
         const sortedChecks = (d.checks || []).slice().sort((a, b) => Number(a.ok) - Number(b.ok));
         sortedChecks.forEach((c) => execLog((c.ok ? "✔ " : "✖ ") + c.name + " — " + String(c.detail || "").slice(0, 160)));
         (d.patchesApplied || []).forEach((p) => execLog("✔ Evolved: " + p.file + " — " + p.action));
@@ -2460,17 +2533,18 @@
         return;
       }
 
-      // 1. Self-Upgrade (autonomous self-modification from user prompt) vs Self-Evolve (health cycle)
-      if (/(تراجع عن آخر تعديل|rollback)/i.test(p)) {
-        execLog("↩️ جاري التراجع عن آخر تعديل ذاتي…");
-        const r = await fetch("/api/joker-self-upgrade", { method: "POST", headers: await getAuthHeaders(), body: JSON.stringify({ action: "rollback_last" }) });
-        const d = await r.json().catch(() => ({ ok: false }));
-        const msg = d.ok ? `✅ تم استعادة ${d.restoredCount || 0} ملف لحالتها السابقة.` : `⚠️ ${d.error || "لا توجد نسخة احتياطية سابقة."}`;
+      // 1. Self-Upgrade & Rollback (Phase 0B: anchored explicit commands + interactive server-side approval modal)
+      if (/^(تراجع عن آخر تعديل|rollback)$/i.test(p.trim())) {
+        execLog("🛡️ طلب Rollback يتطلب موافقة السيرفر الصريحة…");
+        const { data: d } = await approvedPost("/api/joker-self-upgrade", { action: "rollback_last" });
+        const msg = d.cancelled
+          ? "🛑 تم إلغاء عملية الـ Rollback."
+          : (d.ok ? `✅ تم استعادة ${d.restoredCount || 0} ملف لحالتها السابقة.` : `⚠️ ${d.error || "لا توجد نسخة احتياطية سابقة."}`);
         addChatBubble("assistant", msg);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(msg);
         return;
       }
-      if (/(عدّل نفسك|عدل نفسك|طوّر نفسك في|طور نفسك في|صلّح نفسك|صلح نفسك|عدّل الشاشة|صلّح الشاشة|في الكود بتاعك|command-center|joker-self-upgrade|عدّل في الـ?\s*crm|أضف في الـ?\s*crm|طوّر المنصة)/i.test(p)) {
+      if (/^(عدّل نفسك|عدل نفسك|طوّر نفسك في|طور نفسك في|صلّح نفسك|صلح نفسك|عدّل الشاشة|صلّح الشاشة|طوّر المنصة)\b/i.test(p.trim())) {
         await runSelfUpgradeTask(p, fromVoice);
         return;
       }
@@ -2565,13 +2639,55 @@
         return;
       }
 
-      // 4B. Direct Build / Edit / Engineer / Export commands -> joker-executor + joker-engineer
-      const isBuildOrEdit = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|نفّذ|نفذ|build|create|edit|fix|generate|deploy)/i.test(p);
+      // 4B. Phase 2 Unified Engineering Core (/api/joker-core) for Build / Edit / Debug / Test / Audit / CRM commands
+      const isBuildOrEdit = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|نفّذ|نفذ|اختبر|فحص|أصلح|صلّح|build|create|edit|fix|debug|test|audit|generate|deploy|crm|عميل|صفقة)/i.test(p);
       if (isBuildOrEdit && !attachedImage) {
         const pathMatch = p.match(/[A-Za-z]:\\[^\s"']+|~\/[^\s"']+/);
+        const targetSlug = (existing && existing.slug) || unifiedActiveSlug || "main-website";
+        const isCrmPrompt = /(crm|عميل|عملاء|صفق|lead)/i.test(p);
+        const tl = createAgentTimeline(p, `المحرك المركزي (/api/joker-core) · النطاق: ${targetSlug}`);
+        tl.setAnalyzeDone("تصنيف النية والتحقق من الصلاحيات عبر /api/joker-core");
+        tl.setEditRunning("جاري التنفيذ…");
+        await streamLiveEquationTraces(tl, p);
+
+        const routeRes = await corePost({ action: "route_intent", prompt: p, workspaceSlug: targetSlug });
+        const intent = routeRes.data?.intent || "GENERAL_QUESTION";
+        const coreHandledIntents = new Set(["CREATE_PROJECT", "DEBUG_PROJECT", "RUN_TESTS", "BUILD_PROJECT", "SECURITY_AUDIT", "DEPLOY_PROJECT"]);
+
+        if (!pathMatch && !isCrmPrompt && coreHandledIntents.has(intent)) {
+          const runSlug = intent === "CREATE_PROJECT" && targetSlug === "main-website"
+            ? ("app-" + Date.now().toString(36).slice(-5))
+            : targetSlug;
+          const coreRes = await corePost({ action: "run_task", prompt: p, explicitIntent: intent, workspaceSlug: runSlug });
+          const cd = coreRes.data || {};
+          if (cd.ok && cd.state === "COMPLETED") {
+            tl.setEditDone(`+${cd.tasksCompleted || 1} مهام موثّقة (${intent})`);
+            await loadExecutorProjects();
+            if (cd.workspaceSlug) await loadProjectCode(cd.workspaceSlug);
+            const liveUrl = cd.workspaceSlug && cd.workspaceSlug !== "main-website"
+              ? `/projects/${cd.workspaceSlug}/index.html`
+              : "/index.html";
+            refreshLivePreview(liveUrl, cd.workspaceSlug || targetSlug, cd.workspaceSlug);
+            tl.setVerifyDone(true, `تم التنفيذ الفعلي عبر /api/joker-core (${cd.executionId || intent})`);
+            addChatBubble("assistant", `✅ تم التنفيذ الفعلي عبر المحرك المركزي (${intent}) — الحالة: ${cd.state} · المهام المكتملة: ${cd.tasksCompleted || 0}.`);
+            if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("تم تنفيذ أمرك بنجاح والمشروع معروض قدامك دلوقتي.");
+            addProactiveSuggestions(["اعرض لي تصميمات للمشروع النشط", "سجّل المشروع الحالي كصفقة في الـ CRM"]);
+            return;
+          }
+          tl.setVerifyDone(false, cd.error || "فشل التنفيذ عبر /api/joker-core");
+          addChatBubble("assistant", `⚠️ تعذر إكمال الأمر (${intent}): ${cd.error || "راجع السجل"}`);
+          return;
+        }
+
+        // CRM or surgical workspace edit -> execute via policy-gated executor + auto-open Live Preview with cache-bust
+        tl.setEditDone(`توجيه (${intent}) للتنفيذ الفعلي`);
         const d = await runExecutorAction("run_custom_task", "", p, pathMatch ? { workspacePath: pathMatch[0] } : undefined);
-        if (d && d.ok !== false && (fromVoice || window.__ccAutoSpeak)) {
-          speakEgyptianReply("تم تنفيذ أمرك بنجاح والمشروع معروض قدامك دلوقتي.");
+        if (d && d.ok !== false) {
+          refreshLivePreview(d.previewUrl || (isCrmPrompt ? "/crm" : ""), d.projectName || d.slug || (isCrmPrompt ? "لوحة الـ CRM" : ""), d.slug);
+          tl.setVerifyDone(true, "تم التنفيذ الفعلي وتحديث المعاينة الحية");
+          if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("تم تنفيذ أمرك بنجاح والمشروع معروض قدامك دلوقتي.");
+        } else {
+          tl.setVerifyDone(false, d?.error || "تعذر التنفيذ");
         }
         addProactiveSuggestions(["اعرض لي تصميمات للمشروع النشط", "سجّل المشروع الحالي كصفقة في الـ CRM"]);
         return;
@@ -2609,7 +2725,11 @@
           const proj = findExistingProject(d.action.target || p);
           if (proj) { setUnifiedProject(proj.slug, true); showUnifiedMode("live"); }
         } else if (actType === "build_project" || actType === "edit_project" || actType === "upgrade_site") {
-          await runExecutorAction("run_custom_task", "", d.action.prompt || p, attachedImage ? { imageDataUrl: attachedImage } : undefined);
+          // Phase 0A (P0-4): Never auto-execute AI-proposed build/edit actions without explicit user confirmation
+          addChatBubble(
+            "assistant",
+            `🛡️ اقترح المساعد تنفيذ عملية (${actType}) — تم إيقاف التنفيذ التلقائي لأسباب أمنية. إذا أردت التنفيذ اكتب الأمر بشكل صريح.`
+          );
         } else if (actType === "open_crm") {
           openPlatformInPreview("/crm", "لوحة الـ CRM");
         } else if (actType === "open_url" && d.action.target) {

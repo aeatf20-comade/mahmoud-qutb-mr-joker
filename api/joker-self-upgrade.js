@@ -11,8 +11,9 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
-import { execSync, spawn } from "node:child_process";
-import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret } from "./_guard.js";
+import { execSync, execFileSync, spawn } from "node:child_process";
+import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, resolveSafePath, requireApprovalToken } from "./_guard.js";
+import { enforcePolicy, RISK_LEVELS } from "./core/policy-engine.js";
 
 function getWorkspaces() {
   const webRoot = process.env.LOCAL_WORKSPACE_PATH || process.cwd();
@@ -81,21 +82,13 @@ const SEARCHABLE_EXTS = new Set([".js", ".mjs", ".cjs", ".html", ".css", ".json"
 function safeResolveInWorkspace(workspaceKey, relPath) {
   const root = WORKSPACES[workspaceKey];
   if (!root) throw new Error(`مساحة عمل غير مصرح بها: ${workspaceKey}`);
-  const cleanRel = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.\./g, "");
-  if (!cleanRel) throw new Error("مسار الملف فارغ.");
-  if (
-    /joker-voice\.js$/i.test(cleanRel) ||
-    /api\/joker-live-token\.js$/i.test(cleanRel) ||
-    /(^|\/)\.env(\.|$)/i.test(cleanRel) ||
-    /(^|\/)\.git(\/|$)/i.test(cleanRel)
-  ) {
-    throw new Error(`⛔ المسار محمي ولا يُسمح بقراءته أو تعديله: ${cleanRel}`);
+  const cleanCheck = String(relPath || "").replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!cleanCheck) throw new Error("مسار الملف فارغ.");
+  if (/joker-voice\.js$/i.test(cleanCheck) || /api\/joker-live-token\.js$/i.test(cleanCheck)) {
+    throw new Error(`⛔ المسار محمي ولا يُسمح بقراءته أو تعديله: ${cleanCheck}`);
   }
-  const full = path.resolve(root, cleanRel);
-  if (!full.toLowerCase().startsWith(path.resolve(root).toLowerCase())) {
-    throw new Error("⛔ محاولة وصول خارج مسار المشروع المسموح.");
-  }
-  return { full, rel: cleanRel, root };
+  const { full, rel } = resolveSafePath(root, cleanCheck, { blockSecrets: true, blockSystemCore: true });
+  return { full, rel, root };
 }
 
 function walkWorkspaceFiles(root, maxFiles = 200) {
@@ -466,6 +459,7 @@ export default async function handler(req, res) {
     }
 
     if (action === "rollback_last") {
+      if (!enforcePolicy(req, res, { operation: "rollback_last", requiredPermissions: ["system:rollback"], scope: "self-upgrade", riskLevel: RISK_LEVELS.CRITICAL, requiresApproval: true, allowLegacyScopeOnlyToken: true, params: { action: "rollback_last" }, approvalPreview: "استرجاع آخر نسخة احتياطية (Rollback) قد يحذف ملفات جديدة ويستبدل ملفات حالية." })) return;
       if (!fs.existsSync(LAST_BACKUP_MANIFEST)) {
         return res.status(404).json({ ok: false, error: "لا توجد دفعة نسخ احتياطية سابقة للاسترجاع." });
       }
@@ -485,6 +479,7 @@ export default async function handler(req, res) {
     }
 
     if (action === "restart_local_server") {
+      if (!enforcePolicy(req, res, { operation: "restart_local_server", requiredPermissions: ["system:restart"], scope: "self-upgrade", riskLevel: RISK_LEVELS.HIGH, requiresApproval: true, allowLegacyScopeOnlyToken: true, params: { action: "restart_local_server" }, approvalPreview: "إعادة تشغيل السيرفر المحلي (dev-server.mjs) ستنهي العملية الحالية." })) return;
       res.status(200).json({ ok: true, message: "جاري إعادة تشغيل السيرفر المحلي..." });
       setTimeout(() => {
         try {
@@ -501,6 +496,7 @@ export default async function handler(req, res) {
 
     const taskText = String(body.task || body.prompt || "").trim();
     const workspaceKey = detectTargetWorkspace(taskText, body.workspace);
+    if (!enforcePolicy(req, res, { operation: "self_upgrade_apply", requiredPermissions: ["system:upgrade"], scope: workspaceKey, riskLevel: RISK_LEVELS.HIGH, requiresApproval: true, allowLegacyScopeOnlyToken: true, params: { workspace: workspaceKey, task: taskText.slice(0, 300), writeCount: Array.isArray(body.writeFiles) ? body.writeFiles.length : 0 }, approvalPreview: `تعديل ملفات النظام في (${workspaceKey}): ${taskText.slice(0, 120) || "تعديل مباشر"}` })) return;
     const workspaceRoot = WORKSPACES[workspaceKey];
     const explicitWrites = Array.isArray(body.writeFiles) ? body.writeFiles : [];
     const explicitEdits = Array.isArray(body.replaceEdits) ? body.replaceEdits : [];
@@ -603,7 +599,14 @@ export default async function handler(req, res) {
       for (const mf of modifiedFilesMap.values()) {
         if (/\.(js|mjs|cjs)$/i.test(mf.fullPath)) {
           checksRun.push(`node --check ${mf.rel}`);
-          const chk = runCommandSyncLogged(`node --check "${mf.fullPath}"`, workspaceRoot, buildEnv, logs, 12000);
+          let chk = { ok: true, error: "" };
+          try {
+            execFileSync(process.execPath, ["--check", mf.fullPath], { cwd: workspaceRoot, env: buildEnv, stdio: "pipe", timeout: 12000 });
+            logs.push(`✅ [CHECK] node --check ${mf.rel}`);
+          } catch (e) {
+            chk = { ok: false, error: String(e?.stderr || e?.message || "Syntax error") };
+            logs.push(`❌ [CHECK] node --check ${mf.rel}: ${chk.error.slice(0, 200)}`);
+          }
           if (!chk.ok) {
             roundErrors.push(`Syntax error in ${mf.rel}: ${chk.error}`);
             const lineM = String(chk.error || "").match(/:(\d+)/);

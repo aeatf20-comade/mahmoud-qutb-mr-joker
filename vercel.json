@@ -2,6 +2,15 @@
   "cleanUrls": true,
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" }
+      ]
+    },
+    {
       "source": "/mr-joker-live.js",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
@@ -9,9 +18,7 @@
     }
   ],
   "functions": {
-    "api/joker-engineer.js": { "maxDuration": 60 },
     "api/joker-media.js": { "maxDuration": 60 },
-    "api/joker-stream.js": { "maxDuration": 60 },
     "api/joker-brain.js": { "maxDuration": 30 },
     "api/joker-voice.js": { "maxDuration": 30 },
     "api/joker-stt.js": { "maxDuration": 30 }

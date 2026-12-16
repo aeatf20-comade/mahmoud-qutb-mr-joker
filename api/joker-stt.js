@@ -4,13 +4,14 @@
 // يعمل داخل تطبيق سطح المكتب (Electron .exe) وكل المتصفحات بدون الاعتماد على Web Speech API
 // ============================================================================
 import { geminiApiKeys } from "./_shared.js";
+import { applyStrictCors, requireAdminSecret } from "./_guard.js";
+
+const MAX_AUDIO_BASE64_CHARS = 6 * 1024 * 1024; // ~4.5 MB audio cap
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-
-  if (req.method === "OPTIONS") return res.status(200).end();
+  const cors = applyStrictCors(req, res, "GET, POST, OPTIONS");
+  if (cors.handled) return;
+  if (!requireAdminSecret(req, res)) return;
 
   if (req.method === "GET") {
     return res.status(200).json({
@@ -21,6 +22,9 @@ export default async function handler(req, res) {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
     });
   }
+  if (req.method !== "POST") {
+    return res.status(405).json({ ok: false, error: "Method Not Allowed", text: "" });
+  }
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
@@ -30,6 +34,9 @@ export default async function handler(req, res) {
 
     if (!audioBase64 || audioBase64.length < 200) {
       return res.status(400).json({ ok: false, error: "Empty audio payload", text: "" });
+    }
+    if (audioBase64.length > MAX_AUDIO_BASE64_CHARS) {
+      return res.status(413).json({ ok: false, error: "Audio payload too large", text: "" });
     }
 
     const apiKey = geminiApiKeys()[0]; // أول مفتاح متاح من .env تلقائياً
@@ -43,10 +50,10 @@ export default async function handler(req, res) {
       const timer = setTimeout(() => controller.abort(), 14000);
       try {
         const gRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
             body: JSON.stringify({
               contents: [
                 {

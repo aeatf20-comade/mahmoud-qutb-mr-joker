@@ -79,10 +79,7 @@ export function loadActiveSkillsAndRules() {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-joker-token, x-joker-secret');
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (!verifyJokerRequest(req, res)) return;
 
   ensureDirs();
 
@@ -111,8 +108,6 @@ export default async function handler(req, res) {
   }
 
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
-
-  if (!verifyJokerRequest(req, res)) return;
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});

@@ -1,6 +1,7 @@
 // api/joker-hub.js — Unified Cross-Page State & Live SSE Hub for Mr. Joker Ecosystem
 import fs from 'node:fs';
 import path from 'node:path';
+import { verifyJokerRequest } from './_guard.js';
 
 const STATE_FILE = path.join(process.cwd(), '.joker', 'hub-state.json');
 const clients = globalThis.__jokerHubClients || (globalThis.__jokerHubClients = new Set());
@@ -63,21 +64,16 @@ function parseBody(raw) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (!verifyJokerRequest(req, res)) return;
 
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    return res.end();
-  }
-
-  const host = (req.headers && req.headers.host) || 'localhost';
-  const url = new URL(req.url || '/api/joker-hub', `http://${host}`);
+  const url = new URL(req.url || '/api/joker-hub', 'http://localhost');
   const action = (req.query && req.query.action) || url.searchParams.get('action') || 'state';
 
   // 1) بث حي بين كل الصفحات (Server-Sent Events)
   if (req.method === 'GET' && action === 'stream') {
+    if (clients.size >= 50) {
+      return res.status(429).json({ ok: false, error: 'Too many SSE subscribers' });
+    }
     try { req.socket?.setTimeout?.(0); } catch {}
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -116,7 +112,10 @@ export default async function handler(req, res) {
     const body = parseBody(req.body);
     const state = readState();
     const rawType = String(body.type || 'sync').trim();
-    const type = SUPPORTED_EVENTS.has(rawType) ? rawType : rawType || 'sync';
+    if (!SUPPORTED_EVENTS.has(rawType)) {
+      return res.status(400).json({ ok: false, error: `Unsupported hub event type: ${rawType}` });
+    }
+    const type = rawType;
     const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
 
     const event = {
