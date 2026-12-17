@@ -689,10 +689,16 @@ export default async function handler(req, res) {
       ? `\n\n## المعادلات وقواعد التطوير الذاتي المحفوظة من المهندس محمود (التزم بها حرفياً في كل حساباتك وقراراتك):\n${mergedRules.map((r, i) => `${i + 1}. ${r}`).join("\n")}`
       : "";
 
-    const audienceHint =
-      screenContext?.page === "crm"
-        ? "المتحدث الآن هو المهندس محمود قطب داخل لوحة الـ CRM. ناقشه كذراعه الأيمن وعامل بشري تنفيذي قوي ونفّذ الأمر المناسب."
-        : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
+    const isOwnerEngineeringCtx =
+      screenContext?.page === "crm" ||
+      screenContext?.page === "command-center" ||
+      screenContext?.page === "vscode" ||
+      Boolean(screenContext?.filePath || screenContext?.activeFile || screenContext?.isOwner) ||
+      Boolean(req.headers?.["x-joker-token"]);
+
+    const audienceHint = isOwnerEngineeringCtx
+      ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار (لا تقل 'أهلاً بك يا فندم نورتنا'). جاوب مباشرة كذراعه الأيمن الهندسي، واقترح المسار الحقيقي للملف أو نفّذ الأمر فوراً."
+      : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
 
     const userParts = hasAudio
       ? [
