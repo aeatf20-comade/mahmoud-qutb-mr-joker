@@ -7,7 +7,8 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import os from "node:os";
+import { execSync, execFileSync } from "node:child_process";
 let selfEvolveInFlight = null;
 import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest } from "./_guard.js";
 import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
@@ -640,6 +641,66 @@ export default async function handler(req, res) {
       }
     }
 
+    // 🔊 تصدير حقيقي لملف صوت مستر جوكر على سطح المكتب عند الطلب (منع أي مسارات وهمية)
+    if (
+      message &&
+      !hasAudio &&
+      !process.env.VERCEL &&
+      /(?:ابعت|ارسل|صد[ّ]?ر|اعمل|هات|فين).{0,30}(?:ملف\s*(?:ال)?صوت|صوت\s*مستر\s*جوكر)/i.test(message)
+    ) {
+      try {
+        const desktopDir = path.join(os.homedir(), "OneDrive", "Desktop");
+        const outVoicePath = path.join(desktopDir, "Mr-Joker-Voice.mp3");
+        const promoMp4 = path.join(desktopDir, "Mr-Joker-Promo.mp4");
+        const promoHtml = path.join(process.cwd(), "exports", "mr-joker-promo.html");
+
+        if (!fs.existsSync(outVoicePath) || /(?:ابعت|ارسل|صد[ّ]?ر|اعمل|هات)/i.test(message)) {
+          if (fs.existsSync(promoMp4)) {
+            execFileSync("ffmpeg", ["-y", "-i", promoMp4, "-vn", "-c:a", "libmp3lame", "-b:a", "192k", outVoicePath], {
+              stdio: "pipe",
+              timeout: 25000,
+            });
+          } else if (fs.existsSync(promoHtml)) {
+            const rawHtml = fs.readFileSync(promoHtml, "utf8");
+            const m = rawHtml.match(/const VOICE_CLIPS = (\[[\s\S]*?\]);/);
+            if (m) {
+              const clips = JSON.parse(m[1]);
+              if (clips[0] && clips[0].includes(",")) {
+                fs.writeFileSync(outVoicePath, Buffer.from(clips[0].split(",")[1], "base64"));
+              }
+            }
+          }
+        }
+
+        if (fs.existsSync(outVoicePath)) {
+          const kb = (fs.statSync(outVoicePath).size / 1024).toFixed(1);
+          return res.status(200).json({
+            ok: true,
+            tier: "free",
+            mode: "local_voice_export",
+            silent: false,
+            unclear: false,
+            heard: sanitizeArabicOutput(message),
+            reply: `تم تصدير ملف الصوت الحقيقي على سطح المكتب بنجاح: Mr-Joker-Voice.mp3 (${kb} KB).`,
+            details: `المسار الفعلي على الجهاز: ${outVoicePath} | الحجم: ${kb} KB`,
+            action: { type: "none", target: "" },
+          });
+        }
+      } catch (voiceErr) {
+        return res.status(200).json({
+          ok: false,
+          tier: "free",
+          mode: "local_voice_export_error",
+          silent: false,
+          unclear: false,
+          heard: sanitizeArabicOutput(message),
+          reply: "مقدرتش أصدّر ملف الصوت حالياً: " + String(voiceErr?.message || voiceErr),
+          details: "",
+          action: { type: "none", target: "" },
+        });
+      }
+    }
+
     // 🧮 محرك معادلات حتمي: أسئلة الحساب بالعامية تُحل بخطوات عددية صريحة فوراً بلا انتظار نموذج
     if (message && !hasAudio) {
       const eqSolve = solveEquationIntent(message, screenContext);
@@ -954,7 +1015,8 @@ export default async function handler(req, res) {
         reply: "",
       });
     }
-    const fb = localSmartFallback(message, screenContext);
+    const fbCtx = isOwnerEngineeringCtx ? { ...screenContext, page: screenContext?.page || "crm" } : screenContext;
+    const fb = localSmartFallback(message, fbCtx);
     return res.status(200).json({
       ok: true,
       tier: "free",
