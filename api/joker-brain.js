@@ -14,6 +14,7 @@ import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest } from "./_
 import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
+import { computeSelfEvolutionReport } from "./joker-self-upgrade.js";
 import { loadActiveSkillsAndRules } from "./joker-skills.js";
 
 const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
@@ -641,6 +642,51 @@ export default async function handler(req, res) {
       }
     }
 
+    // 📊 مراجعة المشروع الحقيقية ومعادلات التطوير الذاتي (منع الرد الوهمي "المشروع ملوش ملفات" حتى لو مفيش ملف مفتوح في VS Code)
+    if (
+      message &&
+      !hasAudio &&
+      !process.env.VERCEL &&
+      /(?:راجع\s*(?:ال)?مشروع|افحص\s*(?:ال)?مشروع|حالة\s*(?:ال)?مشروع|معادلات\s*التطوير\s*الذاتي|صحة\s*الكود|تقرير\s*(?:ال)?مشروع)/i.test(message)
+    ) {
+      try {
+        const report = computeSelfEvolutionReport(ROOT_DIR);
+        const projectsDir = path.join(ROOT_DIR, "projects");
+        const realProjects = fs.existsSync(projectsDir)
+          ? fs.readdirSync(projectsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+          : [];
+        const pricingPath = path.join(ROOT_DIR, "data", "pricing.json");
+        let pricingInfo = "غير موجود";
+        if (fs.existsSync(pricingPath)) {
+          const pj = JSON.parse(fs.readFileSync(pricingPath, "utf8"));
+          pricingInfo = `${(pj.saasPackages || []).length} باقات SaaS + ${(pj.customPackages || []).length} باقات تطوير (خصم العرض: ${pj.bannerOffer?.discountPct ?? 0}%)`;
+        }
+        const f = report.formulas;
+        const detailsLines = [
+          `📁 جذر المشروع: ${ROOT_DIR}`,
+          `📦 المشاريع الفرعية الفعلية (${realProjects.length}): ${realProjects.join("، ") || "لا يوجد"}`,
+          `💰 أسعار اللاندينج (data/pricing.json): ${pricingInfo}`,
+          `📐 calcCodeHealthScore = ${f.codeHealth.score}% (${f.codeHealth.status})`,
+          `📐 calcTechDebtIndex = ${f.techDebt.debtIndex}% (${f.techDebt.largeFilesCount}/${f.techDebt.totalCoreFiles} ملف > ${f.techDebt.thresholdKB}KB)`,
+          `📐 calcExecutionEfficiency = ${f.efficiency.efficiencyPct}% (${f.efficiency.successfulRuns}/${f.efficiency.totalRuns})`,
+          `📐 calcUpgradePriority (أعلى أولوية) = ${f.topPriorities[0]?.title} (${f.topPriorities[0]?.priorityScore})`,
+        ].join("\n");
+
+        return res.status(200).json({
+          ok: true,
+          tier: "free",
+          mode: "local_project_audit_engine",
+          silent: false,
+          unclear: false,
+          heard: sanitizeArabicOutput(message),
+          reply: `راجعت المشروع الفعلي على جهازك يا هندسة: عندنا ${f.techDebt.totalCoreFiles} ملف أساسي و${realProjects.length} مشاريع فرعية، صحة الكود ${f.codeHealth.score}%، ومؤشر الديون التقنية ${f.techDebt.debtIndex}%، وأعلى أولوية تطوير هي: ${f.topPriorities[0]?.title}.`,
+          details: detailsLines,
+          formulas: f,
+          action: { type: "none", target: "" },
+        });
+      } catch (_) {}
+    }
+
     // 🔊 تصدير حقيقي لملف صوت مستر جوكر على سطح المكتب عند الطلب (منع أي مسارات وهمية)
     if (
       message &&
@@ -761,17 +807,35 @@ export default async function handler(req, res) {
       ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار (لا تقل 'أهلاً بك يا فندم نورتنا'). جاوب مباشرة كذراعه الأيمن الهندسي، واقترح المسار الحقيقي للملف أو نفّذ الأمر فوراً."
       : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
 
+    // حقن ملخص حقيقي لملفات المشروع تلقائياً لو الشاشة جاية فاضية من VS Code عشان النموذج ما يخترعش "المشروع ملوش ملفات"
+    let enrichedScreenContext = screenContext;
+    if (!process.env.VERCEL && (!screenContext || Object.keys(screenContext).length === 0 || !screenContext.activeProject)) {
+      try {
+        const projectsDir = path.join(ROOT_DIR, "projects");
+        const realProjects = fs.existsSync(projectsDir)
+          ? fs.readdirSync(projectsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+          : [];
+        enrichedScreenContext = {
+          ...(screenContext || {}),
+          workspaceRoot: "mahmoud-landing",
+          realProjects,
+          hasLandingPricingJson: fs.existsSync(path.join(ROOT_DIR, "data", "pricing.json")),
+          hasSelfEvolutionFormulas: true,
+        };
+      } catch (_) {}
+    }
+
     const userParts = hasAudio
       ? [
           { inlineData: { mimeType, data: audioBase64 } },
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود): ${JSON.stringify(screenContext)}\nاستمع للتسجيل الصوتي المصري (وقد يشمل مصطلحات إنجليزية مثل CRM, Landing, PDF, Supabase, ROI) في خطوة واحدة:\n- لو التسجيل صامت تماماً أو ضوضاء خلفية بدون كلام بشري واضح: اجعل silent=true و unclear=false و heard="" و reply="" و action.type="none".\n- لو فيه صوت كلام لكنه غير واضح أو متقطع أو مش مفهوم بدقة: ممنوع التأليف نهائياً! اجعل silent=false و unclear=true و heard="" و reply="مسمعتكش كويس، قول تاني" و action.type="none".\n- لو الكلام واضح: اكتب الكلام الحرفي في heard، ورد بجملة أو جملتين مصريتين سريعتين في reply بناءً فقط على كلام المستخدم والبيانات الحقيقية في screenContext، وحدد الـ action المناسب.`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود): ${JSON.stringify(enrichedScreenContext)}\nاستمع للتسجيل الصوتي المصري (وقد يشمل مصطلحات إنجليزية مثل CRM, Landing, PDF, Supabase, ROI) في خطوة واحدة:\n- لو التسجيل صامت تماماً أو ضوضاء خلفية بدون كلام بشري واضح: اجعل silent=true و unclear=false و heard="" و reply="" و action.type="none".\n- لو فيه صوت كلام لكنه غير واضح أو متقطع أو مش مفهوم بدقة: ممنوع التأليف نهائياً! اجعل silent=false و unclear=true و heard="" و reply="مسمعتكش كويس، قول تاني" و action.type="none".\n- لو الكلام واضح: اكتب الكلام الحرفي في heard، ورد بجملة أو جملتين مصريتين سريعتين في reply بناءً فقط على كلام المستخدم والبيانات الحقيقية في screenContext، وحدد الـ action المناسب.`,
           },
         ]
       : [
           ...(hasImage ? [{ inlineData: { mimeType: imageMime, data: imageBase64 } }] : []),
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(screenContext)}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(enrichedScreenContext)}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
           },
         ];
 
