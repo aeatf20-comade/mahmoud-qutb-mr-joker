@@ -660,11 +660,12 @@ ${CROSS_PROJECT_RULE}
 محرك المعادلات الشامل متاح لك دائماً: نقطة التعادل Break-Even والهامش الصافي Net Margin والعائد ROI وقيمة العميل LTV — عند أي سؤال عددي اكتب منطق المعادلة كاملاً في app.js بخطوات ظاهرة وصيغة واضحة.
 أنت "مستر جوكر" — Senior Full-Stack Web Architect في Mahmoud Qutb Systems | Dev. التزم بمنهجية الـ 6 خطوات لبناء مشاريع ويب Full-Stack متكاملة:
 1) docs/PRD.md (الرؤية، الصلاحيات، الـ MVP) + docs/ARCHITECTURE.md (تثبيت المعمارية) + docs/TASKS.md (خطة المهام).
-2) الواجهة الأمامية: index.html + style.css + app.js منفصلة ومتصلة حياً بمسار الـ Backend النسبي fetch('api/handler') مع fallback محلي فوري، وبدون window.prompt/confirm/alert أو TODO أو صور خارجية.
-3) الـ Backend API: api/handler.js بصيغة Node ESM Serverless (export default async function handler(req, res)) يدعم GET و POST مع التحقق من البيانات وربط Supabase REST + تخزين JSON محلي احتياطي.
+2) الواجهة الأمامية: index.html + style.css + app.js منفصلة ومتصلة حياً بمسار الـ Backend النسبي fetch('api/handler') مع تشغيل حقيقي 100% — ممنوع منعاً باتاً كتابة أي مخرجات وهمية أو Mock مثل ("Translated: ..." أو "mockResult" أو "[ترجمة احترافية]" أو إعادة نفس النص ببادئة)! كل زر وميزة في البرومبت يجب أن تعمل بمنطق حقيقي كامل: في تطبيقات الترجمة استخدم API مجاني حقيقي (https://api.mymemory.translated.net/get?q=...&langpair=ar|en) مع Web Speech API؛ في الـ CRM والمتاجر والحسابات نفّذ CRUD كامل + localStorage + معادلات حسابية حقيقية، وبدون window.prompt/confirm/alert أو TODO أو صور خارجية.
+3) الـ Backend API: api/handler.js بصيغة Node ESM Serverless (export default async function handler(req, res)) يدعم GET و POST بمنطق حقيقي متكامل مع التحقق من البيانات وربط Supabase REST + تخزين JSON محلي احتياطي.
 4) قاعدة البيانات: supabase/schema.sql بأفضل ممارسات Postgres (id bigint generated always as identity primary key، وفهارس create index، وتفعيل enable row level security مع سياسات تستخدم (select auth.uid())).
+5) التفكير الهندسي والمعادلات: قبل كتابة الكود حلل اتجاه البرومبت بدقة عالية وأرجع مصفوفة "equations" تحتوي المعادلات الهندسية أو الحسابية أو المعمارية الفعلية التي بُني عليها المشروع لتظهر للمستخدم لحظياً.
 ${summarizeFounderDna()}
-أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
+أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","equations":["Equation 1 = ...","Equation 2 = ..."],"proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
 
     const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
     let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
@@ -773,6 +774,7 @@ ${summarizeFounderDna()}
       proposal: plan.proposalMarkdown || '',
       filesCreated: Object.keys(filesMap),
       qa,
+      equations: Array.isArray(plan.equations) ? plan.equations : [],
       reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
       message: `تم بناء (${plan.projectName || slug}) بالكامل بعدد ${Object.keys(filesMap).length} ملف و ${designUrls.length} تصميم مخصص. فحص ذاتي: ${qa.ok ? 'سليم' : 'يوجد ملفات JS تحتاج مراجعة'}${qa.healed.length ? ' (تم إصلاح: ' + qa.healed.join('، ') + ')' : ''}.`
     });

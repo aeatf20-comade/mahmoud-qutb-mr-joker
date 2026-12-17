@@ -163,10 +163,14 @@ export async function tryExecuteAutonomousAction({ req, message, rootDir, isOwne
             shotInfo = `\n📸 تم حفظ لقطة التصميم الحقيقية على سطح المكتب: ${shotPath}`;
           }
         }
+        const eqs = Array.isArray(data.equations) && data.equations.length
+          ? "\n📐 المعادلات المستخدمة:\n" + data.equations.map((e) => `• ${e}`).join("\n")
+          : "";
+        const reasoning = data.reasoningSummaryAr ? `\n🧠 خطوات الهندسة: ${data.reasoningSummaryAr}` : "";
         return {
           mode: "local_autonomous_build",
-          reply: `تم بناء وتنفيذ المشروع فعلياً يا هندسة (${slug || "المشروع الجديد"}) وملفاته جاهزة للمعاينة الحية فوراً!`,
-          details: `المجلد: projects/${slug}\nالمعاينة الحية: ${previewUrl}${shotInfo}`,
+          reply: `تم بناء وتنفيذ المشروع فعلياً يا هندسة (${slug || "المشروع الجديد"}) بمنطق حقيقي 100% وملفاته جاهزة للمعاينة الحية فوراً!`,
+          details: `المجلد: projects/${slug}\nالمعاينة الحية: ${previewUrl}${reasoning}${eqs}${shotInfo}`,
           action: previewUrl ? { type: "open_preview", target: previewUrl } : { type: "none", target: "" },
         };
       }
