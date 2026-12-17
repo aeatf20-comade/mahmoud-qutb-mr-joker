@@ -1,0 +1,59 @@
+{
+  "integration": {
+    "websiteConnected": true,
+    "webhookActive": true,
+    "lastSync": "2026-12-16T14:00:00.000Z"
+  },
+  "deals": [
+    {
+      "id": 101,
+      "clientName": "أحمد المنشاوي",
+      "company": "شركة النور للتجارة",
+      "amount": 45000,
+      "stage": "مكتملة",
+      "followUpDate": "2026-12-20"
+    },
+    {
+      "id": 102,
+      "clientName": "سارة عبد الرحمن",
+      "company": "مؤسسة الفجر الرقمي",
+      "amount": 32000,
+      "stage": "قيد التفاوض",
+      "followUpDate": "2026-12-24"
+    },
+    {
+      "id": 103,
+      "clientName": "كريم الشافعي",
+      "company": "مجموعة الدلتا اللوجستية",
+      "amount": 58000,
+      "stage": "جديدة",
+      "followUpDate": "2026-12-28"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "متابعة عقود العملاء الجدد",
+      "category": "مبيعات",
+      "priority": "عالية",
+      "status": "قيد التنفيذ",
+      "dueDate": "2026-12-22"
+    },
+    {
+      "id": 2,
+      "title": "تحديث لوحة المؤشرات التشغيلية",
+      "category": "عمليات",
+      "priority": "متوسطة",
+      "status": "جديدة",
+      "dueDate": "2026-12-25"
+    },
+    {
+      "id": 3,
+      "title": "مراجعة الأداء الأسبوعي للفريق",
+      "category": "إدارة",
+      "priority": "عالية",
+      "status": "مكتملة",
+      "dueDate": "2026-12-18"
+    }
+  ]
+}

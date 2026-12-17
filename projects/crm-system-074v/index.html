@@ -1,1 +1,249 @@
-<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>crm-system-074v</title><link rel="stylesheet" href="style.css"></head><body><main style="font-family:Tahoma,sans-serif;text-align:center;padding:48px 20px"><h1>crm-system-074v</h1><p>مشروع مولّد تلقائياً وتم فحصه ذاتياً.</p><img src="assets/icon-crm-system-074v.svg" alt="crm-system-074v" style="max-width:320px;width:100%"></main><script src="app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mahmoud Qutb CRM — نظام إدارة المبيعات والعمليات</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <aside class="sidebar">
+      <div class="logo-area">
+        <h2>Mahmoud Qutb CRM</h2>
+        <span>منصة إدارة المبيعات والعمليات</span>
+      </div>
+      <nav class="nav-menu" aria-label="القائمة الرئيسية">
+        <button type="button" class="nav-btn active" data-tab="dashboard">لوحة المؤشرات</button>
+        <button type="button" class="nav-btn" data-tab="sales">المبيعات والصفقات</button>
+        <button type="button" class="nav-btn" data-tab="operations">العمليات والمهام</button>
+        <button type="button" class="nav-btn" data-tab="calculator">حاسبة الأرباح والعمولات</button>
+      </nav>
+    </aside>
+
+    <main class="main-content">
+      <header class="top-bar">
+        <h1 id="page-title">لوحة المؤشرات</h1>
+        <div class="user-profile">
+          <label for="role-switcher" class="role-hint">الصلاحية الحالية:</label>
+          <select id="role-switcher" class="role-select">
+            <option value="admin">مدير النظام (Admin)</option>
+            <option value="sales">مسؤول المبيعات (Sales Agent)</option>
+            <option value="operations">مسؤول العمليات (Operations Manager)</option>
+          </select>
+          <span id="role-permissions-label" class="role-hint">صلاحيات كاملة على المبيعات والعمليات</span>
+        </div>
+      </header>
+
+      <div class="content-body">
+        <!-- 1) تبويب لوحة المؤشرات -->
+        <section id="dashboard" class="tab-content active">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <h3>إجمالي الصفقات المسجلة</h3>
+              <p id="stat-deals-count">0</p>
+            </div>
+            <div class="stat-card">
+              <h3>قيمة الصفقات الإجمالية</h3>
+              <p id="stat-deals-value">0 ج.م</p>
+            </div>
+            <div class="stat-card">
+              <h3>إجمالي المهام التشغيلية</h3>
+              <p id="stat-total">0</p>
+            </div>
+            <div class="stat-card">
+              <h3>قيد التنفيذ / مكتملة</h3>
+              <p><span id="stat-in-progress">0</span> / <span id="stat-completed">0</span></p>
+            </div>
+          </div>
+          <div class="dashboard-banner">
+            <img src="assets/screen-1.svg" alt="مخطط أداء المبيعات والعمليات" class="banner-svg">
+          </div>
+        </section>
+
+        <!-- 2) تبويب المبيعات والصفقات -->
+        <section id="sales" class="tab-content">
+          <div class="section-header">
+            <h2>إدارة الصفقات والعملاء</h2>
+            <div class="toolbar-group">
+              <select id="deal-stage-filter" class="filter-select" aria-label="تصفية حسب المرحلة">
+                <option value="all">كل المراحل</option>
+                <option value="جديدة">جديدة</option>
+                <option value="قيد التفاوض">قيد التفاوض</option>
+                <option value="مكتملة">مكتملة</option>
+                <option value="مفقودة">مفقودة</option>
+              </select>
+              <button type="button" id="open-deal-modal-btn" class="primary-btn">+ إضافة صفقة جديدة</button>
+            </div>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>اسم العميل</th>
+                  <th>الشركة</th>
+                  <th>قيمة الصفقة</th>
+                  <th>المرحلة</th>
+                  <th>تاريخ المتابعة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="deals-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 3) تبويب العمليات والمهام -->
+        <section id="operations" class="tab-content">
+          <div class="ops-card">
+            <div>
+              <h3>ربط الموقع الإلكتروني واستقبال العملاء (Website Webhook)</h3>
+              <p id="integration-status-text">الحالة: متصل حياً بقاعدة بيانات الـ CRM لاستقبال الطلبات تلقائياً.</p>
+            </div>
+            <button type="button" id="toggle-integration-btn" class="secondary-btn">تحديث / تبديل الربط</button>
+          </div>
+
+          <div class="section-header">
+            <h2>المهام التشغيلية ومتابعة الفريق</h2>
+            <div class="toolbar-group">
+              <select id="task-status-filter" class="filter-select" aria-label="تصفية حسب الحالة">
+                <option value="all">كل الحالات</option>
+                <option value="جديدة">جديدة</option>
+                <option value="قيد التنفيذ">قيد التنفيذ</option>
+                <option value="مكتملة">مكتملة</option>
+              </select>
+              <button type="button" id="open-add-modal-btn" class="primary-btn">+ إضافة مهمة جديدة</button>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>عنوان المهمة</th>
+                  <th>القسم</th>
+                  <th>الأولوية</th>
+                  <th>الحالة</th>
+                  <th>تاريخ الاستحقاق</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="tasks-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4) تبويب حاسبة الأرباح والعمولات -->
+        <section id="calculator" class="tab-content">
+          <div class="section-header">
+            <h2>حاسبة الأرباح والعمولات ونقطة التعادل</h2>
+          </div>
+          <div class="calc-box">
+            <div class="input-group">
+              <label for="calc-revenue">إجمالي قيمة الصفقة / الإيرادات (ج.م):</label>
+              <input type="number" id="calc-revenue" value="50000" min="0" step="100">
+            </div>
+            <div class="input-group">
+              <label for="calc-cost">التكلفة التشغيلية المباشرة والأدوات (ج.م):</label>
+              <input type="number" id="calc-cost" value="18000" min="0" step="100">
+            </div>
+            <div class="input-group">
+              <label for="calc-commission-rate">نسبة عمولة مسؤول المبيعات (%):</label>
+              <input type="number" id="calc-commission-rate" value="10" min="0" max="90" step="0.5">
+            </div>
+            <button type="button" id="calc-btn" class="primary-btn">احسب صافي الربح والعمولة</button>
+            <div id="calc-result" class="calc-result">
+              اضغط «احسب صافي الربح والعمولة» لعرض التحليل المالي الكامل.
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- نافذة إضافة / تعديل صفقة -->
+  <div id="deal-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="deal-modal-title">
+    <div class="modal-content">
+      <h3 id="deal-modal-title">إضافة صفقة جديدة</h3>
+      <form id="deal-form">
+        <input type="hidden" id="deal-id">
+        <div class="input-group">
+          <label for="deal-client-input">اسم العميل:</label>
+          <input type="text" id="deal-client-input" required placeholder="مثال: أحمد المنشاوي">
+        </div>
+        <div class="input-group">
+          <label for="deal-company-input">اسم الشركة / المؤسسة:</label>
+          <input type="text" id="deal-company-input" required placeholder="مثال: شركة النور للتجارة">
+        </div>
+        <div class="input-group">
+          <label for="deal-amount-input">قيمة الصفقة (ج.م):</label>
+          <input type="number" id="deal-amount-input" required min="0" step="100" value="25000">
+        </div>
+        <div class="input-group">
+          <label for="deal-stage-input">المرحلة:</label>
+          <select id="deal-stage-input">
+            <option value="جديدة">جديدة</option>
+            <option value="قيد التفاوض">قيد التفاوض</option>
+            <option value="مكتملة">مكتملة</option>
+            <option value="مفقودة">مفقودة</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="deal-date-input">تاريخ المتابعة:</label>
+          <input type="date" id="deal-date-input" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="close-deal-modal-btn" class="secondary-btn">إلغاء</button>
+          <button type="submit" class="primary-btn">حفظ الصفقة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- نافذة إضافة / تعديل مهمة -->
+  <div id="task-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-content">
+      <h3 id="modal-title">إضافة مهمة جديدة</h3>
+      <form id="task-form">
+        <input type="hidden" id="task-id">
+        <div class="input-group">
+          <label for="task-title-input">عنوان المهمة:</label>
+          <input type="text" id="task-title-input" required placeholder="مثال: متابعة عقود العملاء">
+        </div>
+        <div class="input-group">
+          <label for="task-category-input">القسم:</label>
+          <input type="text" id="task-category-input" required placeholder="مبيعات / عمليات / إدارة">
+        </div>
+        <div class="input-group">
+          <label for="task-priority-input">الأولوية:</label>
+          <select id="task-priority-input">
+            <option value="عالية">عالية</option>
+            <option value="متوسطة" selected>متوسطة</option>
+            <option value="منخفضة">منخفضة</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="task-status-input">الحالة:</label>
+          <select id="task-status-input">
+            <option value="جديدة">جديدة</option>
+            <option value="قيد التنفيذ">قيد التنفيذ</option>
+            <option value="مكتملة">مكتملة</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="task-date-input">تاريخ الاستحقاق:</label>
+          <input type="date" id="task-date-input" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="close-modal-btn" class="secondary-btn">إلغاء</button>
+          <button type="submit" class="primary-btn">حفظ المهمة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
