@@ -831,7 +831,7 @@ export default async function handler(req, res) {
       Boolean(req.headers?.["x-joker-token"]);
 
     const audienceHint = isOwnerEngineeringCtx
-      ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار (لا تقل 'أهلاً بك يا فندم نورتنا'). جاوب مباشرة كذراعه الأيمن الهندسي، واقترح المسار الحقيقي للملف أو نفّذ الأمر فوراً."
+      ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار (لا تقل 'أهلاً بك يا فندم نورتنا'). جاوب مباشرة كذراعه الأيمن الهندسي، واكتب بنفسك مصفوفة `equations` داخل الـ JSON (من 2 إلى 4 معادلات هندسية أو مالية أو حسابية حقيقية خاصة بطلبه بصيغة `اسم المعادلة = الصيغة`) عشان تظهر فوراً على الشاشة."
       : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
 
     // حقن ملخص حقيقي لملفات المشروع تلقائياً لو الشاشة جاية فاضية من VS Code عشان النموذج ما يخترعش "المشروع ملوش ملفات"
@@ -996,6 +996,10 @@ export default async function handler(req, res) {
           }
         }
 
+        const equations = Array.isArray(parsed.equations)
+          ? parsed.equations.map((e) => sanitizeArabicOutput(String(e || "").trim())).filter(Boolean).slice(0, 8)
+          : [];
+
         return {
           mode: modelName,
           silent: false,
@@ -1003,6 +1007,7 @@ export default async function handler(req, res) {
           heard,
           reply: cleanReply,
           details,
+          equations,
           action,
         };
       } catch (e) {
