@@ -10,7 +10,7 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 let selfEvolveInFlight = null;
 import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest } from "./_guard.js";
-import { ROOT_DIR, geminiApiKeys, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
+import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 import { loadActiveSkillsAndRules } from "./joker-skills.js";
@@ -855,6 +855,45 @@ export default async function handler(req, res) {
 
     let lastStatus = 500;
     const debugErrors = [];
+    const aiEngine = String(body.aiEngine || screenContext?.aiEngine || "auto").trim().toLowerCase();
+    const tryLocalDeepSeekBrain = async () => {
+      if (hasAudio || hasImage) return null;
+      if (!(await isLocalDeepSeekReady(1000))) return null;
+      const sysTxt = SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() + "\nأرجع JSON فقط: {\"reply\":\"...\",\"details\":\"\",\"action\":{\"type\":\"none\",\"target\":\"\"}}";
+      const { text } = await callLocalDeepSeekChat({
+        systemPrompt: sysTxt,
+        userPrompt: `${audienceHint}\nرسالة المتحدث: ${message}`,
+        jsonMode: true,
+        timeoutMs: 45000,
+        temperature: 0.4,
+      });
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (_) {
+        const m = text.match(/\{[\s\S]*\}/);
+        if (m) try { parsed = JSON.parse(m[0]); } catch (_2) {}
+      }
+      const reply = sanitizeArabicOutput(String(parsed?.reply || text || "").trim());
+      if (!reply) return null;
+      return {
+        mode: `local-deepseek (${OLLAMA_MODEL})`,
+        silent: false,
+        unclear: false,
+        heard: message,
+        reply,
+        details: sanitizeArabicOutput(String(parsed?.details || "")),
+        action: parsed?.action || { type: "none", target: "" },
+      };
+    };
+
+    if (aiEngine === "local-deepseek" && !hasAudio && !hasImage) {
+      try {
+        const localWin = await tryLocalDeepSeekBrain();
+        if (localWin) return res.status(200).json({ ok: true, tier: "free-local", ...localWin });
+      } catch (e) {
+        debugErrors.push(`local-deepseek:${String(e?.message || e).slice(0, 100)}`);
+      }
+    }
+
     const r1Timeout = hasAudio ? 9000 : 6500;
     // الجولة 1 (سباق متوازي سريع على 3 موديلات Free Tier): 3.5-flash-lite + 3.1-flash-lite + 3.8-flash
     try {
@@ -884,6 +923,16 @@ export default async function handler(req, res) {
       for (const e of errs2) {
         if (e?.status && lastStatus === 500) lastStatus = e.status;
         debugErrors.push(String(e?.message || e).slice(0, 120));
+      }
+    }
+
+    // Auto-Fallback تلقائي إلى Local DeepSeek (Ollama) عند فشل Gemini أو 429 Quota
+    if (!hasAudio && !hasImage && aiEngine !== "local-deepseek") {
+      try {
+        const localFb = await tryLocalDeepSeekBrain();
+        if (localFb) return res.status(200).json({ ok: true, tier: "free-local-fallback", ...localFb });
+      } catch (e) {
+        debugErrors.push(`local-deepseek-fb:${String(e?.message || e).slice(0, 100)}`);
       }
     }
 

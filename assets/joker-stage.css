@@ -1,11 +1,11 @@
 /* ===== STAGE ===== */
       .joker-human-stage {
         position: fixed;
-        left: 16px !important;
-        bottom: 16px !important;
-        right: auto !important;
-        top: auto !important;
-        transform: none !important;
+        left: 16px;
+        bottom: 16px;
+        right: auto;
+        top: auto;
+        transform: none;
         z-index: 9995;
         width: 244px;
         pointer-events: none;

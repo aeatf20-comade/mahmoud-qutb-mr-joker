@@ -515,7 +515,29 @@ export default async function handler(req, res) {
 
     const text = String(body.text || "أهلاً يا بشمهندس محمود، أنا مستر جوكر معاك وجاهز للتنفيذ").trim();
 
-    // 1) Primary (Free Tier): صوت مصري رجالي واحد ثابت (Gemini 3.8 Studio ar-eg-concierge-6)
+    // 1) Primary (100% Free Default): Edge TTS (ar-EG-ShakirNeural) — صوت مصري رجالي مجاني بالكامل بدون حدود
+    const tryShakirOnce = async () => {
+      const buf = await synthesizeEgyptianMaleVoice(text);
+      if (!buf || buf.length <= 200) throw new Error("Empty Shakir buffer");
+      return buf;
+    };
+
+    if (!body.preferElevenLabs) {
+      for (let round = 0; round < 2; round++) {
+        try {
+          const mp3Buffer = await Promise.any([tryShakirOnce(), tryShakirOnce()]);
+          res.setHeader("Content-Type", "audio/mpeg");
+          res.setHeader("Cache-Control", "public, max-age=3600");
+          res.setHeader("X-Voice-Model", SINGLE_EDGE_EGYPTIAN_VOICE);
+          res.setHeader("X-Voice-Tier", "free-edge-default");
+          return res.status(200).send(mp3Buffer);
+        } catch (_) {
+          if (round === 0) await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+    }
+
+    // 2) Secondary Free Fallback: Gemini Studio Egyptian Male Voice
     const studio = await synthesizeGeminiStudioVoice(text);
     if (studio?.buffer) {
       res.setHeader("Content-Type", studio.mime);
@@ -525,35 +547,15 @@ export default async function handler(req, res) {
       return res.status(200).send(studio.buffer);
     }
 
-    // 2) Optional ElevenLabs (only if a valid key is configured)
+    // 3) Strictly Optional ElevenLabs (only if ELEVENLABS_API_KEY is configured)
     let eleven = null;
     try { eleven = await synthesizeElevenLabsVoice(text); } catch (_) {}
     if (eleven?.buffer) {
       res.setHeader("Content-Type", eleven.mime);
       res.setHeader("Cache-Control", "public, max-age=3600");
       res.setHeader("X-Voice-Model", `${eleven.modelName}/${eleven.voiceId}`);
-      res.setHeader("X-Voice-Tier", "elevenlabs");
+      res.setHeader("X-Voice-Tier", "elevenlabs-optional");
       return res.status(200).send(eleven.buffer);
-    }
-
-    // 2) Sole Egyptian Male Fallback: سباق متوازي على ar-EG-ShakirNeural فقط (يتفادى فصل Edge 1006 العشوائي ويضمن صوت مصري رجالي 100%)
-    const tryShakirOnce = async () => {
-      const buf = await synthesizeEgyptianMaleVoice(text);
-      if (!buf || buf.length <= 200) throw new Error("Empty Shakir buffer");
-      return buf;
-    };
-
-    for (let round = 0; round < 2; round++) {
-      try {
-        const mp3Buffer = await Promise.any([tryShakirOnce(), tryShakirOnce()]);
-        res.setHeader("Content-Type", "audio/mpeg");
-        res.setHeader("Cache-Control", "public, max-age=3600");
-        res.setHeader("X-Voice-Model", SINGLE_EDGE_EGYPTIAN_VOICE);
-        res.setHeader("X-Voice-Tier", "free");
-        return res.status(200).send(mp3Buffer);
-      } catch (_) {
-        if (round === 0) await new Promise((r) => setTimeout(r, 150));
-      }
     }
     throw new Error("Empty audio buffer across single Egyptian male voice");
   } catch (err) {

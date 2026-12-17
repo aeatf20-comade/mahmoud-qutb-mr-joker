@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mr. Joker — Antigravity Command Center</title>
+  <link rel="icon" type="image/x-icon" href="assets/mr_joker_logo.ico" />
+  <link rel="apple-touch-icon" href="assets/mr_joker_icon_512.png" />
   <script>
     // Electron-Safe Global Override for window.prompt & window.confirm
     (function () {
@@ -479,6 +481,11 @@
                 <option value="auto">⚡ تنفيذ تلقائي</option>
                 <option value="review">🛡️ مراجعة قبل الحفظ</option>
               </select>
+              <select id="ccAiEngineSelect" title="محرك الذكاء المجاني" onchange="try{localStorage.setItem('mq_cc_ai_engine',this.value)}catch(_){}" class="max-w-[190px] bg-[#111317] border border-[#262930] rounded-lg px-2 py-1 text-[11px] text-[#cbd5e1] focus:outline-none focus:border-[#3b82f6] truncate">
+                <option value="auto">تلقائي مجاني (Gemini + DeepSeek المحلي)</option>
+                <option value="local-deepseek">DeepSeek المحلي</option>
+                <option value="gemini-free">Gemini المجاني</option>
+              </select>
             </div>
             <div class="flex items-center gap-1.5">
               <input type="file" id="ccImageInput" accept="image/*" class="hidden" />
@@ -498,7 +505,7 @@
     <main id="ccWorkspaceColumn">
       <!-- Top IDE Tabs Bar -->
       <div class="flex items-center bg-[#16181d] border-b border-[#262930] shrink-0">
-        <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto"></div>
+        <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto overflow-hidden"></div>
         <div class="flex items-center shrink-0 border-s border-[#262930]">
           <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
@@ -567,7 +574,7 @@
               <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview"></iframe>
             </div>
           </div>
-          <aside id="ccLiveCodePane" class="hidden w-[34%] min-w-[220px] border-s border-[#262930] bg-[#111317] flex flex-col min-h-0 overflow-hidden">
+          <aside id="ccLiveCodePane" class="hidden w-full border-s border-[#262930] bg-[#111317] flex flex-col min-h-0 overflow-hidden">
             <div class="px-2.5 py-1.5 border-b border-[#262930] bg-[#16181d] flex items-center justify-between gap-2 shrink-0">
               <span id="ccLiveCodePath" dir="ltr" class="mono text-[10.5px] text-[#94a3b8] truncate">—</span>
               <button type="button" onclick="showUnifiedMode('code')" class="text-[10px] text-[#3b82f6] hover:underline shrink-0">تحرير ↗</button>
@@ -820,12 +827,24 @@
       });
     }
 
+    function getSelectedAiEngine() {
+      return document.getElementById("ccAiEngineSelect")?.value || "auto";
+    }
+    try {
+      const savedEng = localStorage.getItem("mq_cc_ai_engine");
+      const engEl = document.getElementById("ccAiEngineSelect");
+      if (engEl && savedEng && ["auto", "local-deepseek", "gemini-free"].includes(savedEng)) engEl.value = savedEng;
+    } catch (_) {}
+
     async function approvedPost(url, payload, fetchOpts = {}) {
       const headers = await getAuthHeaders();
+      const enrichedPayload = (payload && typeof payload === "object" && !Array.isArray(payload) && !payload.aiEngine)
+        ? { ...payload, aiEngine: getSelectedAiEngine() }
+        : payload;
       const firstRes = await fetch(url, {
         method: "POST",
         headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify(enrichedPayload),
         ...fetchOpts,
       });
       const firstData = await firstRes.json().catch(() => ({ ok: false, error: "رد غير صالح من السيرفر" }));
@@ -1711,7 +1730,11 @@
         }
         return;
       }
-      if (sel.value) setUnifiedProject(sel.value, true);
+      if (sel.value) {
+        setUnifiedProject(sel.value, true);
+        const selected = getUnifiedProject();
+        if (selected) refreshLivePreview(selected.previewUrl || "", selected.name || selected.slug || "", unifiedActiveSlug);
+      }
     }
 
     async function loadExecutorProjects() {
@@ -2743,11 +2766,13 @@
             message: p || "حلل الصورة المرفقة واشرح المطلوب بإيجاز.",
             imageDataUrl: attachedImage || undefined,
             skillContent: invokedSkill.skillContent || undefined,
+            aiEngine: getSelectedAiEngine(),
             screenContext: {
               activeSlug: unifiedActiveSlug,
               activeFile: __ccCurrentCodePath,
               mode: window.__ccUnifiedMode,
               execPolicy: document.getElementById("ccExecPolicySelect")?.value || "auto",
+              aiEngine: getSelectedAiEngine(),
             },
           }),
         });

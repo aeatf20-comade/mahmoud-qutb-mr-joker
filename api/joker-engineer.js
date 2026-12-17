@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, OLLAMA_URL, OLLAMA_MODEL, isLocalDeepSeekReady, callLocalDeepSeekChat, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
 import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
@@ -25,7 +25,14 @@ function safeParseJsonPlan(rawText) {
   }
 }
 
-async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillContent = '') {
+// 100% Free AI Engine: Gemini Free Tier <-> Local DeepSeek (Ollama) bidirectional auto-fallback.
+// Paid keys (DEEPSEEK_API_KEY / OPENROUTER_API_KEY) are strictly optional and never required.
+async function callLocalDeepSeek(systemPrompt, userPrompt) {
+  const { text } = await callLocalDeepSeekChat({ systemPrompt, userPrompt, jsonMode: true, timeoutMs: 300000, temperature: 0.35 });
+  return safeParseJsonPlan(text || '{}');
+}
+
+async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillContent = '', engineMode = 'auto') {
   let lastLlmError = '';
   let rulesAndSkill = '';
   try {
@@ -41,36 +48,33 @@ async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillCon
         { text: fullSystem + '\n\nالصورة المرفقة مرجع بصري حقيقي: استخرج ألوانها وتخطيطها وعناصرها بدقة في الكود.\n\n' + userPrompt },
       ]
     : fullSystem + '\n\n' + userPrompt;
-  if (geminiApiKeys().length) {
+
+  const mode = String(engineMode || 'auto').trim().toLowerCase();
+  const tryGemini = async () => {
+    if (!geminiApiKeys().length) throw new Error('مفتاح GEMINI_API_KEY غير مضبوط');
+    const { data } = await callGeminiGenerate(promptInput, {
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 },
+      timeoutMs: 90000,
+    });
+    const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    return safeParseJsonPlan(text);
+  };
+  const tryLocalDeepSeek = async () => {
+    if (imgMatch) throw new Error('DeepSeek المحلي للنصوص فقط');
+    if (!(await isLocalDeepSeekReady())) throw new Error(`DeepSeek المحلي (${OLLAMA_MODEL}) غير جاهز حالياً`);
+    return await callLocalDeepSeek(fullSystem, userPrompt);
+  };
+
+  const order = (!imgMatch && mode === 'local-deepseek') ? [tryLocalDeepSeek, tryGemini] : [tryGemini, tryLocalDeepSeek];
+  for (const runner of order) {
     try {
-      const { data } = await callGeminiGenerate(promptInput, {
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 },
-        timeoutMs: 90000,
-      });
-      const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-      return safeParseJsonPlan(text);
+      return await runner();
     } catch (e) {
       lastLlmError = e?.message || String(e);
     }
   }
-  const orKey = process.env.OPENROUTER_API_KEY;
-  if (orKey) {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${orKey}` },
-      body: JSON.stringify({
-        model: 'google/gemini-3.5-flash-lite',
-        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-        response_format: { type: 'json_object' }
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return JSON.parse(data.choices[0].message.content);
-    }
-  }
-  if (lastLlmError) throw new Error('تعذر توليد الخطة من نموذج الذكاء الاصطناعي: ' + lastLlmError);
-  throw new Error('مفتاح GEMINI_API_KEY أو OPENROUTER_API_KEY غير مضبوط في .env.local');
+  if (lastLlmError) throw new Error('تعذر توليد الخطة من المحركات المجانية (Gemini Free + DeepSeek المحلي): ' + lastLlmError);
+  throw new Error('لم يتوفر محرك مجاني نشط (Gemini Free أو DeepSeek المحلي عبر Ollama)');
 }
 
 // ============ Self-Healing QA + Surgical Edit helpers ============
@@ -115,7 +119,7 @@ function qaHealFilesMap(filesMap, slug, existingKeys) {
     filesMap[`assets/hero-${slug}.svg`] = qaHeroSvg(slug);
     healed.push(`استبدال صور خارجية بأصل SVG محلي: assets/hero-${slug}.svg`);
   }
-  if (!filesMap['index.html']) {
+  if (!filesMap['index.html'] && !(existingKeys && existingKeys.has('index.html'))) {
     filesMap['index.html'] = qaAutogenIndex(slug);
     healed.push('توليد index.html مفقود تلقائياً');
   }
@@ -131,7 +135,8 @@ function qaHealFilesMap(filesMap, slug, existingKeys) {
     else if (/\.svg$/i.test(clean)) { filesMap[clean] = qaHeroSvg(slug); healed.push('إنشاء أصل SVG مفقود: ' + clean); }
     else issues.push('مرجع محلي مفقود لم تتم معالجته: ' + clean);
   }
-  if (!Object.keys(filesMap).some(k => k.toLowerCase().endsWith('.svg'))) {
+  const hasExistingSvg = existingKeys && Array.from(existingKeys).some(k => k.toLowerCase().endsWith('.svg'));
+  if (!hasExistingSvg && !Object.keys(filesMap).some(k => k.toLowerCase().endsWith('.svg'))) {
     filesMap[`assets/icon-${slug}.svg`] = qaHeroSvg(slug);
     healed.push(`توليد أيقونة SVG هندسية للمجال: assets/icon-${slug}.svg`);
   }
@@ -249,9 +254,21 @@ export default async function handler(req, res) {
     if (action === 'ping' || action === 'status') {
       let activeSlug = null;
       try { activeSlug = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8')).activeSlug || null; } catch (_) {}
-      return res.status(200).json({ ok: true, success: true, engine: 'mr-joker-engineer', action: 'ping', founderDnaLoaded: fs.existsSync(path.join(ROOT, 'Founder_DNA.json')), geminiConfigured: geminiApiKeys().length > 0, geminiModels: GEMINI_MODELS, activeSlug, projects: listProjectSlugs() });
+      if (!activeSlug && fs.existsSync(path.join(ROOT, 'projects', 'crm-system-074v', 'index.html'))) activeSlug = 'crm-system-074v';
+      return res.status(200).json({ ok: true, success: true, engine: 'mr-joker-engineer', action: 'ping', founderDnaLoaded: fs.existsSync(path.join(ROOT, 'Founder_DNA.json')), localDeepSeek: { model: OLLAMA_MODEL, ready: await isLocalDeepSeekReady() }, geminiConfigured: geminiApiKeys().length > 0, geminiModels: GEMINI_MODELS, freeEngineModes: ['auto', 'local-deepseek', 'gemini-free'], activeSlug, projects: listProjectSlugs() });
     }
-    return res.status(405).json({ ok: false, error: 'Method Not Allowed — POST مطلوب للتوليد، وGET ?action=ping للحالة' });
+    if (action === 'context') {
+      // Read-only project context used by the CRM Engineer preview card (and other dashboards).
+      let projectContext = {};
+      try { projectContext = JSON.parse(fs.readFileSync(path.join(ROOT, 'project-context.json'), 'utf8')) || {}; } catch (_) { projectContext = {}; }
+      const contextSlug = projectContext.activeSlug ? String(projectContext.activeSlug) : null;
+      if (contextSlug && !projectContext.previewUrl) {
+        const resolved = resolveProjectDir(contextSlug);
+        if (resolved?.previewUrl) projectContext.previewUrl = resolved.previewUrl;
+      }
+      return res.status(200).json({ ok: true, success: true, engine: 'mr-joker-engineer', action: 'context', projectContext });
+    }
+    return res.status(405).json({ ok: false, error: 'Method Not Allowed — POST مطلوب للتوليد، وGET ?action=ping أو ?action=context للحالة' });
   }
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
 
@@ -536,6 +553,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
           'طبّق التعديل الجراحي الآن وارجع الملفات المعدلة كاملة.',
           body.imageDataUrl,
           body.skillContent,
+          body.aiEngine || body.engineMode || 'auto',
         );
       } catch (e) {
         return res.status(502).json({ ok: false, success: false, error: 'تعذر التعديل الجراحي: ' + (e?.message || e), qa: { ok: false } });
@@ -553,21 +571,11 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       if (!Object.keys(edited).length) {
         return res.status(502).json({ ok: false, success: false, error: 'المحرك لم يرجع أي ملفات معدلة — لم يتم لمس المشروع', qa: { ok: false } });
       }
-      // حارس انكماش: أي ملف يرجع أقصر من 40% من أصله الكبير يعني اقتطاع مدمر — ارفض قبل الكتابة
+      // حارس انكماش: أي ملف يرجع أقصر من 40% من أصله (> 1200 حرف) يعني اقتطاع مدمر — ارفض قبل الكتابة
       for (const [rel, content] of Object.entries(edited)) {
         const orig = existing[rel];
-        if (orig && orig.length > 5000 && String(content).length < orig.length * 0.4) {
+        if (orig && orig.length > 1200 && String(content).length < orig.length * 0.4) {
           return res.status(502).json({ ok: false, success: false, error: `تم رفض تعديل مدمر: الملف ${rel} رجع ${String(content).length} حرف مقابل ${orig.length} أصلاً — لم يتم لمس المشروع`, qa: { ok: false } });
-        }
-      }
-      const backupDir = path.join(ROOT, '.engineer-backups', `${surgicalSlug}-${Date.now()}`);
-      fs.mkdirSync(backupDir, { recursive: true });
-      for (const rel of Object.keys(edited)) {
-        const src = path.join(resolved.dir, rel);
-        if (fs.existsSync(src)) {
-          const bd = path.join(backupDir, rel);
-          fs.mkdirSync(path.dirname(bd), { recursive: true });
-          fs.copyFileSync(src, bd);
         }
       }
       // الجراحي يعدّل الملفات القائمة أو يضيف طبقات مشروعة (assets, api, supabase, docs, tests)
@@ -580,10 +588,31 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       }
       const existingKeys = surgicalSlug === 'main-website' ? new Set(Object.keys(readProjectFiles(ROOT))) : new Set(Object.keys(existing));
       const qaPre = qaHealFilesMap(edited, surgicalSlug, existingKeys);
+      const backupDir = path.join(ROOT, '.engineer-backups', `${surgicalSlug}-${Date.now()}`);
+      fs.mkdirSync(backupDir, { recursive: true });
+      for (const rel of Object.keys(edited)) {
+        const src = path.join(resolved.dir, rel);
+        if (fs.existsSync(src)) {
+          const bd = path.join(backupDir, rel);
+          fs.mkdirSync(path.dirname(bd), { recursive: true });
+          fs.copyFileSync(src, bd);
+        }
+      }
       for (const [rel, content] of Object.entries(edited)) {
         const { full } = resolveSafePath(resolved.dir, rel, { blockSecrets: true, blockSystemCore: true });
         fs.mkdirSync(path.dirname(full), { recursive: true });
         fs.writeFileSync(full, sanitizeArabicOutput(String(content)), 'utf8');
+      }
+      if (surgicalSlug !== 'main-website' && resolved.dir.startsWith(path.join(ROOT, 'projects'))) {
+        const zipPath = path.join(ROOT, 'exports', `${surgicalSlug}.zip`);
+        try {
+          fs.mkdirSync(path.dirname(zipPath), { recursive: true });
+          execFileSync(
+            'powershell.exe',
+            ['-NoProfile', '-Command', `Compress-Archive -Path ${psQuote(path.join(resolved.dir, '*'))} -DestinationPath ${psQuote(zipPath)} -Force`],
+            { stdio: 'pipe', timeout: 60000, shell: false },
+          );
+        } catch (_) {}
       }
       let badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
       const healedExtra = [];
@@ -637,7 +666,7 @@ ${CROSS_PROJECT_RULE}
 ${summarizeFounderDna()}
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
 
-    const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent);
+    const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
     let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
     if (!body.targetSelf && !body.workspacePath && fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
       slug = `${slug}-${Date.now().toString(36).slice(-4)}`;

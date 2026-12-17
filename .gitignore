@@ -4,6 +4,8 @@ node_modules/
 .self-upgrade-backups/
 .engineer-backups/
 .agents/mcp_config.json
+.joker/audit/
+.joker/hub-state.json
 generated-projects/
 uploads/self-upgrade-history.json
 uploads/proof-of-work-state.json

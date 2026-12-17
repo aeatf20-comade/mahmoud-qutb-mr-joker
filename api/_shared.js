@@ -143,6 +143,23 @@ function safeEvalArithmetic(expr) {
   }
 }
 
+
+function extractPertDurationInputs(text, pick) {
+  const oPick = pick('متفائل|أفضل حالة|افضل حالة|أقل مدة|اقل مدة|optimistic');
+  const mPick = pick('الأكثر احتمالاً|الاكثر احتمالا|الأغلب|الاغلب|المعتاد|متوسط المدة|most\\s*likely|mostLikely');
+  const pPick = pick('متشائم|أسوأ حالة|اسوأ حالة|أقصى مدة|اقصى مدة|pessimistic');
+
+  // Strip percentages, 3D/5D/4G tokens, and non-duration labeled numbers (buffer/rate/tools/margin/budget)
+  const cleaned = String(text || '')
+    .replace(/-?\d+(?:\.\d+)?\s*%/g, ' ')
+    .replace(/%\s*-?\d+(?:\.\d+)?/g, ' ')
+    .replace(/\b\d+\s*[dDgG]\b/g, ' ')
+    .replace(/(?:بافر|buffer|هامش(?:\s*أمان|\s*ربح)?|احتياطي|سعر\s*الساعة|ساعة\s*بـ?|معدل\s*الساعة|rate|أدوات|ادوات|سيرفر|استضافة|tools|ميزانية|budget|هامش|margin)\s*[:=]?\s*-?\d+(?:\.\d+)?/gi, ' ');
+
+  const durNums = (cleaned.match(/-?\d+(?:\.\d+)?/g) || []).map(Number).filter((n) => isFinite(n));
+  return { oPick, mPick, pPick, durNums };
+}
+
 export function buildEquationTraces(promptText, ctx = {}) {
   const text = String(promptText || '');
   const nums = (text.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
@@ -179,24 +196,30 @@ export function buildEquationTraces(promptText, ctx = {}) {
     const bufPct = bufPick != null ? (bufPick >= 1 ? bufPick / 100 : bufPick) : 0.2;
 
     let O, M, P, status = 'valid', warning = '';
-    const oPick = pick('متفائل|optimistic');
-    const mPick = pick('الأكثر احتمالاً|الاكثر احتمالا|mostLikely');
-    const pPick = pick('متشائم|pessimistic');
+    const { oPick, mPick, pPick, durNums } = extractPertDurationInputs(text, pick);
     if (oPick != null && mPick != null && pPick != null) {
       O = oPick; M = mPick; P = pPick;
-      if (!(O <= M && M <= P) || O < 0) {
+      if (!(O <= M && M <= P) || O < 0 || P <= 0) {
         status = 'warning';
-        warning = '⚠️ قيمة غير منطقية في PERT: يجب أن يكون O ≤ M ≤ P وقيم غير سالبة.';
+        warning = '⚠️ قيمة غير منطقية في PERT: يجب أن يكون O ≤ M ≤ P وقيم موجبة غير سالبة.';
       }
-    } else if (nums.length >= 3) {
-      O = nums[0]; M = nums[1]; P = nums[2];
-      if (!(O <= M && M <= P) || O < 0) {
+    } else if (durNums.length >= 3) {
+      const rawTriple = [durNums[0], durNums[1], durNums[2]];
+      if (rawTriple.every((n) => n > 0)) {
+        const sorted = [...rawTriple].sort((a, b) => a - b);
+        const reordered = sorted[0] !== rawTriple[0] || sorted[1] !== rawTriple[1] || sorted[2] !== rawTriple[2];
+        [O, M, P] = sorted;
+        if (reordered) {
+          warning = 'ℹ️ تم ترتيب تقديرات المدة تصاعدياً تلقائياً (O ≤ M ≤ P).';
+        }
+      } else {
+        [O, M, P] = rawTriple;
         status = 'warning';
-        warning = '⚠️ قيمة غير منطقية في PERT: يجب أن يكون O ≤ M ≤ P وقيم غير سالبة.';
+        warning = '⚠️ قيمة غير منطقية في PERT: يجب أن يكون O ≤ M ≤ P وقيم موجبة أكبر من صفر.';
       }
-    } else if (nums.length === 2) {
-      O = Math.min(nums[0], nums[1]);
-      P = Math.max(nums[0], nums[1]);
+    } else if (durNums.length === 2 && durNums.every((n) => n > 0)) {
+      O = Math.min(durNums[0], durNums[1]);
+      P = Math.max(durNums[0], durNums[1]);
       M = (O + P) / 2;
       status = 'warning';
       warning = `⚠️ قيمة ناقصة: لم تُحدد القيمة الأكثر احتمالاً (M)، تم استخدام المتوسط (${fmt(M, 1)}) مؤقتاً — اضغط «✏️ تصحيح» لتعديلها.`;
@@ -207,15 +230,18 @@ export function buildEquationTraces(promptText, ctx = {}) {
     }
 
     const r = calcPertTime(O, M, P, bufPct);
-    if (r.belowPessimistic) warning = (warning ? warning + ' ' : '') + 'ملحوظة: المدة بالبافر لسه أقل من المتشائم P — راجع البافر أو تقدير المتشائم.';
+    if (r.valid && r.belowPessimistic) warning = (warning ? warning + ' ' : '') + 'ملحوظة: المدة بالبافر لسه أقل من المتشائم P — راجع البافر أو تقدير المتشائم.';
+    const sigmaSub = P >= O ? `(${fmt(P)} − ${fmt(O)}) / 6` : `|${fmt(P)} − ${fmt(O)}| / 6`;
     traces.push({
       event: 'equation_trace',
       id: makeId('pert'),
       kind: 'pert',
       name: 'PERT Time',
       formula: 'PERT Time: E = (O + 4M + P) / 6 · Final = E × (1 + Buffer)',
-      substitution: `E = (${fmt(O)} + 4×${fmt(M)} + ${fmt(P)}) / 6 · σ = (${fmt(P)} − ${fmt(O)}) / 6 · Final = ${r.expected.toFixed(2)} × (1 + ${bufPct.toFixed(2)})`,
-      result: `= ${r.expected.toFixed(1)} ${unit} (±${r.stdDev.toFixed(1)}) · بالـ Buffer (${Math.round(bufPct * 100)}%): ${r.finalWithBuffer.toFixed(1)} ${unit}`,
+      substitution: `E = (${fmt(O)} + 4×${fmt(M)} + ${fmt(P)}) / 6 · σ = ${sigmaSub} · Final = ${r.expected.toFixed(2)} × (1 + ${bufPct.toFixed(2)})`,
+      result: !r.valid && status === 'warning'
+        ? `= غير معتمد (راجع ترتيب O ≤ M ≤ P) — حسابياً: ${r.expected.toFixed(1)} ${unit}`
+        : `= ${r.expected.toFixed(1)} ${unit} (±${r.stdDev.toFixed(1)}) · بالـ Buffer (${Math.round(bufPct * 100)}%): ${r.finalWithBuffer.toFixed(1)} ${unit}`,
       status,
       warning,
       inputs: { optimistic: O, mostLikely: M, pessimistic: P, bufferPct: Math.round(bufPct * 100), unit },
@@ -371,6 +397,8 @@ export function buildEquationTraces(promptText, ctx = {}) {
     });
   }
 
+  // Keep every trace — including status:"missing" — so the UI can show an explicit
+  // ⚠️ warning and let the user fill/correct the values instead of silently hiding it.
   return traces;
 }
 
@@ -389,18 +417,21 @@ export function recalculateEquationTrace(spec = {}) {
     const bufNum = Number(inputs.bufferPct ?? 20);
     const bufPct = bufNum >= 1 ? bufNum / 100 : bufNum;
     const unit = inputs.unit || 'يوم';
-    const invalid = !isFinite(O) || !isFinite(M) || !isFinite(P) || O < 0 || !(O <= M && M <= P);
+    const invalid = !isFinite(O) || !isFinite(M) || !isFinite(P) || O < 0 || P <= 0 || !(O <= M && M <= P);
     const r = calcPertTime(O, M, P, bufPct);
+    const sigmaSub = P >= O ? `(${fmt(P)} − ${fmt(O)}) / 6` : `|${fmt(P)} − ${fmt(O)}| / 6`;
     return {
       event: 'equation_trace',
       id: spec.id || `eq_pert_${Date.now().toString(36)}`,
       kind: 'pert',
       name: spec.name || 'PERT Time',
       formula: 'PERT Time: E = (O + 4M + P) / 6 · Final = E × (1 + Buffer)',
-      substitution: `E = (${fmt(O)} + 4×${fmt(M)} + ${fmt(P)}) / 6 · σ = (${fmt(P)} − ${fmt(O)}) / 6 · Final = ${r.expected.toFixed(2)} × (1 + ${bufPct.toFixed(2)})`,
-      result: `= ${r.expected.toFixed(1)} ${unit} (±${r.stdDev.toFixed(1)}) · بالـ Buffer (${Math.round(bufPct * 100)}%): ${r.finalWithBuffer.toFixed(1)} ${unit}`,
+      substitution: `E = (${fmt(O)} + 4×${fmt(M)} + ${fmt(P)}) / 6 · σ = ${sigmaSub} · Final = ${r.expected.toFixed(2)} × (1 + ${bufPct.toFixed(2)})`,
+      result: invalid
+        ? `= غير معتمد (يجب أن يكون O ≤ M ≤ P وقيم موجبة) — حسابياً: ${r.expected.toFixed(1)} ${unit}`
+        : `= ${r.expected.toFixed(1)} ${unit} (±${r.stdDev.toFixed(1)}) · بالـ Buffer (${Math.round(bufPct * 100)}%): ${r.finalWithBuffer.toFixed(1)} ${unit}`,
       status: invalid ? 'warning' : 'valid',
-      warning: invalid ? '⚠️ قيمة غير منطقية: تأكد أن O ≤ M ≤ P وقيم غير سالبة.' : '',
+      warning: invalid ? '⚠️ قيمة غير منطقية: تأكد أن O ≤ M ≤ P وقيم موجبة أكبر من صفر.' : '',
       inputs: { optimistic: O, mostLikely: M, pessimistic: P, bufferPct: Math.round(bufPct * 100), unit },
       data: r,
     };
@@ -547,29 +578,68 @@ export function solveEquationIntent(message, ctx) {
   // 2) معادلات تنفيذ المشاريع: تقدير الوقت PERT (+ تسعير تلقائي إذا طُلب السعر)
   const isPertOrDuration = /(pert|بيرت|مدة.*مشروع|وقت.*مشروع|هياخد\s*من|ياخد\s*من|تقدير.*وقت)/i.test(text);
   const asksPriceToo = /(سعر|تسعير|بكام|تكلفة|عرض سعر)/i.test(text);
-  if (isPertOrDuration && nums.length >= 2) {
+  if (isPertOrDuration) {
     const isHours = /(ساعة|ساعات|hour)/i.test(text) && !/(يوم|أيام|ايام|day)/i.test(text);
     const unitLabel = isHours ? 'ساعة' : 'يوم';
-    const O = nums[0];
-    const P = nums.length >= 3 ? nums[2] : nums[1];
-    const M = nums.length >= 3 ? nums[1] : (O + P) / 2;
     const bufPick = pick('بافر|buffer|هامش أمان|احتياطي');
     const bufPct = bufPick != null ? (bufPick >= 1 ? bufPick / 100 : bufPick) : 0.2;
-    const pert = calcPertTime(O, M, P, bufPct);
+    const { oPick, mPick, pPick, durNums } = extractPertDurationInputs(text, pick);
 
-    let reply = `تقدير PERT: الوقت المتوقع ${pert.expected.toFixed(1)} ${unitLabel} (±${pert.stdDev.toFixed(1)})، والمدة النهائية بـ Buffer ${(bufPct * 100).toFixed(0)}% هي ${pert.finalWithBuffer.toFixed(1)} ${unitLabel}.`;
-    let details = `${pert.valid ? '' : pert.orderWarning + '\n'}خطوات PERT: المتوقع = (${fmt(pert.optimistic)} + 4×${fmt(pert.mostLikely)} + ${fmt(pert.pessimistic)}) ÷ 6 = ${pert.expected.toFixed(2)} ${unitLabel} · الانحراف σ = (${fmt(pert.pessimistic)} − ${fmt(pert.optimistic)}) ÷ 6 = ${pert.stdDev.toFixed(2)} · بالـ Buffer (${(bufPct * 100).toFixed(0)}%) = ${pert.finalWithBuffer.toFixed(2)} ${unitLabel}.`;
-
-    if (asksPriceToo) {
-      const estHours = isHours ? pert.finalWithBuffer : pert.finalWithBuffer * 8;
-      const rate = pick('ساعة ب|سعر الساعة|معدل الساعة|rate') ?? 300;
-      const tools = pick('أدوات|ادوات|سيرفر|استضافة|tools') ?? 0;
-      const pricing = calcProjectPricing(estHours, rate, tools, 0.35);
-      reply += ` السعر المقترح حوالي ${fmt(Math.round(pricing.suggestedPrice), 0)} جنيه (صافي ربح ${fmt(Math.round(pricing.netProfit), 0)} جنيه على هامش 35%).`;
-      details += `\nتسعير المشروع (${fmt(estHours, 1)} ساعة × ${fmt(rate, 0)} ج/ساعة): التكلفة الفعلية = ${fmt(pricing.actualCost, 0)} جنيه · سعر البيع المقترح = التكلفة ÷ (1 − 0.35) = ${fmt(pricing.suggestedPrice, 0)} جنيه · صافي الربح = ${fmt(pricing.netProfit, 0)} جنيه.`;
-      return { kind: 'project_pert_pricing', data: { pert, pricing }, reply, details };
+    let O = null, M = null, P = null, reorderNote = '';
+    if (oPick != null && mPick != null && pPick != null) {
+      O = oPick; M = mPick; P = pPick;
+    } else if (durNums.length >= 3) {
+      const rawTriple = [durNums[0], durNums[1], durNums[2]];
+      if (rawTriple.every((n) => n > 0)) {
+        const sorted = [...rawTriple].sort((a, b) => a - b);
+        if (sorted[0] !== rawTriple[0] || sorted[1] !== rawTriple[1] || sorted[2] !== rawTriple[2]) {
+          reorderNote = ' (تم ترتيب المدد تصاعدياً O ≤ M ≤ P)';
+        }
+        [O, M, P] = sorted;
+      } else {
+        [O, M, P] = rawTriple;
+      }
+    } else if (durNums.length === 2 && durNums.every((n) => n > 0)) {
+      O = Math.min(durNums[0], durNums[1]);
+      P = Math.max(durNums[0], durNums[1]);
+      M = (O + P) / 2;
     }
-    return { kind: 'project_pert', data: pert, reply, details };
+
+    if (O != null && M != null && P != null) {
+      const pert = calcPertTime(O, M, P, bufPct);
+      if (!pert.valid || P <= 0) {
+        return {
+          kind: 'project_pert_invalid',
+          data: pert,
+          reply: `${pert.orderWarning || '⚠️ قيم PERT غير منطقية.'} أدخل 3 مدد موجبة بالترتيب: المتفائل (O) ≤ الأكثر احتمالاً (M) ≤ المتشائم (P)، مثلاً: متفائل 5 والأغلب 8 ومتشائم 14 يوم.`,
+          details: `القيم المستلمة: O = ${fmt(O)}، M = ${fmt(M)}، P = ${fmt(P)} (${unitLabel}) — لم يتم اعتماد الحساب لأن الترتيب O ≤ M ≤ P غير محقق.`,
+        };
+      }
+
+      const sigmaExpr = `(${fmt(pert.pessimistic)} − ${fmt(pert.optimistic)}) ÷ 6`;
+      let reply = `تقدير PERT: الوقت المتوقع ${pert.expected.toFixed(1)} ${unitLabel} (±${pert.stdDev.toFixed(1)})، والمدة النهائية بـ Buffer ${(bufPct * 100).toFixed(0)}% هي ${pert.finalWithBuffer.toFixed(1)} ${unitLabel}.`;
+      let details = `خطوات PERT${reorderNote}: المتوقع = (${fmt(pert.optimistic)} + 4×${fmt(pert.mostLikely)} + ${fmt(pert.pessimistic)}) ÷ 6 = ${pert.expected.toFixed(2)} ${unitLabel} · الانحراف σ = ${sigmaExpr} = ${pert.stdDev.toFixed(2)} · بالـ Buffer (${(bufPct * 100).toFixed(0)}%) = ${pert.finalWithBuffer.toFixed(2)} ${unitLabel}.`;
+
+      if (asksPriceToo) {
+        const estHours = isHours ? pert.finalWithBuffer : pert.finalWithBuffer * 8;
+        const rate = pick('ساعة ب|سعر الساعة|معدل الساعة|rate') ?? 300;
+        const tools = pick('أدوات|ادوات|سيرفر|استضافة|tools') ?? 0;
+        const pricing = calcProjectPricing(estHours, rate, tools, 0.35);
+        reply += ` السعر المقترح حوالي ${fmt(Math.round(pricing.suggestedPrice), 0)} جنيه (صافي ربح ${fmt(Math.round(pricing.netProfit), 0)} جنيه على هامش 35%).`;
+        details += `\nتسعير المشروع (${fmt(estHours, 1)} ساعة × ${fmt(rate, 0)} ج/ساعة): التكلفة الفعلية = ${fmt(pricing.actualCost, 0)} جنيه · سعر البيع المقترح = التكلفة ÷ (1 − 0.35) = ${fmt(pricing.suggestedPrice, 0)} جنيه · صافي الربح = ${fmt(pricing.netProfit, 0)} جنيه.`;
+        return { kind: 'project_pert_pricing', data: { pert, pricing }, reply, details };
+      }
+      return { kind: 'project_pert', data: pert, reply, details };
+    }
+
+    if (/\bpert\b|بيرت/i.test(text)) {
+      return {
+        kind: 'project_pert_missing',
+        data: null,
+        reply: 'لحساب معادلة PERT بدقة، حدد 3 مدد زمنية (أو حدّين أدنى وأقصى): المتفائل (O)، الأكثر احتمالاً (M)، والمتشائم (P) — مثال: «احسب PERT متفائل 5 والأغلب 8 ومتشائم 14 يوم».',
+        details: 'لم يتم العثور على مدد زمنية كافية في النص (النسب المئوية % وأرقام البافر/التسعير لا تُحتسب كأيام تنفيذ).',
+      };
+    }
   }
 
   // 3) معادلات تنفيذ المشاريع: تسعير المشروع والربح (Pricing)
@@ -734,6 +804,44 @@ export function nodeCheck(filePath) {
 
 export function psQuote(p) {
   return `'${String(p).replace(/'/g, "''")}'`;
+}
+
+// ---- Local DeepSeek (Ollama) + Gemini Free Tier bidirectional auto-fallback ----
+export const OLLAMA_URL = String(process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
+export const OLLAMA_MODEL = String(process.env.OLLAMA_MODEL || 'deepseek-r1:7b').trim();
+
+export async function isLocalDeepSeekReady(timeoutMs = 1200) {
+  try {
+    const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Array.isArray(data?.models) && data.models.some((item) => item?.name === OLLAMA_MODEL);
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function callLocalDeepSeekChat({ systemPrompt = '', userPrompt = '', jsonMode = false, timeoutMs = 180000, temperature = 0.35 } = {}) {
+  const messages = [];
+  if (systemPrompt) messages.push({ role: 'system', content: String(systemPrompt) });
+  messages.push({ role: 'user', content: String(userPrompt) });
+  const body = {
+    model: OLLAMA_MODEL,
+    stream: false,
+    options: { temperature, num_ctx: 8192 },
+    messages,
+  };
+  if (jsonMode) body.format = 'json';
+  const response = await fetch(`${OLLAMA_URL}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(String(data?.error || `Ollama HTTP ${response.status}`));
+  const raw = String(data?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  return { text: raw, model: OLLAMA_MODEL, provider: 'local-deepseek' };
 }
 
 // ---- Gemini: verified-active models + automatic key/model fallback ----

@@ -125,19 +125,19 @@ const CREATE_APP_RE = /\b(create|build|scaffold|bootstrap|generate|make|develop)
 const INTENT_RULES = [
   {
     intent: INTENTS.DEPLOY_PROJECT,
-    test: (p) => /\b(deploy|push\s+to\s+prod|vercel\s+--prod|git\s+push|release\s+to\s+prod|نشر|ارفع\s+للموقع|ارفع\s+الإنتاج)\b/i.test(p) && !CREATE_APP_RE.test(p),
+    test: (p) => (/\b(deploy|push\s+to\s+prod|vercel\s+--prod|git\s+push|release\s+to\s+prod)\b|(?:نشر|ارفع\s+للموقع|ارفع\s+الإنتاج)/i.test(p)) && !CREATE_APP_RE.test(p),
   },
   {
     intent: INTENTS.SECURITY_AUDIT,
-    test: (p) => /\b(security\s+audit|vulnerability|penetration|rls\s+audit|secret\s+scan|تدقيق\s+أمني|فحص\s+أمان|ثغرات)\b/i.test(p),
+    test: (p) => /\b(security\s+audit|vulnerability|penetration|rls\s+audit|secret\s+scan)\b|(?:تدقيق\s+أمني|فحص\s+أمان|ثغرات)/i.test(p),
   },
   {
     intent: INTENTS.DATABASE_OPERATION,
-    test: (p) => DB_SPECIFIC_CREATE_RE.test(p) || (/\b(database|supabase|postgres|migration|schema\.sql|rls\s+policy|sql\s+table|قاعدة\s+بيانات|جداول|مايجريشن)\b/i.test(p) && !CREATE_APP_RE.test(p)),
+    test: (p) => DB_SPECIFIC_CREATE_RE.test(p) || ((/\b(database|supabase|postgres|migration|schema\.sql|rls\s+policy|sql\s+table)\b|(?:قاعدة\s+بيانات|جداول|مايجريشن)/i.test(p)) && !CREATE_APP_RE.test(p)),
   },
   {
     intent: INTENTS.BUILD_PROJECT,
-    test: (p) => /\b(build\s+project|compile|bundle|apk|flutter\s+build|npm\s+run\s+build|ابني\s+النسخة|بناء\s+التطبيق)\b/i.test(p),
+    test: (p) => /\b(build\s+project|compile|bundle|apk|flutter\s+build|npm\s+run\s+build)\b|(?:ابني\s+النسخة|بناء\s+التطبيق)/i.test(p),
   },
   {
     intent: INTENTS.CREATE_PROJECT,
@@ -145,23 +145,23 @@ const INTENT_RULES = [
   },
   {
     intent: INTENTS.DEBUG_PROJECT,
-    test: (p) => /\b(debug|fix\s+(?:the\s+|a\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:bug|error|issue|crash|failure|test)|error|exception|stack\s*trace|crash|troubleshoot|تصحيح|إصلاح\s+خطأ|مشكلة\s+في\s+الكود)\b/i.test(p),
+    test: (p) => /\b(debug|fix\s+(?:the\s+|a\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:bug|error|issue|crash|failure|test)|error|exception|stack\s*trace|crash|troubleshoot)\b|(?:تصحيح|إصلاح\s+خطأ|مشكلة\s+في\s+الكود)/i.test(p),
   },
   {
     intent: INTENTS.RUN_TESTS,
-    test: (p) => /\b(run\s+tests?|smoke\s+test|unit\s+test|verify\s+tests?|npm\s+test|اختبر|شغل\s+الاختبارات|فحص\s+الاختبارات)\b/i.test(p),
+    test: (p) => /\b(run\s+tests?|smoke\s+test|unit\s+test|verify\s+tests?|npm\s+test)\b|(?:اختبر\s+المشروع|شغ[ّ]?ل\s+الاختبارات|تشغيل\s+الاختبارات|فحص\s+الاختبارات|اختبر)/i.test(p),
   },
   {
     intent: INTENTS.MODIFY_PROJECT,
-    test: (p) => /\b(modify|update|refactor|add\s+feature|edit\s+project|upgrade|تعديل|عدّل|حدّث|أضف\s+ميزة|طور)\b/i.test(p),
+    test: (p) => /\b(modify|update|refactor|add\s+feature|edit\s+project|upgrade)\b|(?:تعديل|عدّل|حدّث|أضف\s+ميزة|طوّر|طور)/i.test(p),
   },
   {
     intent: INTENTS.FILE_OPERATION,
-    test: (p) => /\b(read\s+file|write\s+file|list\s+files|inspect\s+file|اقرأ\s+ملف|اكتب\s+ملف|اعرض\s+الملفات)\b/i.test(p),
+    test: (p) => /\b(read\s+file|write\s+file|list\s+files|inspect\s+file)\b|(?:اقرأ\s+ملف|اكتب\s+ملف|اعرض\s+الملفات)/i.test(p),
   },
   {
     intent: INTENTS.ANALYZE_CODEBASE,
-    test: (p) => /\b(analyze|inspect|review\s+code|architecture|codebase|repository|how\s+does|حلل|افحص\s+الكود|معمارية|مراجعة\s+الكود)\b/i.test(p),
+    test: (p) => /\b(analyze|inspect|review\s+code|architecture|codebase|repository|how\s+does)\b|(?:افحص\s+ملفات|فحص\s+الملفات|فحص\s+الكود|افحص\s+الكود|حلل|معمارية|مراجعة\s+الكود)/i.test(p),
   },
 ];
 

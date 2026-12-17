@@ -1929,29 +1929,23 @@
       };
       const applyWidgetPos = (left, bottom) => {
         const p = clampWidgetPos(left, bottom);
-        stage.style.setProperty("left", `${Math.round(p.left)}px`, "important");
-        stage.style.setProperty("bottom", `${Math.round(p.bottom)}px`, "important");
-        stage.style.setProperty("right", "auto", "important");
-        stage.style.setProperty("top", "auto", "important");
-        stage.style.setProperty("transform", "none", "important");
+        stage.style.left = `${Math.round(p.left)}px`;
+        stage.style.bottom = `${Math.round(p.bottom)}px`;
+        stage.style.right = "auto";
+        stage.style.top = "auto";
+        stage.style.transform = "none";
         return p;
       };
-      // Restore saved position; clear any legacy centered coordinates on load
+      // Restore saved drag position (or default bottom-left 16px, 16px)
       try {
         const rawPos = localStorage.getItem(POS_KEY);
         if (rawPos) {
           const saved = JSON.parse(rawPos);
-          const stageW = stage.offsetWidth || 244;
-          const centerX = (Number(saved?.left) || 0) + stageW / 2;
-          const isLegacyCenter =
-            !Number.isFinite(Number(saved?.left)) ||
-            !Number.isFinite(Number(saved?.bottom)) ||
-            (centerX > window.innerWidth * 0.32 && centerX < window.innerWidth * 0.68);
-          if (isLegacyCenter) {
+          if (!Number.isFinite(Number(saved?.left)) || !Number.isFinite(Number(saved?.bottom))) {
             localStorage.removeItem(POS_KEY);
             applyWidgetPos(16, 16);
           } else {
-            applyWidgetPos(saved.left, saved.bottom);
+            applyWidgetPos(Number(saved.left), Number(saved.bottom));
           }
         } else {
           applyWidgetPos(16, 16);

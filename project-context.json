@@ -1,9 +1,40 @@
 {
   "activeSlug": "crm-system-074v",
-  "activeDir": "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing\\generated-projects\\crm-system-074v",
-  "previewUrl": "/generated-projects/crm-system-074v/index.html",
-  "domain": "website",
-  "brand": "Build and configure the CRM system with Operations and Sales tabs, ensuring tools and website integration are properly implemented for each section.",
-  "files": [],
-  "updatedAt": "2026-12-14T19:55:50.669Z"
+  "activeDir": "projects/crm-system-074v",
+  "previewUrl": "/projects/crm-system-074v/index.html",
+  "domain": "crm",
+  "brand": "Mahmoud Qutb Systems CRM",
+  "files": [
+    "index.html",
+    "style.css",
+    "app.js",
+    "api/handler.js",
+    "supabase/schema.sql",
+    "tests/smoke.test.mjs"
+  ],
+  "updatedAt": "2026-12-17T17:10:00.000Z",
+  "projects": [
+    {
+      "slug": "crm-system-074v",
+      "name": "CRM System",
+      "dir": "projects/crm-system-074v",
+      "previewUrl": "/projects/crm-system-074v/index.html",
+      "downloadUrl": "/exports/crm-system-074v.zip",
+      "domain": "crm",
+      "description": "نظام CRM متكامل للمبيعات والأوبريشن والعملاء."
+    },
+    {
+      "slug": "movie-night-lets-english",
+      "name": "Movie Night Let's English",
+      "dir": "projects/movie-night-lets-english",
+      "previewUrl": "/projects/movie-night-lets-english/index.html",
+      "downloadUrl": "/exports/movie-night-lets-english.zip",
+      "designUrls": [
+        "/projects/movie-night-lets-english/assets/screen-1.svg"
+      ],
+      "domain": "edtech",
+      "description": "منصة تعليمية تفاعلية لتعلم الإنجليزية عبر الأفلام."
+    }
+  ],
+  "downloadUrl": "/exports/crm-system-074v.zip"
 }
