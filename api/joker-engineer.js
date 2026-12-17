@@ -109,6 +109,9 @@ function qaHealFilesMap(filesMap, slug, existingKeys) {
       issues.push('نصوص وهمية في ' + rel + ' تم استبدالها');
       c = c.replace(/lorem ipsum[^<]*/gi, 'محتوى حقيقي مخصص لهذا المشروع يكتبه المالك من لوحة التحكم.');
     }
+    if (/(?:mockResult|\(Pro Verified\)|\[ترجمة احترافية\]|\[Professional Translation\])/i.test(c)) {
+      issues.push('تحذير: تم رصد منطق وهمي (Mock) في ' + rel + ' — يجب استبداله بمنطق حقيقي 100%');
+    }
     if (/\bonclick\s*=\s*["']\s*(?:void\(0\)|;|#)?\s*["']/i.test(c)) {
       issues.push('معالج نقر فارغ في ' + rel + ' تم تنظيفه');
       c = c.replace(/\bonclick\s*=\s*["']\s*(?:void\(0\)|;|#)?\s*["']/gi, '');
