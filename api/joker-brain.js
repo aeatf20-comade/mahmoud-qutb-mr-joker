@@ -808,8 +808,8 @@ export default async function handler(req, res) {
         const heard = sanitizeArabicOutput(sanitize(parsed.heard || message));
         const cleanReply = guardSupportHallucination(sanitizeArabicOutput(sanitize(parsed.reply || "")), screenContext);
         const details = sanitizeArabicOutput(sanitize(parsed.details || ""));
-        const isSilent = Boolean(parsed.silent) || (hasAudio && !heard && !cleanReply);
-        const isUnclear = Boolean(parsed.unclear) || (hasAudio && !isSilent && (!heard || heard.length < 2));
+        const isSilent = hasAudio && (Boolean(parsed.silent) || (!heard && !cleanReply));
+        const isUnclear = hasAudio && !isSilent && (Boolean(parsed.unclear) || !heard || heard.length < 2);
 
         // لو كان تسجيل صوتي صامت بدون كلام
         if (isSilent) {
