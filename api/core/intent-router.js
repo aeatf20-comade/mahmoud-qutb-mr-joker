@@ -50,6 +50,8 @@ export const INTENT_POLICIES = Object.freeze({
       "project.build",
       "project.test",
       "system.self_upgrade",
+      "website.suggest_pricing",
+      "website.update_landing",
     ],
     riskLevel: RISK_LEVELS.MEDIUM,
     requiresApproval: false,
@@ -153,7 +155,7 @@ const INTENT_RULES = [
   },
   {
     intent: INTENTS.MODIFY_PROJECT,
-    test: (p) => /\b(modify|update|refactor|add\s+feature|edit\s+project|upgrade)\b|(?:تعديل|عدّل|حدّث|أضف\s+ميزة|طوّر|طور)/i.test(p),
+    test: (p) => /\b(modify|update|refactor|add\s+feature|edit\s+project|upgrade|pricing|landing\s+page)\b|(?:تعديل|عدّل|عدل\s+اسعار\s+الموقع|عدّل\s+أسعار\s+الموقع|حط\s+سعر\s+باقة|هات\s+اسعار\s+السوق|اعمل\s+خصم\s+على\s+اللاندينج|أسعار\s+الباقات|حدّث|أضف\s+ميزة|طوّر|طور)/i.test(p),
   },
   {
     intent: INTENTS.FILE_OPERATION,

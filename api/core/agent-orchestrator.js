@@ -53,6 +53,8 @@ export const AGENT_ROSTER = Object.freeze({
       "code.patch",
       "project.test",
       "git.status",
+      "website.suggest_pricing",
+      "website.update_landing",
     ]),
   }),
   debugging_engineer: Object.freeze({

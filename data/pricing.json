@@ -1,0 +1,166 @@
+{
+  "currencyDefault": "EGP",
+  "usdRate": 50,
+  "updatedAt": "2026-12-17T18:48:57.361Z",
+  "updatedBy": "mr-joker",
+  "bannerOffer": {
+    "enabled": true,
+    "badgeAr": "عرض الإطلاق",
+    "badgeEn": "Launch Offer",
+    "textAr": "خصم 20% على الاشتراك السنوي لأنظمة الـ CRM والتأجير الشهري — لفترة محدودة",
+    "textEn": "20% OFF Annual CRM & SaaS Subscriptions — Limited Time",
+    "discountPct": 20
+  },
+  "saasPackages": [
+    {
+      "id": "saas-crm-starter",
+      "nameAr": "تأجير CRM — البداية (SaaS)",
+      "nameEn": "CRM Rental — Starter (SaaS)",
+      "descAr": "نظام إدارة عملاء ومبيعات جاهز للتشغيل الفوري بدون تكلفة تطوير.",
+      "descEn": "Ready-to-run CRM & sales dashboard with instant activation.",
+      "monthlyEGP": 1500,
+      "monthlyUSD": 35,
+      "yearlyEGP": 14400,
+      "yearlyUSD": 336,
+      "discountPct": 20,
+      "featured": false,
+      "featuresAr": [
+        "لوحة عملاء وصفقات ومؤشرات أداء حية",
+        "حساب الأرباح والعمولات أوتوماتيك",
+        "حتى 5 مستخدمين مع صلاحيات كاملة",
+        "دعم فني وتحديثات مجانية مستمرة"
+      ],
+      "featuresEn": [
+        "Live leads, deals & KPI dashboard",
+        "Automatic profit & commission calculator",
+        "Up to 5 users with role permissions",
+        "Continuous updates & technical support"
+      ]
+    },
+    {
+      "id": "saas-crm-pro",
+      "nameAr": "تأجير CRM + Operation Pro",
+      "nameEn": "CRM + Operation Pro (SaaS)",
+      "descAr": "إدارة كاملة للحسابات والـ Operation وحل مشاكل العملاء بمساعد ذكي.",
+      "descEn": "Full accounting, operations & AI-assisted client support.",
+      "monthlyEGP": 3200,
+      "monthlyUSD": 75,
+      "yearlyEGP": 30720,
+      "yearlyUSD": 720,
+      "discountPct": 20,
+      "featured": true,
+      "ribbonAr": "الأكثر طلباً",
+      "ribbonEn": "Most Popular",
+      "featuresAr": [
+        "إدارة المبيعات + الحسابات + الـ Operation بالكامل",
+        "بوابة دعم فني وحل مشاكل العملاء فوراً",
+        "ربط واتساب وتقارير PDF لحظية",
+        "عدد مستخدمين غير محدود + نسخة احتياطية يومية"
+      ],
+      "featuresEn": [
+        "Full Sales + Accounting + Operations suite",
+        "Instant client support & ticket resolution",
+        "WhatsApp integration & instant PDF reports",
+        "Unlimited users + automated daily backups"
+      ]
+    },
+    {
+      "id": "saas-agency-os",
+      "nameAr": "منظومة Agency OS + AI",
+      "nameEn": "Agency OS + AI Suite",
+      "descAr": "للشركات والوكالات: CRM + مواقع + أتمتة بالذكاء الاصطناعي.",
+      "descEn": "For agencies & enterprises: CRM + Websites + AI Automation.",
+      "monthlyEGP": 6500,
+      "monthlyUSD": 150,
+      "yearlyEGP": 62400,
+      "yearlyUSD": 1440,
+      "discountPct": 20,
+      "featured": false,
+      "featuresAr": [
+        "نظام CRM + إدارة مشاريع + فواتير وحسابات",
+        "صفحة هبوط وموقع احترافي قابل للتعديل لايف",
+        "مساعد ذكاء اصطناعي مخصص لخدمة عملائك",
+        "أولوية قصوى في الدعم والتخصيص"
+      ],
+      "featuresEn": [
+        "CRM + Project Management + Invoicing",
+        "Live-editable Landing Page & Website",
+        "Dedicated AI assistant for your clients",
+        "Priority support & custom integrations"
+      ]
+    }
+  ],
+  "customPackages": [
+    {
+      "id": "custom-starter",
+      "nameAr": "باقة البداية (Starter)",
+      "nameEn": "Starter Package",
+      "descAr": "مثالية للبدايات السريعة والحملات الإعلانية الممولة.",
+      "descEn": "Ideal for fast launches and paid ad campaigns.",
+      "priceEGP": 6500,
+      "priceUSD": 150,
+      "discountPct": 0,
+      "featured": false,
+      "featuresAr": [
+        "صفحة هبوط (Landing Page) أو موقع تعريفي",
+        "تصميم متجاوب 100% للموبايل والكمبيوتر",
+        "ربط مباشر بواتساب وصفحة فيسبوك",
+        "دعم اللغتين العربية والإنجليزية"
+      ],
+      "featuresEn": [
+        "High-converting Landing Page or Business Site",
+        "100% Mobile & Desktop responsive",
+        "Direct WhatsApp & Facebook integration",
+        "Bilingual Arabic & English support"
+      ]
+    },
+    {
+      "id": "custom-growth",
+      "nameAr": "باقة النمو (Growth)",
+      "nameEn": "Growth Package",
+      "descAr": "للمشاريع والشركات اللي عايزة نظام أو تطبيق متكامل.",
+      "descEn": "For growing businesses ready for a custom system or app.",
+      "priceEGP": 18500,
+      "priceUSD": 420,
+      "discountPct": 10,
+      "featured": true,
+      "ribbonAr": "الأكثر طلباً",
+      "ribbonEn": "Most Popular",
+      "featuresAr": [
+        "نظام CRM أو نظام إدارة مخصص بالكامل",
+        "أو تطبيق موبايل / ديسكتوب لمشروعك",
+        "لوحة تحكم وتقارير وصلاحيات مستخدمين",
+        "تدريب كامل ودعم فني بعد التسليم"
+      ],
+      "featuresEn": [
+        "Full Custom CRM or Management System",
+        "Or Custom Mobile / Desktop App",
+        "Admin dashboard, reports & user roles",
+        "Full onboarding & post-launch support"
+      ]
+    },
+    {
+      "id": "custom-enterprise",
+      "nameAr": "باقة الشركات + AI (Enterprise)",
+      "nameEn": "Enterprise + AI Package",
+      "descAr": "تحول رقمي شامل: نظام + تطبيق + ذكاء اصطناعي.",
+      "descEn": "Complete digital transformation: System + App + AI.",
+      "priceEGP": 38000,
+      "priceUSD": 850,
+      "discountPct": 15,
+      "featured": false,
+      "featuresAr": [
+        "نظام إدارة متكامل + تطبيق موبايل/ويب",
+        "دمج أدوات وأتمتة الذكاء الاصطناعي (AI)",
+        "حزمة فيديوهات تسويقية بالذكاء الاصطناعي",
+        "أولوية في الدعم الفني والتطوير المستمر"
+      ],
+      "featuresEn": [
+        "End-to-end System + Mobile/Web App",
+        "AI agents & workflow automation",
+        "AI promotional video package",
+        "Priority support & continuous scaling"
+      ]
+    }
+  ]
+}

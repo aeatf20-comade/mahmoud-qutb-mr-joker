@@ -1004,6 +1004,86 @@
     });
   })();
   </script>
+  <script>
+  (function () {
+    // Dynamic pricing hydration from /data/pricing.json (safe fallback to static HTML cards if unavailable)
+    async function hydrateDynamicPricing() {
+      try {
+        const res = await fetch("/data/pricing.json?v=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const pkgSection = document.getElementById("packages");
+        if (!pkgSection) return;
+        const grid = pkgSection.querySelector(".grid-3");
+        if (!grid) return;
+
+        let mode = "custom"; // "custom" | "saas-monthly" | "saas-yearly"
+        const head = pkgSection.querySelector(".section-head");
+        if (head && !document.getElementById("mqPricingControls")) {
+          const wrap = document.createElement("div");
+          wrap.id = "mqPricingControls";
+          wrap.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:16px";
+          if (data.bannerOffer && data.bannerOffer.enabled && data.bannerOffer.textAr) {
+            const b = document.createElement("div");
+            b.style.cssText = "padding:7px 16px;border-radius:999px;background:rgba(212,175,55,0.14);border:1px solid rgba(212,175,55,0.45);color:#f3d285;font-size:13px;font-weight:700";
+            b.textContent = "✦ " + data.bannerOffer.textAr;
+            wrap.appendChild(b);
+          }
+          const tabs = document.createElement("div");
+          tabs.style.cssText = "display:inline-flex;gap:6px;padding:5px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.22)";
+          const opts = [
+            { id: "custom", label: "بناء أنظمة مخصصة" },
+            { id: "saas-monthly", label: "تأجير شهري (SaaS)" },
+            { id: "saas-yearly", label: "تأجير سنوي (خصم 20%)" },
+          ];
+          opts.forEach((o) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.pmode = o.id;
+            btn.textContent = o.label;
+            btn.style.cssText = "padding:7px 14px;border-radius:8px;border:none;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;transition:all .2s";
+            btn.addEventListener("click", () => { mode = o.id; renderCards(); });
+            tabs.appendChild(btn);
+          });
+          wrap.appendChild(tabs);
+          head.appendChild(wrap);
+        }
+
+        function renderCards() {
+          const btns = pkgSection.querySelectorAll("#mqPricingControls button[data-pmode]");
+          btns.forEach((b) => {
+            const active = b.dataset.pmode === mode;
+            b.style.background = active ? "linear-gradient(135deg,#e6c99b,#d4af37)" : "transparent";
+            b.style.color = active ? "#050a14" : "#cbd5e1";
+          });
+          const list = mode === "custom" ? (data.customPackages || []) : (data.saasPackages || []);
+          if (!list.length) return;
+          grid.innerHTML = list.map((p) => {
+            const egp = mode === "custom" ? p.priceEGP : (mode === "saas-yearly" ? p.yearlyEGP : p.monthlyEGP);
+            const usd = mode === "custom" ? p.priceUSD : (mode === "saas-yearly" ? p.yearlyUSD : p.monthlyUSD);
+            const unit = mode === "custom" ? "تطوير كامل" : (mode === "saas-yearly" ? "/ سنوياً" : "/ شهرياً");
+            const disc = p.discountPct > 0 ? `<span style="display:inline-block;margin-inline-start:8px;padding:2px 8px;border-radius:999px;background:rgba(34,197,94,0.16);color:#4ade80;font-size:12px;font-weight:800">خصم ${p.discountPct}%</span>` : "";
+            const ribbon = p.featured ? `<span class="pkg-ribbon">${p.ribbonAr || "الأكثر طلباً"}</span>` : "";
+            const feats = (p.featuresAr || []).map((f) => `<li>${f}</li>`).join("");
+            const btnClass = p.featured ? "btn btn-primary" : "btn btn-outline";
+            return `<div class="pkg-card${p.featured ? " featured" : ""}">
+              ${ribbon}
+              <h3>${p.nameAr}</h3>
+              <div style="margin:8px 0 6px;font-size:24px;font-weight:900;color:#e6c99b">${Number(egp || 0).toLocaleString("en-US")} ج.م <span style="font-size:13px;color:#94a3b8;font-weight:700">${unit}</span>${disc}</div>
+              <div style="font-size:12px;color:#94a3b8;margin-bottom:8px" dir="ltr">≈ $${Number(usd || 0).toLocaleString("en-US")} USD</div>
+              <p style="color:var(--muted)">${p.descAr || ""}</p>
+              <ul>${feats}</ul>
+              <button class="${btnClass}" onclick="askPackage('${String(p.nameAr || "").replace(/'/g, "")}')">اطلب الباقة عبر واتساب 💬</button>
+            </div>`;
+          }).join("");
+        }
+        renderCards();
+      } catch (_) {}
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hydrateDynamicPricing);
+    else hydrateDynamicPricing();
+  })();
+  </script>
   <script src="/joker-bridge.js"></script>
 </body>
 </html>

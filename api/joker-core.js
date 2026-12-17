@@ -131,6 +131,17 @@ export default async function handler(req, res) {
       return res.status(safeHttpStatus(out.status, out.ok ? 200 : 500)).json(out);
     }
 
+    if (action === "website.suggest_pricing" || action === "website.update_landing") {
+      const out = await executeRegisteredTool({
+        req,
+        toolName: action,
+        params: body.params && typeof body.params === "object" ? body.params : {},
+        agentId: "backend_engineer",
+        scope: "main-website",
+      });
+      return res.status(safeHttpStatus(out.status, out.ok ? 200 : 500)).json(out);
+    }
+
     if (action === "cancel_execution") {
       const cancelled = cancelExecution(body.executionId, body.reason || "Cancelled via API");
       return res.status(200).json({ ok: true, execution: cancelled });

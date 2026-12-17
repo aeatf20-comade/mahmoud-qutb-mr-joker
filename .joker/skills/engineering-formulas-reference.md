@@ -53,3 +53,9 @@ Invoke with `@engineering-formulas-reference` or when solving multi-variable bus
   - `CPI = EV / AC` (`> 1.02` داخل الميزانية, `< 0.98` تجاوز الميزانية, else ضمن الميزانية)
   - `EAC = BAC / CPI` (Estimated Cost at Completion)
   - `SV = EV - PV`, `CV = EV - AC`
+
+## Self-Evolution & System Health Equations (Mr. Joker Autonomous Loop)
+- **Code Health Score (`calcCodeHealthScore`):** `Score = (npmTestWeight * 40) + (verifyPhase1Weight * 35) + ((syntaxPassed / syntaxTotal) * 25)` (0–100%, Healthy >= 90%).
+- **Technical Debt Index (`calcTechDebtIndex`):** `DebtIndex = (LargeCoreFilesCount / TotalCoreFilesCount) * 100%` (flags core `.js/.html` files exceeding threshold KB for surgical refactor).
+- **Execution Efficiency (`calcExecutionEfficiency`):** `Efficiency = (SuccessfulRuns / TotalRuns) * 100%` (measured from `.joker` / `uploads/self-upgrade-history.json` execution history).
+- **Upgrade Priority (`calcUpgradePriority`):** `Priority = (Impact * Safety) / max(Effort, 0.5)` (ranks self-evolution upgrades so highest impact & safest tasks execute first under Zero-Trust guardrails).

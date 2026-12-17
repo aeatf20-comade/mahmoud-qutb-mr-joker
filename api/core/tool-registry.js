@@ -1262,3 +1262,152 @@ registerTool({
     return { ok: true, workspace, task, dryRun, message: "Self-upgrade policy & approval verified." };
   },
 });
+
+// ============================================================================
+// 🌐 Main Website & Landing Pricing Control Tools (Additive)
+// ============================================================================
+registerTool({
+  name: "website.suggest_pricing",
+  description: "Calculate & suggest SaaS rental and custom project pricing in EGP & USD using deterministic calcProjectPricing and Egypt/Gulf market benchmarks.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      hours: { type: "number", min: 4, max: 2000 },
+      hourlyRateEGP: { type: "number", min: 100, max: 10000 },
+      toolsCostEGP: { type: "number", min: 0, max: 500000 },
+      targetMargin: { type: "number", min: 0.1, max: 0.8 },
+      market: { type: "string", enum: ["egypt", "gulf", "hybrid"] },
+      usdRate: { type: "number", min: 10, max: 200 },
+    },
+    additionalProperties: false,
+  },
+  requiredPermissions: ["workspace:read"],
+  riskLevel: RISK_LEVELS.LOW,
+  requiresApproval: false,
+  timeoutMs: 6000,
+  maxCallsPerExecution: 6,
+  async handler({ hours = 40, hourlyRateEGP = 450, toolsCostEGP = 2000, targetMargin = 0.35, market = "hybrid", usdRate = 50 } = {}) {
+    const marketMult = market === "gulf" ? 1.85 : market === "hybrid" ? 1.25 : 1.0;
+    const actualCostEGP = Number(((hours * hourlyRateEGP) + toolsCostEGP).toFixed(2));
+    const baseSuggestedEGP = Number((actualCostEGP / (1 - targetMargin)).toFixed(2));
+    const marketAdjustedEGP = Math.round((baseSuggestedEGP * marketMult) / 100) * 100;
+    const marketAdjustedUSD = Math.round(marketAdjustedEGP / usdRate);
+    const netProfitEGP = Number((marketAdjustedEGP - actualCostEGP).toFixed(2));
+    const saasMonthlyEGP = Math.max(1200, Math.round((marketAdjustedEGP * 0.10) / 100) * 100);
+    const saasYearlyEGP = Math.round(saasMonthlyEGP * 12 * 0.80);
+
+    return {
+      ok: true,
+      formula: "ActualCost = (Hours * HourlyRate) + ToolsCost; SuggestedPrice = (ActualCost / (1 - TargetMargin)) * MarketFactor",
+      market,
+      usdRate,
+      customProject: {
+        hours,
+        hourlyRateEGP,
+        toolsCostEGP,
+        targetMargin,
+        actualCostEGP,
+        suggestedPriceEGP: marketAdjustedEGP,
+        suggestedPriceUSD: marketAdjustedUSD,
+        netProfitEGP,
+      },
+      saasRentalSuggestion: {
+        monthlyEGP: saasMonthlyEGP,
+        monthlyUSD: Math.round(saasMonthlyEGP / usdRate),
+        yearlyEGP: saasYearlyEGP,
+        yearlyUSD: Math.round(saasYearlyEGP / usdRate),
+        annualDiscountPct: 20,
+      },
+      summaryAr: `السعر المقترح للمشروع (${market}): ${marketAdjustedEGP.toLocaleString("en-US")} ج.م ($${marketAdjustedUSD}) بصافي ربح ${netProfitEGP.toLocaleString("en-US")} ج.م • وتأجير SaaS شهري مقترح: ${saasMonthlyEGP.toLocaleString("en-US")} ج.م/شهر (أو ${saasYearlyEGP.toLocaleString("en-US")} ج.م سنوياً بخصم 20%).`,
+    };
+  },
+});
+
+registerTool({
+  name: "website.update_landing",
+  description: "Safely update data/pricing.json packages, prices, discounts, or bannerOffer with automatic backup prior to write.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      packageId: { type: "string", minLength: 2, maxLength: 80 },
+      priceEGP: { type: "number", min: 0, max: 10000000 },
+      priceUSD: { type: "number", min: 0, max: 500000 },
+      monthlyEGP: { type: "number", min: 0, max: 1000000 },
+      monthlyUSD: { type: "number", min: 0, max: 100000 },
+      yearlyEGP: { type: "number", min: 0, max: 10000000 },
+      yearlyUSD: { type: "number", min: 0, max: 500000 },
+      discountPct: { type: "number", min: 0, max: 90 },
+      featured: { type: "boolean" },
+      bannerTextAr: { type: "string", maxLength: 260 },
+      bannerTextEn: { type: "string", maxLength: 260 },
+      bannerDiscountPct: { type: "number", min: 0, max: 90 },
+    },
+    additionalProperties: false,
+  },
+  requiredPermissions: ["workspace:write"],
+  riskLevel: RISK_LEVELS.MEDIUM,
+  requiresApproval: false,
+  timeoutMs: 8000,
+  maxCallsPerExecution: 5,
+  async handler(params = {}) {
+    const rootDir = resolveProjectWorkspace("main-website");
+    const pricingPath = path.join(rootDir, "data", "pricing.json");
+    if (!fs.existsSync(pricingPath)) {
+      throw Object.assign(new Error("data/pricing.json not found"), { status: 404 });
+    }
+    const raw = fs.readFileSync(pricingPath, "utf8");
+    const data = JSON.parse(raw);
+
+    // Save timestamped backup before modifying
+    const bakDir = path.join(rootDir, ".self-upgrade-backups");
+    fs.mkdirSync(bakDir, { recursive: true });
+    const backupPath = path.join(bakDir, `pricing-${Date.now()}.json.bak`);
+    fs.writeFileSync(backupPath, raw, "utf8");
+
+    const changes = [];
+    if (params.packageId) {
+      const allPkgs = [...(data.saasPackages || []), ...(data.customPackages || [])];
+      const target = allPkgs.find((p) => p.id === params.packageId);
+      if (!target) {
+        throw Object.assign(new Error(`Package not found: ${params.packageId}`), { status: 404 });
+      }
+      const numericKeys = ["priceEGP", "priceUSD", "monthlyEGP", "monthlyUSD", "yearlyEGP", "yearlyUSD", "discountPct"];
+      for (const k of numericKeys) {
+        if (typeof params[k] === "number") {
+          target[k] = params[k];
+          changes.push(`${params.packageId}.${k}=${params[k]}`);
+        }
+      }
+      if (typeof params.featured === "boolean") {
+        target.featured = params.featured;
+        changes.push(`${params.packageId}.featured=${params.featured}`);
+      }
+    }
+
+    if (params.bannerTextAr || params.bannerTextEn || typeof params.bannerDiscountPct === "number") {
+      data.bannerOffer = data.bannerOffer || { enabled: true };
+      data.bannerOffer.enabled = true;
+      if (params.bannerTextAr) { data.bannerOffer.textAr = params.bannerTextAr; changes.push("bannerOffer.textAr"); }
+      if (params.bannerTextEn) { data.bannerOffer.textEn = params.bannerTextEn; changes.push("bannerOffer.textEn"); }
+      if (typeof params.bannerDiscountPct === "number") {
+        data.bannerOffer.discountPct = params.bannerDiscountPct;
+        changes.push(`bannerOffer.discountPct=${params.bannerDiscountPct}`);
+      }
+    }
+
+    data.updatedAt = new Date().toISOString();
+    data.updatedBy = "mr-joker";
+    fs.writeFileSync(pricingPath, JSON.stringify(data, null, 2), "utf8");
+
+    return {
+      ok: true,
+      file: "data/pricing.json",
+      backupPath: path.relative(rootDir, backupPath).replace(/\\/g, "/"),
+      changes,
+      updatedAt: data.updatedAt,
+      summaryAr: changes.length
+        ? `تم تحديث أسعار اللاندينج بيدج بنجاح (${changes.join("، ")}) مع حفظ نسخة احتياطية آمنة.`
+        : "تم حفظ نسخة احتياطية والتحقق من data/pricing.json بدون تغييرات إضافية.",
+    };
+  },
+});

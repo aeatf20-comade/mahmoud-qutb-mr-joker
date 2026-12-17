@@ -1,0 +1,95 @@
+{
+  "name": "opencode-sidebar",
+  "displayName": "OpenCode",
+  "description": "OpenCode AI in VS Code Left Activity Bar & Primary Sidebar (Live Web UI + Native ConPTY Terminal).",
+  "version": "1.1.0",
+  "publisher": "mahmoud-qutb",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "AI"
+  ],
+  "activationEvents": [
+    "onView:opencodeSidebar.mainView",
+    "onCommand:opencodeSidebar.openSidebar",
+    "onCommand:opencodeSidebar.launchTuiTerminal",
+    "onCommand:opencodeSidebar.sendJokerCommand",
+    "onCommand:opencodeSidebar.runSelfEvolution"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "opencodeSidebar",
+          "title": "OpenCode",
+          "icon": "media/opencode-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "opencodeSidebar": [
+        {
+          "id": "opencodeSidebar.mainView",
+          "name": "OpenCode",
+          "type": "webview",
+          "contextualTitle": "OpenCode"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "opencodeSidebar.openSidebar",
+        "title": "OpenCode: Open Sidebar",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "opencodeSidebar.launchTuiTerminal",
+        "title": "OpenCode: Open Interactive Terminal",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "opencodeSidebar.reconnect",
+        "title": "OpenCode: Reconnect / Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "opencodeSidebar.openExternalWeb",
+        "title": "OpenCode: Open Full Window",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "opencodeSidebar.sendJokerCommand",
+        "title": "Mr. Joker: Send Command / Equation",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "opencodeSidebar.runSelfEvolution",
+        "title": "Mr. Joker: Self-Evolution Metrics & Safe Evolve",
+        "icon": "$(pulse)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "opencodeSidebar.launchTuiTerminal",
+          "when": "view == opencodeSidebar.mainView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "opencodeSidebar.reconnect",
+          "when": "view == opencodeSidebar.mainView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "opencodeSidebar.openExternalWeb",
+          "when": "view == opencodeSidebar.mainView",
+          "group": "navigation@3"
+        }
+      ]
+    }
+  }
+}

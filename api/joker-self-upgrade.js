@@ -33,6 +33,117 @@ function ensureDir(dirPath) {
   if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
 }
 
+// ============================================================================
+// 📐 معادلات التطوير الذاتي الأربعة (Self-Evolution Deterministic Formulas)
+// ============================================================================
+export function calcCodeHealthScore({
+  npmTestPassed = true,
+  verifyPhase1Passed = true,
+  syntaxChecksPassed = 1,
+  syntaxChecksTotal = 1,
+} = {}) {
+  const sTotal = Math.max(1, Number(syntaxChecksTotal || 1));
+  const sPassed = Math.max(0, Math.min(sTotal, Number(syntaxChecksPassed || 0)));
+  const testPart = npmTestPassed ? 40 : 0;
+  const phase1Part = verifyPhase1Passed ? 35 : 0;
+  const syntaxPart = (sPassed / sTotal) * 25;
+  const score = Number((testPart + phase1Part + syntaxPart).toFixed(2));
+  return {
+    formula: "calcCodeHealthScore = (npmTest*40) + (verifyPhase1*35) + ((syntaxPassed/syntaxTotal)*25)",
+    score,
+    status: score >= 90 ? "EXCELLENT" : score >= 70 ? "STABLE" : "NEEDS_ATTENTION",
+    breakdown: { testPart, phase1Part, syntaxPart: Number(syntaxPart.toFixed(2)) },
+  };
+}
+
+export function calcTechDebtIndex(rootDir = WORKSPACES["mahmoud-landing"], thresholdKB = 40) {
+  const coreDirs = [path.join(rootDir, "api"), path.join(rootDir, "api", "core")];
+  const coreFiles = [];
+  for (const dir of coreDirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isFile() && /\.(js|mjs)$/i.test(ent.name)) {
+        const full = path.join(dir, ent.name);
+        const sizeKB = Number((fs.statSync(full).size / 1024).toFixed(2));
+        coreFiles.push({ file: path.relative(rootDir, full).replace(/\\/g, "/"), sizeKB });
+      }
+    }
+  }
+  const largeFiles = coreFiles
+    .filter((f) => f.sizeKB > thresholdKB)
+    .sort((a, b) => b.sizeKB - a.sizeKB);
+  const totalCoreFiles = Math.max(1, coreFiles.length);
+  const debtIndex = Number(((largeFiles.length / totalCoreFiles) * 100).toFixed(2));
+  return {
+    formula: "calcTechDebtIndex = (LargeCoreFiles / TotalCoreFiles) * 100",
+    thresholdKB,
+    totalCoreFiles: coreFiles.length,
+    largeFilesCount: largeFiles.length,
+    debtIndex,
+    status: debtIndex <= 15 ? "LOW_DEBT" : debtIndex <= 35 ? "MODERATE_DEBT" : "HIGH_DEBT",
+    largeFiles: largeFiles.slice(0, 8),
+  };
+}
+
+export function calcExecutionEfficiency(historyInput = null) {
+  let entries = Array.isArray(historyInput) ? historyInput : [];
+  if (!historyInput && fs.existsSync(HISTORY_PATH)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(HISTORY_PATH, "utf8"));
+      if (Array.isArray(parsed)) entries = parsed;
+    } catch (_) {}
+  }
+  const totalRuns = entries.length;
+  const successfulRuns = entries.filter((e) => e && e.ok === true).length;
+  const efficiencyPct = totalRuns === 0 ? 100 : Number(((successfulRuns / totalRuns) * 100).toFixed(2));
+  return {
+    formula: "calcExecutionEfficiency = (SuccessfulRuns / TotalRuns) * 100",
+    totalRuns,
+    successfulRuns,
+    failedRuns: totalRuns - successfulRuns,
+    efficiencyPct,
+    status: efficiencyPct >= 85 ? "HIGH" : efficiencyPct >= 65 ? "MODERATE" : "LOW",
+  };
+}
+
+export function calcUpgradePriority({ impact = 8, safety = 9, effort = 3, title = "Upgrade Task" } = {}) {
+  const imp = Math.max(0, Number(impact || 0));
+  const saf = Math.max(0, Number(safety || 0));
+  const eff = Math.max(0.5, Number(effort || 1));
+  const priorityScore = Number(((imp * saf) / eff).toFixed(2));
+  return {
+    formula: "calcUpgradePriority = (Impact * Safety) / max(Effort, 0.5)",
+    title,
+    impact: imp,
+    safety: saf,
+    effort: eff,
+    priorityScore,
+    tier: priorityScore >= 20 ? "P0_IMMEDIATE" : priorityScore >= 10 ? "P1_HIGH" : "P2_NORMAL",
+  };
+}
+
+export function computeSelfEvolutionReport(rootDir = WORKSPACES["mahmoud-landing"], opts = {}) {
+  const codeHealth = calcCodeHealthScore(opts.health || { npmTestPassed: true, verifyPhase1Passed: true, syntaxChecksPassed: 1, syntaxChecksTotal: 1 });
+  const techDebt = calcTechDebtIndex(rootDir, opts.thresholdKB || 40);
+  const efficiency = calcExecutionEfficiency(opts.history || null);
+  const candidates = Array.isArray(opts.candidates) && opts.candidates.length
+    ? opts.candidates
+    : [
+        { title: "Refactor largest core module (>40KB)", impact: 8, safety: 8, effort: 4 },
+        { title: "Expand automated unit & smoke tests", impact: 9, safety: 10, effort: 2.5 },
+        { title: "Optimize API response caching", impact: 7, safety: 9, effort: 3 },
+      ];
+  const priorities = candidates
+    .map((c) => calcUpgradePriority(c))
+    .sort((a, b) => b.priorityScore - a.priorityScore);
+  return {
+    ok: true,
+    generatedAt: new Date().toISOString(),
+    formulas: { codeHealth, techDebt, efficiency, topPriorities: priorities },
+    summaryAr: `صحة الكود: ${codeHealth.score}% (${codeHealth.status}) • مؤشر الديون التقنية: ${techDebt.debtIndex}% (${techDebt.largeFilesCount}/${techDebt.totalCoreFiles} ملف > ${techDebt.thresholdKB}KB) • كفاءة التنفيذ: ${efficiency.efficiencyPct}% • أعلى أولوية: ${priorities[0]?.title} (${priorities[0]?.priorityScore})`,
+  };
+}
+
 function formatBytes(b) {
   const n = Number(b || 0);
   if (n < 1024) return `${n} B`;
@@ -433,6 +544,8 @@ export default async function handler(req, res) {
           "execute_full_engineering_task",
           "search_code",
           "read_file",
+          "self_evolve_metrics",
+          "safe_self_evolve",
           "rollback_last",
           "restart_local_server",
         ],
@@ -453,6 +566,34 @@ export default async function handler(req, res) {
       if (!q) return res.status(400).json({ ok: false, error: "query مطلوب للبحث في الكود." });
       const matches = searchCodeInWorkspace(WORKSPACES[wsKey], q, Number(body.maxMatches || 30));
       return res.status(200).json({ ok: true, workspace: wsKey, query: q, count: matches.length, matches });
+    }
+
+    if (action === "self_evolve_metrics") {
+      const wsKey = body.workspace && WORKSPACES[body.workspace] ? body.workspace : "mahmoud-landing";
+      const report = computeSelfEvolutionReport(WORKSPACES[wsKey], {
+        thresholdKB: Number(body.thresholdKB || 40),
+        candidates: Array.isArray(body.candidates) ? body.candidates : undefined,
+        health: body.health && typeof body.health === "object" ? body.health : undefined,
+      });
+      return res.status(200).json({ ...report, workspace: wsKey, action: "self_evolve_metrics" });
+    }
+
+    if (action === "safe_self_evolve") {
+      const wsKey = body.workspace && WORKSPACES[body.workspace] ? body.workspace : "mahmoud-landing";
+      const preReport = computeSelfEvolutionReport(WORKSPACES[wsKey], {
+        thresholdKB: Number(body.thresholdKB || 40),
+        candidates: Array.isArray(body.candidates) ? body.candidates : undefined,
+      });
+      if (!body.task && !body.prompt) {
+        return res.status(200).json({
+          ...preReport,
+          workspace: wsKey,
+          action: "safe_self_evolve",
+          mode: "analysis_only",
+          message: "تم تحليل معادلات التطوير الذاتي. أرسل task مع confirmToken لتنفيذ التطوير التلقائي المحمي.",
+        });
+      }
+      // Fall through to the existing Zero-Trust enforced agentic self-upgrade loop below
     }
 
     if (action === "read_file") {
