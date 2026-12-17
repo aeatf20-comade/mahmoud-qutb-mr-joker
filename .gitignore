@@ -24,3 +24,5 @@ bin/
 credentials.json
 gdrive-token.json
 client_secret*.json
+exports/*.zip
+exports/*.vsix

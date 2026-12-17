@@ -11,7 +11,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
-import { execSync, execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, resolveSafePath, requireApprovalToken } from "./_guard.js";
 import { enforcePolicy, RISK_LEVELS } from "./core/policy-engine.js";
 
@@ -352,10 +352,15 @@ function parseAutonomousPlan(rawText) {
   };
 }
 
-function runCommandSyncLogged(cmd, cwd, env, logs, timeoutMs = 180000) {
-  logs.push(`$ ${cmd}`);
+function runCommandSyncLogged(bin, args, cwd, env, logs, timeoutMs = 180000) {
+  const cleanBin = String(bin || "").replace(/^"|"$/g, "");
+  const safeArgs = Array.isArray(args) ? args.map(String) : [];
+  logs.push(`$ ${cleanBin} ${safeArgs.join(" ")}`.trim());
   try {
-    const out = execSync(cmd, { cwd, env, stdio: "pipe", timeout: timeoutMs }).toString("utf8").trim();
+    const isWinBatch = process.platform === "win32" && /\.(bat|cmd)$/i.test(cleanBin);
+    const execBin = isWinBatch ? (process.env.ComSpec || "cmd.exe") : cleanBin;
+    const execArgs = isWinBatch ? ["/d", "/c", cleanBin, ...safeArgs] : safeArgs;
+    const out = execFileSync(execBin, execArgs, { cwd, env, stdio: "pipe", timeout: timeoutMs, shell: false }).toString("utf8").trim();
     if (out) {
       const lines = out.split(/\r?\n/).slice(-12);
       lines.forEach((l) => logs.push(l));
@@ -726,9 +731,9 @@ export default async function handler(req, res) {
       const flutterBin = resolveFlutterBin();
       const mobileDir = WORKSPACES["mr-joker-mobile"];
       checksRun.push("flutter pub get", "flutter build apk --release");
-      const pubRes = runCommandSyncLogged(`"${flutterBin}" pub get`, mobileDir, buildEnv, logs, 60000);
+      const pubRes = runCommandSyncLogged(flutterBin, ["pub", "get"], mobileDir, buildEnv, logs, 60000);
       if (pubRes.ok) {
-        const apkRes = runCommandSyncLogged(`"${flutterBin}" build apk --release`, mobileDir, buildEnv, logs, 240000);
+        const apkRes = runCommandSyncLogged(flutterBin, ["build", "apk", "--release"], mobileDir, buildEnv, logs, 240000);
         const builtApk = path.join(mobileDir, "build", "app", "outputs", "flutter-apk", "app-release.apk");
         if (apkRes.ok && fs.existsSync(builtApk)) {
           fs.copyFileSync(builtApk, DESKTOP_APK_PATH);

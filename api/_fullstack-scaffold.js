@@ -170,10 +170,17 @@ function writeLocalRecords(records) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const allowedOrigins = String(process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000,https://mahmoud-qutb.vercel.app,https://mahmoud-qutb-systems.vercel.app")
+    .split(",").map((s) => s.trim().replace(/\\/$/, "")).filter(Boolean);
+  const reqOrigin = String(req.headers?.origin || "").trim().replace(/\\/$/, "");
+  if (reqOrigin && allowedOrigins.includes(reqOrigin)) {
+    res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method === "OPTIONS") return res.status(reqOrigin && !allowedOrigins.includes(reqOrigin) ? 403 : 204).end();
+  if (reqOrigin && !allowedOrigins.includes(reqOrigin)) return res.status(403).json({ ok: false, error: "CORS Origin Not Allowed" });
 
   const sbUrl = String(process.env.SUPABASE_URL || "").replace(/\\/$/, "");
   const sbKey = String(process.env.SUPABASE_ANON_KEY || "");

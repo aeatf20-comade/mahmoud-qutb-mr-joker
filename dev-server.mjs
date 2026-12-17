@@ -205,8 +205,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1.5) Direct Mobile APK download route (/Mr-Joker-App.apk) for 1-tap phone install
+    // 1.5) Direct Mobile APK download route (/Mr-Joker-App.apk) — requires explicit admin/session token (401 without token)
     if (pathname === "/Mr-Joker-App.apk" || pathname === "/download/Mr-Joker-App.apk") {
+      const hasTok = Boolean(req.headers["x-joker-secret"] || req.headers["x-joker-token"] || req.headers["x-joker-session"] || req.headers["authorization"]);
+      if (!hasTok) {
+        enhanceResponse(res).status(401).json({ ok: false, error: "Unauthorized: token required to download APK" });
+        return;
+      }
+      if (!requireAdminSecret(req, enhanceResponse(res))) return;
       const desktopApk = path.join(os.homedir(), "OneDrive", "Desktop", "Mr-Joker-App.apk");
       const buildApk = path.join(os.homedir(), "OneDrive", "Desktop", "mr-joker-mobile", "build", "app", "outputs", "flutter-apk", "app-release.apk");
       const apkSrc = fs.existsSync(desktopApk) ? desktopApk : (fs.existsSync(buildApk) ? buildApk : "");
@@ -220,13 +226,20 @@ const server = http.createServer(async (req, res) => {
       res.setHeader("Content-Type", "application/vnd.android.package-archive");
       res.setHeader("Content-Length", String(stat.size));
       res.setHeader("Content-Disposition", 'attachment; filename="Mr-Joker-App.apk"');
+      if (req.method === "HEAD") { res.end(); return; }
       fs.createReadStream(apkSrc).pipe(res);
       return;
     }
 
 
-    // 1.6) Project exports: /exports/<slug>.zip
+    // 1.6) Project exports: /exports/<slug>.zip — requires explicit admin/session token (401 without token)
     if (pathname.startsWith("/exports/") && pathname.endsWith(".zip")) {
+      const hasTok = Boolean(req.headers["x-joker-secret"] || req.headers["x-joker-token"] || req.headers["x-joker-session"] || req.headers["authorization"]);
+      if (!hasTok) {
+        enhanceResponse(res).status(401).json({ ok: false, error: "Unauthorized: token required to download export ZIP" });
+        return;
+      }
+      if (!requireAdminSecret(req, enhanceResponse(res))) return;
       const slug = pathname.slice("/exports/".length, -".zip".length);
       const zipPath = path.join(__dirname, "exports", `${slug}.zip`);
       if (/^[a-z0-9][a-z0-9-_]*$/i.test(slug) && fs.existsSync(zipPath)) {
@@ -235,6 +248,7 @@ const server = http.createServer(async (req, res) => {
         res.setHeader("Content-Type", "application/zip");
         res.setHeader("Content-Length", String(stat.size));
         res.setHeader("Content-Disposition", `attachment; filename=${slug}.zip`);
+        if (req.method === "HEAD") { res.end(); return; }
         fs.createReadStream(zipPath).pipe(res);
       } else {
         res.statusCode = 404;
@@ -331,9 +345,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1.8) Never serve secrets / VCS / dependencies through the static handler (LAN + tunnel + Windows-backslash safe)
+    // 1.8) Never serve secrets / VCS / internal metadata / dependencies through the static handler (LAN + tunnel + Windows-backslash safe)
     const normPathname = pathname.replace(/\\/g, "/");
-    if (/(^|\/)(\.[^/]+|node_modules|\.git|_archive|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|[^/]*\.key|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(normPathname)
+    if (/(^|\/)(\.[^/]+|node_modules|\.git|_archive|Founder_DNA\.json|project-context\.json|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|[^/]*\.key|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(normPathname)
         && !normPathname.startsWith("/.well-known/")) {
       res.statusCode = 404;
       res.setHeader("Content-Type", "text/plain; charset=utf-8");

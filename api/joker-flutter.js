@@ -7,7 +7,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, execSync } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { applyStrictCors, requireLocalExecutionEnv, requireAdminSecret, isWorkspacePathAllowed } from "./_guard.js";
 
 const WEB_ROOT = process.env.LOCAL_WORKSPACE_PATH || process.cwd();
@@ -417,9 +417,18 @@ class SupabaseCrmService {
   ];
 }
 
+function resolveSafeExec(cmd, args) {
+  const cleanCmd = String(cmd || "").replace(/^"|"$/g, "");
+  if (process.platform === "win32" && /\.(bat|cmd)$/i.test(cleanCmd)) {
+    return { bin: process.env.ComSpec || "cmd.exe", execArgs: ["/d", "/c", cleanCmd, ...args] };
+  }
+  return { bin: cleanCmd, execArgs: args };
+}
+
 function runShellStep(cmd, args, cwd, onLine) {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, shell: true, env: getFlutterEnv() });
+    const { bin, execArgs } = resolveSafeExec(cmd, args);
+    const child = spawn(bin, execArgs, { cwd, shell: false, env: getFlutterEnv() });
     child.stdout.on("data", (d) => {
       for (const l of String(d).split(/\r?\n/)) {
         if (l.trim()) onLine(l.trim(), "stdout");
@@ -548,7 +557,8 @@ export default async function handler(req, res) {
       const flutterBin = resolveFlutterExe();
       const flutterEnv = getFlutterEnv();
       try {
-        const ver = execSync(`"${flutterBin}" --version`, { stdio: "pipe", timeout: 20000, env: flutterEnv }).toString("utf8").split("\n")[0];
+        const { bin, execArgs } = resolveSafeExec(flutterBin, ["--version"]);
+        const ver = execFileSync(bin, execArgs, { stdio: "pipe", timeout: 20000, env: flutterEnv, shell: false }).toString("utf8").split("\n")[0];
         hasFlutter = true;
         emit("verifying", "يفحص البناء 🧪", `✅ تم رصد Flutter SDK (${flutterBin}): ${ver.trim()}`, { files: verifiedFiles });
       } catch (_) {
@@ -565,7 +575,7 @@ export default async function handler(req, res) {
       if (hasFlutter) {
         if (!fs.existsSync(path.join(projectDir, "android"))) {
           emit("verifying", "تجهيز مشروع Android...", `> flutter create . --org com.mahmoudqutb --project-name mr_joker_mobile --platforms android`, { files: verifiedFiles });
-          await runShellStep(`"${flutterBin}"`, ["create", ".", "--org", "com.mahmoudqutb", "--project-name", "mr_joker_mobile", "--platforms", "android"], projectDir, (l) => {
+          await runShellStep(flutterBin, ["create", ".", "--org", "com.mahmoudqutb", "--project-name", "mr_joker_mobile", "--platforms", "android"], projectDir, (l) => {
             emit("verifying", "تجهيز مشروع Android...", l, { files: verifiedFiles });
           });
           // إعادة كتابة ملفاتنا المخصصة لضمان عدم استبدالها بقالب افتراضي
@@ -576,12 +586,12 @@ export default async function handler(req, res) {
         }
 
         emit("verifying", "يفحص البناء (flutter pub get) 🧪", `> flutter pub get`, { files: verifiedFiles });
-        await runShellStep(`"${flutterBin}"`, ["pub", "get"], projectDir, (l) => {
+        await runShellStep(flutterBin, ["pub", "get"], projectDir, (l) => {
           emit("verifying", "يفحص البناء (flutter pub get) 🧪", l, { files: verifiedFiles });
         });
 
         emit("building_apk", "يبني APK الآن 📦", `> flutter build apk --release`, { files: verifiedFiles });
-        await runShellStep(`"${flutterBin}"`, ["build", "apk", "--release"], projectDir, (l) => {
+        await runShellStep(flutterBin, ["build", "apk", "--release"], projectDir, (l) => {
           emit("building_apk", "يبني APK الآن 📦", l, { files: verifiedFiles });
         });
 
