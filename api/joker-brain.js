@@ -768,6 +768,7 @@ export default async function handler(req, res) {
           heard: sanitizeArabicOutput(message),
           reply: sanitizeArabicOutput(autoAct.reply),
           details: autoAct.details || "",
+          equations: Array.isArray(autoAct.equations) ? autoAct.equations : [],
           action: autoAct.action || { type: "none", target: "" },
         });
       }
