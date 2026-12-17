@@ -145,6 +145,81 @@ function qaHealFilesMap(filesMap, slug, existingKeys) {
   }
   return { healed, issues };
 }
+function qaAuditLogicAndDom(projectDir, filesMap) {
+  const problems = [];
+  const html = String(filesMap['index.html'] || '');
+  const appJs = String(filesMap['app.js'] || '');
+  const handlerJs = String(filesMap['api/handler.js'] || '');
+
+  // 1) Detect mock / dummy / placeholder business logic
+  const mockRx = /(?:mockResult|\(Pro Verified\)|\[ترجمة احترافية\]|\[Professional Translation\]|Translated:\s*\$\{|dummy\s+response)/i;
+  if (mockRx.test(appJs)) problems.push('app.js يحتوي على منطق وهمي (Mock/Dummy) — استبدله بمنطق حقيقي 100% أو API مجاني حقيقي.');
+  if (mockRx.test(handlerJs)) problems.push('api/handler.js يحتوي على رد وهمي (Mock) — استبدله بمعالجة حقيقية للبيانات.');
+
+  // 2) Verify DOM IDs referenced in app.js actually exist in index.html
+  if (html && appJs) {
+    const missingIds = [];
+    for (const m of appJs.matchAll(/getElementById\(\s*['"]([a-zA-Z0-9_-]+)['"]\s*\)/g)) {
+      const id = m[1];
+      const idRx = new RegExp(`id\\s*=\\s*["']${id}["']`);
+      if (!idRx.test(html) && !appJs.includes(`id="${id}"`) && !appJs.includes(`id='${id}'`)) {
+        if (!missingIds.includes(id)) missingIds.push(id);
+      }
+    }
+    if (missingIds.length) {
+      problems.push(`عناصر DOM مفقودة في index.html ويستدعيها app.js: ${missingIds.slice(0, 8).join(', ')}`);
+    }
+  }
+
+  // 3) Ensure app.js has real interactive logic (not an empty stub)
+  if (appJs && appJs.trim().length < 250) {
+    problems.push('ملف app.js قصير جداً ويفتقر للمنطق التفاعلي الكامل.');
+  }
+
+  return problems;
+}
+
+async function qaRepairLogicAndDomOnce(projectDir, filesMap, problems, originalPrompt, engineMode = 'auto') {
+  const repairPrompt = [
+    'أنت كبير مهندسي برمجيات تراجع مشروعاً قبل التسليم للعميل. تم رصد المشاكل التالية في الكود المولّد:',
+    ...problems.map((p, i) => `${i + 1}) ${p}`),
+    '',
+    'الطلب الأصلي للعميل:',
+    String(originalPrompt || '').slice(0, 1000),
+    '',
+    'الكود الحالي لـ index.html (مقتطف):',
+    String(filesMap['index.html'] || '').slice(0, 5000),
+    '',
+    'الكود الحالي لـ app.js:',
+    String(filesMap['app.js'] || '').slice(0, 6000),
+    '',
+    'المطلوب: أصلح كل المشاكل المذكورة أعلاه جذرياً (ممنوع أي Mock أو نص وهمي أو ID مفقود)، وأرجع JSON فقط بالشكل:',
+    '{"files":{"index.html":"...","app.js":"...","api/handler.js":"..."}}'
+  ].join('\n');
+
+  const fixed = await callFreeLLM(
+    `${EGYPTIAN_ARABIC_LOCK}\nأرجع JSON صالح فقط يحتوي المفاتيح المعدّلة داخل "files" بدون أي منطق وهمي (Zero-Mock).`,
+    repairPrompt,
+    '',
+    '',
+    engineMode
+  );
+  const repairedNames = [];
+  if (fixed && fixed.files && typeof fixed.files === 'object') {
+    for (const [rel, content] of Object.entries(fixed.files)) {
+      if (!content || typeof content !== 'string') continue;
+      if (!/^(?:index\.html|app\.js|style\.css|api\/handler\.js)$/i.test(rel)) continue;
+      const { full, rel: safeRel } = resolveSafePath(projectDir, rel, { blockSecrets: true, blockSystemCore: true });
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      const clean = sanitizeArabicOutput(content);
+      fs.writeFileSync(full, clean, 'utf8');
+      filesMap[safeRel] = clean;
+      repairedNames.push(safeRel);
+    }
+  }
+  return repairedNames;
+}
+
 function qaScanDiskJs(projectDir, relPaths) {
   const bad = [];
   for (const rel of relPaths.filter(k => /\.(js|mjs)$/i.test(k))) {
@@ -709,20 +784,30 @@ ${summarizeFounderDna()}
       }
     }
 
-    // Self-Healing QA (بعد الكتابة): فحص بناء JS وإصلاحه مرة واحدة عند الحاجة، ثم الضغط
-    let badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
+    // Self-Healing QA (بعد الكتابة): فحص المنطق والـ DOM ومنع الـ Mock + فحص الصياغة وإصلاح تلقائي قبل التسليم
+    let logicProblems = !body.targetSelf ? qaAuditLogicAndDom(projectDir, filesMap) : [];
     const healedExtra = [];
+    if (logicProblems.length) {
+      try {
+        const rep = await qaRepairLogicAndDomOnce(projectDir, filesMap, logicProblems, prompt, body.aiEngine || body.engineMode || 'auto');
+        if (rep.length) healedExtra.push(`إصلاح ذاتي للمنطق والـ DOM: ${rep.join('، ')}`);
+      } catch (_) {}
+      logicProblems = qaAuditLogicAndDom(projectDir, filesMap);
+    }
+    let badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
     if (badJs.length) {
       try { healedExtra.push(...await qaHealJsOnce(projectDir, badJs)); } catch (_) {}
       badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
     }
     const testReport = !body.targetSelf ? runProjectSmokeTests(projectDir, slug) : null;
+    const allIssues = [...qaPre.issues, ...logicProblems];
     const qa = {
-      ok: badJs.length === 0 && (!testReport || testReport.ok),
+      ok: badJs.length === 0 && logicProblems.length === 0 && (!testReport || testReport.ok),
       jsSyntaxOk: badJs.length === 0,
+      zeroMockAndDomOk: logicProblems.length === 0,
       badJs,
       healed: [...qaPre.healed, ...healedExtra],
-      issues: qaPre.issues,
+      issues: allIssues,
       scaffoldAdded,
       testReport,
     };
