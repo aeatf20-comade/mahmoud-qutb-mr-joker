@@ -15,6 +15,7 @@ import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, O
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 import { computeSelfEvolutionReport } from "./joker-self-upgrade.js";
+import { tryExecuteAutonomousAction } from "./_joker-actions.js";
 import { loadActiveSkillsAndRules } from "./joker-skills.js";
 
 const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
@@ -743,6 +744,31 @@ export default async function handler(req, res) {
           reply: "مقدرتش أصدّر ملف الصوت حالياً: " + String(voiceErr?.message || voiceErr),
           details: "",
           action: { type: "none", target: "" },
+        });
+      }
+    }
+
+    // ⚡ محرك التنفيذ الذاتي الفوري (حفظ المعادلات/البرومبتات، تعديل اللاندينج والأسعار، سطح المكتب، وبناء المشاريع مع لقطة التصميم)
+    if (message && !hasAudio && !process.env.VERCEL) {
+      const ownerNow =
+        screenContext?.page === "crm" ||
+        screenContext?.page === "command-center" ||
+        screenContext?.page === "vscode" ||
+        Boolean(screenContext?.filePath || screenContext?.activeFile || screenContext?.isOwner) ||
+        Boolean(req.headers?.["x-joker-token"]) ||
+        isLoopbackLocalRequest(req);
+      const autoAct = await tryExecuteAutonomousAction({ req, message, rootDir: ROOT_DIR, isOwner: ownerNow });
+      if (autoAct) {
+        return res.status(200).json({
+          ok: true,
+          tier: "free",
+          mode: autoAct.mode,
+          silent: false,
+          unclear: false,
+          heard: sanitizeArabicOutput(message),
+          reply: sanitizeArabicOutput(autoAct.reply),
+          details: autoAct.details || "",
+          action: autoAct.action || { type: "none", target: "" },
         });
       }
     }

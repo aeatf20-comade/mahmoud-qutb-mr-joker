@@ -59,3 +59,6 @@ Invoke with `@engineering-formulas-reference` or when solving multi-variable bus
 - **Technical Debt Index (`calcTechDebtIndex`):** `DebtIndex = (LargeCoreFilesCount / TotalCoreFilesCount) * 100%` (flags core `.js/.html` files exceeding threshold KB for surgical refactor).
 - **Execution Efficiency (`calcExecutionEfficiency`):** `Efficiency = (SuccessfulRuns / TotalRuns) * 100%` (measured from `.joker` / `uploads/self-upgrade-history.json` execution history).
 - **Upgrade Priority (`calcUpgradePriority`):** `Priority = (Impact * Safety) / max(Effort, 0.5)` (ranks self-evolution upgrades so highest impact & safest tasks execute first under Zero-Trust guardrails).
+
+## Custom Learned Formulas & Prompts (Added by Mahmoud Qutb)
+- **Custom Owner Rule (2026-12-17 20:07):** `هامش الربح المستهدف للمشاريع = 40%`
