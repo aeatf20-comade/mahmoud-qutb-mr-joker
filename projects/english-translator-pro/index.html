@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>English Translator Pro | Mahmoud Qutb Systems</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <header class="app-header">
+ <div class="logo-area">
+ <svg class="logo-icon" viewBox="0 0 24 24" width="32" height="32">
+ <path fill="#FCD34D" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+ </svg>
+ <h1>English Translator Pro</h1>
+ </div>
+ <nav class="nav-links">
+ <button class="nav-btn active" data-tab="translate">الترجمة الفورية</button>
+ <button class="nav-btn" data-tab="dictionary">القاموس والتدريب</button>
+ <button class="nav-btn" data-tab="history">السجل والمفضلة</button>
+ </nav>
+ </header>
+
+ <main class="main-container">
+ <section id="translate-tab" class="tab-content active">
+ <div class="translator-grid">
+ <div class="translator-card">
+ <div class="card-header">
+ <span id="source-lang-label">العربية</span>
+ <button id="swap-btn" class="icon-btn" title="تبديل اللغة">
+ <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
+ </button>
+ </div>
+ <textarea id="source-text" placeholder="اكتب النص هنا للترجمة..."></textarea>
+ <div class="card-footer">
+ <span class="char-count"><span id="char-counter">0</span> / 500</span>
+ <button id="clear-btn" class="text-btn">مسح الكل</button>
+ </div>
+ </div>
+
+ <div class="translator-card">
+ <div class="card-header">
+ <span id="target-lang-label">الإنجليزية</span>
+ <div class="action-icons">
+ <button id="speak-btn" class="icon-btn" title="نطق صوتي">
+ <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+ </button>
+ <button id="copy-btn" class="icon-btn" title="نسخ النص">
+ <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0-2-.9-2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+ </button>
+ <button id="save-btn" class="icon-btn" title="حفظ في المفضلة">
+ <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+ </button>
+ </div>
+ </div>
+ <div id="target-text" class="output-box">
+ <p class="placeholder-text">الترجمة ستظهر هنا فوراً...</p>
+ </div>
+ <div class="card-footer">
+ <span class="status-indicator">متصل بنجاح</span>
+ <button id="translate-now-btn" class="primary-btn">ترجم الآن</button>
+ </div>
+ </div>
+ </div>
+ </section>
+
+ <section id="dictionary-tab" class="tab-content">
+ <div class="section-box">
+ <h2>القاموس الذكي والتدريب اليومي</h2>
+ <div class="search-box-row">
+ <input type="text" id="dict-search" placeholder="ابحث عن كلمة أو مصطلح...">
+ </div>
+ <div id="dict-results" class="dict-results-grid">
+ <!-- يتم تعبئتها ديناميكياً -->
+ </div>
+ </div>
+ </section>
+
+ <section id="history-tab" class="tab-content">
+ <div class="section-box">
+ <h2>سجل الترجمات والمفضلة المحفوظة</h2>
+ <div id="history-list" class="history-list">
+ <!-- يتم تعبئتها ديناميكياً -->
+ </div>
+ </div>
+ </section>
+ </main>
+
+ <footer class="app-footer">
+ <p>جميع الحقوق محفوظة © Mahmoud Qutb Systems | English Translator Pro</p>
+ </footer>
+
+ <script src="app.js"></script>
+</body>
+</html>

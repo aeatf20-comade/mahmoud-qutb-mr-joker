@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700">
+ <rect width="1200" height="700" fill="#0B0D12"/>
+ <rect x="50" y="50" width="1100" height="80" rx="12" fill="#121722" stroke="#2A3447"/>
+ <circle cx="90" cy="90" r="20" fill="#FCD34D"/>
+ <text x="130" y="98" fill="#FCD34D" font-size="24" font-weight="bold" font-family="sans-serif">English Translator Pro</text>
+ 
+ <rect x="50" y="160" width="530" height="480" rx="12" fill="#121722" stroke="#2A3447"/>
+ <rect x="620" y="160" width="530" height="480" rx="12" fill="#121722" stroke="#2A3447"/>
+ 
+ <text x="80" y="210" fill="#FCD34D" font-size="18" font-family="sans-serif">العربية</text>
+ <text x="650" y="210" fill="#22D3EE" font-size="18" font-family="sans-serif">الإنجليزية</text>
+ 
+ <text x="80" y="270" fill="#94A3B8" font-size="16" font-family="sans-serif">أهلاً بك في نظام الترجمة الاحترافي...</text>
+ <text x="650" y="270" fill="#F8FAFC" font-size="16" font-family="sans-serif">Welcome to the professional translation system...</text>
+</svg>
