@@ -1,0 +1,1 @@
+export const analyzeVideo = (data) => { if (!data) return null; return { duration: data.duration || 0, format: 'mp4' }; }; console.log('App initialized');
