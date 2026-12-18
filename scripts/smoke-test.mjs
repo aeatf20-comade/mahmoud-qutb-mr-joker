@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { execFileSync } from "node:child_process";
 import { ensureFullStackFiles, runProjectSmokeTests } from "../api/_fullstack-scaffold.js";
 import { isLoopbackSocketRequest, hasVerifiedLoopbackMarker } from "../api/_guard.js";
+import { executeAgentTool, getEngineerModelPlan, buildAcceptanceChecklist } from "../api/_joker-agent-loop.js";
 
 const ROOT = process.cwd();
 process.env.LOCAL_DEV_SERVER = "1";
@@ -340,6 +341,436 @@ await checkAsync("Live Equation Trace Streaming & Inline Recalc (joker-executor 
   // UI invariants in command-center.html
   const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
   assert(cc.includes("data-eq-box") && cc.includes("data-edit-eq") && cc.includes("data-add-eq") && cc.includes("data-copy-all"), "Missing Live Equations Trace UI controls in command-center.html");
+});
+
+// 11. Engineer Loop behavior (injected LLM caller -> deterministic, no network)
+const LOOP_FAIL_BANNER = "❌ لم يكتمل: الاختبارات فاشلة";
+
+await checkAsync("Engineer loop: passing case (write_file -> edit_file -> tests -> audit -> done)", async () => {
+  const { runAutonomousEngineerLoop } = await import("../api/_joker-agent-loop.js");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-loop-pass-"));
+  try {
+    const turns = [
+      {
+        done: false,
+        thought: "create tasks module",
+        tool_calls: [{
+          tool: "write_file",
+          args: { path: "projects/todo-demo/tasks.js", content: "export function add(a, b) {\n  return a + b;\n}\n" },
+        }],
+      },
+      {
+        done: false,
+        thought: "create index page",
+        tool_calls: [{
+          tool: "write_file",
+          args: {
+            path: "projects/todo-demo/index.html",
+            content: `<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>Todo Pro</title></head><body><div id="out"></div><script type="module" src="app.js"></script></body></html>
+`,
+          },
+        }],
+      },
+      {
+        done: false,
+        thought: "create app wiring",
+        tool_calls: [{
+          tool: "write_file",
+          args: {
+            path: "projects/todo-demo/app.js",
+            content: `import { add } from './tasks.js';
+document.getElementById('out').textContent = String(add(2, 3));
+`,
+          },
+        }],
+      },
+      {
+        done: false,
+        thought: "edit right after write_file without read_file",
+        tool_calls: [{
+          tool: "edit_file",
+          args: { path: "projects/todo-demo/tasks.js", target: "return a + b;", replacement: "return a + b + 0;" },
+        }],
+      },
+      {
+        done: false,
+        thought: "run real node test",
+        tool_calls: [{
+          tool: "run_test_script",
+          args: {
+            projectDir: "projects/todo-demo",
+            code: `import assert from 'node:assert/strict';
+import { add } from './tasks.js';
+assert.equal(add(2, 3), 5);
+console.log('LOAD_TEST_OK');
+`,
+          },
+        }],
+      },
+      {
+        done: false,
+        thought: "audit generated web project",
+        tool_calls: [{ tool: "audit_web_project", args: { projectDir: "projects/todo-demo" } }],
+      },
+      {
+        done: true,
+        reply: "تم بناء todo-demo واختباره وفحصه بنجاح.",
+        projectSlug: "todo-demo",
+        equationsVerified: ["add(2, 3) = 5"],
+      },
+    ];
+    let calls = 0;
+    const fakeLLM = async () => ({
+      text: JSON.stringify(turns[calls++] ?? { done: true, reply: "unexpected extra turn" }),
+      model: "fake-test-llm",
+    });
+    const res = await runAutonomousEngineerLoop({
+      message: "ابني لي تطبيق todo-pro بسيط",
+      rootDir: tmpRoot,
+      maxIterations: 8,
+      llmCaller: fakeLLM,
+    });
+    assert(calls === turns.length, `Expected ${turns.length} LLM turns, got ${calls}`);
+    assert(!res.reply.startsWith(LOOP_FAIL_BANNER), `Passing loop must not start with failure banner: ${res.reply}`);
+    assert(!res.details.startsWith(LOOP_FAIL_BANNER), "Passing details must not start with failure banner");
+    assert(
+      res.touchedFiles.includes("projects/todo-demo/tasks.js") &&
+      res.touchedFiles.includes("projects/todo-demo/index.html") &&
+      res.touchedFiles.includes("projects/todo-demo/app.js"),
+      `Unexpected touchedFiles: ${JSON.stringify(res.touchedFiles)}`
+    );
+    const tasksTxt = fs.readFileSync(path.join(tmpRoot, "projects/todo-demo/tasks.js"), "utf8");
+    assert(tasksTxt.includes("return a + b + 0;"), "edit_file after write_file must work without read_file");
+    assert(res.equations.includes("add(2, 3) = 5"), "equationsVerified missing on successful loop");
+    assert(res.action.type === "open_preview" && res.action.target.includes("/projects/todo-demo/index.html"), `Unexpected preview action: ${JSON.stringify(res.action)}`);
+    assert(res.testRuns.some((r) => r.kind === "script" && r.ok && r.stdout.includes("LOAD_TEST_OK")), "Passing run_test_script missing");
+    assert(res.testRuns.some((r) => r.kind === "audit" && r.ok), "Passing audit_web_project missing (Todo title must not be flagged as placeholder)");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Engineer loop: failing case caps huge output and prints ❌ banner", async () => {
+  const { runAutonomousEngineerLoop } = await import("../api/_joker-agent-loop.js");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-loop-fail-"));
+  try {
+    const hugeTest = `import assert from 'node:assert/strict';
+import { add } from './calc.js';
+for (let i = 1; i <= 600; i++) console.log('LINE-' + String(i).padStart(3, '0'));
+assert.equal(add(2, 3), 5);
+`;
+    const wrongDone = {
+      done: true,
+      reply: "خلصت",
+      projectSlug: "broken-calc",
+      equationsVerified: ["should not be included"],
+    };
+    const turns = [
+      {
+        done: false,
+        thought: "write broken calc",
+        tool_calls: [{
+          tool: "write_file",
+          args: { path: "projects/broken-calc/calc.js", content: "export function add(a, b) {\n  return a - b;\n}\n" },
+        }],
+      },
+      {
+        done: false,
+        thought: "run failing test with huge output",
+        tool_calls: [{
+          tool: "run_test_script",
+          args: { projectDir: "projects/broken-calc", code: hugeTest },
+        }],
+      },
+      wrongDone,
+      wrongDone,
+    ];
+    let calls = 0;
+    const fakeLLM = async () => ({
+      text: JSON.stringify(turns[calls++] ?? wrongDone),
+      model: "fake-test-llm",
+    });
+    const res = await runAutonomousEngineerLoop({
+      message: "ابني حاسبة",
+      rootDir: tmpRoot,
+      maxIterations: 4,
+      llmCaller: fakeLLM,
+    });
+    assert(calls === 4, `Expected 4 LLM turns, got ${calls}`);
+    assert(res.reply.startsWith(LOOP_FAIL_BANNER), `Reply must start with failure banner: ${res.reply.slice(0, 120)}`);
+    assert(res.details.startsWith(LOOP_FAIL_BANNER), "Details must start with failure banner");
+    assert(res.equations.length === 0, "Failed loop must not return equationsVerified");
+    assert(res.action.type === "none", "Failed loop must not return open_preview");
+    const scriptRun = res.testRuns.find((r) => r.kind === "script");
+    assert(scriptRun && scriptRun.ok === false && scriptRun.exitCode !== 0, "Expected failed run_test_script");
+    assert(scriptRun.stdout.includes("LINE-001") && scriptRun.stdout.includes("LINE-600"), "Output cap must keep first and last lines");
+    assert(!scriptRun.stdout.includes("LINE-300"), "Output cap must drop middle lines");
+    assert(scriptRun.stdout.includes("تم اختصار"), "Output cap must include omission marker");
+    assert(scriptRun.stdout.split("\n").length <= 401, `Expected capped stdout <=401 lines, got ${scriptRun.stdout.split("\n").length}`);
+    assert(res.reply.includes("LINE-001") && res.reply.includes("LINE-600") && !res.reply.includes("LINE-300"), "Final failure report must use capped output");
+    assert(res.reply.split(LOOP_FAIL_BANNER).length - 1 === 1, "Failure banner must appear once in reply");
+    assert(res.details.split(LOOP_FAIL_BANNER).length - 1 === 1, "Failure banner must appear once in details");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Engineer loop: no-tests case (landing text edit) accepts done without spinning or ❌", async () => {
+  const { runAutonomousEngineerLoop } = await import("../api/_joker-agent-loop.js");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-loop-notests-"));
+  try {
+    fs.writeFileSync(
+      path.join(tmpRoot, "landing.html"),
+      "<!DOCTYPE html><html><body><h1>Old headline</h1></body></html>",
+      "utf8"
+    );
+    const turns = [
+      {
+        done: false,
+        thought: "update landing copy",
+        tool_calls: [{
+          tool: "write_file",
+          args: { path: "landing.html", content: "<!DOCTYPE html><html><body><h1>New headline</h1></body></html>" },
+        }],
+      },
+      { done: true, reply: "تم تحديث نص اللاندنج بنجاح.", projectSlug: "" },
+    ];
+    let calls = 0;
+    const fakeLLM = async () => ({
+      text: JSON.stringify(turns[calls++] ?? { done: true, reply: "extra" }),
+      model: "fake-test-llm",
+    });
+    const res = await runAutonomousEngineerLoop({
+      message: "عدّل نص اللاندنج",
+      rootDir: tmpRoot,
+      maxIterations: 5,
+      llmCaller: fakeLLM,
+    });
+    assert(calls === 2, `No-tests case should accept done on turn 2 (got ${calls} LLM calls)`);
+    assert(!res.reply.startsWith(LOOP_FAIL_BANNER), `No-tests done must not be refused: ${res.reply}`);
+    assert(!res.details.startsWith(LOOP_FAIL_BANNER), "No-tests details must not start with failure banner");
+    assert(res.testRuns.length === 0, `Expected zero test runs, got ${res.testRuns.length}`);
+    assert(res.touchedFiles.includes("landing.html"), `Unexpected touchedFiles: ${JSON.stringify(res.touchedFiles)}`);
+    assert(fs.readFileSync(path.join(tmpRoot, "landing.html"), "utf8").includes("New headline"), "Landing edit was not written");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+check("Engineer model env override (ENGINEER_MODEL)", () => {
+  const prev = process.env.ENGINEER_MODEL;
+  try {
+    process.env.ENGINEER_MODEL = "gemini-3.6-flash";
+    const custom = getEngineerModelPlan();
+    assert(custom.provider === "gemini" && custom.models[0] === "gemini-3.6-flash", `Unexpected custom plan: ${JSON.stringify(custom)}`);
+    process.env.ENGINEER_MODEL = "local";
+    const local = getEngineerModelPlan();
+    assert(local.provider === "local", `Expected local provider plan, got ${JSON.stringify(local)}`);
+    delete process.env.ENGINEER_MODEL;
+    const fallback = getEngineerModelPlan();
+    assert(fallback.provider === "gemini" && fallback.models[0] === "gemini-3.6-flash", `Unexpected default plan: ${JSON.stringify(fallback)}`);
+  } finally {
+    if (prev === undefined) delete process.env.ENGINEER_MODEL;
+    else process.env.ENGINEER_MODEL = prev;
+  }
+});
+
+await checkAsync("Engineer loop: audit placeholders report file:line and allow Todo Pro title", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-audit-placeholder-"));
+  try {
+    const projDir = path.join(tmpRoot, "projects", "todo-title");
+    fs.mkdirSync(projDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(projDir, "index.html"),
+      `<!DOCTYPE html><html lang="ar"><head><meta charset="UTF-8"><title>Todo Pro</title></head><body><div id="out"></div><script src="app.js"></script></body></html>`,
+      "utf8"
+    );
+    fs.writeFileSync(path.join(projDir, "app.js"), `document.getElementById('out').textContent = 'Todo Pro';\n`, "utf8");
+    const makeCtx = () => ({ rootDir: tmpRoot, touchedFiles: [], testRuns: [], readFiles: new Set(), revision: { value: 0 } });
+    const todoAudit = executeAgentTool("audit_web_project", { projectDir: "projects/todo-title" }, makeCtx());
+    assert(todoAudit.ok === true, `Todo Pro title must pass audit: ${todoAudit.issues.join(" | ")}`);
+    assert(todoAudit.placeholders.length === 0, "Todo Pro title must not produce placeholder hits");
+
+    const cases = [
+      { label: "Lorem ipsum", line: `const text = "Lorem ipsum dolor sit amet";`, needle: /lorem ipsum/i },
+      { label: "TODO marker", line: `// TODO: implement`, needle: /TODO: implement/ },
+      { label: "mockData", line: `const mockData = [];`, needle: /mockData/ },
+    ];
+    for (const c of cases) {
+      fs.writeFileSync(path.join(projDir, "app.js"), `const ready = true;\n${c.line}\n`, "utf8");
+      const audit = executeAgentTool("audit_web_project", { projectDir: "projects/todo-title" }, makeCtx());
+      assert(audit.ok === false, `${c.label} must fail audit`);
+      const hit = audit.placeholders.find((p) => p.file === "app.js" && p.line === 2 && c.needle.test(p.match));
+      assert(hit, `${c.label} must report file app.js line 2 and matched text: ${JSON.stringify(audit.placeholders)}`);
+      assert(audit.issues.some((issue) => issue.includes("app.js:2") && c.needle.test(issue)), `${c.label} issue must include file:line + match: ${audit.issues.join(" | ")}`);
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Engineer loop: edit_file missing target returns current file content + write_file hint", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-edit-missing-"));
+  try {
+    fs.writeFileSync(path.join(tmpRoot, "notes.txt"), "alpha\nbeta\n", "utf8");
+    const ctx = { rootDir: tmpRoot, touchedFiles: [], testRuns: [], readFiles: new Set(), revision: { value: 0 } };
+    const readRes = executeAgentTool("read_file", { path: "notes.txt" }, ctx);
+    assert(readRes.ok === true, "read_file should succeed");
+    const editRes = executeAgentTool("edit_file", { path: "notes.txt", target: "gamma", replacement: "delta" }, ctx);
+    assert(editRes.ok === false, "edit_file with missing target must fail");
+    assert(editRes.error.includes("write_file"), "edit_file error must direct model to write_file");
+    assert(editRes.error.includes("alpha") && editRes.error.includes("beta"), "edit_file error must include current file content");
+    assert(fs.readFileSync(path.join(tmpRoot, "notes.txt"), "utf8") === "alpha\nbeta\n", "File must remain unchanged");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Engineer loop: acceptance checklist 5/5 for todo features and marks missing filter ❌", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-accept-"));
+  try {
+    const proj = path.join(tmpRoot, "projects", "demo-todo");
+    fs.mkdirSync(path.join(proj, "docs"), { recursive: true });
+    fs.mkdirSync(path.join(proj, "tests"), { recursive: true });
+    const htmlWithFilter = `<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Todo Pro</title><link rel="stylesheet" href="style.css"></head><body>
+<select id="filter"><option value="all">الكل</option><option value="active">نشط</option><option value="completed">مكتمل</option></select>
+<script type="module" src="app.js"></script></body></html>
+`;
+    fs.writeFileSync(path.join(proj, "index.html"), htmlWithFilter, "utf8");
+    fs.writeFileSync(
+      path.join(proj, "app.js"),
+      `import { addTask, editTask, deleteTask, filterTasks } from './tasks.js';
+localStorage.setItem('tasks', localStorage.getItem('tasks') || '[]');
+document.getElementById('filter').addEventListener('change', () => filterTasks());
+`,
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(proj, "tasks.js"),
+      `export function addTask() { return []; }
+export function editTask() { return true; }
+export function deleteTask() { return true; }
+export function filterTasks() { return []; }
+`,
+      "utf8"
+    );
+    fs.writeFileSync(path.join(proj, "style.css"), "@media (max-width: 600px) { body { padding: 8px; } }\n", "utf8");
+    for (const rel of ["docs/PRD.md", "docs/ARCHITECTURE.md", "docs/TASKS.md"]) {
+      fs.writeFileSync(path.join(proj, rel), `# ${rel}\n\nمحتوى كافٍ للفحص والتحقق من الهيكل المنظم للمشروع.\n`, "utf8");
+    }
+    fs.writeFileSync(path.join(proj, "package.json"), `{"name":"demo-todo","type":"module","scripts":{"test":"node tests/smoke.test.mjs"}}\n`, "utf8");
+    fs.writeFileSync(path.join(proj, "tests", "smoke.test.mjs"), `console.log("PASS | demo test");\n`, "utf8");
+    const message = "ابني لي تطبيق todo-pro: إضافة/تعديل/حذف/تصفية مهام مع حفظ محلي، هيكل منظم، واجهة responsive، واختبارات.";
+    const verification = {
+      latestProjectRun: { ok: true, revision: 3 },
+      latestNodeRun: { ok: true, revision: 3 },
+      latestAuditRun: { ok: true, revision: 3 },
+      needsProjectTest: true,
+      revision: 3,
+    };
+    const okCheck = buildAcceptanceChecklist({ message, rootDir: tmpRoot, projectSlugs: ["demo-todo"], verification });
+    assert(okCheck.total === 5 && okCheck.passed === 5 && okCheck.allPassed, `Expected 5/5 acceptance, got ${JSON.stringify(okCheck)}`);
+    assert(okCheck.items.some((i) => i.label.includes("إضافة/تعديل/حذف")), "CRUD acceptance item missing");
+    assert(okCheck.items.some((i) => i.label.includes("تصفية")), "Filter UI acceptance item missing");
+
+    fs.writeFileSync(path.join(proj, "index.html"), htmlWithFilter.replace(/<select[\s\S]*?<\/select>/, ""), "utf8");
+    const badCheck = buildAcceptanceChecklist({ message, rootDir: tmpRoot, projectSlugs: ["demo-todo"], verification });
+    assert(badCheck.total === 5 && badCheck.passed === 4 && !badCheck.allPassed, `Expected 4/5 after removing filter UI, got ${JSON.stringify(badCheck)}`);
+    const filterItem = badCheck.items.find((i) => i.label.includes("تصفية"));
+    assert(filterItem && filterItem.ok === false, "Filter UI item must be ❌ when UI filter control is removed");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Engineer loop: test edited after failure warns and shows diff", async () => {
+  const { runAutonomousEngineerLoop } = await import("../api/_joker-agent-loop.js");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-loop-tamper-"));
+  try {
+    const turns = [
+      {
+        done: false,
+        thought: "write broken calc",
+        tool_calls: [{ tool: "write_file", args: { path: "projects/tamper-calc/calc.js", content: "export function add(a, b) {\n  return a - b;\n}\n" } }],
+      },
+      {
+        done: false,
+        thought: "run real test",
+        tool_calls: [{ tool: "run_test_script", args: { projectDir: "projects/tamper-calc", code: "import assert from 'node:assert/strict';\nimport { add } from './calc.js';\nassert.equal(add(2, 3), 5);\n" } }],
+      },
+      {
+        done: false,
+        thought: "weaken test to pass",
+        tool_calls: [{ tool: "run_test_script", args: { projectDir: "projects/tamper-calc", code: "import assert from 'node:assert/strict';\nimport { add } from './calc.js';\nassert.equal(add(5, 2), 3);\n" } }],
+      },
+      { done: true, reply: "خلصت الاختبار.", projectSlug: "tamper-calc" },
+    ];
+    let calls = 0;
+    const fakeLLM = async () => ({ text: JSON.stringify(turns[calls++] ?? { done: true, reply: "extra" }), model: "fake-test-llm" });
+    const res = await runAutonomousEngineerLoop({ message: "ابني حاسبة", rootDir: tmpRoot, maxIterations: 5, llmCaller: fakeLLM });
+    assert(calls === 4, `Expected 4 LLM turns, got ${calls}`);
+    assert(res.details.includes("⚠️ الاختبار اتعدّل بعد الفشل"), "Warning missing from details");
+    assert(res.reply.includes("⚠️ الاختبار اتعدّل بعد الفشل"), "Warning missing from reply");
+    assert(res.details.includes("- assert.equal(add(2, 3), 5);"), "Diff must show removed original assertion");
+    assert(res.details.includes("+ assert.equal(add(5, 2), 3);"), "Diff must show added weakened assertion");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("Engineer loop: auto-audits, auto-scaffolds Full-Stack, and runs project npm test", async () => {
+  const { runAutonomousEngineerLoop } = await import("../api/_joker-agent-loop.js");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "joker-loop-auto-"));
+  try {
+    const turns = [
+      {
+        done: false,
+        thought: "create tasks module",
+        tool_calls: [{ tool: "write_file", args: { path: "projects/auto-demo/tasks.js", content: "export function add(a, b) {\n  return a + b;\n}\n" } }],
+      },
+      {
+        done: false,
+        thought: "create index page",
+        tool_calls: [{ tool: "write_file", args: { path: "projects/auto-demo/index.html", content: `<!DOCTYPE html>\n<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>Auto Demo</title></head><body><div id="out"></div><script type="module" src="app.js"></script></body></html>\n` } }],
+      },
+      {
+        done: false,
+        thought: "create app wiring",
+        tool_calls: [{ tool: "write_file", args: { path: "projects/auto-demo/app.js", content: `import { add } from './tasks.js';\ndocument.getElementById('out').textContent = String(add(2, 3));\n` } }],
+      },
+      {
+        done: false,
+        thought: "run real node test",
+        tool_calls: [{ tool: "run_test_script", args: { projectDir: "projects/auto-demo", code: "import assert from 'node:assert/strict';\nimport { add } from './tasks.js';\nassert.equal(add(2, 3), 5);\nconsole.log('AUTO_TEST_OK');\n" } }],
+      },
+      { done: true, reply: "تم بناء auto-demo بنجاح.", projectSlug: "auto-demo" },
+    ];
+    let calls = 0;
+    const fakeLLM = async () => ({ text: JSON.stringify(turns[calls++] ?? { done: true, reply: "extra" }), model: "fake-test-llm" });
+    const res = await runAutonomousEngineerLoop({
+      message: "ابني لي تطبيق auto-demo بسيط",
+      rootDir: tmpRoot,
+      maxIterations: 8,
+      llmCaller: fakeLLM,
+    });
+    assert(calls === 5, `Loop should accept done after auto-verification without extra LLM calls (got ${calls})`);
+    assert(!res.reply.startsWith(LOOP_FAIL_BANNER), `Auto-verified loop must not fail: ${res.reply}`);
+    assert(!res.details.startsWith(LOOP_FAIL_BANNER), "Auto-verified details must not start with failure banner");
+    for (const rel of ["package.json", "tests/smoke.test.mjs", "docs/PRD.md", "docs/ARCHITECTURE.md", "docs/TASKS.md"]) {
+      assert(fs.existsSync(path.join(tmpRoot, "projects/auto-demo", rel)), `Auto scaffold missing ${rel}`);
+    }
+    assert(res.testRuns.some((r) => r.kind === "audit" && r.ok), "Auto audit_web_project run missing");
+    const projectRun = res.testRuns.find((r) => r.kind === "project");
+    assert(projectRun && projectRun.ok && projectRun.stdout.includes("All full-stack smoke tests passed for auto-demo"), `Auto npm test inside project failed: ${JSON.stringify(projectRun)}`);
+    assert(res.details.includes("تشغيل تلقائي: audit_web_project"), "Auto audit step must be logged");
+    assert(res.details.includes("تشغيل تلقائي: npm test"), "Auto project test step must be logged");
+    assert(res.acceptance && res.acceptance.total === 5 && res.acceptance.passed === 5, `Acceptance checklist expected 5/5: ${JSON.stringify(res.acceptance)}`);
+    assert(res.details.includes("قائمة القبول (5/5)"), "Acceptance 5/5 report missing from details");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });
 
 if (failures > 0) {

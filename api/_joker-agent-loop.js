@@ -10,7 +10,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execSync, execFileSync } from "node:child_process";
 import {
   ROOT_DIR,
   slugify,
@@ -25,8 +25,106 @@ import {
 } from "./_shared.js";
 import { resolveSafePath } from "./_guard.js";
 import { findWorkspaceBySlug, loadWorkspaces } from "./_workspaces.js";
+import { ensureFullStackFiles } from "./_fullstack-scaffold.js";
 
 export const DEFAULT_MAX_ITERATIONS = 25;
+const MAX_VERIFY_OUTPUT_LINES = 200;
+
+// Cap large test stdout/stderr to first 200 + last 200 lines so one noisy
+// command cannot flood the model context or the final report.
+function capOutputLines(text, maxLinesPerSide = MAX_VERIFY_OUTPUT_LINES) {
+  const normalized = String(text ?? "").replace(/\r\n/g, "\n").trim();
+  if (!normalized) return "";
+  const lines = normalized.split("\n");
+  if (lines.length <= maxLinesPerSide * 2) return normalized;
+  const omitted = lines.length - maxLinesPerSide * 2;
+  const head = lines.slice(0, maxLinesPerSide).join("\n");
+  const tail = lines.slice(-maxLinesPerSide).join("\n");
+  return [
+    head,
+    `... [تم اختصار ${omitted} سطر من أصل ${lines.length} سطر — أول ${maxLinesPerSide} وآخر ${maxLinesPerSide}] ...`,
+    tail,
+  ].join("\n");
+}
+
+// Engineer model is configurable: ENGINEER_MODEL=gemini-3.6-flash
+// or ENGINEER_MODEL=local / ollama to force the local DeepSeek fallback.
+export function getEngineerModelPlan(env = process.env) {
+  const requested = String(env.ENGINEER_MODEL || env.JOKER_ENGINEER_MODEL || "").trim();
+  const fallback = ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+  if (/^(local|ollama)(?::|$)/i.test(requested)) {
+    return { provider: "local", requested: requested || "local", models: [] };
+  }
+  const models = requested
+    ? [requested, ...fallback.filter((m) => m !== requested)]
+    : fallback;
+  return { provider: "gemini", requested: requested || fallback[0], models };
+}
+
+function getEngineerTimeoutMs(env = process.env) {
+  const n = Number(env.ENGINEER_TIMEOUT_MS || 0);
+  return Number.isFinite(n) && n >= 5000 ? Math.floor(n) : 90000;
+}
+
+// Small prefix/suffix line diff, enough to show a changed test clearly.
+function buildLineDiff(beforeText, afterText, maxLines = 160) {
+  const a = String(beforeText ?? "").replace(/\r\n/g, "\n").split("\n");
+  const b = String(afterText ?? "").replace(/\r\n/g, "\n").split("\n");
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length - 1;
+  let endB = b.length - 1;
+  while (endA >= start && endB >= start && a[endA] === b[endB]) {
+    endA--;
+    endB--;
+  }
+  const lines = [];
+  const contextStart = Math.max(0, start - 2);
+  for (let i = contextStart; i < start; i++) lines.push(`  ${a[i]}`);
+  for (let i = start; i <= endA; i++) lines.push(`- ${a[i]}`);
+  for (let i = start; i <= endB; i++) lines.push(`+ ${b[i]}`);
+  const contextEnd = Math.min(a.length - 1, endA + 2);
+  for (let i = endA + 1; i <= contextEnd; i++) lines.push(`  ${a[i]}`);
+  if (lines.length > maxLines) {
+    return `${lines.slice(0, maxLines).join("\n")}\n... [diff مقطوع بعد ${maxLines} سطر] ...`;
+  }
+  return lines.join("\n");
+}
+
+// Detect placeholder text with exact file/line/match for the audit report.
+const PLACEHOLDER_PATTERNS = [
+  { kind: "TODO/FIXME marker", rx: /(?:\/\/|\/\*|<!--)\s*(?:TODO|FIXME)\b[^\n]*/i },
+  { kind: "TODO/FIXME marker", rx: /\b(?:TODO|FIXME)\s*:[^\n]*/ },
+  { kind: "Lorem ipsum", rx: /\blorem\s+ipsum\b[^\n]*/i },
+  { kind: "Mock data", rx: /\bmock(?:Result|Data)\b[^\n]*/i },
+];
+
+function findPlaceholderHits(fileRel, text) {
+  const hits = [];
+  const lines = String(text ?? "").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    for (const p of PLACEHOLDER_PATTERNS) {
+      const m = lines[i].match(p.rx);
+      if (!m) continue;
+      const key = `${i + 1}:${p.kind}`;
+      if (hits.some((h) => h.key === key)) continue;
+      hits.push({
+        key,
+        file: fileRel,
+        line: i + 1,
+        match: m[0].trim().slice(0, 200),
+        text: lines[i].trim().slice(0, 240),
+        kind: p.kind,
+      });
+    }
+  }
+  return hits.map(({ key, ...rest }) => rest);
+}
+
+function projectSlugFromPath(relPath) {
+  const m = String(relPath || "").replace(/\\/g, "/").match(/^projects\/([^/]+)\//i);
+  return m ? m[1] : "";
+}
 
 // ---- Safe path resolution inside mahmoud-landing or registered workspaces ----
 function resolveAgentTargetPath(rootDir, relOrAbsPath) {
@@ -109,8 +207,12 @@ function listAllProjects(rootDir) {
 }
 
 // ---- Tool Execution Engine (Real Disk + Real Node Execution) ----
-function executeAgentTool(toolName, args = {}, ctx) {
-  const { rootDir, touchedFiles, testRuns, readFiles } = ctx;
+export function executeAgentTool(toolName, args = {}, ctx) {
+  const { rootDir, touchedFiles, testRuns, readFiles, revision } = ctx;
+  const bumpRevision = () => {
+    if (revision && typeof revision === "object") revision.value = Number(revision.value || 0) + 1;
+  };
+  const currentRevision = () => Number(revision?.value || 0);
 
   if (toolName === "list_projects") {
     const projects = listAllProjects(rootDir);
@@ -173,6 +275,10 @@ function executeAgentTool(toolName, args = {}, ctx) {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const cleanContent = sanitizeArabicOutput(content);
     fs.writeFileSync(full, cleanContent, "utf8");
+    bumpRevision();
+    if (readFiles && typeof readFiles.add === "function") {
+      readFiles.add(displayPath.toLowerCase());
+    }
     if (!touchedFiles.includes(displayPath)) touchedFiles.push(displayPath);
 
     // Immediate syntax check for JS/MJS/JSON files
@@ -234,14 +340,20 @@ function executeAgentTool(toolName, args = {}, ctx) {
     }
     const current = fs.readFileSync(full, "utf8");
     if (!current.includes(target)) {
+      const currentLines = current.split(/\r?\n/).length;
       return {
         ok: false,
-        error: `النص المطلوب استبداله (target) غير موجود حرفياً في ${displayPath}. اقرأ الملف أولاً بـ read_file أو استخدم write_file.`,
+        path: displayPath,
+        error: `النص المطلوب استبداله (target) غير موجود حرفياً في ${displayPath}.\nاستخدم write_file لكتابة الملف كاملاً بدلاً من edit_file (أو اقرأ الملف أولاً وانسخ target حرفياً).\n--- المحتوى الحالي لـ ${displayPath} (${currentLines} سطر) ---\n${current}`,
       };
     }
     const backup = makeBackup(rootDir, full);
     const next = sanitizeArabicOutput(current.replace(target, replacement));
     fs.writeFileSync(full, next, "utf8");
+    bumpRevision();
+    if (readFiles && typeof readFiles.add === "function") {
+      readFiles.add(displayPath.toLowerCase());
+    }
     if (!touchedFiles.includes(displayPath)) touchedFiles.push(displayPath);
 
     let syntaxCheck = "skipped";
@@ -278,11 +390,17 @@ function executeAgentTool(toolName, args = {}, ctx) {
 
     let execArgs = [];
     let tempFile = "";
+    let testSource = "";
+    let testFileRel = "";
+    let testLabel = "";
     try {
       if (scriptFile) {
-        const { full: fFull } = resolveAgentTargetPath(rootDir, scriptFile);
+        const { full: fFull, displayPath: fDisplay } = resolveAgentTargetPath(rootDir, scriptFile);
         if (!fs.existsSync(fFull)) return { ok: false, error: `ملف الاختبار غير موجود: ${scriptFile}` };
         execArgs = [fFull];
+        testSource = fs.readFileSync(fFull, "utf8");
+        testFileRel = fDisplay;
+        testLabel = fDisplay;
       } else if (scriptCode) {
         // Basic safety guard against destructive commands inside test scripts
         if (/\b(rm\s+-rf|rmdir|unlinkSync\s*\(\s*['"]\/|format\s+c:|shutdown|child_process)\b/i.test(scriptCode)) {
@@ -291,6 +409,8 @@ function executeAgentTool(toolName, args = {}, ctx) {
         tempFile = path.join(cwdFull, `.__joker_verify_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mjs`);
         fs.writeFileSync(tempFile, scriptCode, "utf8");
         execArgs = [tempFile];
+        testSource = scriptCode;
+        testLabel = `inline:${cwdDisplay}`;
       } else {
         return { ok: false, error: "مرّر code (كود اختبار JS) أو file (مسار ملف اختبار)" };
       }
@@ -307,8 +427,12 @@ function executeAgentTool(toolName, args = {}, ctx) {
         ok: true,
         exitCode: 0,
         cwd: cwdDisplay,
-        stdout: String(stdout || "").trim(),
+        stdout: capOutputLines(stdout),
         stderr: "",
+        testSource,
+        testFile: testFileRel,
+        testLabel,
+        revision: currentRevision(),
       };
       testRuns.push(rec);
       return rec;
@@ -318,9 +442,13 @@ function executeAgentTool(toolName, args = {}, ctx) {
         ok: false,
         exitCode: typeof e.status === "number" ? e.status : 1,
         cwd: cwdDisplay,
-        stdout: String(e.stdout || "").trim(),
-        stderr: String(e.stderr || e.message || "").trim(),
+        stdout: capOutputLines(e.stdout || ""),
+        stderr: capOutputLines(e.stderr || e.message || ""),
         error: "الاختبار فشل! اقرأ stderr/stdout كاملين وأصلح الكود ثم أعد تشغيل الاختبار.",
+        testSource,
+        testFile: testFileRel,
+        testLabel,
+        revision: currentRevision(),
       };
       testRuns.push(rec);
       return rec;
@@ -436,14 +564,33 @@ function executeAgentTool(toolName, args = {}, ctx) {
       }
     }
 
-    // Check for mock/placeholder code
-    const combined = html + "\n" + appJs;
-    if (/\b(TODO|FIXME|mockResult|lorem ipsum)\b/i.test(combined)) {
-      issues.push("تم رصد نصوص نائبة أو منطق وهمي (TODO/Mock/Lorem) — يجب استبدالها بكود حقيقي.");
+    // Check for mock/placeholder code with exact file:line + matched text.
+    // "Todo Pro" is a normal title, not a TODO marker.
+    const placeholderFiles = [];
+    for (const e of fs.readdirSync(projFull, { withFileTypes: true })) {
+      if (e.isFile() && /\.(?:html|js|mjs|css)$/i.test(e.name)) {
+        placeholderFiles.push(e.name);
+      }
+    }
+    const placeholders = [];
+    for (const rel of placeholderFiles) {
+      const text = fs.readFileSync(path.join(projFull, rel), "utf8");
+      placeholders.push(...findPlaceholderHits(rel, text));
+    }
+    for (const hit of placeholders) {
+      issues.push(`نص نائب في ${hit.file}:${hit.line} → "${hit.match}" (${hit.kind})`);
     }
 
-    const res = { ok: issues.length === 0, projectDir: displayPath, checkedFiles, issues };
-    testRuns.push({ kind: "audit", ok: res.ok, exitCode: res.ok ? 0 : 1, cwd: displayPath, stdout: `audit_web_project: ${res.ok ? "PASS" : issues.join(" | ")}`, stderr: "" });
+    const res = { ok: issues.length === 0, projectDir: displayPath, checkedFiles, issues, placeholders };
+    testRuns.push({
+      kind: "audit",
+      ok: res.ok,
+      exitCode: res.ok ? 0 : 1,
+      cwd: displayPath,
+      stdout: `audit_web_project: ${res.ok ? "PASS" : issues.join(" | ")}`,
+      stderr: "",
+      revision: currentRevision(),
+    });
     return res;
   }
 
@@ -473,12 +620,15 @@ function parseAgentTurn(rawText) {
 // ---- LLM Caller for Agent Loop (Gemini Free Tier -> Local DeepSeek fallback, with working-provider cache) ----
 async function callEngineerLLM(systemPrompt, conversationPrompt, llmState = {}) {
   const errors = [];
+  const plan = getEngineerModelPlan();
+  const timeoutMs = getEngineerTimeoutMs();
+  const useLocalOnly = plan.provider === "local";
   // 1) Try Gemini Free Tier unless it already failed with quota/network in this loop
-  if (!llmState.skipGemini && geminiApiKeys().length > 0) {
+  if (!useLocalOnly && !llmState.skipGemini && geminiApiKeys().length > 0) {
     try {
       const preferredModels = llmState.workingGeminiModel
-        ? [llmState.workingGeminiModel, ...["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"].filter((m) => m !== llmState.workingGeminiModel)]
-        : ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+        ? [llmState.workingGeminiModel, ...plan.models.filter((m) => m !== llmState.workingGeminiModel)]
+        : plan.models;
       const { data, model } = await callGeminiGenerate(
         `${systemPrompt}\n\n${conversationPrompt}`,
         {
@@ -488,7 +638,7 @@ async function callEngineerLLM(systemPrompt, conversationPrompt, llmState = {}) 
             temperature: 0.15,
             maxOutputTokens: 16384,
           },
-          timeoutMs: 25000,
+          timeoutMs,
         }
       );
       const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -543,6 +693,174 @@ export function shouldUseAutonomousEngineerLoop(message, screenContext = {}) {
   return /(ابني|ابن[ِ]?|صم[ّ]?م|تصميم|واجهة|شاشة|شكل|اعمل|انشئ|أنشئ|برمج|نف[ّ]?ذ|طو[ّ]?ر|حد[ّ]?ث|عد[ّ]?ل|صل[ّ]?ح|اصلح|أصلح|اختبر|جر[ّ]?ب|شغ[ّ]?ل|اكتب|ضيف|أضف|اضف|احذف|امسح|اربط|ربط|ترتبط|ارفع|تترفع|وهمي|وهمية|وهميه|مش حقيقي|مش شغال|مش ظاهر|مفيش|بايظ|عطلان|كود|اكواد|أكواد|دالة|معادلات|معادلة|حاسبة|مشروع|تطبيق|أبليكيشن|ابليكيشن|موقع|منصة|نظام|سيستم|داشبورد|متجر|صفحة|لاندينج|ملف|خطأ|باج|قاعدة بيانات|باك اند|سيرفر|crm|bug|fix|build|create|code|test|equation|formula|app|project|html|css|js|api|design|ui|ux|backend|frontend|database|upload)/i.test(msg);
 }
 
+// ---- Acceptance checklist extracted from the user request ----
+function readProjectSource(rootDir, slug) {
+  const projFull = path.join(rootDir, "projects", slug);
+  const htmlPath = path.join(projFull, "index.html");
+  const html = fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, "utf8") : "";
+  let js = "";
+  let css = "";
+  const files = [];
+  if (fs.existsSync(projFull)) {
+    for (const e of fs.readdirSync(projFull, { withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const full = path.join(projFull, e.name);
+      if (/\.(?:js|mjs)$/i.test(e.name)) js += `\n${fs.readFileSync(full, "utf8")}`;
+      else if (/\.css$/i.test(e.name)) css += `\n${fs.readFileSync(full, "utf8")}`;
+      files.push(e.name);
+    }
+  }
+  return { projFull, html, js, css, files };
+}
+
+function detectAcceptanceRequest(message) {
+  const msg = String(message || "");
+  return {
+    add: /(?:إضافة|اضافه|أضف|اضف|\badd\b|\bcreate\b)/i.test(msg),
+    edit: /(?:تعديل|عدّل|عدل|\bedit\b|\bupdate\b)/i.test(msg),
+    del: /(?:حذف|احذف|\bdelete\b|\bremove\b)/i.test(msg),
+    filter: /(?:تصفية|فلتر|فلترة|\bfilter\b)/i.test(msg),
+    storage: /(?:حفظ\s+محلي|localStorage|local\s*storage|حفظ)/i.test(msg),
+    responsive: /(?:responsive|متجاوب|موبايل|mobile)/i.test(msg),
+    tests: /(?:اختبار|اختبارات|\btest\b|\btests\b)/i.test(msg),
+    structure: /(?:هيكل|منظم|structure|docs|توثيق)/i.test(msg),
+  };
+}
+
+export function buildAcceptanceChecklist({ message, rootDir, projectSlugs, verification }) {
+  const wanted = detectAcceptanceRequest(message);
+  const slugs = [...new Set((projectSlugs || []).filter(Boolean))];
+  if (!slugs.length) return { items: [], passed: 0, total: 0, allPassed: true };
+  const sources = slugs.map((slug) => ({ slug, ...readProjectSource(rootDir, slug) }));
+  const html = sources.map((s) => s.html).join("\n");
+  const js = sources.map((s) => s.js).join("\n");
+  const css = sources.map((s) => s.css).join("\n");
+  const items = [];
+
+  const crudWanted = wanted.add || wanted.edit || wanted.del;
+  if (crudWanted) {
+    const parts = [];
+    if (wanted.add) {
+      const ok = /(?:addTask|addTodo|createTask|addItem|handleAdd|onAdd|\badd\s*\(|\.push\s*\()/i.test(js);
+      parts.push({ label: "إضافة", ok });
+    }
+    if (wanted.edit) {
+      const ok = /(?:editTask|updateTask|editTodo|updateItem|handleEdit|onEdit|contentEditable|dblclick|doubleclick)/i.test(js);
+      parts.push({ label: "تعديل", ok });
+    }
+    if (wanted.del) {
+      const ok = /(?:deleteTask|removeTask|deleteTodo|removeItem|handleDelete|onDelete|\.splice\s*\()/i.test(js);
+      parts.push({ label: "حذف", ok });
+    }
+    items.push({
+      id: "crud",
+      label: parts.map((p) => p.label).join("/"),
+      ok: parts.every((p) => p.ok),
+      detail: parts.map((p) => `${p.ok ? "✅" : "❌"} ${p.label}`).join(" | "),
+    });
+  }
+
+  if (wanted.filter) {
+    const jsFilter = /(?:filterTasks|filterTodos|filterItems|applyFilter|statusFilter|data-filter|\bfilter\s*\(|\.filter\s*\()/i.test(js);
+    const uiFilter = /(?:data-filter|<select|<option|filter|الكل|نشط|مكتمل|all|active|completed)/i.test(html);
+    items.push({
+      id: "filter_ui",
+      label: "تصفية المهام من الواجهة",
+      ok: jsFilter && uiFilter,
+      detail: `منطق التصفية ${jsFilter ? "✅" : "❌"} | أدوات الواجهة ${uiFilter ? "✅" : "❌"}`,
+    });
+  }
+
+  if (wanted.storage) {
+    const ok = /localStorage\s*\.\s*(?:getItem|setItem)/i.test(js + "\n" + html);
+    items.push({ id: "storage", label: "حفظ محلي (localStorage)", ok, detail: "" });
+  }
+
+  if (wanted.responsive) {
+    const media = /@media\b/i.test(css + "\n" + html);
+    const viewport = /<meta[^>]+name=["']viewport["']/i.test(html);
+    items.push({
+      id: "responsive",
+      label: "واجهة responsive",
+      ok: media && viewport,
+      detail: `@media ${media ? "✅" : "❌"} | viewport ${viewport ? "✅" : "❌"}`,
+    });
+  }
+
+  const structureOk = sources.every((s) =>
+    ["docs/PRD.md", "docs/ARCHITECTURE.md", "docs/TASKS.md", "package.json", "tests/smoke.test.mjs"].every((rel) =>
+      fs.existsSync(path.join(s.projFull, rel))
+    )
+  );
+  const projectRun = verification?.latestProjectRun;
+  const nodeRun = verification?.latestNodeRun;
+  const projectFreshOk = Boolean(projectRun && projectRun.ok && Number(projectRun.revision ?? -1) === verification?.revision);
+  const nodeFreshOk = Boolean(nodeRun && nodeRun.ok && Number(nodeRun.revision ?? -1) === verification?.revision);
+  const testsOk = verification?.needsProjectTest ? projectFreshOk : nodeFreshOk || structureOk;
+  if (wanted.tests || wanted.structure || verification?.needsProjectTest) {
+    items.push({
+      id: "tests",
+      label: wanted.structure ? "اختبارات ناجحة + هيكل منظم" : "اختبارات ناجحة",
+      ok: testsOk && structureOk,
+      detail: `الاختبارات ${testsOk ? "✅" : "❌"} | الهيكل ${structureOk ? "✅" : "❌"}`,
+    });
+  }
+
+  if (items.length < 5) {
+    const hasIndex = sources.some((s) => fs.existsSync(path.join(s.projFull, "index.html")));
+    const hasApp = sources.some((s) => fs.existsSync(path.join(s.projFull, "app.js")));
+    const hasAudit = Boolean(verification?.latestAuditRun?.ok);
+    const generic = [
+      { id: "ui", label: "واجهة index.html موجودة", ok: hasIndex, detail: "" },
+      { id: "app", label: "app.js موجود ومربوط بالواجهة", ok: hasApp && /<script[^>]+src=["'][^"']*app\.js/i.test(html), detail: "" },
+      { id: "audit", label: "فحص audit_web_project ناجح", ok: hasAudit, detail: "" },
+      { id: "project_tests", label: "npm test داخل المشروع ناجح", ok: projectFreshOk, detail: "" },
+      { id: "fullstack", label: "هيكل Full-Stack (docs + package + tests)", ok: structureOk, detail: "" },
+    ];
+    for (const g of generic) {
+      if (items.length >= 5) break;
+      if (!items.some((i) => i.id === g.id)) items.push(g);
+    }
+  }
+
+  const passed = items.filter((i) => i.ok).length;
+  return { items: items.slice(0, 8), passed, total: items.slice(0, 8).length, allPassed: passed === items.slice(0, 8).length };
+}
+
+function formatAcceptanceReport(acceptance) {
+  if (!acceptance || !acceptance.total) return "";
+  const head = `${acceptance.allPassed ? "✅" : "❌"} قائمة القبول (${acceptance.passed}/${acceptance.total}):`;
+  const lines = acceptance.items.map(
+    (item, i) => `  ${item.ok ? "✅" : "❌"} [${i + 1}/${acceptance.total}] ${item.label}${item.detail ? ` — ${item.detail}` : ""}`
+  );
+  return [head, ...lines].join("\n");
+}
+
+function detectTestEdits(testRuns) {
+  const warnings = [];
+  let lastFailed = null;
+  for (const run of testRuns) {
+    if (!run || run.kind === "audit") continue;
+    if (!run.ok) {
+      lastFailed = run;
+      continue;
+    }
+    if (!lastFailed || typeof run.testSource !== "string" || typeof lastFailed.testSource !== "string") continue;
+    const sameTarget =
+      (run.testFile && lastFailed.testFile && run.testFile === lastFailed.testFile) ||
+      (!run.testFile && !lastFailed.testFile && run.cwd === lastFailed.cwd);
+    if (!sameTarget) continue;
+    if (run.testSource !== lastFailed.testSource) {
+      warnings.push({
+        label: run.testLabel || run.cwd || "test",
+        diff: buildLineDiff(lastFailed.testSource, run.testSource),
+      });
+    }
+    lastFailed = null;
+  }
+  return warnings;
+}
+
 // ---- Main Autonomous Software Engineer Loop ----
 export async function runAutonomousEngineerLoop({
   message,
@@ -550,16 +868,22 @@ export async function runAutonomousEngineerLoop({
   history = [],
   rootDir = ROOT_DIR,
   maxIterations = DEFAULT_MAX_ITERATIONS,
+  llmCaller,
 }) {
   const touchedFiles = [];
   const testRuns = [];
   const stepLog = [];
   const readFiles = new Set();
+  const callLLM = typeof llmCaller === "function" ? llmCaller : callEngineerLLM;
   let lastModel = "";
 
+  const revision = { value: 0 };
+  const preexistingProjects = new Set(listAllProjects(rootDir).map((p) => p.slug));
   const runKind = (t) =>
     t?.kind === "audit" || String(t?.stdout || "").startsWith("audit_web_project:")
       ? "audit"
+      : t?.kind === "project"
+      ? "project"
       : "script";
   const latestRunOfKind = (kind) => {
     for (let i = testRuns.length - 1; i >= 0; i--) {
@@ -567,13 +891,24 @@ export async function runAutonomousEngineerLoop({
     }
     return null;
   };
+  const isFresh = (run) => Boolean(run) && Number(run.revision ?? -1) === revision.value;
   const getVerificationState = () => {
-    const hasJsWrites = touchedFiles.some((f) => /\.(js|mjs|html)$/i.test(f));
-    const hasHtmlWrites = touchedFiles.some((f) => /\.html$/i.test(f));
+    // Only real JS code and HTML files inside projects/<slug>/ require
+    // verification. Plain edits (e.g., landing copy text) need no tests/audit,
+    // so with zero runs and zero requirements allPassed is true (no false ❌).
+    const isProjectHtml = (f) => /^projects\/[^/]+\/.*\.html$/i.test(f);
+    const hasJsWrites = touchedFiles.some((f) => /\.(js|mjs|cjs)$/i.test(f));
+    const hasHtmlWrites = touchedFiles.some((f) => isProjectHtml(f));
     const latestNodeRun = latestRunOfKind("script");
     const latestAuditRun = latestRunOfKind("audit");
-    const nodeOk = Boolean(latestNodeRun?.ok);
-    const auditOk = Boolean(latestAuditRun?.ok);
+    const latestProjectRun = latestRunOfKind("project");
+    const nodeOk = isFresh(latestNodeRun) && Boolean(latestNodeRun?.ok);
+    const auditOk = isFresh(latestAuditRun) && Boolean(latestAuditRun?.ok);
+    const projectOk = isFresh(latestProjectRun) && Boolean(latestProjectRun?.ok);
+    const newProjectsWithHtml = [...new Set(touchedFiles.map(projectSlugFromPath).filter(Boolean))].filter(
+      (slug) => !preexistingProjects.has(slug) && fs.existsSync(path.join(rootDir, "projects", slug, "index.html"))
+    );
+    const needsProjectTest = newProjectsWithHtml.length > 0;
     const missing = [];
     if (hasJsWrites && !nodeOk) {
       missing.push("run_test_script (اختبار فعلي ناجح للمعادلات والدوال بـ Node.js)");
@@ -581,13 +916,123 @@ export async function runAutonomousEngineerLoop({
     if (hasHtmlWrites && !auditOk) {
       missing.push("audit_web_project (فحص ربط index.html مع app.js و equations.js و type='module' وعدد المعاملات)");
     }
+    if (needsProjectTest && !projectOk) {
+      missing.push("npm test داخل مجلد المشروع (package.json + tests/smoke.test.mjs)");
+    }
     // Only the LATEST run of each kind decides the final status; fixed earlier failures don't count.
+    // A run is valid only if no file was written after it (revision freshness).
     const allPassed =
       (!hasJsWrites || nodeOk) &&
       (!hasHtmlWrites || auditOk) &&
-      (!latestNodeRun || latestNodeRun.ok) &&
-      (!latestAuditRun || latestAuditRun.ok);
-    return { hasJsWrites, hasHtmlWrites, latestNodeRun, latestAuditRun, missing, allPassed };
+      (!needsProjectTest || projectOk) &&
+      (!latestNodeRun || (isFresh(latestNodeRun) && latestNodeRun.ok)) &&
+      (!latestAuditRun || (isFresh(latestAuditRun) && latestAuditRun.ok)) &&
+      (!latestProjectRun || (isFresh(latestProjectRun) && latestProjectRun.ok));
+    return { hasJsWrites, hasHtmlWrites, latestNodeRun, latestAuditRun, latestProjectRun, needsProjectTest, newProjectsWithHtml, missing, allPassed, revision: revision.value };
+  };
+
+  const ensureProjectScaffold = (slug) => {
+    if (preexistingProjects.has(slug)) return [];
+    const projRel = `projects/${slug}`;
+    const projFull = path.join(rootDir, "projects", slug);
+    if (!fs.existsSync(projFull)) return [];
+    const filesMap = {};
+    for (const rel of [
+      "index.html", "style.css", "app.js", "equations.js",
+      "docs/PRD.md", "docs/ARCHITECTURE.md", "docs/TASKS.md",
+      "supabase/schema.sql", "api/handler.js", "tests/smoke.test.mjs", "package.json",
+    ]) {
+      const full = path.join(projFull, rel);
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) filesMap[rel] = fs.readFileSync(full, "utf8");
+    }
+    const added = ensureFullStackFiles(filesMap, { slug, projectName: slug, brief: String(message || "") });
+    for (const rel of added) {
+      const full = path.join(projFull, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, filesMap[rel], "utf8");
+      const display = `${projRel}/${rel}`;
+      if (!touchedFiles.includes(display)) touchedFiles.push(display);
+    }
+    if (added.length) {
+      stepLog.push(`🏗️ [استكمال Full-Stack تلقائي] ${projRel}: ${added.join(", ")}`);
+    }
+    return added;
+  };
+
+  const runProjectTests = (slug) => {
+    const projRel = `projects/${slug}`;
+    const projFull = path.join(rootDir, "projects", slug);
+    const testPath = path.join(projFull, "tests", "smoke.test.mjs");
+    const testSource = fs.existsSync(testPath) ? fs.readFileSync(testPath, "utf8") : "";
+    try {
+      const stdout = execSync("npm test --silent", {
+        cwd: projFull,
+        encoding: "utf8",
+        timeout: 120000,
+        maxBuffer: 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const rec = {
+        kind: "project",
+        ok: true,
+        exitCode: 0,
+        cwd: projRel,
+        stdout: capOutputLines(stdout),
+        stderr: "",
+        testSource,
+        testFile: `${projRel}/tests/smoke.test.mjs`,
+        testLabel: `${projRel} npm test`,
+        revision: revision.value,
+      };
+      testRuns.push(rec);
+      return rec;
+    } catch (e) {
+      const rec = {
+        kind: "project",
+        ok: false,
+        exitCode: typeof e.status === "number" ? e.status : 1,
+        cwd: projRel,
+        stdout: capOutputLines(e.stdout || ""),
+        stderr: capOutputLines(e.stderr || e.message || ""),
+        error: "npm test داخل المشروع فشل — أصلح ملفات المشروع ثم أعد المحاولة.",
+        testSource,
+        testFile: `${projRel}/tests/smoke.test.mjs`,
+        testLabel: `${projRel} npm test`,
+        revision: revision.value,
+      };
+      testRuns.push(rec);
+      return rec;
+    }
+  };
+
+  const autoCompleteVerification = (iter) => {
+    const touchedProjectSlugs = [...new Set(touchedFiles.map(projectSlugFromPath).filter(Boolean))];
+    for (const slug of touchedProjectSlugs) {
+      const added = ensureProjectScaffold(slug);
+      if (added.length) {
+        stepLog.push(`🔁 [دورة ${iter}] تجهيز المشروع الجديد قبل التحقق النهائي: ${slug}`);
+      }
+    }
+    let vs = getVerificationState();
+    const htmlSlugs = [...new Set(touchedFiles.map(projectSlugFromPath).filter(Boolean))].filter((slug) =>
+      fs.existsSync(path.join(rootDir, "projects", slug, "index.html"))
+    );
+    for (const slug of htmlSlugs) {
+      vs = getVerificationState();
+      if (!vs.latestAuditRun || !vs.latestAuditRun.ok || Number(vs.latestAuditRun.revision ?? -1) !== revision.value) {
+        stepLog.push(`🔁 [دورة ${iter}] تشغيل تلقائي: audit_web_project (projects/${slug})`);
+        executeAgentTool("audit_web_project", { projectDir: `projects/${slug}` }, { rootDir, touchedFiles, testRuns, readFiles, revision });
+      }
+    }
+    vs = getVerificationState();
+    for (const slug of vs.newProjectsWithHtml) {
+      vs = getVerificationState();
+      if (!vs.latestProjectRun || !vs.latestProjectRun.ok || Number(vs.latestProjectRun.revision ?? -1) !== revision.value) {
+        stepLog.push(`🔁 [دورة ${iter}] تشغيل تلقائي: npm test (projects/${slug})`);
+        runProjectTests(slug);
+      }
+    }
+    return getVerificationState();
   };
 
   const systemPrompt = `أنت "مستر جوكر" — مهندس برمجيات حقيقي مستقل (Autonomous Senior Full-Stack Software Engineer) تعمل داخل مستودع المشاريع الحقيقي: mahmoud-landing.
@@ -650,6 +1095,8 @@ export async function runAutonomousEngineerLoop({
   ].filter(Boolean);
 
   let finalTurn = null;
+  let finalAcceptance = null;
+  let acceptanceFailedAtEnd = false;
   const llmState = {};
 
   for (let iter = 1; iter <= maxIterations; iter++) {
@@ -657,7 +1104,7 @@ export async function runAutonomousEngineerLoop({
       transcript.join("\n\n") +
       `\n\n[الدورة ${iter} من ${maxIterations} — أرجع JSON صالح فقط حسب الصيغة المحددة]`;
 
-    const { text, model } = await callEngineerLLM(systemPrompt, promptForIter, llmState);
+    const { text, model } = await callLLM(systemPrompt, promptForIter, llmState);
     lastModel = model;
     const turn = parseAgentTurn(text);
 
@@ -673,13 +1120,42 @@ export async function runAutonomousEngineerLoop({
 
     // If model tries to finish, verify the LATEST run of each test kind passed!
     if (turn.done) {
-      const vs = getVerificationState();
+      // Item 5: complete missing Full-Stack files and run project tests/audit
+      // automatically before final verification instead of waiting for the model.
+      const runsBeforeAuto = testRuns.length;
+      let vs = autoCompleteVerification(iter);
+      const autoRuns = testRuns.slice(runsBeforeAuto);
+      const autoAuditFailed = autoRuns.filter((r) => runKind(r) === "audit" && !r.ok);
+      const autoProjectFailed = autoRuns.filter((r) => runKind(r) === "project" && !r.ok);
       if (!vs.allPassed && iter < maxIterations) {
         const missing =
           vs.missing.join(" و ") || "إعادة تشغيل الاختبارات بعد إصلاح الكود حتى تنجح آخر نتيجة";
         stepLog.push(`🔍 [دورة ${iter}] منع الإنهاء قبل اكتمال الاختبارات — مطلوب: ${missing}`);
+        const autoDetails = [...autoAuditFailed, ...autoProjectFailed]
+          .map((r) => `[${r.kind}] ${r.cwd}\n${[r.stderr, r.stdout].map((x) => String(x || "").trim()).filter(Boolean).join("\n")}`)
+          .join("\n\n");
         transcript.push(
-          `تنبيه هندسي إلزامي: كتبت/عدّلت ملفات (${touchedFiles.join(", ")}) لكن لم يكتمل بعد: ${missing}. شغّله الآن وأصلح أي خطأ يظهر قبل أن تقول done: true.`
+          `تنبيه هندسي إلزامي: كتبت/عدّلت ملفات (${touchedFiles.join(", ")}) لكن لم يكتمل بعد: ${missing}. شغّله الآن وأصلح أي خطأ يظهر قبل أن تقول done: true.` +
+            (autoDetails ? `\n\nنتائج التحقق التلقائي التي فشلت:\n${autoDetails.slice(0, 12000)}` : "")
+        );
+        continue;
+      }
+      // Item 6: acceptance checklist before accepting done.
+      const projectSlugsWithHtml = [...new Set(touchedFiles.map(projectSlugFromPath).filter(Boolean))].filter((slug) =>
+        fs.existsSync(path.join(rootDir, "projects", slug, "index.html"))
+      );
+      const acceptance = buildAcceptanceChecklist({
+        message,
+        rootDir,
+        projectSlugs: projectSlugsWithHtml,
+        verification: vs,
+      });
+      finalAcceptance = acceptance;
+      if (!acceptance.allPassed && iter < maxIterations) {
+        const failedItems = acceptance.items.filter((i) => !i.ok).map((i) => `${i.label}${i.detail ? ` (${i.detail})` : ""}`);
+        stepLog.push(`🔍 [دورة ${iter}] منع الإنهاء قبل اكتمال شروط القبول — ناقص: ${failedItems.join(" و ")}`);
+        transcript.push(
+          `تنبيه هندسي إلزامي: الاختبارات نجحت لكن قائمة القبول لسه ناقصة: ${failedItems.join(" و ")}. كمّل الناقص فعلياً في الملفات ثم أعد done: true.`
         );
         continue;
       }
@@ -688,6 +1164,14 @@ export async function runAutonomousEngineerLoop({
         // never accept done=true and never print a normal success summary.
         stepLog.push(
           `❌ [دورة ${iter}] وصلنا للحد الأقصى للدورات (${maxIterations}) والاختبارات لسه فاشلة — ممنوع الإنهاء العادي.`
+        );
+        finalTurn = null;
+        break;
+      }
+      if (!acceptance.allPassed) {
+        acceptanceFailedAtEnd = true;
+        stepLog.push(
+          `❌ [دورة ${iter}] وصلنا للحد الأقصى للدورات (${maxIterations}) وشروط القبول لسه ناقصة — ممنوع الإنهاء العادي.`
         );
         finalTurn = null;
         break;
@@ -712,7 +1196,7 @@ export async function runAutonomousEngineerLoop({
       const tArgs = c?.args && typeof c.args === "object" ? c.args : {};
       let result;
       try {
-        result = executeAgentTool(tName, tArgs, { rootDir, touchedFiles, testRuns, readFiles });
+        result = executeAgentTool(tName, tArgs, { rootDir, touchedFiles, testRuns, readFiles, revision });
       } catch (e) {
         result = { ok: false, error: String(e?.message || e) };
       }
@@ -753,14 +1237,18 @@ export async function runAutonomousEngineerLoop({
   // Earlier failures that were later fixed must never appear in the final summary.
   const verification = getVerificationState();
   const testsFailedAtEnd = !verification.allPassed;
-  const finalRuns = [verification.latestNodeRun, verification.latestAuditRun].filter(Boolean);
+  const finalRuns = [verification.latestNodeRun, verification.latestAuditRun, verification.latestProjectRun].filter(Boolean);
   const finalPassed = finalRuns.filter((t) => t.ok).length;
   const finalFailed = finalRuns.filter((t) => !t.ok).length;
-
+  const tamperWarnings = detectTestEdits(testRuns);
+  const acceptanceBlocked = Boolean(acceptanceFailedAtEnd || (testsFailedAtEnd === false && finalAcceptance && !finalAcceptance.allPassed));
+  const ACCEPTANCE_BANNER = "❌ لم يكتمل: شروط القبول ناقصة";
   const FAILED_BANNER = "❌ لم يكتمل: الاختبارات فاشلة";
   let reply;
   if (testsFailedAtEnd) {
-    const latestFailed = [...finalRuns].reverse().find((t) => !t.ok);
+    const failedRuns = [...finalRuns].reverse().filter((t) => !t.ok);
+    const latestFailed =
+      failedRuns.find((t) => [t.stderr, t.stdout].some((x) => String(x || "").trim())) || failedRuns[0];
     const failureOutput = latestFailed
       ? [latestFailed.stderr, latestFailed.stdout].map((x) => String(x || "").trim()).filter(Boolean).join("\n")
       : "";
@@ -773,33 +1261,61 @@ export async function runAutonomousEngineerLoop({
         .filter(Boolean)
         .join("\n")
     );
+  } else if (acceptanceBlocked) {
+    const failedItems = (finalAcceptance?.items || []).filter((i) => !i.ok).map((i) => i.label);
+    reply = sanitizeArabicOutput(
+      [
+        ACCEPTANCE_BANNER,
+        `المهمة ما اكتملتش: شروط القبول لسه ناقصة بعد ${maxIterations} دورة (الحد الأقصى)${touchedFiles.length ? ` — الملفات المتأثرة: ${touchedFiles.join(", ")}` : ""}.`,
+        failedItems.length ? `البنود الناقصة: ${failedItems.join("، ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
   } else {
     const fallbackReply = touchedFiles.length
       ? `نفّذت الشغل على ${touchedFiles.length} ملف وآخر نتيجة للاختبارات ناجحة (${finalPassed} ناجح، ${finalFailed} فاشل).`
       : "راجعت الطلب ومفيش ملفات احتاجت تعديل — قولي لو عايز نبدأ نبني مشروع أو نعدل ملف محدد.";
     reply = sanitizeArabicOutput(String(finalTurn?.reply || fallbackReply).trim());
   }
+  if (tamperWarnings.length) {
+    reply += sanitizeArabicOutput(
+      `\n⚠️ الاختبار اتعدّل بعد الفشل — ${tamperWarnings.map((w) => w.label).join(", ")} (الـ diff في التفاصيل).`
+    );
+  }
+
+  const tamperBlock = tamperWarnings.length
+    ? [
+        "⚠️ الاختبار اتعدّل بعد الفشل",
+        ...tamperWarnings.map((w) => `--- diff الاختبار (${w.label}) ---\n${w.diff}`),
+      ].join("\n")
+    : "";
+  const acceptanceReport = formatAcceptanceReport(finalAcceptance);
+  const failedAtEnd = testsFailedAtEnd || acceptanceBlocked;
 
   const detailsLines = [
-    testsFailedAtEnd ? FAILED_BANNER : "",
+    testsFailedAtEnd ? FAILED_BANNER : acceptanceBlocked ? ACCEPTANCE_BANNER : "",
     `🤖 المحرك الهندسي: ${lastModel || "autonomous-engineer-loop"}`,
     touchedFiles.length ? `📁 الملفات التي تم إنشاؤها/تعديلها فعلياً:\n${touchedFiles.map((f) => `  • ${f}`).join("\n")}` : "",
     finalRuns.length ? `🧪 نتيجة الاختبارات النهائية (آخر تشغيل لكل نوع): ${finalPassed} ناجح | ${finalFailed} فاشل` : "",
-    previewUrl && !testsFailedAtEnd ? `🌐 المعاينة الحية: ${previewUrl}` : "",
+    acceptanceReport,
+    tamperBlock,
+    previewUrl && !failedAtEnd ? `🌐 المعاينة الحية: ${previewUrl}` : "",
     stepLog.length ? `📋 سجل التنفيذ الحقيقي خطوة بخطوة:\n${stepLog.join("\n")}` : "",
-    finalTurn?.nextSuggestion && !testsFailedAtEnd ? `💡 الخطوة الجاية المقترحة: ${sanitizeArabicOutput(finalTurn.nextSuggestion)}` : "",
+    finalTurn?.nextSuggestion && !failedAtEnd ? `💡 الخطوة الجاية المقترحة: ${sanitizeArabicOutput(finalTurn.nextSuggestion)}` : "",
   ].filter(Boolean);
 
   return {
     mode: "autonomous_engineer_loop",
     reply,
     details: detailsLines.join("\n\n"),
-    equations: !testsFailedAtEnd && Array.isArray(finalTurn?.equationsVerified)
+    equations: !failedAtEnd && Array.isArray(finalTurn?.equationsVerified)
       ? finalTurn.equationsVerified.map((x) => sanitizeArabicOutput(String(x))).slice(0, 8)
       : [],
     touchedFiles,
     testRuns,
+    acceptance: finalAcceptance,
     projectSlug,
-    action: previewUrl && !testsFailedAtEnd ? { type: "open_preview", target: previewUrl } : { type: "none", target: "" },
+    action: previewUrl && !failedAtEnd ? { type: "open_preview", target: previewUrl } : { type: "none", target: "" },
   };
 }
