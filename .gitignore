@@ -17,6 +17,7 @@ evolution-log.json
 .env
 .env.local
 .env*
+!.env.example
 *.log
 desktop/node_modules/
 desktop/dist/
@@ -26,3 +27,11 @@ gdrive-token.json
 client_secret*.json
 exports/*.zip
 exports/*.vsix
+exports/mr-joker-promo.html
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+coverage/
