@@ -59,7 +59,7 @@
       const box = document.getElementById("jmOutputBox");
       if (box) box.innerHTML = "⏳ جاري فحص الفيديوهات والوسائط في الموقع...";
       try {
-        const r = await fetch("/api/joker-media", { headers: _getFsAuthHeaders() });
+        const r = await fetch("/api/joker-media", { headers: await _getFsAuthHeaders() });
         const d = await r.json();
         const vids = (d.embeddedVideos || []).map((v) =>
           `<div style="padding:5px 8px;border-radius:8px;margin-top:4px;background:rgba(15,23,42,0.85);border:1px solid rgba(34,211,238,0.3);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -88,7 +88,7 @@
         });
         const r = await fetch("/api/joker-media", {
           method: "POST",
-          headers: _getFsAuthHeaders(),
+          headers: await _getFsAuthHeaders(),
           body: JSON.stringify({ action: "upload_asset", fileName: file.name, mimeType: file.type, base64Data: b64 }),
         });
         const d = await r.json();
@@ -111,7 +111,7 @@
       try {
         const r = await fetch("/api/joker-media", {
           method: "POST",
-          headers: _getFsAuthHeaders(),
+          headers: await _getFsAuthHeaders(),
           body: JSON.stringify({ action: "replace_video", targetFile, oldVideoSrc, newVideoUrl, deleteOldFile }),
         });
         const d = await r.json();
