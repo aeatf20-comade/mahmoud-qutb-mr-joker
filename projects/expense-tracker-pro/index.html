@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang='ar' dir='rtl'>
+<head>
+ <meta charset='UTF-8'>
+ <title>Expense Tracker Pro</title>
+ <link rel='icon' href='data:,'>
+ <link rel='stylesheet' href='style.css'>
+</head>
+<body>
+ <div>الرصيد: <span id='total-balance'>0</span></div>
+ <div>الدخل: <span id='total-income'>0</span></div>
+ <div>المصروفات: <span id='total-expenses'>0</span></div>
+ <form id='transaction-form'>
+ <input type='number' id='amount' placeholder='المبلغ' required>
+ <select id='type'><option value='income'>دخل</option><option value='expense'>مصروف</option></select>
+ <select id='category'>
+  <option value='أخرى'>أخرى</option>
+  <option value='راتب'>راتب</option>
+  <option value='طعام'>طعام</option>
+  <option value='مواصلات'>مواصلات</option>
+  <option value='فواتير'>فواتير</option>
+  <option value='تسوق'>تسوق</option>
+ </select>
+ <button type='submit'>إضافة</button>
+ </form>
+ <ul id='transaction-list'></ul>
+ <script type='module' src='app.js'></script>
+</body>
+</html>
