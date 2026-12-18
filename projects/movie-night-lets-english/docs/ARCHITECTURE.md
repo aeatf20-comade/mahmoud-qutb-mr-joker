@@ -1,0 +1,1 @@
+المعمارية: SPA (Single Page Application) تعتمد على CSS Grid/Flexbox لتنظيم الأفلام، مع تخزين محلي للبيانات التعليمية.

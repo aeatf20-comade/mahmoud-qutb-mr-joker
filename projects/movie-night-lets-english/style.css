@@ -1,0 +1,10 @@
+body { background: #0B0D12; color: #F8FAFC; font-family: 'Segoe UI', sans-serif; margin: 0; }
+.navbar { display: flex; padding: 20px; align-items: center; background: linear-gradient(to bottom, #000, transparent); }
+.logo { color: #22D3EE; font-size: 24px; font-weight: bold; margin-left: 20px; }
+.nav-links { display: flex; list-style: none; gap: 20px; color: #94A3B8; }
+.hero { padding: 100px 50px; text-align: center; }
+#movie-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; padding: 20px; }
+.movie-card { background: #121722; border-radius: 12px; padding: 15px; transition: transform 0.3s; border: 1px solid #1e293b; }
+.movie-card:hover { transform: scale(1.05); border-color: #22D3EE; }
+.movie-card h3 { color: #F8FAFC; margin-top: 0; }
+.movie-card span { color: #A855F7; font-size: 0.8em; }
