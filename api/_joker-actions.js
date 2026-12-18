@@ -51,37 +51,8 @@ export async function tryExecuteAutonomousAction({ req, message, rootDir, isOwne
   if (!message || process.env.VERCEL || !isOwner) return null;
   const msg = String(message).trim();
 
-  // 1) حفظ معادلة أو قاعدة أو برومبت جديد في ذاكرة مستر جوكر (.joker/skills/engineering-formulas-reference.md)
-  if (/^(?:ضيف|أضف|احفظ|سج[ّ]?ل)\s+(?:لي\s+)?(?:معادلة|قاعدة|برومبت|قانون)/i.test(msg)) {
-    const cleanEntry = msg
-      .replace(/^(?:ضيف|أضف|احفظ|سج[ّ]?ل)\s+(?:لي\s+)?(?:معادلة|قاعدة|برومبت|قانون)(?:\s+لنفسك|\s+في\s+ذاكرتك|\s+جديدة|\s+جديد)?\s*[:：-]?\s*/i, "")
-      .trim();
-    if (cleanEntry.length < 3) {
-      return {
-        mode: "local_learn_formula",
-        reply: "ابعتلي نص المعادلة أو القاعدة بعد النقطتين (مثال: ضيف معادلة لنفسك: صافي الربح = الإيراد - المصاريف) وهحفظها في ذاكرتي فوراً.",
-        details: "",
-      };
-    }
-    const targetFile = path.join(rootDir, ".joker", "skills", "engineering-formulas-reference.md");
-    const backupRel = ensureBackup(rootDir, targetFile);
-    const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
-    const lineToAppend = `\n- **Custom Owner Rule (${stamp}):** \`${cleanEntry}\``;
-    const current = fs.existsSync(targetFile) ? fs.readFileSync(targetFile, "utf8") : "# Engineering & Financial Formulas Reference\n";
-    const sectionHeader = "\n\n## Custom Learned Formulas & Prompts (Added by Mahmoud Qutb)";
-    const nextContent = current.includes("## Custom Learned Formulas & Prompts")
-      ? current + lineToAppend + "\n"
-      : current.trimEnd() + sectionHeader + lineToAppend + "\n";
-    fs.writeFileSync(targetFile, nextContent, "utf8");
-
-    return {
-      mode: "local_learn_formula",
-      reply: `تم حفظ المعادلة/القاعدة في ذاكرتي الدائمة بنجاح يا هندسة وهستخدمها تلقائياً في كل المشاريع الجاية.`,
-      details: `الملف: .joker/skills/engineering-formulas-reference.md\nالإضافة: ${cleanEntry}\nنسخة احتياطية: ${backupRel || "تم الإنشاء"}`,
-    };
-  }
-
-  // 2) اقتراح أسعار السوق أو تعديل أسعار اللاندينج بيدج مباشرة من الشات
+  // 1) اقتراح أسعار السوق أو تعديل أسعار اللاندينج بيدج مباشرة من الشات (أوامر تسعير الموقع فقط)
+  // ملاحظة: بناء المشاريع، كتابة المعادلات، الاختبار، وإصلاح الكود كلها بتتنفذ الآن عبر Autonomous Engineer Loop الحقيقي في _joker-agent-loop.js!
   if (/(?:هات\s+اسعار\s+السوق|اقترح\s+اسعار|اقترح\s+أسعار|سع[ّ]?ر\s+باقة)/i.test(msg)) {
     const hoursMatch = msg.match(/(\d+)\s*(?:ساعة|ساعات|hour)/i);
     const market = /خليج|سعودية|إمارات|gulf/i.test(msg) ? "gulf" : /مصر|egypt/i.test(msg) ? "egypt" : "hybrid";
@@ -125,8 +96,8 @@ export async function tryExecuteAutonomousAction({ req, message, rootDir, isOwne
     }
   }
 
-  // 3) عرض ملفات سطح المكتب الحقيقية (التحكم على سطح المكتب)
-  if (/(?:اعرض|وريني|شوف|إيه\s+اللي\s+على|ملفات)\s+.*(?:سطح\s*المكتب|الديسكتوب|desktop)/i.test(msg) && !/(?:صوت|فيديو|apk)/i.test(msg)) {
+  // 3) عرض ملفات سطح المكتب الحقيقية فقط عند الطلب الصريح بوضوح في بداية الجملة
+  if (/^(?:اعرض|وريني|شوف|إيه\s+اللي\s+على)\s+(?:ملفات\s+)?(?:سطح\s*المكتب|الديسكتوب|desktop)\s*$/i.test(msg)) {
     if (fs.existsSync(DESKTOP_DIR)) {
       const items = fs.readdirSync(DESKTOP_DIR, { withFileTypes: true }).slice(0, 25);
       const list = items.map((e) => `${e.isDirectory() ? "📁" : "📄"} ${e.name}`).join("\n");
@@ -136,57 +107,6 @@ export async function tryExecuteAutonomousAction({ req, message, rootDir, isOwne
         details: `المسار: ${DESKTOP_DIR}\n${list}`,
       };
     }
-  }
-
-  // 4) تنفيذ وبناء مشروع أو تصميم ويب/CRM/لاندينج/منصة/تطبيق فعلياً مع حساب معادلات المشروع وتصوير معاينته على سطح المكتب
-  if (
-    /(?:^|\s)(?:ابني|صم[ّ]?م|اعمل|انشئ|أنشئ|نف[ّ]?ذ|عايز)\s+(?:لي\s+)?(?:مشروع|منصة|موقع|تطبيق|أبليكيشن|نظام|صفحة\s*هبوط|لاندينج|داشبورد|متجر|تصميم)/i.test(msg) &&
-    !/^(?:ابني|صم[ّ]?م|اعمل|انشئ|أنشئ)\s+(?:لي\s+)?(?:فيديو|برومو)/i.test(msg)
-  ) {
-    try {
-      const tok = String(req.headers?.["x-joker-token"] || process.env.JOKER_ADMIN_SECRET || "").trim();
-      const engRes = await fetch("http://127.0.0.1:3000/api/joker-engineer", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(tok ? { "x-joker-token": tok } : {}),
-        },
-        body: JSON.stringify({ prompt: msg, action: "build" }),
-      });
-      const data = await engRes.json().catch(() => ({}));
-      if (engRes.ok && data?.ok) {
-        const slug = data.slug || data.projectSlug || "";
-        const previewUrl = slug ? `http://localhost:3000/projects/${slug}/index.html` : "";
-        let shotInfo = "";
-        if (previewUrl) {
-          const shotPath = path.join(DESKTOP_DIR, `${slug}-preview.png`);
-          if (capturePreviewPng(previewUrl, shotPath)) {
-            shotInfo = `\n📸 تم حفظ لقطة التصميم الحقيقية على سطح المكتب: ${shotPath}`;
-          }
-        }
-        const filesCreated = Array.isArray(data.filesCreated) ? data.filesCreated : [];
-        const qaOk = data.qa?.ok !== false;
-        const qaIssues = Array.isArray(data.qa?.issues) ? data.qa.issues : [];
-        const estHours = Math.max(16, filesCreated.length * 4);
-        const pert = calcPertTime({ optimistic: Math.round(estHours * 0.7), mostLikely: estHours, pessimistic: Math.round(estHours * 1.5), bufferPct: 0.2 });
-        const pricing = calcProjectPricing({ hours: Math.round(pert.finalWithBuffer), hourlyRate: 450, toolsCost: 1500, targetMargin: 0.35 });
-        const deterministicEqs = [
-          `PERT Expected Time = (${Math.round(estHours * 0.7)} + 4×${estHours} + ${Math.round(estHours * 1.5)}) / 6 = ${pert.expected}h (مع هامش أمان 20%: ${pert.finalWithBuffer}h)`,
-          `Project Pricing = (${Math.round(pert.finalWithBuffer)}h × 450 + 1,500) / (1 - 0.35) = ${Math.round(pricing.suggestedPrice).toLocaleString("en-US")} ج.م (صافي ربح: ${Math.round(pricing.netProfit).toLocaleString("en-US")} ج.م)`,
-          `Build Verification = ${filesCreated.length} ملف | Syntax=${data.qa?.jsSyntaxOk !== false ? "PASS" : "FAIL"} | ZeroMock&DOM=${data.qa?.zeroMockAndDomOk !== false ? "PASS" : "CHECK"} (issues=${qaIssues.length})`,
-          ...(Array.isArray(data.equations) ? data.equations : []),
-        ];
-        const eqs = "\n📐 المعادلات التي بناها مستر جوكر للمشروع:\n" + deterministicEqs.map((e) => `• ${e}`).join("\n");
-        const reasoning = data.reasoningSummaryAr ? `\n🧠 خطوات الهندسة: ${data.reasoningSummaryAr}` : "";
-        return {
-          mode: "local_autonomous_build",
-          reply: `تم حساب معادلات المشروع وبناؤه فعلياً يا هندسة (${slug || "المشروع الجديد"}) بـ ${filesCreated.length} ملف — ودي المعادلات اللي اتبنى عليها المشروع:`,
-          details: `المجلد: projects/${slug}\nالمعاينة الحية: ${previewUrl}${reasoning}${eqs}${shotInfo}`,
-          equations: deterministicEqs,
-          action: previewUrl ? { type: "open_preview", target: previewUrl } : { type: "none", target: "" },
-        };
-      }
-    } catch (_) {}
   }
 
   return null;

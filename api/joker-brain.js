@@ -16,6 +16,7 @@ export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, 
 import { runSelfEvolveCycle } from "./joker-self-evolve.js";
 import { computeSelfEvolutionReport } from "./joker-self-upgrade.js";
 import { tryExecuteAutonomousAction } from "./_joker-actions.js";
+import { shouldUseAutonomousEngineerLoop, runAutonomousEngineerLoop, DEFAULT_MAX_ITERATIONS } from "./_joker-agent-loop.js";
 import { loadActiveSkillsAndRules } from "./joker-skills.js";
 
 const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
@@ -643,12 +644,12 @@ export default async function handler(req, res) {
       }
     }
 
-    // 📊 مراجعة المشروع الحقيقية ومعادلات التطوير الذاتي (منع الرد الوهمي "المشروع ملوش ملفات" حتى لو مفيش ملف مفتوح في VS Code)
+    // 📊 تقرير صحة المنظومة العام فقط (لا يعترض طلبات فحص أو إصلاح مشروع محدد أو كتابة/اختبار كود)
     if (
       message &&
       !hasAudio &&
       !process.env.VERCEL &&
-      /(?:راجع\s*(?:ال)?مشروع|افحص\s*(?:ال)?مشروع|حالة\s*(?:ال)?مشروع|معادلات\s*التطوير\s*الذاتي|صحة\s*الكود|تقرير\s*(?:ال)?مشروع)/i.test(message)
+      /^(?:حالة\s*المنظومة|تقرير\s*المنظومة|معادلات\s*التطوير\s*الذاتي|صحة\s*الكود\s*العام)\s*$/i.test(message.trim())
     ) {
       try {
         const report = computeSelfEvolutionReport(ROOT_DIR);
@@ -772,6 +773,47 @@ export default async function handler(req, res) {
           action: autoAct.action || { type: "none", target: "" },
         });
       }
+
+      // 🛠️ حلقة المهندس البرمجي الحقيقية (Autonomous Software Engineer Loop):
+      // كتابة كود حقيقي ← تشغيل اختبارات Node فعلية على كل معادلة ودالة ← قراءة الأخطاء وإصلاح الكود تلقائياً ← التحقق النهائي
+      if (ownerNow && shouldUseAutonomousEngineerLoop(message, screenContext)) {
+        try {
+          const engResult = await runAutonomousEngineerLoop({
+            message,
+            screenContext,
+            history: rawHistory,
+            rootDir: ROOT_DIR,
+            maxIterations: DEFAULT_MAX_ITERATIONS,
+          });
+          return res.status(200).json({
+            ok: true,
+            tier: "free",
+            mode: engResult.mode,
+            silent: false,
+            unclear: false,
+            heard: sanitizeArabicOutput(message),
+            reply: engResult.reply,
+            details: engResult.details,
+            equations: engResult.equations,
+            touchedFiles: engResult.touchedFiles,
+            projectSlug: engResult.projectSlug,
+            action: engResult.action,
+          });
+        } catch (engErr) {
+          return res.status(200).json({
+            ok: true,
+            tier: "free",
+            mode: "autonomous_engineer_error",
+            silent: false,
+            unclear: false,
+            heard: sanitizeArabicOutput(message),
+            reply: `مقدرتش أكمّل التنفيذ البرمجي دلوقتي بسبب مشكلة في محرك الذكاء الاصطناعي (مش هألفلك رد وهمي): ${String(engErr?.message || engErr).slice(0, 220)}`,
+            details: "تأكد إن مفتاح GEMINI_API_KEY شغال أو إن Ollama (deepseek-r1:7b) شغال محلياً، وبعدين ابعتلي الطلب تاني.",
+            equations: [],
+            action: { type: "none", target: "" },
+          });
+        }
+      }
     }
 
     // 🧮 محرك معادلات حتمي: أسئلة الحساب بالعامية تُحل بخطوات عددية صريحة فوراً بلا انتظار نموذج
@@ -799,14 +841,15 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, tier: "free", mode: "local_free_fallback", heard: message, ...fb });
     }
 
-    // إزالة أي تكرار لآخر رسالة من المستخدم في الـ history عشان Gemini يستقبل حوار نظيف
+    // إزالة أي تكرار لآخر رسالة من المستخدم في الـ history عشان Gemini يستقبل حوار نظيف (دعم text و content معاً لـ VS Code)
     const cleanHistory = [];
     for (let i = 0; i < rawHistory.length; i++) {
       const h = rawHistory[i];
-      const text = String(h?.text || "").trim();
+      const text = String(h?.text || h?.content || "").trim();
       if (!text) continue;
-      if (message && i === rawHistory.length - 1 && h.role !== "model" && text === message) continue;
-      const role = h.role === "model" ? "model" : "user";
+      const isModelRole = h.role === "model" || h.role === "assistant";
+      if (message && i === rawHistory.length - 1 && !isModelRole && text === message) continue;
+      const role = isModelRole ? "model" : "user";
       if (cleanHistory.length && cleanHistory[cleanHistory.length - 1].role === role) {
         cleanHistory[cleanHistory.length - 1].parts[0].text += "\n" + text;
       } else {
@@ -831,7 +874,7 @@ export default async function handler(req, res) {
       Boolean(req.headers?.["x-joker-token"]);
 
     const audienceHint = isOwnerEngineeringCtx
-      ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار (لا تقل 'أهلاً بك يا فندم نورتنا'). جاوب مباشرة كذراعه الأيمن الهندسي، واكتب بنفسك مصفوفة `equations` داخل الـ JSON (من 2 إلى 4 معادلات هندسية أو مالية أو حسابية حقيقية خاصة بطلبه بصيغة `اسم المعادلة = الصيغة`) عشان تظهر فوراً على الشاشة."
+      ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار، وممنوع منعاً باتاً الكذب أو ادعاء التنفيذ (لا تقل أبداً 'جاري البناء' أو 'تم التعديل' أو 'تم التصدير' وأنت لم تنفذ ملفاً فعلياً!). اكتب بنفسك مصفوفة `equations` داخل الـ JSON (من 2 إلى 4 معادلات هندسية أو مالية أو حسابية حقيقية خاصة بطلبه بصيغة `اسم المعادلة = الصيغة`) عشان تظهر فوراً على الشاشة."
       : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
 
     // حقن ملخص حقيقي لملفات المشروع تلقائياً لو الشاشة جاية فاضية من VS Code عشان النموذج ما يخترعش "المشروع ملوش ملفات"
@@ -1057,7 +1100,7 @@ export default async function handler(req, res) {
       }
     }
 
-    const r1Timeout = hasAudio ? 9000 : 6500;
+    const r1Timeout = hasAudio ? 12000 : 15000;
     // الجولة 1 (سباق متوازي سريع على 3 موديلات Free Tier): 3.5-flash-lite + 3.1-flash-lite + 3.8-flash
     try {
       const winner = await Promise.any([
@@ -1111,7 +1154,21 @@ export default async function handler(req, res) {
         reply: "",
       });
     }
-    const fbCtx = isOwnerEngineeringCtx ? { ...screenContext, page: screenContext?.page || "crm" } : screenContext;
+    // ممنوع الكذب أو الردود المحفوظة المكررة للمالك عند فشل المحركات — نرجّع التشخيص الحقيقي بصراحة
+    if (isOwnerEngineeringCtx) {
+      return res.status(200).json({
+        ok: true,
+        tier: "free",
+        mode: "honest_engine_error",
+        geminiStatus: lastStatus,
+        debugErrors: debugErrors.slice(0, 5),
+        heard: message,
+        reply: `يا هندسة، محركات الذكاء الاصطناعي (Gemini و DeepSeek المحلي) ماردّتش دلوقتي، فمش هكتبلك رد محفوظ أو وهمي.`,
+        details: `الأخطاء الفعلية:\n${debugErrors.slice(0, 5).join("\n") || "HTTP " + lastStatus}`,
+        action: { type: "none", target: "" },
+      });
+    }
+    const fbCtx = screenContext;
     const fb = localSmartFallback(message, fbCtx);
     return res.status(200).json({
       ok: true,
