@@ -158,7 +158,7 @@ async function executeLaptopControl(cmd) {
   }
 
   if (action === "laptop_status") {
-    return `✅ اللابتوب متصل وشغال الآن • المسار: ${WEB_ROOT} • الوقت: ${new Date().toISOString()} • الأوامر المنفذة: ${_processedCount}`;
+    return `✅ اللابتوب متصل وشغال الآن • المسار: ${WEB_ROOT} • الوقت: ${new Date().toISOString()} • الأوامر المنفذة: ${__remoteState.processedCount}`;
   }
 
   if (action === "open_dashboard" || action === "open_crm") {
@@ -278,10 +278,15 @@ async function executeLaptopControl(cmd) {
   throw new Error(`إجراء تحكم غير معروف: ${action}`);
 }
 
-let _listenerStarted = false;
-let _listenerBusy = false;
-let _processedCount = 0;
-let _lastPollAt = null;
+// Shared across every module instance: dev-server.mjs imports API routes with a ?t= cache-buster,
+// while the background listener is started from the plain module URL. Module-local flags would make
+// GET /api/joker-remote report listenerActive:false forever and lose the processed counter.
+const __remoteState = (globalThis.__jokerRemoteState ||= {
+  listenerStarted: false,
+  listenerBusy: false,
+  processedCount: 0,
+  lastPollAt: null,
+});
 
 function sbHeaders() {
   const adminToken = getConfiguredAdminSecret();
@@ -474,19 +479,19 @@ async function processSingleRemoteCommand(cmd) {
     headers: sbHeaders(),
     body: JSON.stringify({ status: finalStatus, output_log: outputLog, updated_at: new Date().toISOString() }),
   }).catch(() => {});
-  _processedCount++;
+  __remoteState.processedCount++;
   return { id, status: finalStatus, outputLog };
 }
 
 export function startRemoteCommandListener() {
-  if (_listenerStarted) return;
-  _listenerStarted = true;
+  if (__remoteState.listenerStarted) return;
+  __remoteState.listenerStarted = true;
   console.log("📡 [Mr. Joker Remote Listener] Active on Supabase joker_remote_commands + crm_formulas");
 
   setInterval(async () => {
-    if (_listenerBusy) return;
-    _listenerBusy = true;
-    _lastPollAt = new Date().toISOString();
+    if (__remoteState.listenerBusy) return;
+    __remoteState.listenerBusy = true;
+    __remoteState.lastPollAt = new Date().toISOString();
     try {
       const r = await fetch(
         `${SB_URL}/rest/v1/joker_remote_commands?status=eq.pending&command_type=neq.mobile_control&order=created_at.asc&limit=5`,
@@ -502,7 +507,7 @@ export function startRemoteCommandListener() {
       }
     } catch (_) {
     } finally {
-      _listenerBusy = false;
+      __remoteState.listenerBusy = false;
     }
   }, 1500);
 
@@ -528,9 +533,9 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       return res.status(200).json({
         ok: true,
-        listenerActive: _listenerStarted,
-        processedCount: _processedCount,
-        lastPollAt: _lastPollAt,
+        listenerActive: __remoteState.listenerStarted,
+        processedCount: __remoteState.processedCount,
+        lastPollAt: __remoteState.lastPollAt,
         managedSites: Object.keys(PROJECT_DIRS),
       });
     }
@@ -547,7 +552,7 @@ export default async function handler(req, res) {
         target_project: targetProj,
         payload: cmdPayload,
       });
-      _processedCount++;
+      __remoteState.processedCount++;
       fetch(`${SB_URL}/rest/v1/joker_remote_commands`, {
         method: "POST",
         headers: sbHeaders(),
