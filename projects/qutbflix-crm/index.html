@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>QutbFlix CRM - إدارة المحتوى والعملاء</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div id="app">
+ <header class="crm-header">
+ <div>
+ <h1>لوحة تحكم <span>QutbFlix CRM</span></h1>
+ <p class="subtitle">رفع الأفلام وربطها مباشرة بالمنصة وإدارة العملاء المحتملين</p>
+ </div>
+ <a class="btn-link" href="../qutbflix/index.html" target="_blank" rel="noopener noreferrer">فتح منصة QutbFlix ↗</a>
+ </header>
+
+ <div class="crm-grid">
+ <section id="content-manager" class="panel">
+ <h2>🎬 رفع وإدارة الأفلام</h2>
+ <form id="movie-upload-form" class="crm-form">
+ <div class="field">
+ <label>اسم الفيلم / العمل</label>
+ <input type="text" id="m-title" required placeholder="مثال: مهمة في القاهرة">
+ </div>
+ <div class="field-row">
+ <div class="field">
+ <label>التصنيف</label>
+ <select id="m-category">
+ <option value="أكشن">أكشن</option>
+ <option value="دراما">دراما</option>
+ <option value="خيال علمي">خيال علمي</option>
+ <option value="كوميدي">كوميدي</option>
+ <option value="وثائقي">وثائقي</option>
+ </select>
+ </div>
+ <div class="field">
+ <label>المدة (بالدقائق)</label>
+ <input type="number" id="m-duration" value="110" min="1" required>
+ </div>
+ <div class="field">
+ <label>التقييم (من 5)</label>
+ <input type="number" id="m-rating" value="4.7" min="0" max="5" step="0.1">
+ </div>
+ </div>
+ <div class="field">
+ <label>الأنماط (مفصولة بفاصلة)</label>
+ <input type="text" id="m-genres" value="أكشن, إثارة">
+ </div>
+ <div class="field">
+ <label>رابط الفيديو (MP4) أو اختر ملف فيديو من جهازك</label>
+ <input type="url" id="m-video-url" placeholder="https://...">
+ <input type="file" id="m-video-file" accept="video/*">
+ </div>
+ <div class="field">
+ <label>الوصف</label>
+ <textarea id="m-desc" rows="2" placeholder="نبذة عن الفيلم..."></textarea>
+ </div>
+ <button type="submit" class="btn-primary">رفع ونشر الفيلم على QutbFlix</button>
+ <span id="upload-status" class="status-msg"></span>
+ </form>
+
+ <h3>الأفلام المرفوعة عبر CRM</h3>
+ <div id="movie-list" class="list-container"></div>
+ </section>
+
+ <section id="crm-leads" class="panel">
+ <h2>👥 إدارة العملاء والاشتراكات (CRM)</h2>
+ <form id="lead-form" class="crm-form">
+ <div class="field-row">
+ <div class="field">
+ <label>اسم العميل</label>
+ <input type="text" id="l-name" required placeholder="أحمد محمد">
+ </div>
+ <div class="field">
+ <label>رقم الهاتف</label>
+ <input type="tel" id="l-phone" required placeholder="010...">
+ </div>
+ </div>
+ <div class="field-row">
+ <div class="field">
+ <label>الباقة المطلوبة</label>
+ <select id="l-plan">
+ <option value="basic">أساسي</option>
+ <option value="standard" selected>قياسي</option>
+ <option value="premium">بريميوم</option>
+ </select>
+ </div>
+ <div class="field">
+ <label>نسبة الخصم (%)</label>
+ <input type="number" id="l-discount" value="10" min="0" max="50">
+ </div>
+ </div>
+ <button type="submit" class="btn-primary">إضافة عميل</button>
+ </form>
+
+ <div id="crm-summary" class="summary-bar"></div>
+ <div id="leads-list" class="list-container"></div>
+ </section>
+ </div>
+ </div>
+ <script type="module" src="app.js"></script>
+</body>
+</html>
