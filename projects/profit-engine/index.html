@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Profit Engine - محرك الأرباح الذكي</title>
+ <link rel="stylesheet" href="style.css">
+</head>
+<body>
+ <div class="container">
+ <h1>محرك الأرباح الذكي - Profit Engine</h1>
+ <form id="profit-form">
+ <div class="form-group">
+ <label for="revenue">إجمالي الإيرادات (Revenue):</label>
+ <input type="number" id="revenue" step="any" required value="10000">
+ </div>
+ <div class="form-group">
+ <label for="total-expenses">إجمالي المصروفات (Total Expenses):</label>
+ <input type="number" id="total-expenses" step="any" required value="6000">
+ </div>
+ <div class="form-group">
+ <label for="fixed-costs">التكاليف الثابتة (Fixed Costs):</label>
+ <input type="number" id="fixed-costs" step="any" required value="2000">
+ </div>
+ <div class="form-group">
+ <label for="price-per-unit">سعر الوحدة (Price per Unit):</label>
+ <input type="number" id="price-per-unit" step="any" required value="50">
+ </div>
+ <div class="form-group">
+ <label for="vc-per-unit">التكلفة المتغيرة للوحدة (Variable Cost per Unit):</label>
+ <input type="number" id="vc-per-unit" step="any" required value="30">
+ </div>
+ <button type="submit" class="btn">احسب الأرباح</button>
+ </form>
+
+ <div class="results-section">
+ <div class="result-card">
+ <h3>صافي الربح (Net Profit)</h3>
+ <p id="net-profit-result">0</p>
+ </div>
+ <div class="result-card">
+ <h3>هامش الربح (Profit Margin)</h3>
+ <p id="profit-margin-result">0%</p>
+ </div>
+ <div class="result-card">
+ <h3>نقطة التعادل (Break-Even Point)</h3>
+ <p id="break-even-result">0</p>
+ </div>
+ </div>
+ </div>
+ <script type="module" src="app.js"></script>
+</body>
+</html>
