@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>QutbFlix - منصة البث السينمائي</title>
+ <link rel="stylesheet" href="style.css">
+ <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+ <header class="navbar">
+ <div class="nav-left">
+ <div class="logo">Qutb<span>Flix</span></div>
+ <nav class="nav-links">
+ <a href="#" class="active" data-category="all">الرئيسية</a>
+ <a href="#" data-category="أكشن">أكشن</a>
+ <a href="#" data-category="دراما">دراما</a>
+ <a href="#" data-category="خيال علمي">خيال علمي</a>
+ <a href="#" data-category="كوميدي">كوميدي</a>
+ <a href="#" data-category="وثائقي">وثائقي</a>
+ <a href="#" id="my-list-nav"><i class="fa-solid fa-bookmark"></i> قائمتي</a>
+ <a href="#calc-section"><i class="fa-solid fa-calculator"></i> حاسبة الباقات</a>
+ </nav>
+ </div>
+ <div class="nav-right">
+ <div class="search-box">
+ <i class="fa-solid fa-search"></i>
+ <input type="text" id="search-input" placeholder="ابحث عن فيلم أو مسلسل...">
+ </div>
+ <div class="user-profile">
+ <i class="fa-solid fa-user-shield"></i>
+ <span>المشرف محمود</span>
+ </div>
+ </div>
+ </header>
+
+ <main>
+ <section class="hero" id="hero-banner">
+ <div class="hero-overlay"></div>
+ <div class="hero-content">
+ <span class="hero-badge">الأكثر مشاهدة اليوم</span>
+ <h1 id="hero-title">جاري التحميل...</h1>
+ <p id="hero-desc">...</p>
+ <div class="hero-buttons">
+ <button class="btn-play" id="hero-play-btn"><i class="fa-solid fa-play"></i> تشغيل</button>
+ <button class="btn-info" id="hero-info-btn"><i class="fa-solid fa-circle-info"></i> التفاصيل</button>
+ <button class="btn-list" id="hero-list-btn"><i class="fa-solid fa-plus"></i> أضف لقائمتي</button>
+ </div>
+ </div>
+ </section>
+
+ <div class="catalog-container" id="catalog-container">
+ <!-- Rows will be injected by app.js -->
+ </div>
+
+ <section class="calculator-section" id="calc-section">
+ <h2><i class="fa-solid fa-calculator"></i> حاسبة الباقات واستهلاك البيانات الذكية</h2>
+ <p>احسب تكلفة اشتراكك السنوي واستهلاك الإنترنت بدقة حسب جودة البث ودقة المعادلات الهندسية</p>
+ 
+ <div class="calc-grid">
+ <div class="calc-card">
+ <h3>حساب سعر الباقة</h3>
+ <div class="form-group">
+ <label>اختر الباقة:</label>
+ <select id="calc-plan">
+ <option value="basic">أساسي (Basic)</option>
+ <option value="standard" selected>قياسي (Standard)</option>
+ <option value="premium">بريميوم (Premium)</option>
+ </select>
+ </div>
+ <div class="form-group">
+ <label>دورة الفوترة:</label>
+ <select id="calc-cycle">
+ <option value="monthly">شهري</option>
+ <option value="annual">سنوي (خصم خاص)</option>
+ </select>
+ </div>
+ <div class="form-group">
+ <label>نسبة الخصم الإضافي (%):</label>
+ <input type="number" id="calc-discount" value="10" min="0" max="50">
+ </div>
+ <button class="btn-calc" id="run-sub-calc">احسب التكلفة</button>
+ <div class="calc-result" id="sub-result-box">
+ <span>السعر الإجمالي: <strong id="res-price">0</strong> ج.م</span>
+ <span>التوفير السنوي: <strong id="res-saving">0</strong> ج.م</span>
+ </div>
+ </div>
+
+ <div class="calc-card">
+ <h3>حساب استهلاك بيانات البث (GB)</h3>
+ <div class="form-group">
+ <label>مدة المشاهدة (بالدقائق):</label>
+ <input type="number" id="calc-duration" value="120" min="1">
+ </div>
+ <div class="form-group">
+ <label>جودة البث:</label>
+ <select id="calc-quality">
+ <option value="480p">480p (SD)</option>
+ <option value="720p" selected>720p (HD)</option>
+ <option value="1080p">1080p (FHD)</option>
+ <option value="4K">4K (UHD)</option>
+ </select>
+ </div>
+ <button class="btn-calc" id="run-bw-calc">احسب الاستهلاك</button>
+ <div class="calc-result" id="bw-result-box">
+ <span>الاستهلاك المقدر: <strong id="res-gb">0</strong> جيجابايت</span>
+ </div>
+ </div>
+ </div>
+ </section>
+ </main>
+
+ <!-- Modal Details & Player -->
+ <div class="modal" id="media-modal">
+ <div class="modal-content">
+ <button class="close-modal" id="close-modal-btn"><i class="fa-solid fa-xmark"></i></button>
+ <div id="modal-body">
+ <!-- Dynamic modal content -->
+ </div>
+ </div>
+ </div>
+
+ <footer>
+ <p>جميع الحقوق محفوظة © 2025 منصة QutbFlix السينمائية المستقلة - تطوير مستر جوكر</p>
+ </footer>
+
+ <script type="module" src="app.js"></script>
+</body>
+</html>
