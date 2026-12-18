@@ -12,7 +12,9 @@ function getMonitoredEndpoints(baseOrigin) {
     { name: "واجهة الصوت المصري (joker-voice)", url: `${base}/api/joker-voice?health=1`, expect: 200 },
     // المهندس POST-only ومحمي: الرد 400 (تحقق) أو 401 (حارس) أو 405 يثبت أنه حي — GET/200 وهمي كان يخلق عطلاً كاذباً واحداً دائماً في الأجندة
     { name: "واجهة المهندس (joker-engineer)", url: `${base}/api/joker-engineer`, method: "POST", body: {}, expectAny: [200, 400, 401, 405] },
-    { name: "واجهة الاستخبارات (joker-intel)", url: `${base}/api/joker-intel?action=inspect_url&url=${encodeURIComponent(base)}`, expect: 200 },
+    // Health-only probe: inspecting the monitored origin itself over loopback would be rejected by
+    // joker-intel's deliberate SSRF guard and used to report a false DEGRADED alarm.
+    { name: "واجهة الاستخبارات (joker-intel)", url: `${base}/api/joker-intel?action=health`, expect: 200 },
     { name: "الأفاتار (mr_joker_avatar.jpg)", url: `${base}/assets/mr_joker_avatar.jpg`, expect: 200 },
   ];
 }

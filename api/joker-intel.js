@@ -83,6 +83,12 @@ export default async function handler(req, res) {
 
     const action = String(body.action || "inspect_url").trim();
 
+    // Lightweight health probe for /api/joker-monitor. It must not fetch the local monitor origin,
+    // because inspect_url intentionally blocks loopback/private addresses (SSRF protection).
+    if (action === "health" || String(body.health || "") === "1") {
+      return res.status(200).json({ ok: true, service: "mr-joker-intel", action: "health", ssrfProtected: true });
+    }
+
     if (action === "inspect_url") {
       let targetUrl = String(body.url || "").trim();
       if (!targetUrl) {
