@@ -44,6 +44,20 @@ function isLoopbackIp(ip) {
   return v === "127.0.0.1" || v === "::1" || v === "::ffff:127.0.0.1" || v === "localhost";
 }
 
+// True only when the actual TCP peer address is loopback (never derived from headers).
+export function isLoopbackSocketRequest(req) {
+  const remote = String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || "")
+    .trim()
+    .toLowerCase();
+  return remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+}
+
+// The dev-server stamps x-joker-local only after validating the real TCP peer.
+// Never trust that header on its own (e.g. for 60MB uploads): require a loopback socket too.
+export function hasVerifiedLoopbackMarker(req) {
+  return req?.headers?.["x-joker-local"] === "1" && isLoopbackSocketRequest(req);
+}
+
 // Genuine local loopback request (not proxied through Cloudflare, LAN, or XFF).
 export function isLoopbackLocalRequest(req) {
   const headers = req?.headers || {};
@@ -57,7 +71,7 @@ export function isLoopbackLocalRequest(req) {
   const origin = String(headers["origin"] || "").trim();
   if (origin && !isOriginAllowed(origin)) return false;
   const remote = String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || "").trim();
-  if (remote) return isLoopbackIp(remote);
+  if (remote) return isLoopbackSocketRequest(req);
   return headers["x-joker-local"] === "1";
 }
 

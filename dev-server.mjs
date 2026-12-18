@@ -9,7 +9,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isLoopbackLocalRequest, isOriginAllowed, requireAdminSecret } from "./api/_guard.js";
+import { isLoopbackLocalRequest, isLoopbackSocketRequest, hasVerifiedLoopbackMarker, isOriginAllowed, requireAdminSecret } from "./api/_guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.LOCAL_DEV_SERVER = "1";
@@ -69,15 +69,17 @@ const MIME_TYPES = {
   ".md": "text/markdown; charset=utf-8",
 };
 
-const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB cap to prevent memory DoS
+const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB cap for external requests
+const MAX_LOCAL_BODY_BYTES = 60 * 1024 * 1024; // 60 MB cap for local loopback video/media uploads
 
 function readRawBody(req) {
+  const limit = hasVerifiedLoopbackMarker(req) ? MAX_LOCAL_BODY_BYTES : MAX_BODY_BYTES;
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
     req.on("data", (c) => {
       total += c.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > limit) {
         req.destroy();
         reject(Object.assign(new Error("Payload Too Large"), { statusCode: 413 }));
         return;
@@ -141,7 +143,7 @@ const server = http.createServer(async (req, res) => {
     // Full local autonomy: strip any spoofed marker, then stamp genuine loopback
     // requests so socket-less internal API calls (executor -> engineer) inherit it.
     delete req.headers["x-joker-local"];
-    try { if (isLoopbackLocalRequest(req)) req.headers["x-joker-local"] = "1"; } catch (_) {}
+    try { if (isLoopbackSocketRequest(req) && isLoopbackLocalRequest(req)) req.headers["x-joker-local"] = "1"; } catch (_) {}
     const parsedUrl = new URL(req.url, `http://localhost:${PORT}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
 

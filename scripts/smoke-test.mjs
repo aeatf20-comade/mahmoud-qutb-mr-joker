@@ -4,6 +4,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { execFileSync } from "node:child_process";
 import { ensureFullStackFiles, runProjectSmokeTests } from "../api/_fullstack-scaffold.js";
+import { isLoopbackSocketRequest, hasVerifiedLoopbackMarker } from "../api/_guard.js";
 
 const ROOT = process.cwd();
 process.env.LOCAL_DEV_SERVER = "1";
@@ -54,6 +55,19 @@ check("Backend & modular client JS syntax (node --check)", () => {
   for (const rel of targets) {
     execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], { stdio: "pipe" });
   }
+});
+
+// 3b. Local upload marker cannot be spoofed by header alone (60MB limit requires loopback TCP peer)
+check("Local upload guard requires real loopback socket (not x-joker-local header alone)", () => {
+  for (const addr of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+    assert(isLoopbackSocketRequest({ socket: { remoteAddress: addr } }), `${addr} should count as loopback`);
+    assert(hasVerifiedLoopbackMarker({ headers: { "x-joker-local": "1" }, socket: { remoteAddress: addr } }), `loopback ${addr} with marker should be accepted`);
+  }
+  assert(!hasVerifiedLoopbackMarker({ headers: { "x-joker-local": "1" }, socket: { remoteAddress: "192.168.1.50" } }), "LAN socket with spoofed marker must be rejected");
+  assert(!hasVerifiedLoopbackMarker({ headers: { "x-joker-local": "1" } }), "marker without socket must be rejected");
+  assert(!hasVerifiedLoopbackMarker({ headers: {}, socket: { remoteAddress: "127.0.0.1" } }), "loopback without stamped marker must use external limit");
+  const devSrv = fs.readFileSync(path.join(ROOT, "dev-server.mjs"), "utf8");
+  assert(devSrv.includes("hasVerifiedLoopbackMarker(req) ? MAX_LOCAL_BODY_BYTES : MAX_BODY_BYTES"), "dev-server readRawBody must use hasVerifiedLoopbackMarker for 60MB limit");
 });
 
 // 4. Modular Size & Linkage Invariants (mr-joker-live.js < 120 KB + VM mount check)
