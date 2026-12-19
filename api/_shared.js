@@ -384,8 +384,8 @@ export function buildEquationTraces(promptText, ctx = {}) {
     });
   }
 
-  // Fallback: never stay silent during execution
-  if (!traces.length) {
+  // Only emit fallback PERT trace when explicitly requested by caller (never pollute non-equation chat/edit requests)
+  if (!traces.length && ctx && ctx.allowFallback === true) {
     const pert = calcPertTime(5, 8, 14, 0.2);
     traces.push({
       event: 'equation_trace',

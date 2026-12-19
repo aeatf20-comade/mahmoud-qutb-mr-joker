@@ -2521,16 +2521,55 @@
       return d;
     }
 
+    function classifyChatFailure(err, status, rawBody) {
+      const code = Number(status || 0);
+      const msg = String((err && err.message) || err || rawBody || "").trim();
+      if (code === 401 || code === 403 || /unauthorized|forbidden|loopback|جلسة|صلاحية|مصادقة|token|session/i.test(msg)) {
+        return `خطأ مصادقة أو صلاحية${code ? ` (HTTP ${code})` : ""}: ${msg || "تحقق من الجلسة المحلية أو أعد تحميل الصفحة."}`;
+      }
+      if (code === 408 || code === 504 || /abort|timeout|timed out|مهلة/i.test(msg)) {
+        return `انتهت مهلة الطلب${code ? ` (HTTP ${code})` : ""}: ${msg || "السيرفر أو الموديل استغرق وقتاً أطول من اللازم."}`;
+      }
+      if (code === 429 || /quota|rate.?limit|429|حصة/i.test(msg)) {
+        return `تجاوز حد الاستخدام للموديل (HTTP ${code || 429}): ${msg || "أعد المحاولة بعد قليل."}`;
+      }
+      if (code === 502 || code === 503 || /gemini|deepseek|ollama|model|موديل|API_KEY|مفتاح/i.test(msg)) {
+        return `خطأ موديل أو خدمة تنفيذ${code ? ` (HTTP ${code})` : ""}: ${msg || "تعذر توليد الرد من المحرك."}`;
+      }
+      if (/failed to fetch|fetch failed|network|ECONNREFUSED|ENOTFOUND/i.test(msg)) {
+        return `خطأ اتصال بالسيرفر المحلي: ${msg || "تأكد أن السيرفر يعمل على localhost:3000."}`;
+      }
+      return msg || `فشل غير معروف${code ? ` (HTTP ${code})` : ""}`;
+    }
+
     async function runEngineerJob(payload, tl, opts = {}) {
-      const headers = await getAuthHeaders();
-      const res = await fetch("/api/joker-engineer", {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload || {}),
-      });
-      const d = await res.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك المهندس" }));
+      let res;
+      try {
+        const headers = await getAuthHeaders();
+        res = await fetch("/api/joker-engineer", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload || {}),
+        });
+      } catch (e) {
+        const reason = classifyChatFailure(e, 0, "");
+        return applyEngineerFinalResult({ ok: false, success: false, error: reason }, tl, opts.fromVoice);
+      }
+      const rawText = await res.text().catch(() => "");
+      let d;
+      try {
+        d = rawText ? JSON.parse(rawText) : {};
+      } catch (_) {
+        d = { ok: false, error: `رد غير صالح من محرك المهندس (HTTP ${res.status}): ${rawText.slice(0, 200)}` };
+      }
+      if (!res.ok && (!d || d.ok !== false)) {
+        d = { ok: false, success: false, error: classifyChatFailure(d?.error, res.status, rawText) };
+      } else if (d && d.ok === false && d.error && !res.ok) {
+        d.error = classifyChatFailure(d.error, res.status, rawText);
+      }
       let final = d;
-      if (d && d.jobId) {
+      if (res.ok && d && d.jobId) {
+        const headers = await getAuthHeaders();
         tl.logEvent({ event: "job_created", jobId: d.jobId, kind: d.kind, at: new Date().toISOString() });
         try {
           final = await streamEngineerJobSse(d.jobId, tl);
@@ -2539,7 +2578,7 @@
           const snapRes = await fetch(`/api/joker-engineer?action=job&jobId=${encodeURIComponent(d.jobId)}`, { headers, cache: "no-store" }).catch(() => null);
           const snap = snapRes ? await snapRes.json().catch(() => null) : null;
           if (snap && snap.result) final = snap.result;
-          else final = { ok: false, success: false, error: "تعذر بث نتائج المهمة: " + (e && e.message ? e.message : e) };
+          else final = { ok: false, success: false, error: classifyChatFailure(e, snapRes?.status || 0, "تعذر بث نتائج المهمة") };
         }
       }
       const applied = applyEngineerFinalResult(final, tl, opts.fromVoice);
@@ -3092,8 +3131,20 @@
             },
           }),
         });
-        const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح" }));
-        const reply = d.reply || d.message || d.error || "تم الاستلام.";
+        const rawBrain = await r.text().catch(() => "");
+        let d;
+        try {
+          d = rawBrain ? JSON.parse(rawBrain) : {};
+        } catch (_) {
+          d = { ok: false, error: `رد غير صالح من المحرك (HTTP ${r.status})` };
+        }
+        if (!r.ok || d.ok === false) {
+          const reason = classifyChatFailure(d.error || d.message, r.status, rawBrain);
+          addChatBubble("assistant", "❌ " + reason);
+          if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("حدث خطأ أثناء تنفيذ الطلب، التفاصيل ظاهرة في الشات.");
+          return;
+        }
+        const reply = d.reply || d.message || "تم الاستلام.";
         addChatBubble("assistant", reply);
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(reply);
 

@@ -833,10 +833,21 @@ await checkAsync("inject_code preserves indentation/EOL: 2-line inject into land
       assert(!afterText.includes("\r\n"), "LF file must not gain CRLF line endings");
     }
 
-    const diffStat = execFileSync("git", ["--no-pager", "diff", "--stat", "--", "landing.html"], { cwd: ROOT, encoding: "utf8" });
-    const diffNumstat = execFileSync("git", ["--no-pager", "diff", "--numstat", "--", "landing.html"], { cwd: ROOT, encoding: "utf8" });
-    assert(/1 file changed, 2 insertions\(\+\)/.test(diffStat) && !/deletion/.test(diffStat), `Expected git diff --stat = 2 insertions(+), got:\n${diffStat}`);
-    assert(/^2\t0\tlanding\.html\s*$/m.test(diffNumstat), `Expected git diff --numstat = 2 0 landing.html, got:\n${diffNumstat}`);
+    // Measure only the delta introduced by inject_code (independent of pre-existing edits on landing.html).
+    const tmpBefore = path.join(ROOT, ".engineer-backups", `smoke-before-${Date.now()}.html`);
+    fs.mkdirSync(path.dirname(tmpBefore), { recursive: true });
+    fs.writeFileSync(tmpBefore, original);
+    try {
+      let diffNumstat = "";
+      try {
+        execFileSync("git", ["--no-pager", "diff", "--no-index", "--numstat", "--", tmpBefore, landingPath], { cwd: ROOT, encoding: "utf8" });
+      } catch (e) {
+        diffNumstat = String(e.stdout || "");
+      }
+      assert(/^2\t0\t/m.test(diffNumstat), `Expected delta = 2 insertions(+), 0 deletions, got:\n${diffNumstat}`);
+    } finally {
+      try { fs.unlinkSync(tmpBefore); } catch (_) {}
+    }
   } finally {
     fs.writeFileSync(landingPath, original);
   }
@@ -1088,15 +1099,36 @@ await checkAsync("Engineer jobs: jobId + SSE order (step_start -> equation_trace
 // 26. Non-equation requests must NOT trigger equation_trace board
 await checkAsync("Non-equation chat request does not show equation board", async () => {
   const { buildEquationTraces } = await import("../api/_shared.js");
-  // A request without equation keywords should produce no pricing traces (pert may have defaults)
+  // A request without equation keywords should produce NO traces at all (no fake PERT fallback)
   const nonEqTraces = buildEquationTraces("مرحباً، كيف حالك؟");
-  const eqKinds = nonEqTraces.map((t) => t.kind);
-  assert(!eqKinds.includes("pricing"), `Non-equation request produced pricing trace: ${eqKinds.join(",")}`);
+  assert(nonEqTraces.length === 0, `Non-equation request produced traces: ${nonEqTraces.map((t) => t.kind).join(",")}`);
+  const editTraces = buildEquationTraces("غيّر عنوان الصفحة الرئيسية في landing.html إلى: أهلاً بك");
+  assert(editTraces.length === 0, `Non-equation edit request produced traces: ${editTraces.map((t) => t.kind).join(",")}`);
 
   // command-center.html routes equation requests via /api/joker-executor equation_trace only when equation keywords detected
   const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
   assert(cc.includes("/api/joker-executor") && cc.includes("equation_trace"), "command-center missing equation_trace executor route");
   assert(cc.includes("(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة"), "command-center missing equation keyword detection");
+});
+
+// 27. Chat failures must always display a clear Arabic reason (auth, timeout, model, network)
+await checkAsync("Chat failures display clear classified Arabic reason instead of silence", async () => {
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  const fnMatch = cc.match(/function classifyChatFailure\(err, status, rawBody\) \{[\s\S]*?\n    \}/);
+  assert(fnMatch, "classifyChatFailure helper missing from command-center.html");
+  // eslint-disable-next-line no-new-func
+  const classify = new Function(`${fnMatch[0]}; return classifyChatFailure;`)();
+  const authMsg = classify("Unauthorized", 401, "");
+  assert(authMsg.includes("مصادقة") && authMsg.includes("401"), `Expected auth message, got: ${authMsg}`);
+  const timeoutMsg = classify(new Error("AbortError: request timed out"), 0, "");
+  assert(timeoutMsg.includes("مهلة"), `Expected timeout message, got: ${timeoutMsg}`);
+  const modelMsg = classify("Gemini quota exceeded", 429, "");
+  assert(modelMsg.includes("429"), `Expected quota/model message, got: ${modelMsg}`);
+  const badModelMsg = classify("Model error", 502, "");
+  assert(badModelMsg.includes("موديل") && badModelMsg.includes("502"), `Expected model message, got: ${badModelMsg}`);
+  const netMsg = classify(new Error("Failed to fetch"), 0, "");
+  assert(netMsg.includes("اتصال"), `Expected network message, got: ${netMsg}`);
+  assert(cc.includes('addChatBubble("assistant", "❌ " + reason)'), "brain failure bubble missing in command-center.html");
 });
 
 if (failures > 0) {
