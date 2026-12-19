@@ -91,11 +91,31 @@ async function ensureServer(client, interactive) {
 
 function friendlyError(error) {
   const message = String(error && error.message ? error.message : error || "");
-  if (/abort|timeout|timed out/i.test(message)) return "السيرفر اتأخر في الرد. جرّب تاني.";
+  if (/401|403|unauthorized|forbidden|جلسة|مصادقة|صلاحية/i.test(message)) {
+    return "خطأ مصادقة أو صلاحية: " + message;
+  }
+  if (/abort|timeout|timed out|408|504/i.test(message)) return "انتهت مهلة الطلب: السيرفر اتأخر في الرد. جرّب تاني.";
+  if (/429|quota|rate.?limit/i.test(message)) return "تجاوز حد الاستخدام للموديل (429): " + message;
+  if (/502|503|gemini|deepseek|model|موديل/i.test(message)) return "خطأ موديل أو خدمة تنفيذ: " + message;
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|connect/i.test(message)) {
     return "مش قادر أوصل للسيرفر. اتأكد إنه شغال على " + serverUrl() + ".";
   }
   return message || "حصلت مشكلة غير متوقعة.";
+}
+
+function classifyIntent(prompt) {
+  const p = String(prompt || "").trim();
+  const isEquation = /(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|pert|evm|roi|break.?even)/i.test(p);
+  if (isEquation) return { route: "executor", action: "equation_trace" };
+
+  const explicitBuild = /(?:^|\s)(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i.exec(p);
+  if (explicitBuild) return { route: "engineer", action: "build_project", projectName: explicitBuild[1] };
+
+  const isEditVerb = /(غيّر|غير|عدّل|عدل|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i.test(p);
+  const isEditTarget = /(main-website|movie-night|mr-speak|aqar|landing\.html|index\.html|command-center\.html|الصفحة الرئيسية|الموقع الرئيسي|لاندينج|projects\/[a-z0-9-]+|مشروع\s+[a-z0-9-]+)/i.test(p);
+  if (isEditVerb && isEditTarget) return { route: "engineer", action: "edit_project" };
+
+  return { route: "brain", action: "chat" };
 }
 
 class JokerClient {
@@ -178,6 +198,27 @@ class JokerClient {
       timeout: timeout || 60000,
       body: payload,
     });
+  }
+
+  async engineer(payload, timeout) {
+    const start = await this.request("/api/joker-engineer", {
+      method: "POST",
+      timeout: timeout || 90000,
+      body: payload,
+    });
+    if (!start || !start.jobId) return start;
+    const deadline = Date.now() + (timeout || 90000);
+    while (Date.now() < deadline) {
+      await delay(1500);
+      const snap = await this.request(
+        "/api/joker-engineer?action=job&jobId=" + encodeURIComponent(start.jobId),
+        { method: "GET", timeout: 15000 }
+      );
+      if (snap && (snap.status === "completed" || snap.status === "failed" || snap.result)) {
+        return snap.result || { ok: snap.status === "completed", error: snap.error || "" };
+      }
+    }
+    throw new Error("انتهت مهلة انتظار نتيجة محرك المهندس (jobId: " + start.jobId + ")");
   }
 }
 
@@ -393,17 +434,41 @@ class ChatViewProvider {
       const screenContext = includeContext
         ? info.context
         : { page: "vscode", workspace: vscode.workspace.name || "" };
-      const data = await this.client.brain(prompt, screenContext, this.history.slice(-8));
-      if (!data || data.ok === false) throw new Error((data && data.error) || "رد غير صالح من السيرفر.");
-      const reply = String(data.reply || "").trim() || "تم الاستلام.";
-      const details = String(data.details || "").trim();
+      const routed = classifyIntent(prompt);
+      let data;
+      let reply;
+      let details = "";
+      if (routed.route === "executor") {
+        data = await this.client.executor({ action: routed.action, prompt }, 45000);
+        if (!data || data.ok === false) throw new Error((data && data.error) || "فشل حساب المعادلة.");
+        const traces = Array.isArray(data.traces) ? data.traces : (Array.isArray(data.equation_traces) ? data.equation_traces : []);
+        reply = traces.length
+          ? traces.map((t) => `${t.name || t.kind}: ${t.result || ""}`).join("\n")
+          : String(data.reply || data.message || "تم الحساب.");
+        details = "تم التوجيه إلى /api/joker-executor (" + routed.action + ")";
+      } else if (routed.route === "engineer") {
+        const engPayload = routed.action === "edit_project"
+          ? { action: "edit_project", prompt }
+          : { prompt, projectName: routed.projectName };
+        data = await this.client.engineer(engPayload, 120000);
+        if (!data || data.ok === false || (data.qa && data.qa.ok === false)) {
+          throw new Error((data && data.error) || "فشل التنفيذ في محرك المهندس.");
+        }
+        reply = String(data.message || data.summaryAr || "تم التنفيذ بنجاح.").trim();
+        details = "تم التوجيه إلى /api/joker-engineer (" + routed.action + ")";
+      } else {
+        data = await this.client.brain(prompt, screenContext, this.history.slice(-8));
+        if (!data || data.ok === false) throw new Error((data && data.error) || "رد غير صالح من السيرفر.");
+        reply = String(data.reply || "").trim() || "تم الاستلام.";
+        details = String(data.details || "").trim();
+      }
       this.history.push({ role: "user", content: prompt }, { role: "assistant", content: reply });
       if (this.history.length > 16) this.history = this.history.slice(-16);
       this.post({
         type: "reply",
         reply,
         details,
-        mode: data.mode || "",
+        mode: data.mode || routed.route,
         action: data.action || null,
         contextLabel: includeContext ? info.label : "",
       });
@@ -697,4 +762,4 @@ async function activate(context) {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate };
+module.exports = { activate, deactivate, classifyIntent, friendlyError, JokerClient };
