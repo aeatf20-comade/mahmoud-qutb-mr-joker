@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Todo Pro - إدارة المهام باحترافية</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Todo Pro Management</h1>
+        <div class="form-group">
+            <input type="text" id="taskInput" placeholder="أدخل مهمة جديدة...">
+            <button id="addTaskBtn" type="button">إضافة مهمة</button>
+        </div>
+        <div class="filters" style="display:flex;gap:8px;margin:12px 0;">
+            <button type="button" data-filter="all" class="filter-btn active">الكل</button>
+            <button type="button" data-filter="active" class="filter-btn">النشطة</button>
+            <button type="button" data-filter="completed" class="filter-btn">المنجزة</button>
+        </div>
+        <ul id="taskList"></ul>
+        <div class="stats">
+            إجمالي المهام: <span id="totalTasks">0</span> |
+            المنجزة: <span id="completedTasks">0</span>
+        </div>
+    </div>
+    <script type="module" src="app.js"></script>
+</body>
+</html>
