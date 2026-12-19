@@ -842,6 +842,61 @@ await checkAsync("inject_code preserves indentation/EOL: 2-line inject into land
   }
 });
 
+await checkAsync("LAN session exchange: user admin token -> scoped jks_ session for private LAN only; public peers rejected", async () => {
+  const prevSecret = process.env.JOKER_ADMIN_SECRET;
+  const prevToken = process.env.JOKER_ADMIN_TOKEN;
+  const prevLocal = process.env.LOCAL_DEV_SERVER;
+  process.env.JOKER_ADMIN_SECRET = "smoke-lan-secret-123";
+  delete process.env.JOKER_ADMIN_TOKEN;
+  process.env.LOCAL_DEV_SERVER = "1";
+  try {
+    const { default: sessionHandler } = await import("../api/joker-session.js");
+    const guard = await import("../api/_guard.js");
+    const lanHeaders = { host: "192.168.1.10:3000", origin: "http://192.168.1.10:3000", "content-type": "application/json" };
+    const callSession = async (body, peer) => {
+      let code = 0;
+      let raw = "";
+      const res = {
+        status(c) { code = c; return this; },
+        json(o) { raw = JSON.stringify(o); return this; },
+        setHeader() {},
+        end() {},
+      };
+      await sessionHandler({ method: "POST", url: "/api/joker-session", headers: lanHeaders, socket: { remoteAddress: peer }, body }, res);
+      return { code, data: JSON.parse(raw || "{}") };
+    };
+
+    const wrong = await callSession({ token: "wrong-token" }, "192.168.1.25");
+    assert(wrong.code === 401 && wrong.data.ok === false, `Wrong admin token must be rejected, got ${wrong.code}`);
+
+    const issued = await callSession({ token: "smoke-lan-secret-123" }, "192.168.1.25");
+    assert(issued.code === 200 && issued.data.ok === true && String(issued.data.token).startsWith("jks_") && issued.data.scope === "lan_ui",
+      `Expected scoped LAN session, got ${issued.code} ${JSON.stringify(issued.data).slice(0, 200)}`);
+    assert(!JSON.stringify(issued.data).includes("smoke-lan-secret-123"), "Response must never echo the raw admin token");
+
+    let authCode = 0;
+    const authRes = { status(c) { authCode = c; return this; }, json() { return this; } };
+    const lanOk = guard.requireAdminSecret({
+      headers: { ...lanHeaders, "x-joker-session": issued.data.token },
+      socket: { remoteAddress: "192.168.1.25" },
+    }, authRes);
+    assert(lanOk === true, `LAN request with x-joker-session must authenticate (status ${authCode})`);
+
+    const publicOk = guard.requireAdminSecret({
+      headers: { host: "example.com", origin: "https://example.com", "x-joker-session": issued.data.token },
+      socket: { remoteAddress: "8.8.8.8" },
+    }, authRes);
+    assert(publicOk === false, "LAN session token must be rejected from public/non-LAN peers");
+
+    const publicDirect = await callSession({ token: "smoke-lan-secret-123" }, "8.8.8.8");
+    assert(publicDirect.code === 403, `Public peer must not exchange admin token (got ${publicDirect.code})`);
+  } finally {
+    if (prevSecret === undefined) delete process.env.JOKER_ADMIN_SECRET; else process.env.JOKER_ADMIN_SECRET = prevSecret;
+    if (prevToken === undefined) delete process.env.JOKER_ADMIN_TOKEN; else process.env.JOKER_ADMIN_TOKEN = prevToken;
+    if (prevLocal === undefined) delete process.env.LOCAL_DEV_SERVER; else process.env.LOCAL_DEV_SERVER = prevLocal;
+  }
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);

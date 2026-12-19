@@ -44,6 +44,58 @@ function isLoopbackIp(ip) {
   return v === "127.0.0.1" || v === "::1" || v === "::ffff:127.0.0.1" || v === "localhost";
 }
 
+// Private LAN / loopback IPv4-IPv6 literal (used for same-Origin LAN UI and Android session exchange).
+export function isPrivateLanIp(ip) {
+  const v = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!v) return false;
+  if (isLoopbackIp(v)) return true;
+  if (v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80:")) return true;
+  const v4 = v.startsWith("::ffff:") ? v.slice(7) : v;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v4);
+  if (!m) return false;
+  const [a, b] = m.slice(1, 5).map(Number);
+  if (m.slice(1, 5).some((n) => n > 255)) return false;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+function hostHeaderName(req) {
+  const host = String(req?.headers?.host || "").trim().toLowerCase();
+  if (!host) return "";
+  return host.replace(/:\d+$/, "").replace(/^\[/, "").replace(/\]$/, "");
+}
+
+function sameOriginPrivateRequest(req, origin) {
+  let u;
+  try {
+    u = new URL(String(origin || "").trim());
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  const host = String(req?.headers?.host || "").trim().toLowerCase();
+  if (!host || u.host.toLowerCase() !== host) return false;
+  return isPrivateLanIp(u.hostname);
+}
+
+export function isOriginAllowedForRequest(req, origin) {
+  if (!origin) return true;
+  if (isOriginAllowed(origin)) return true;
+  return sameOriginPrivateRequest(req, origin);
+}
+
+// Request arrived from the actual private LAN/loopback peer, not via Cloudflare/tunnel/proxy.
+export function isPrivateLanRequest(req) {
+  const headers = req?.headers || {};
+  if (headers["cf-connecting-ip"] || headers["true-client-ip"] || headers["x-forwarded-for"] || headers["forwarded"]) return false;
+  const remote = String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || "").trim();
+  if (!remote || !isPrivateLanIp(remote)) return false;
+  const hostName = hostHeaderName(req);
+  if (hostName && !isPrivateLanIp(hostName)) return false;
+  const origin = String(headers.origin || "").trim();
+  if (origin && !isOriginAllowedForRequest(req, origin)) return false;
+  return true;
+}
+
 // True only when the actual TCP peer address is loopback (never derived from headers).
 export function isLoopbackSocketRequest(req) {
   const remote = String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || "")
@@ -83,7 +135,8 @@ export function isOriginAllowed(origin) {
 
 export function applyStrictCors(req, res, methods = "GET, POST, OPTIONS") {
   const origin = String(req.headers?.origin || "").trim();
-  if (origin && isOriginAllowed(origin)) {
+  const originAllowed = !origin || isOriginAllowedForRequest(req, origin);
+  if (origin && originAllowed) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
@@ -94,10 +147,10 @@ export function applyStrictCors(req, res, methods = "GET, POST, OPTIONS") {
   );
 
   if (req.method === "OPTIONS") {
-    res.status(origin && !isOriginAllowed(origin) ? 403 : 204).end();
-    return { handled: true, blocked: Boolean(origin && !isOriginAllowed(origin)) };
+    res.status(origin && !originAllowed ? 403 : 204).end();
+    return { handled: true, blocked: Boolean(origin && !originAllowed) };
   }
-  if (origin && !isOriginAllowed(origin)) {
+  if (origin && !originAllowed) {
     res.status(403).json({ ok: false, error: "CORS Origin Not Allowed" });
     return { handled: true, blocked: true };
   }
@@ -135,27 +188,49 @@ function getSigningKey() {
   return sec ? crypto.createHash("sha256").update(`joker-session:${sec}`).digest("hex") : EPHEMERAL_SESSION_KEY;
 }
 
-// Issue a scoped, expiring HMAC local UI session token (NEVER exposes raw JOKER_ADMIN_SECRET)
-export function issueLocalSessionToken(ttlMs = 12 * 60 * 60 * 1000) {
+// Issue a scoped, expiring HMAC session token (NEVER exposes raw JOKER_ADMIN_SECRET)
+function issueScopedSessionToken(scope, ttlMs) {
   const exp = Date.now() + ttlMs;
   const nonce = crypto.randomBytes(12).toString("hex");
-  const payload = `local_ui.${exp}.${nonce}`;
+  const payload = `${scope}.${exp}.${nonce}`;
   const sig = crypto.createHmac("sha256", getSigningKey()).update(payload).digest("hex");
   return `jks_${payload}.${sig}`;
 }
 
-export function verifyLocalSessionToken(token) {
+export function issueLocalSessionToken(ttlMs = 12 * 60 * 60 * 1000) {
+  return issueScopedSessionToken("local_ui", ttlMs);
+}
+
+// LAN session is issued only by /api/joker-session (after validating the user-entered admin token over a private LAN peer).
+export function issueLanSessionToken(ttlMs = 12 * 60 * 60 * 1000) {
+  return issueScopedSessionToken("lan_ui", ttlMs);
+}
+
+export function verifySessionToken(token, allowedScopes = []) {
   const raw = String(token || "").trim();
   if (!raw.startsWith("jks_")) return false;
   const body = raw.slice(4);
   const parts = body.split(".");
   if (parts.length !== 4) return false;
   const [scope, expStr, nonce, sig] = parts;
-  if (scope !== "local_ui") return false;
+  if (!allowedScopes.includes(scope)) return false;
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || Date.now() > exp) return false;
   const expectedSig = crypto.createHmac("sha256", getSigningKey()).update(`${scope}.${expStr}.${nonce}`).digest("hex");
   return safeEqual(sig, expectedSig);
+}
+
+export function verifyLocalSessionToken(token) {
+  return verifySessionToken(token, ["local_ui"]);
+}
+
+export function verifyLanSessionToken(token) {
+  return verifySessionToken(token, ["lan_ui"]);
+}
+
+export function isConfiguredAdminSecret(candidate) {
+  const expected = getConfiguredAdminSecret();
+  return Boolean(expected) && safeEqual(candidate, expected);
 }
 
 export function requireAdminSecret(req, res) {
@@ -164,24 +239,18 @@ export function requireAdminSecret(req, res) {
   const hSession = String(req.headers?.["x-joker-session"] || "").trim();
   const auth = String(req.headers?.authorization || "").replace(/^Bearer\s+/i, "").trim();
   const provided = hSecret || hToken || hSession || auth;
+  const loopback = isLoopbackLocalRequest(req);
 
-  // 1) Genuine same-origin loopback request on local dev server
-  if (isLoopbackLocalRequest(req)) {
-    // If caller sent a session token, validate it; otherwise same-origin loopback on localhost:PORT is trusted
-    if (provided && provided.startsWith("jks_")) {
-      if (verifyLocalSessionToken(provided)) return true;
-      res.status(401).json({ ok: false, error: "Unauthorized: invalid or expired local session token" });
-      return false;
-    }
-    if (!provided && process.env.LOCAL_DEV_SERVER === "1") return true;
-  }
-
-  // 2) Scoped local session token is ONLY valid on loopback
+  // 1) Scoped session tokens: local_ui is loopback-only, lan_ui is private-LAN-only.
   if (provided && provided.startsWith("jks_")) {
-    if (isLoopbackLocalRequest(req) && verifyLocalSessionToken(provided)) return true;
-    res.status(401).json({ ok: false, error: "Unauthorized: local session token rejected from remote origin" });
+    if (loopback && verifyLocalSessionToken(provided)) return true;
+    if (!loopback && verifyLanSessionToken(provided) && isPrivateLanRequest(req)) return true;
+    res.status(401).json({ ok: false, error: "Unauthorized: invalid or expired session token" });
     return false;
   }
+
+  // 2) Genuine same-origin loopback request on local dev server
+  if (loopback && !provided && process.env.LOCAL_DEV_SERVER === "1") return true;
 
   // 3) Remote / Production / Tunnel: FAIL CLOSED — require configured admin secret
   const expected = getConfiguredAdminSecret();
@@ -216,7 +285,7 @@ export function verifyJokerRequest(req, res) {
 // ============================================================================
 const SECRET_SEGMENT_RE =
   /(^|\/)(\.env[^/]*|\.git|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|[^/]*\.key|id_rsa[^/]*|node_modules)(\/|$)/i;
-const PROTECTED_SYSTEM_RE = /(^|\/)(api\/_guard\.js|api\/core\/.*|dev-server\.mjs|api\/joker-local-session\.js)$/i;
+const PROTECTED_SYSTEM_RE = /(^|\/)(api\/_guard\.js|api\/core\/.*|dev-server\.mjs|api\/joker-local-session\.js|api\/joker-session\.js)$/i;
 
 export function isBlockedSecretPath(relOrAbsPath, { blockSystemCore = true } = {}) {
   const norm = String(relOrAbsPath || "").replace(/\\/g, "/");

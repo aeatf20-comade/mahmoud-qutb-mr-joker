@@ -11,8 +11,10 @@ import path from "node:path";
 import {
   isCloudVercelEnv,
   isLoopbackLocalRequest,
+  isPrivateLanRequest,
   getConfiguredAdminSecret,
   verifyLocalSessionToken,
+  verifyLanSessionToken,
   isWorkspacePathAllowed,
   resolveSafePath,
   isBlockedSecretPath,
@@ -121,13 +123,22 @@ export function resolveCallerIdentity(req) {
         loopback: true,
       };
     }
+    if (!loopback && verifyLanSessionToken(provided) && isPrivateLanRequest(req)) {
+      return {
+        authenticated: true,
+        principalId: "lan_session_ui",
+        role: "lan_session",
+        authMethod: "scoped_lan_session",
+        loopback: false,
+      };
+    }
     return {
       authenticated: false,
       principalId: "anonymous",
       role: "anonymous",
       authMethod: "invalid_session_token",
       loopback,
-      reason: "Invalid or expired local session token",
+      reason: "Invalid or expired session token",
     };
   }
 

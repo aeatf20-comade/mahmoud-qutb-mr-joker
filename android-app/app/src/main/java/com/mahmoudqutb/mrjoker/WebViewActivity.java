@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -13,6 +14,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -22,8 +24,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-import java.util.HashMap;
-import java.util.Map;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -37,18 +37,19 @@ public class WebViewActivity extends Activity {
     static final String DEFAULT_CLOUD_URL = "https://mahmoud-qutb-systems.vercel.app/command-center";
     static final String DEFAULT_LOCAL_URL = "http://192.168.1.100:3000/command-center"; // Will be auto-detected or user-configured
     static final String FALLBACK_URL = "https://mahmoud-qutb-systems.vercel.app/?joker=1";
-    static final String PREFS_NAME = "mrjoker_app";
-    static final String PREF_SERVER_URL = "server_url";
-    static final String PREF_ADMIN_TOKEN = "admin_token";
+    static final String PREFS_NAME = JokerAuth.PLAIN_PREFS;
+    static final String PREF_SERVER_URL = JokerAuth.PREF_SERVER_URL;
     private static final int REQ_RECORD_AUDIO = 77;
-    // JOKER_ADMIN_TOKEN is NOT hardcoded — user must enter it in Settings. Stored encrypted in SharedPreferences.
-    // Sent ONLY to the configured laptop LAN URL (http://<IP>:3000), never to cloud or other origins.
+    // JOKER_ADMIN_TOKEN is NOT hardcoded — user must enter it in Settings. Stored encrypted (Android Keystore).
+    // It is exchanged once for a scoped session token via POST <configured laptop>/api/joker-session.
+    // API requests carry only x-joker-session and ONLY to the configured laptop origin (never cloud/other origins).
 
     private WebView webView;
     private ProgressBar progressBar;
     private LinearLayout errorLayout;
     private SharedPreferences prefs;
     private boolean triedFallback = false;
+    private volatile String currentPageUrl = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -157,23 +158,28 @@ public class WebViewActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setTextZoom(100);
 
+        // Native auth bridge: the page can ask for a scoped LAN session token.
+        // It returns "" unless the currently loaded page is the configured laptop origin.
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public String getSessionToken() {
+                String pageUrl = currentPageUrl;
+                if (!JokerAuth.isConfiguredLaptopOrigin(WebViewActivity.this, pageUrl)) return "";
+                return JokerAuth.getSessionToken(WebViewActivity.this, pageUrl);
+            }
+        }, "MrJokerAndroid");
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                String url = request.getUrl().toString();
-                // Add admin token header for local server requests
-                if (url.startsWith("http://") && (url.contains("192.168.") || url.contains("10.0.") || url.contains("172.16.") || url.contains("localhost") || url.contains("127.0.0.1"))) {
-                    Map<String, String> headers = new HashMap<>();
-                    headers.put("x-joker-token", getAdminToken(prefs));
-                    headers.put("x-joker-secret", getAdminToken(prefs));
-                    return new WebResourceResponse("text/html", "utf-8", null, 200, "OK", headers, null);
-                }
-                return super.shouldInterceptRequest(view, request);
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                currentPageUrl = url == null ? "" : url;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                currentPageUrl = url == null ? "" : url;
                 errorLayout.setVisibility(View.GONE);
                 webView.setVisibility(View.VISIBLE);
             }
@@ -238,11 +244,6 @@ public class WebViewActivity extends Activity {
         return DEFAULT_LOCAL_URL;
     }
 
-    static String getAdminToken(SharedPreferences prefs) {
-        String saved = prefs.getString(PREF_ADMIN_TOKEN, "");
-        return (saved != null && !saved.trim().isEmpty()) ? saved.trim() : "";
-    }
-
     private String getStartUrl() {
         return getStartUrl(prefs);
     }
@@ -276,15 +277,16 @@ public class WebViewActivity extends Activity {
         dialogLayout.addView(input, inputParams);
 
         TextView tokenLabel = new TextView(this);
-        tokenLabel.setText("JOKER_ADMIN_TOKEN (مطلوب للتنفيذ المحلي — أدخل التوكن المطابق للسيرفر)");
+        tokenLabel.setText("JOKER_ADMIN_TOKEN (يتحفظ مشفّراً على الجهاز — يُستخدم مرة واحدة لفتح جلسة LAN ولا يُرسل مع كل طلب)");
         tokenLabel.setTextColor(Color.parseColor("#e2e8f0"));
         tokenLabel.setTextSize(14);
         dialogLayout.addView(tokenLabel);
 
         final EditText tokenInput = new EditText(this);
-        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        tokenInput.setHint("أدخل التوكن هنا — لا يوجد افتراضي");
-        tokenInput.setText(getAdminToken(prefs));
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        tokenInput.setHint(JokerAuth.hasAdminToken(this)
+                ? "محفوظ مشفّراً — اكتب توكن جديد للتغيير"
+                : "أدخل التوكن هنا — لا يوجد افتراضي");
         tokenInput.setSelectAllOnFocus(true);
         LinearLayout.LayoutParams tokenParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -300,9 +302,15 @@ public class WebViewActivity extends Activity {
                     String token = tokenInput.getText().toString().trim();
                     if (url.isEmpty()) url = DEFAULT_LOCAL_URL;
                     if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
+                    String oldUrl = getStartUrl();
                     prefs.edit().putString(PREF_SERVER_URL, url).apply();
                     if (!token.isEmpty()) {
-                        prefs.edit().putString(PREF_ADMIN_TOKEN, token).apply();
+                        if (!JokerAuth.setAdminToken(this, token)) {
+                            Toast.makeText(this, "تعذر تشفير التوكن على الجهاز — لم يتم حفظه", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                    if (!url.equals(oldUrl)) {
+                        JokerAuth.invalidateSession(this);
                     }
                     triedFallback = false;
                     errorLayout.setVisibility(View.GONE);
@@ -311,6 +319,7 @@ public class WebViewActivity extends Activity {
                 })
                 .setNeutralButton("السحابي الافتراضي", (dialog, which) -> {
                     prefs.edit().putString(PREF_SERVER_URL, DEFAULT_CLOUD_URL).apply();
+                    JokerAuth.invalidateSession(this);
                     triedFallback = false;
                     webView.loadUrl(DEFAULT_CLOUD_URL);
                 })

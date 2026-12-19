@@ -781,6 +781,15 @@
 
     // --- Auth & API Helpers ---
     async function getExecutorToken() {
+      // Android WebView: native bridge mints/caches a LAN session server-side;
+      // the raw admin token never enters the page or localStorage.
+      try {
+        const bridge = window.MrJokerAndroid;
+        if (bridge && typeof bridge.getSessionToken === "function") {
+          const nativeToken = String((await bridge.getSessionToken()) || "").trim();
+          return nativeToken.startsWith("jks_") ? nativeToken : "";
+        }
+      } catch (_) {}
       try { const t = localStorage.getItem("mq_joker_admin_token") || ""; if (t) return t; } catch (_) {}
       try {
         const r = await fetch("/api/joker-local-session");

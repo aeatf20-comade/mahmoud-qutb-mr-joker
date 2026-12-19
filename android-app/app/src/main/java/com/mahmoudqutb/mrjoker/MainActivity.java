@@ -46,12 +46,6 @@ public class MainActivity extends Activity {
     private static final String CLOUD_BASE = "https://mahmoud-qutb-systems.vercel.app";
     private static final int REQ_RECORD_AUDIO = 77;
 
-    private String getAdminToken() {
-        SharedPreferences prefs = getSharedPreferences(WebViewActivity.PREFS_NAME, MODE_PRIVATE);
-        String saved = prefs.getString(WebViewActivity.PREF_ADMIN_TOKEN, "");
-        return (saved != null && !saved.trim().isEmpty()) ? saved.trim() : "";
-    }
-
     private LinearLayout messagesContainer;
     private ScrollView scrollView;
     private EditText inputEdit;
@@ -379,27 +373,32 @@ public class MainActivity extends Activity {
     }
 
     private String httpPostJson(String urlStr, String json) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setRequestProperty("Content-Type", "application/json");
-        // Add admin token for local server requests (user-configured only)
-        String adminToken = getAdminToken();
-        if (!adminToken.isEmpty() && urlStr.startsWith("http://") && (urlStr.contains("192.168.") || urlStr.contains("10.0.") || urlStr.contains("172.16.") || urlStr.contains("localhost") || urlStr.contains("127.0.0.1"))) {
-            conn.setRequestProperty("x-joker-token", adminToken);
-            conn.setRequestProperty("x-joker-secret", adminToken);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setInstanceFollowRedirects(false);
+            // Scoped session only (exchanged once via /api/joker-session), and only to the configured laptop origin.
+            JokerAuth.addSessionHeader(this, conn, urlStr);
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(45000);
+            conn.setDoOutput(true);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(json.getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String body = readAll(is);
+            conn.disconnect();
+            if (code < 400) return body;
+            if (code == 401 && attempt == 0 && JokerAuth.isConfiguredLaptopOrigin(this, urlStr)) {
+                // Cached session expired/revoked — mint a fresh one once.
+                JokerAuth.invalidateSession(this);
+                continue;
+            }
+            throw new Exception("HTTP " + code + " " + body);
         }
-        conn.setConnectTimeout(20000);
-        conn.setReadTimeout(45000);
-        conn.setDoOutput(true);
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(json.getBytes(StandardCharsets.UTF_8));
-        }
-        InputStream is = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        String body = readAll(is);
-        if (conn.getResponseCode() >= 400) {
-            throw new Exception("HTTP " + conn.getResponseCode() + " " + body);
-        }
-        return body;
+        throw new Exception("HTTP request failed");
     }
 
     private String readAll(InputStream is) throws Exception {
@@ -427,12 +426,9 @@ public class MainActivity extends Activity {
                 HttpURLConnection conn = (HttpURLConnection) new URL(voiceUrl).openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
-                // Add admin token for local server requests (user-configured only)
-                String adminToken = getAdminToken();
-                if (!adminToken.isEmpty() && voiceUrl.startsWith("http://") && (voiceUrl.contains("192.168.") || voiceUrl.contains("10.0.") || voiceUrl.contains("172.16.") || voiceUrl.contains("localhost") || voiceUrl.contains("127.0.0.1"))) {
-                    conn.setRequestProperty("x-joker-token", adminToken);
-                    conn.setRequestProperty("x-joker-secret", adminToken);
-                }
+                conn.setInstanceFollowRedirects(false);
+                // Scoped session only, and only to the configured laptop origin (never the raw admin token).
+                JokerAuth.addSessionHeader(this, conn, voiceUrl);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(30000);
                 conn.setDoOutput(true);
