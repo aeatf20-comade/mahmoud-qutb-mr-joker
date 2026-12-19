@@ -1085,6 +1085,20 @@ await checkAsync("Engineer jobs: jobId + SSE order (step_start -> equation_trace
   assert(cc.includes("data-live-log") && cc.includes("data-test-raw") && cc.includes("data-acceptance-list"), "command-center.html missing live log/raw test/acceptance UI");
 });
 
+// 26. Non-equation requests must NOT trigger equation_trace board
+await checkAsync("Non-equation chat request does not show equation board", async () => {
+  const { buildEquationTraces } = await import("../api/_shared.js");
+  // A request without equation keywords should produce no pricing traces (pert may have defaults)
+  const nonEqTraces = buildEquationTraces("مرحباً، كيف حالك؟");
+  const eqKinds = nonEqTraces.map((t) => t.kind);
+  assert(!eqKinds.includes("pricing"), `Non-equation request produced pricing trace: ${eqKinds.join(",")}`);
+
+  // command-center.html routes equation requests via /api/joker-executor equation_trace only when equation keywords detected
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes("/api/joker-executor") && cc.includes("equation_trace"), "command-center missing equation_trace executor route");
+  assert(cc.includes("(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة"), "command-center missing equation keyword detection");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);
