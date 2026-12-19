@@ -201,6 +201,7 @@ export default async function handler(req, res) {
         prompt,
         projectType,
         trainingNotes: Array.isArray(body.trainingNotes) ? body.trainingNotes : [],
+        sync: true,
       }),
     });
     const engData = await engRes.json();

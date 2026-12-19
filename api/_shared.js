@@ -179,6 +179,11 @@ export function buildEquationTraces(promptText, ctx = {}) {
     }
     return null;
   };
+  // "100 ساعة" / "35 ساعة" — number BEFORE the Arabic unit (pick above only reads key→number).
+  const pickNumBefore = (unitPattern) => {
+    const m = text.match(new RegExp('(-?\\d+(?:\\.\\d+)?)\\s*(?:' + unitPattern + ')', 'i'));
+    return m ? Number(m[1]) : null;
+  };
 
   const traces = [];
   let seq = 1;
@@ -293,9 +298,9 @@ export function buildEquationTraces(promptText, ctx = {}) {
   // 2) Project Pricing Trace
   if (mentionsPricing && (!breakevenEmitted || /(تسعير|عرض سعر|سعر المشروع|سعّر)/i.test(text))) {
     const pertTrace = traces.find((t) => t.kind === 'pert');
-    const explicitHours = pick('ساعات|hours|ساعة');
-    const explicitRate = pick('سعر الساعة|معدل الساعة|rate|ساعة ب');
-    const explicitTools = pick('أدوات|ادوات|سيرفر|استضافة|tools');
+    const explicitHours = pickNumBefore('ساعات|ساعة|hours?|hrs?') ?? pick('ساعات|hours');
+    const explicitRate = pick('سعر الساعة|معدل الساعة|سعر ساعة|بسعر|rate');
+    const explicitTools = pick('أدوات|ادوات|سيرفر|استضافة|تكاليف|تكلفة|مصاريف|tools|cost');
     const explicitMargin = pick('هامش|margin');
 
     const hours = explicitHours ?? (pertTrace ? Number((pertTrace.data.finalWithBuffer * (pertTrace.inputs.unit === 'ساعة' ? 1 : 8)).toFixed(1)) : null);
@@ -847,7 +852,7 @@ export async function callLocalDeepSeekChat({ systemPrompt = '', userPrompt = ''
 // ---- Gemini: verified-active models + automatic key/model fallback ----
 // Verified live (HTTP 200) for this API key on 2026-12-12. Legacy 2.x/1.5
 // generations and the old bare "pro" name must never be wired: they 404.
-export const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
+export const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'];
 
 const GEMINI_KEY_NAMES = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY_2', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY_3'];
 

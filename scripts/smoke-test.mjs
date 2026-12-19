@@ -996,6 +996,95 @@ await checkAsync("LAN session hardening: 5 failed attempts -> temporary lockout,
   }
 });
 
+// 25. Background jobId + live SSE streaming for long /api/joker-engineer requests
+await checkAsync("Engineer jobs: jobId + SSE order (step_start -> equation_trace -> file_written -> test_result -> done) + visible error", async () => {
+  const jobs = await import("../api/_joker-jobs.js");
+  const { default: engineerHandler } = await import("../api/joker-engineer.js");
+  const { buildEquationTraces } = await import("../api/_shared.js");
+
+  // Pricing extraction must compute the manual expected sell price 40,000 (100h * 200 + 6000 tools, 35% margin).
+  const priceTraces = buildEquationTraces("احسب تسعير مشروع 100 ساعة بسعر 200 وتكاليف 6000 وهامش 35%");
+  const pricing = priceTraces.find((t) => t.kind === "pricing");
+  assert(pricing && pricing.inputs.hours === 100 && pricing.inputs.hourlyRate === 200 && pricing.inputs.toolsCost === 6000 && pricing.inputs.targetMargin === 35, `Pricing inputs mismatch: ${JSON.stringify(pricing && pricing.inputs)}`);
+  assert(pricing.result.includes("40,000"), `Expected sell price 40,000 in trace result, got ${pricing.result}`);
+
+  const makeSseRes = () => ({
+    statusCode: 200, headers: null, chunks: [], ended: false, body: null,
+    writeHead(c, h) { this.statusCode = c; this.headers = h; return this; },
+    flushHeaders() {},
+    setHeader() { return this; },
+    status(c) { this.statusCode = c; return this; },
+    json(o) { this.body = o; this.ended = true; return this; },
+    write(c) { this.chunks.push(String(c)); return true; },
+    end(c) { if (c) this.chunks.push(String(c)); this.ended = true; return this; },
+    on() {},
+  });
+
+  // 1) Live job: replay buffered events then stream new events immediately until done.
+  const job = jobs.createJob("test_stream", { prompt: "pricing" });
+  jobs.emitJobEvent(job, { event: "step_start", step: "analyze", labelAr: "تحليل" });
+  for (const tr of priceTraces) jobs.emitJobEvent(job, tr);
+  const res = makeSseRes();
+  jobs.streamJobToResponse(job, { on() {} }, res);
+  assert(res.statusCode === 200 && String(res.headers["Content-Type"]).includes("text/event-stream"), "SSE response headers missing");
+  const replayText = res.chunks.join("");
+  assert(replayText.includes('"event":"step_start"') && replayText.includes('"event":"equation_trace"'), "Buffered step_start/equation_trace not replayed");
+  assert(replayText.includes("40,000"), "Replayed equation trace missing computed 40,000 result");
+  assert(!res.ended, "Stream must stay open while job is running");
+
+  jobs.emitJobEvent(job, { event: "file_written", path: "index.html", bytes: 128 });
+  jobs.emitJobEvent(job, { event: "test_result", ok: false, report: { ok: false, passedCount: 0, failedCount: 1, logs: ["FAIL | broken test"] } });
+  jobs.completeJob(job, { ok: false, success: false, error: "broken test failed", qa: { ok: false, testReport: { ok: false, failedCount: 1, logs: ["FAIL | broken test"] } } }, 502);
+  assert(res.ended, "SSE stream must close after done event");
+  const fullText = res.chunks.join("");
+  const events = fullText.split("\n\n").filter((b) => b.includes("data:")).map((b) => JSON.parse(b.split("\n").find((l) => l.startsWith("data:")).slice(5).trim()));
+  const names = events.map((e) => e.event);
+  const order = ["step_start", "equation_trace", "file_written", "test_result", "done"];
+  const idxs = order.map((n) => names.indexOf(n));
+  assert(idxs.every((i) => i >= 0), `Missing events in SSE stream: ${names.join(",")}`);
+  assert(idxs.every((v, i) => i === 0 || v > idxs[i - 1]), `SSE out of order: ${names.join(",")}`);
+  const doneEv = events[events.length - 1];
+  assert(doneEv.event === "done" && doneEv.ok === false && doneEv.result.error === "broken test failed", "Failed done event must stay visible with ok=false + raw error");
+  const testEv = events.find((e) => e.event === "test_result");
+  assert(testEv.report && testEv.report.logs.includes("FAIL | broken test"), "test_result must carry raw logs");
+
+  // 2) Error path emits error + terminal done so UI can render the failure.
+  const errJob = jobs.createJob("test_error", {});
+  jobs.failJob(errJob, "engine exploded", 500);
+  const errRes = makeSseRes();
+  jobs.streamJobToResponse(errJob, { on() {} }, errRes);
+  const errText = errRes.chunks.join("");
+  assert(errText.includes('"event":"error"') && errText.includes("engine exploded") && errText.includes('"event":"done"') && errText.includes('"ok":false'), "failJob must emit visible error + done ok=false");
+  assert(errRes.ended, "Terminal job replay must end the SSE stream");
+
+  // 3) HTTP GET snapshot / SSE endpoints on /api/joker-engineer (auth enforced).
+  const job2 = jobs.createJob("test_get", {});
+  jobs.emitJobEvent(job2, { event: "step_start", step: "analyze", labelAr: "x" });
+  jobs.completeJob(job2, { ok: true, success: true, slug: "demo", filesCreated: ["index.html"] }, 200);
+  const makeJsonRes = () => {
+    const r = { statusCode: 0, body: null, status(c) { this.statusCode = c; return this; }, json(o) { this.body = o; return this; }, setHeader() {}, writeHead() {}, write() {}, end() {} };
+    return r;
+  };
+  const getRes = makeJsonRes();
+  const baseReq = { method: "GET", headers: { host: "localhost:3000", "x-joker-local": "1" }, socket: { remoteAddress: "127.0.0.1" } };
+  await engineerHandler({ ...baseReq, url: "/api/joker-engineer?action=job&jobId=" + job2.id }, getRes);
+  assert(getRes.statusCode === 200 && getRes.body.ok === true && getRes.body.jobId === job2.id && Array.isArray(getRes.body.events) && getRes.body.result.slug === "demo", "GET ?action=job snapshot failed");
+  const missingRes = makeJsonRes();
+  await engineerHandler({ ...baseReq, url: "/api/joker-engineer?action=job&jobId=job_missing" }, missingRes);
+  assert(missingRes.statusCode === 404 && missingRes.body.ok === false, "Unknown jobId must return 404");
+  const streamGetRes = makeSseRes();
+  await engineerHandler({ ...baseReq, url: "/api/joker-engineer?action=job_stream&jobId=" + job2.id }, streamGetRes);
+  assert(streamGetRes.statusCode === 200 && streamGetRes.ended && streamGetRes.chunks.join("").includes('"event":"done"'), "GET ?action=job_stream must replay completed job and end");
+
+  // 4) Wiring invariants: async POST returns 202 + jobId; UI consumes SSE and renders raw results live.
+  const engSrc = fs.readFileSync(path.join(ROOT, "api", "joker-engineer.js"), "utf8");
+  assert(engSrc.includes("status(202)") && engSrc.includes("jobId: job.id") && engSrc.includes("action === 'job_stream'"), "joker-engineer.js missing async jobId/SSE wiring");
+  assert(engSrc.includes("event: 'file_written'") && engSrc.includes("event: 'test_result'") && engSrc.includes("scheduleEngineerJob"), "joker-engineer.js missing live event emission");
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes("runEngineerJob") && cc.includes("streamEngineerJobSse") && cc.includes("action=job_stream"), "command-center.html missing job SSE client");
+  assert(cc.includes("data-live-log") && cc.includes("data-test-raw") && cc.includes("data-acceptance-list"), "command-center.html missing live log/raw test/acceptance UI");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);

@@ -712,6 +712,7 @@ create table if not exists public.projects (
           industry: extra.industry || undefined,
           clientName: extra.clientName || undefined,
           trainingNotes: getTrainingNotes(),
+          sync: true,
         }),
       });
       const data = await res.json();

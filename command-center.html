@@ -1852,6 +1852,9 @@
       const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const tracesState = [];
       let summaryText = "";
+      let rawTestReport = null;
+      const writtenFiles = [];
+      const liveEvents = [];
 
       function buildCopyPayload() {
         const lines = [
@@ -1939,6 +1942,13 @@
           <div class="ag-step-head"><span>✅ التحقق والمعاينة الحية...</span><span class="text-[10px] text-[#64748b]" data-st>—</span></div>
           <div class="text-[11px] text-[#94a3b8]" data-detail></div>
         </div>
+        <div data-live-log-box class="mt-2 rounded-lg border border-[#262930] bg-[#0e1118] p-2">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[10px] font-bold text-[#94a3b8]">📡 البث المباشر للأحداث (SSE)</span>
+            <span class="text-[10px] text-[#64748b]" data-live-count>0 حدث</span>
+          </div>
+          <div data-live-log class="space-y-1 max-h-36 overflow-y-auto text-[10px] text-[#cbd5e1] mono" dir="ltr"></div>
+        </div>
         <div class="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[#262930]">
           <span class="text-[10px] text-[#64748b]" data-eq-summary>جاهز للنسخ والتصحيح الفوري</span>
           <button type="button" data-copy-all class="px-2 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold transition">📋 نسخ الكل (Copy)</button>
@@ -1958,6 +1968,8 @@
       const eqSummaryEl = card.querySelector("[data-eq-summary]");
       const addEqBtn = card.querySelector("[data-add-eq]");
       const addEqForm = card.querySelector("[data-add-eq-form]");
+      const liveLogEl = card.querySelector("[data-live-log]");
+      const liveCountEl = card.querySelector("[data-live-count]");
 
       function statusBadgeHtml(st) {
         if (st === "valid") return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-bold">valid ✅</span>`;
@@ -2106,6 +2118,84 @@
         });
       }
 
+      function logEvent(ev) {
+        if (!ev || typeof ev !== "object") return;
+        liveEvents.push(ev);
+        if (liveCountEl) liveCountEl.textContent = `${liveEvents.length} حدث`;
+        if (liveLogEl) {
+          const row = document.createElement("div");
+          const t = new Date(ev.at || ev.ts || Date.now());
+          const ts = isNaN(t.getTime()) ? "" : t.toLocaleTimeString("en-GB", { hour12: false });
+          let detail = "";
+          const eventName = ev.event || "event";
+          if (eventName === "equation_trace") detail = `${ev.name || ev.kind || "eq"}: ${ev.result || ev.formula || ""}`;
+          else if (eventName === "file_written") detail = `${ev.path || ev.rel || "file"} (${ev.bytes != null ? ev.bytes + " bytes" : "?"})`;
+          else if (eventName === "test_result") detail = `ok=${ev.ok}${ev.report ? ` · passed=${ev.report.passedCount ?? 0} failed=${ev.report.failedCount ?? 0}` : ""}`;
+          else if (eventName === "step_start") detail = `${ev.step || ""} — ${ev.labelAr || ""}`;
+          else if (eventName === "done") detail = `ok=${ev.ok} status=${ev.status ?? ""}`;
+          else if (eventName === "error") detail = String(ev.error || "error");
+          else if (eventName === "job_created") detail = `jobId=${ev.jobId || ""} kind=${ev.kind || ""}`;
+          else if (eventName === "step_done") detail = `ok=${ev.ok} count=${ev.count ?? ""}`;
+          else detail = JSON.stringify(ev).slice(0, 180);
+          row.textContent = `[${ts}] ${eventName}: ${detail}`;
+          if (eventName === "error" || (eventName === "done" && ev.ok === false)) row.className = "text-rose-300";
+          else if (eventName === "done") row.className = "text-emerald-300";
+          liveLogEl.appendChild(row);
+          while (liveLogEl.children.length > 80) liveLogEl.removeChild(liveLogEl.firstChild);
+          liveLogEl.scrollTop = liveLogEl.scrollHeight;
+        }
+        if (stream) stream.scrollTop = stream.scrollHeight;
+      }
+
+      function addWrittenFile(relPath, meta) {
+        const rel = String(relPath || "").trim();
+        if (!rel) return;
+        if (!writtenFiles.includes(rel)) writtenFiles.push(rel);
+        const step = card.querySelector('[data-ag="read"]');
+        if (!step) return;
+        const box = step.querySelector("[data-files]");
+        if (box) {
+          const badge = document.createElement("span");
+          badge.className = "ag-file-badge mono";
+          badge.textContent = `✅ ${rel}${meta && meta.bytes != null ? ` (${meta.bytes} B)` : ""}`;
+          badge.title = rel;
+          box.appendChild(badge);
+          while (box.children.length > 40) box.removeChild(box.firstChild);
+        }
+        const st = step.querySelector("[data-st]");
+        if (st) st.textContent = `✔ ${writtenFiles.length}`;
+        if (stream) stream.scrollTop = stream.scrollHeight;
+      }
+
+      function renderRawTestInto(dt) {
+        if (!dt || !rawTestReport) return;
+        const pre = document.createElement("pre");
+        pre.setAttribute("data-test-raw", "1");
+        pre.className = "mono text-[10px] leading-relaxed whitespace-pre-wrap break-words max-h-48 overflow-y-auto p-2 mt-1 rounded bg-[#0b0e13] border border-[#262930] text-[#cbd5e1]";
+        pre.dir = "ltr";
+        const logs = Array.isArray(rawTestReport.logs) ? rawTestReport.logs : [];
+        pre.textContent = logs.length ? logs.join("\n") : (rawTestReport.summaryAr || "لا توجد مخرجات اختبار");
+        dt.appendChild(pre);
+      }
+
+      function setTestResult(report) {
+        rawTestReport = report || { ok: true, logs: [] };
+        const failed = rawTestReport.ok === false;
+        const el = setStep("verify", failed ? "error" : "running", failed ? "✖" : "⏳");
+        if (!el) return;
+        const dt = el.querySelector("[data-detail]");
+        if (!dt) return;
+        dt.innerHTML = "";
+        const head = document.createElement("div");
+        head.className = "mb-1 font-semibold " + (failed ? "text-rose-300" : "text-emerald-300");
+        head.textContent = failed
+          ? `❌ الاختبارات فشلت${rawTestReport.failedCount != null ? ` (${rawTestReport.failedCount} فاشل)` : ""}`
+          : `✅ الاختبارات نجحت${rawTestReport.passedCount != null ? ` (${rawTestReport.passedCount} ناجح)` : ""}`;
+        dt.appendChild(head);
+        renderRawTestInto(dt);
+        if (stream) stream.scrollTop = stream.scrollHeight;
+      }
+
       const setStep = (key, state, icon) => {
         const el = card.querySelector(`[data-ag="${key}"]`);
         if (!el) return el;
@@ -2148,8 +2238,23 @@
         setVerifyDone(ok, detailText) {
           const el = setStep("verify", ok ? "done" : "error", ok ? "✔" : "✖");
           if (detailText) summaryText = detailText;
-          if (el && detailText) { const dt = el.querySelector("[data-detail]"); if (dt) dt.textContent = detailText; }
+          if (el && detailText) {
+            const dt = el.querySelector("[data-detail]");
+            if (dt) {
+              dt.innerHTML = "";
+              const head = document.createElement("div");
+              head.textContent = detailText;
+              if (!ok) head.className = "text-rose-300";
+              dt.appendChild(head);
+              renderRawTestInto(dt);
+            }
+          }
         },
+        logEvent,
+        addWrittenFile,
+        setTestResult,
+        getWrittenFiles: () => writtenFiles.slice(),
+        getLiveEvents: () => liveEvents.slice(),
       };
     }
 
@@ -2179,7 +2284,10 @@
               if (!line) continue;
               try {
                 const ev = JSON.parse(line.slice(5).trim());
-                if (ev.event === "equation_trace") {
+                if (tl && typeof tl.logEvent === "function") tl.logEvent(ev);
+                if (ev.event === "step_start") {
+                  if (tl && typeof tl.setEditRunning === "function") tl.setEditRunning(`⏳ ${ev.step || "جاري حساب المعادلات…"}`);
+                } else if (ev.event === "equation_trace") {
                   received.push(ev);
                   tl.pushEquationTrace(ev);
                 }
@@ -2267,6 +2375,180 @@
         tl.setVerifyDone(false, e.message);
         return null;
       }
+    }
+
+    async function streamEngineerJobSse(jobId, tl) {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/joker-engineer?action=job_stream&jobId=${encodeURIComponent(jobId)}`, {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || `HTTP ${res.status}`);
+      }
+      let finalResult = null;
+      let lastError = "";
+      const applyEvent = (ev) => {
+        if (!ev || typeof ev !== "object") return;
+        tl.logEvent(ev);
+        if (ev.event === "step_start") {
+          tl.setEditRunning(`⏳ ${ev.labelAr || ev.step || "جاري التنفيذ…"}`);
+          if (ev.step === "analyze" && ev.labelAr) tl.setAnalyzeDone(ev.labelAr);
+        } else if (ev.event === "equation_trace") {
+          tl.pushEquationTrace(ev);
+        } else if (ev.event === "file_written") {
+          tl.addWrittenFile(ev.path || ev.rel, ev);
+          tl.setEditRunning(`✍️ تمت كتابة ${ev.path || ev.rel} — جاري استكمال التنفيذ…`);
+        } else if (ev.event === "test_result") {
+          tl.setTestResult(ev.report || { ok: ev.ok !== false, logs: [] });
+        } else if (ev.event === "error") {
+          lastError = ev.error || "فشل غير معروف";
+        } else if (ev.event === "done") {
+          finalResult = ev.result ? { ...ev.result } : { ok: ev.ok !== false };
+          if (finalResult.ok === undefined) finalResult.ok = ev.ok !== false;
+        }
+      };
+      const parseBlock = (block) => {
+        const dataLines = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim());
+        if (!dataLines.length) return;
+        try { applyEvent(JSON.parse(dataLines.join("\n"))); } catch (_) {}
+      };
+      const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+      if (reader) {
+        const dec = new TextDecoder();
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          let idx;
+          while ((idx = buf.indexOf("\n\n")) !== -1) {
+            const block = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            parseBlock(block);
+          }
+        }
+        if (buf.trim()) parseBlock(buf);
+      } else {
+        const text = await res.text();
+        for (const block of String(text || "").replace(/\r\n/g, "\n").split("\n\n")) parseBlock(block);
+      }
+      if (!finalResult) {
+        const snapRes = await fetch(`/api/joker-engineer?action=job&jobId=${encodeURIComponent(jobId)}`, { headers, cache: "no-store" });
+        const snap = await snapRes.json().catch(() => ({}));
+        if (snap && snap.result) finalResult = snap.result;
+        else if (snap && snap.error) lastError = snap.error;
+      }
+      if (!finalResult && lastError) finalResult = { ok: false, success: false, error: lastError };
+      return finalResult;
+    }
+
+    function rawFailureText(d) {
+      const parts = [];
+      if (d && d.error) parts.push(String(d.error));
+      const tr = d && d.qa && d.qa.testReport;
+      if (tr) {
+        parts.push(`نتيجة الاختبارات الخام: ok=${tr.ok} (ناجح ${tr.passedCount ?? 0} / فاشل ${tr.failedCount ?? 0})`);
+        if (Array.isArray(tr.logs) && tr.logs.length) parts.push(tr.logs.slice(-12).join("\n"));
+      }
+      if (d && d.qa && Array.isArray(d.qa.issues) && d.qa.issues.length) parts.push("مشاكل QA: " + d.qa.issues.join(" | "));
+      if (d && d.qa && Array.isArray(d.qa.badJs) && d.qa.badJs.length) parts.push("ملفات JS بها أخطاء: " + d.qa.badJs.join(", "));
+      return parts.join("\n") || "فشل التنفيذ بدون تفاصيل";
+    }
+
+    function renderAcceptanceChecklist(d) {
+      if (!d || typeof d !== "object") return;
+      const files = Array.isArray(d.filesCreated) ? d.filesCreated : [];
+      const qa = d.qa || {};
+      const isBuildPayload = files.length > 0 && d.action !== "edit_project";
+      if (!isBuildPayload) return;
+      const tr = qa.testReport || {};
+      const items = [
+        [qa.jsSyntaxOk !== false && (!Array.isArray(qa.badJs) || qa.badJs.length === 0), "سلامة صياغة JavaScript (node --check)"],
+        [qa.zeroMockAndDomOk !== false && (!Array.isArray(qa.issues) || qa.issues.length === 0), "منع المنطق الوهمي وسلامة DOM"],
+        [tr.skipped ? true : tr.ok !== false, `اختبارات المشروع (${tr.passedCount ?? 0} ناجح / ${tr.failedCount ?? 0} فاشل)`],
+        [files.length > 0, `كتابة الملفات على القرص (${files.length} ملف)`],
+        [Boolean(d.previewUrl), `المعاينة الحية: ${d.previewUrl || "—"}`],
+        [files.some((f) => /^docs\//i.test(String(f))), "ملفات التوثيق (PRD/ARCHITECTURE/TASKS)"],
+      ];
+      const stream = document.getElementById("ccChatStream");
+      if (!stream) return;
+      const box = document.createElement("div");
+      box.className = "chat-bubble assistant";
+      box.setAttribute("data-acceptance-list", "1");
+      const title = document.createElement("div");
+      title.className = "font-bold mb-1";
+      title.textContent = `📋 قائمة القبول لمشروع ${d.projectName || d.slug || ""}`;
+      box.appendChild(title);
+      items.forEach(([ok, label]) => {
+        const line = document.createElement("div");
+        line.className = ok ? "text-emerald-300" : "text-rose-300";
+        line.textContent = `${ok ? "✅" : "❌"} ${label}`;
+        box.appendChild(line);
+      });
+      stream.appendChild(box);
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    function applyEngineerFinalResult(d, tl, fromVoice) {
+      if (!d) {
+        tl.setVerifyDone(false, "لم يصل رد من محرك المهندس");
+        addChatBubble("assistant", "❌ لم يصل رد من محرك المهندس.");
+        return d;
+      }
+      const qaOk = !d.qa || d.qa.ok !== false;
+      const ok = d.ok !== false && d.success !== false && qaOk;
+      if (!ok) {
+        const raw = rawFailureText(d);
+        tl.setVerifyDone(false, raw);
+        addChatBubble("assistant", "❌ فشل التنفيذ — التفاصيل الخام:\n" + raw);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("التنفيذ فشل، التفاصيل ظاهرة في الشات.");
+        return d;
+      }
+      const filesList = Array.isArray(d.filesCreated) ? d.filesCreated : [];
+      const filesEdited = Array.isArray(d.filesEdited) ? d.filesEdited : [];
+      const list = filesEdited.length ? filesEdited : filesList;
+      tl.setEditDone(`✅ ${list.length} ملف (${list.slice(0, 4).join(", ") || d.slug || ""})`);
+      if (list.length) tl.setReadDone(list.slice(0, 6));
+      const verifyText = d.message || d.summaryAr
+        || (d.qa && d.qa.ok === false ? "تم التنفيذ مع ملاحظات QA" : "تم التنفيذ وتحديث المعاينة الحية");
+      tl.setVerifyDone(true, verifyText);
+      addChatBubble("assistant", "✅ " + verifyText + (d.previewUrl ? `\n🔗 المعاينة: ${d.previewUrl}` : ""));
+      renderAcceptanceChecklist(d);
+      if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(verifyText);
+      return d;
+    }
+
+    async function runEngineerJob(payload, tl, opts = {}) {
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/joker-engineer", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload || {}),
+      });
+      const d = await res.json().catch(() => ({ ok: false, error: "رد غير صالح من محرك المهندس" }));
+      let final = d;
+      if (d && d.jobId) {
+        tl.logEvent({ event: "job_created", jobId: d.jobId, kind: d.kind, at: new Date().toISOString() });
+        try {
+          final = await streamEngineerJobSse(d.jobId, tl);
+        } catch (e) {
+          tl.logEvent({ event: "error", error: "SSE: " + (e && e.message ? e.message : e), at: new Date().toISOString() });
+          const snapRes = await fetch(`/api/joker-engineer?action=job&jobId=${encodeURIComponent(d.jobId)}`, { headers, cache: "no-store" }).catch(() => null);
+          const snap = snapRes ? await snapRes.json().catch(() => null) : null;
+          if (snap && snap.result) final = snap.result;
+          else final = { ok: false, success: false, error: "تعذر بث نتائج المهمة: " + (e && e.message ? e.message : e) };
+        }
+      }
+      const applied = applyEngineerFinalResult(final, tl, opts.fromVoice);
+      if (applied && applied.ok !== false && applied.success !== false && (!applied.qa || applied.qa.ok !== false)) {
+        await loadExecutorProjects();
+        if (applied.slug || unifiedActiveSlug) await loadProjectCode(applied.slug || unifiedActiveSlug);
+        refreshLivePreview(applied.previewUrl || "", applied.projectName || applied.slug || "", applied.slug);
+      }
+      return applied;
     }
 
     async function runSelfUpgradeTask(taskText, fromVoice) {
@@ -2702,7 +2984,8 @@
       }
 
       // 4. Design-First Workflow for New Projects -> Show 3 Real Designs First unless user says "نفّذ مباشرة"
-      const wantsNewIdea = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عايز|build|create|design)/i.test(p) && !/(عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|edit|fix|deploy)/i.test(p) && !existing;
+      const explicitProjectBuild = /(?:^|\s)(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?[a-z][a-z0-9-]*\s*[:：]/i.test(p);
+      const wantsNewIdea = /(ابني|ابنِ|ابن|صمم|أنشئ|انشئ|اعمل|عايز|build|create|design)/i.test(p) && !/(عدّل|عدل|غيّر|غير|أضف|اضف|تنظيم|تصدير|ارفع|edit|fix|deploy)/i.test(p) && !existing && !explicitProjectBuild;
       const forceDirectBuild = /(نفّذ مباشرة|نفذ مباشرة|نفّذ المشروع|نفذ المشروع|بدون تصميمات|على طول)/i.test(p);
       if (wantsNewIdea && !forceDirectBuild && !attachedImage) {
         const is5D = /(5d|3d|خماسي|تفاعلي فائق)/i.test(p);
@@ -2719,12 +3002,35 @@
         const isCrmPrompt = /(crm|عميل|عملاء|صفق|lead)/i.test(p);
         const tl = createAgentTimeline(p, `المحرك المركزي (/api/joker-core) · النطاق: ${targetSlug}`);
         tl.setAnalyzeDone("تصنيف النية والتحقق من الصلاحيات عبر /api/joker-core");
+        tl.setReadDone([__ccCurrentCodePath || "index.html", "style.css", "app.js"]);
         tl.setEditRunning("جاري التنفيذ…");
-        await streamLiveEquationTraces(tl, p);
 
         const routeRes = await corePost({ action: "route_intent", prompt: p, workspaceSlug: targetSlug });
         const intent = routeRes.data?.intent || "GENERAL_QUESTION";
         const coreHandledIntents = new Set(["CREATE_PROJECT", "DEBUG_PROJECT", "RUN_TESTS", "BUILD_PROJECT", "SECURITY_AUDIT", "DEPLOY_PROJECT"]);
+
+        // 4B-Engineer: long build/edit jobs -> POST /api/joker-engineer returns jobId immediately,
+        // then GET SSE streams step_start → equation_trace → file_written → test_result → done live.
+        const explicitEditVerb = /(غيّر|غير|عدّل|عدل|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i.test(p);
+        const explicitBuildVerb = explicitProjectBuild || /(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|نفّذ|build|create)\s+(?:لي\s+)?(?:مشروع|تطبيق|موقع|نظام|منصة|app|project)/i.test(p);
+        const explicitEditTarget = Boolean(existing) || /(main-website|movie-night|mr-speak|aqar|landing\.html|index\.html|command-center\.html|الصفحة الرئيسية|الموقع الرئيسي|لاندينج|projects\/[a-z0-9-]+|مشروع\s+[a-z0-9-]+)/i.test(p);
+        const isEngineerEdit = !isCrmPrompt && !pathMatch && (intent === "MODIFY_PROJECT" || (explicitEditVerb && explicitEditTarget && !explicitBuildVerb));
+        const isEngineerBuild = !isCrmPrompt && !pathMatch && explicitProjectBuild;
+        if (isEngineerEdit || isEngineerBuild) {
+          const buildNameMatch = p.match(/(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i);
+          const payload = isEngineerEdit
+            ? { action: "edit_project", prompt: p }
+            : { prompt: p, projectName: buildNameMatch ? buildNameMatch[1] : undefined };
+          const engResult = await runEngineerJob(payload, tl, { fromVoice });
+          if (engResult && engResult.ok !== false && engResult.success !== false && (!engResult.qa || engResult.qa.ok !== false)) {
+            addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "شغّل الاختبارات"]);
+          } else if (engResult) {
+            addProactiveSuggestions(["شغّل الاختبارات", "اعرض لي تصميمات للمشروع النشط"]);
+          }
+          return;
+        }
+
+        await streamLiveEquationTraces(tl, p);
 
         if (!pathMatch && !isCrmPrompt && coreHandledIntents.has(intent)) {
           const runSlug = intent === "CREATE_PROJECT" && targetSlug === "main-website"

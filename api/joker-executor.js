@@ -296,7 +296,7 @@ async function runCustomTask(req, body) {
     method: 'POST',
     headers: { ...(req.headers || {}) },
     query: req.query || {},
-    body: { prompt, slug: body.slug, projectName: body.projectName, activeSlug: body.activeSlug, workspacePath: body.workspacePath },
+    body: { prompt, slug: body.slug, projectName: body.projectName, activeSlug: body.activeSlug, workspacePath: body.workspacePath, sync: true },
   };
   await engineerHandler(fakeReq, fakeRes);
   if (!captured || captured.ok === false) {
