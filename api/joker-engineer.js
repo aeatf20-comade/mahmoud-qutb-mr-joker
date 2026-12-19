@@ -211,9 +211,8 @@ async function qaRepairLogicAndDomOnce(projectDir, filesMap, problems, originalP
       if (!/^(?:index\.html|app\.js|style\.css|api\/handler\.js)$/i.test(rel)) continue;
       const { full, rel: safeRel } = resolveSafePath(projectDir, rel, { blockSecrets: true, blockSystemCore: true });
       fs.mkdirSync(path.dirname(full), { recursive: true });
-      const clean = sanitizeArabicOutput(content);
-      fs.writeFileSync(full, clean, 'utf8');
-      filesMap[safeRel] = clean;
+      fs.writeFileSync(full, content, 'utf8');
+      filesMap[safeRel] = content;
       repairedNames.push(safeRel);
     }
   }
@@ -239,11 +238,55 @@ async function qaHealJsOnce(projectDir, badJs) {
     if (!badJs.includes(rel)) continue;
     const full = path.join(projectDir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, sanitizeArabicOutput(String(content)), 'utf8');
+    fs.writeFileSync(full, String(content), 'utf8');
     healed.push('إصلاح بناء JS تلقائياً: ' + rel);
   }
   return healed;
 }
+function detectFileEol(text) {
+  return String(text || '').includes('\r\n') ? '\r\n' : '\n';
+}
+
+function normalizeInsertedCode(code, eol) {
+  return eol === '\r\n'
+    ? String(code || '').replace(/\r?\n/g, '\r\n')
+    : String(code || '').replace(/\r\n/g, '\n');
+}
+
+// Insert code without rewriting existing bytes: indentation, EOL style and every
+// untouched line of the existing file stay byte-for-byte identical.
+export function mergeInjectedCode(prev, code, relPath) {
+  const original = String(prev || '');
+  const eol = detectFileEol(original);
+  const insert = normalizeInsertedCode(String(code ?? ''), eol);
+  const isHtml = /\.html?$/i.test(String(relPath || ''));
+  if (!insert.trim()) return original;
+  if (!original) return insert;
+  if (/^\s*(?:<!DOCTYPE\b|<html\b)/i.test(insert)) return insert;
+
+  if (isHtml) {
+    const insertBeforeTag = (tagRe) => {
+      const m = tagRe.exec(original);
+      if (!m) return null;
+      const idx = m.index;
+      const before = original.slice(0, idx);
+      const leading = before.length > 0 && !before.endsWith('\n') ? eol : '';
+      return before + leading + insert + eol + original.slice(idx);
+    };
+    if (/^\s*<style\b/i.test(insert)) {
+      const styled = insertBeforeTag(/<\/head>/i);
+      if (styled !== null) return styled;
+    }
+    const bodyInserted = insertBeforeTag(/<\/body>/i);
+    if (bodyInserted !== null) return bodyInserted;
+    const tail = original.endsWith(eol) ? original : original + eol;
+    return tail + eol + insert + eol;
+  }
+
+  const tail = original.endsWith(eol) ? original : original + eol;
+  return tail + eol + insert + eol;
+}
+
 function listProjectSlugs() {
   const slugs = [];
   try {
@@ -426,7 +469,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
             );
             const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
             if (parsed && typeof parsed.previewHtml === 'string' && parsed.previewHtml.includes('<html')) {
-              previewHtml = sanitizeArabicOutput(parsed.previewHtml);
+              previewHtml = String(parsed.previewHtml);
             }
           } catch (_) {}
         }
@@ -446,12 +489,12 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       }
       const projectDir = path.join(ROOT, 'projects', slug);
       fs.mkdirSync(projectDir, { recursive: true });
-      const filesMap = { 'index.html': sanitizeArabicOutput(html) };
+      const filesMap = { 'index.html': html };
       ensureFullStackFiles(filesMap, { slug, projectName: brief, brief });
       for (const [relPath, content] of Object.entries(filesMap)) {
         const fullPath = path.join(projectDir, relPath);
         fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-        fs.writeFileSync(fullPath, sanitizeArabicOutput(String(content)), 'utf8');
+        fs.writeFileSync(fullPath, String(content), 'utf8');
       }
       const testReport = runProjectSmokeTests(projectDir, slug);
       const previewUrl = `/projects/${slug}/index.html`;
@@ -507,7 +550,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
           );
           const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
           if (parsed && typeof parsed.previewHtml === 'string' && parsed.previewHtml.includes('<html')) {
-            previewHtml = sanitizeArabicOutput(parsed.previewHtml);
+            previewHtml = String(parsed.previewHtml);
           }
         } catch (_) {}
       }
@@ -526,7 +569,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
         const parsed = JSON.parse(text || '{}');
         if (parsed.previewHtml) {
-          return res.status(200).json({ ok: true, success: true, action: 'iterate_ui', previewHtml: sanitizeArabicOutput(String(parsed.previewHtml)), summaryAr: sanitizeArabicOutput(String(parsed.summaryAr || 'تم تحديث الواجهة الحية بنجاح!')) });
+          return res.status(200).json({ ok: true, success: true, action: 'iterate_ui', previewHtml: String(parsed.previewHtml), summaryAr: sanitizeArabicOutput(String(parsed.summaryAr || 'تم تحديث الواجهة الحية بنجاح!')) });
         }
         throw new Error('Empty previewHtml from model');
       } catch (_) {
@@ -540,8 +583,8 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       const slug = String(body.slug || body.activeSlug || 'main-website').trim();
       const resolved = resolveProjectDir(slug) || resolveProjectDir('main-website');
       if (!resolved) return res.status(404).json({ ok: false, error: 'المشروع غير موجود: ' + slug });
-      const code = String(body.code || '').trim();
-      if (!code) return res.status(400).json({ ok: false, error: 'لا يوجد كود للحقن' });
+      const code = String(body.code ?? '');
+      if (!code.trim()) return res.status(400).json({ ok: false, error: 'لا يوجد كود للحقن' });
       const nonWs = code.replace(/\s+/g, '');
       const arabicRatio = nonWs.length ? ((nonWs.match(/[\u0600-\u06FF]/g) || []).length / nonWs.length) : 0;
       const hasRealSyntax = /(?:<!DOCTYPE\b|<html\b|<div\b|<section\b|<button\b|<style\b|<script\b|\bfunction\s+[a-zA-Z_$][\w$]*\s*\(|\b(?:const|let|var)\s+[a-zA-Z_$][\w$]*\s*=|\bimport\s+|\bexport\s+|\{[^}]*:[^}]*\})/im.test(code);
@@ -573,23 +616,10 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         fs.copyFileSync(full, bd);
       }
 
-      let merged = prev;
-      if (!existed || /^\s*<!DOCTYPE|^\s*<html/i.test(code)) {
-        merged = code;
-      } else if (relPath.toLowerCase().endsWith('.html')) {
-        if (/^\s*<style/i.test(code) && /<\/head>/i.test(prev)) {
-          merged = prev.replace(/<\/head>/i, `\n${code}\n</head>`);
-        } else if (/<\/body>/i.test(prev)) {
-          merged = prev.replace(/<\/body>/i, `\n${code}\n</body>`);
-        } else {
-          merged = prev + `\n\n${code}\n`;
-        }
-      } else {
-        merged = prev + (prev.endsWith('\n') ? '' : '\n') + `\n${code}\n`;
-      }
+      let merged = mergeInjectedCode(prev, code, relPath);
 
       fs.mkdirSync(path.dirname(full), { recursive: true });
-      fs.writeFileSync(full, sanitizeArabicOutput(merged), 'utf8');
+      fs.writeFileSync(full, merged, 'utf8');
       return res.status(200).json({
         ok: true,
         success: true,
@@ -679,7 +709,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       for (const [rel, content] of Object.entries(edited)) {
         const { full } = resolveSafePath(resolved.dir, rel, { blockSecrets: true, blockSystemCore: true });
         fs.mkdirSync(path.dirname(full), { recursive: true });
-        fs.writeFileSync(full, sanitizeArabicOutput(String(content)), 'utf8');
+        fs.writeFileSync(full, String(content), 'utf8');
       }
       if (surgicalSlug !== 'main-website' && resolved.dir.startsWith(path.join(ROOT, 'projects'))) {
         const zipPath = path.join(ROOT, 'exports', `${surgicalSlug}.zip`);
@@ -718,7 +748,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         designUrls, images: designUrls,
         filesCreated: Object.keys(edited), filesEdited: Object.keys(edited),
         qa, proposal: '',
-        html: sanitizeArabicOutput(edited['index.html'] || existing['index.html'] || ''),
+        html: edited['index.html'] || existing['index.html'] || '',
         summaryAr: sanitizeArabicOutput(String(plan.summaryAr || 'تم التعديل الجراحي بنجاح')),
         reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
         message: `تم التعديل الجراحي على (${surgicalSlug}) في ${Object.keys(edited).length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`,
@@ -778,7 +808,7 @@ ${summarizeFounderDna()}
     for (const [relPath, content] of Object.entries(filesMap)) {
       const { full: fullPath, rel: safeRel } = resolveSafePath(projectDir, relPath, { blockSecrets: true, blockSystemCore: true });
       fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-      fs.writeFileSync(fullPath, sanitizeArabicOutput(String(content)), 'utf8');
+      fs.writeFileSync(fullPath, String(content), 'utf8');
       if (safeRel.endsWith('.svg')) {
         designUrls.push(body.targetSelf ? `/${safeRel}` : (wsEntry ? `/external/${slug}/${safeRel}` : `/projects/${slug}/${safeRel}`));
       }
@@ -858,7 +888,7 @@ ${summarizeFounderDna()}
       zipUrl: downloadUrl,
       designUrls,
       images: designUrls,
-      html: sanitizeArabicOutput(filesMap['index.html'] || ''),
+      html: filesMap['index.html'] || '',
       proposal: plan.proposalMarkdown || '',
       filesCreated: Object.keys(filesMap),
       qa,

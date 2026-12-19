@@ -418,7 +418,7 @@ function readProjectFile(slug, relPath) {
   const size = fs.statSync(full).size;
   if (size > 400000) throw Object.assign(new Error('الملف كبير جداً للعرض المباشر: ' + Math.round(size / 1024) + 'KB'), { status: 413 });
   const content = fs.readFileSync(full, 'utf8');
-  return { steps: [`File Read: ${rel} (${size} bytes)`], slug, path: rel, size, content: sanitizeArabicOutput(content) };
+  return { steps: [`File Read: ${rel} (${size} bytes)`], slug, path: rel, size, content };
 }
 
 function saveProjectFile(body) {
@@ -443,7 +443,7 @@ function saveProjectFile(body) {
     fs.copyFileSync(full, bd);
   }
   fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, sanitizeArabicOutput(content), 'utf8');
+  fs.writeFileSync(full, content, 'utf8');
   const syntaxOk = !rel.toLowerCase().endsWith('.js') || nodeCheck(full);
   return {
     steps: [`File Saved: ${rel} (${content.length} حرف)${syntaxOk ? '' : ' — تحذير: بناء JS غير سليم'}`],
@@ -612,7 +612,7 @@ function scaffoldFullStackProject(body) {
   for (const rel of added) {
     const full = path.join(dir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, sanitizeArabicOutput(String(existingMap[rel])), 'utf8');
+    fs.writeFileSync(full, String(existingMap[rel]), 'utf8');
   }
   const report = runProjectSmokeTests(dir, slug);
   return {

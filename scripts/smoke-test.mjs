@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
@@ -770,6 +771,74 @@ await checkAsync("Engineer loop: auto-audits, auto-scaffolds Full-Stack, and run
     assert(res.details.includes("قائمة القبول (5/5)"), "Acceptance 5/5 report missing from details");
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("inject_code preserves indentation/EOL: 2-line inject into landing.html adds only those 2 lines (rest hash unchanged)", async () => {
+  const { default: engineerHandler } = await import("../api/joker-engineer.js");
+  const landingPath = path.join(ROOT, "landing.html");
+  const original = fs.readFileSync(landingPath);
+  const originalHash = crypto.createHash("sha256").update(original).digest("hex");
+  const beforeText = original.toString("utf8");
+  const eol = beforeText.includes("\r\n") ? "\r\n" : "\n";
+  const insertedCode = [
+    "  <!-- smoke-test inject_code: 2026-12-19 -->",
+    '  <div hidden data-smoke-inject="1"></div>',
+  ].join(eol);
+
+  let statusCode = 200;
+  let responseBody = "";
+  const mockRes = {
+    status(c) { statusCode = c; return this; },
+    json(o) { responseBody = JSON.stringify(o); return this; },
+    setHeader() {},
+    writeHead(c) { statusCode = c; },
+    write() {},
+    end() {},
+  };
+
+  try {
+    await engineerHandler({
+      method: "POST",
+      url: "/api/joker-engineer",
+      headers: { host: "localhost:3000", "content-type": "application/json" },
+      socket: { remoteAddress: "127.0.0.1" },
+      body: {
+        action: "inject_code",
+        slug: "main-website",
+        path: "landing.html",
+        code: insertedCode,
+        instruction: "smoke test only",
+      },
+    }, mockRes);
+
+    const parsed = JSON.parse(responseBody || "{}");
+    assert(statusCode === 200 && parsed.ok === true, `inject_code failed: status=${statusCode} body=${responseBody.slice(0, 300)}`);
+
+    const afterBuf = fs.readFileSync(landingPath);
+    const afterText = afterBuf.toString("utf8");
+    const block = insertedCode + eol;
+    const at = afterText.indexOf(block);
+    assert(at > 0, "Injected 2-line block not found verbatim (indentation/EOL corrupted)");
+    assert(afterText.slice(at + block.length, at + block.length + 7).toLowerCase() === "</body>", "Injected block not placed immediately before </body>");
+
+    const restoredText = afterText.slice(0, at) + afterText.slice(at + block.length);
+    const restoredHash = crypto.createHash("sha256").update(Buffer.from(restoredText, "utf8")).digest("hex");
+    assert(restoredText === beforeText, "Existing file content changed outside the 2 injected lines");
+    assert(restoredHash === originalHash, "SHA-256 of the untouched remainder changed");
+
+    if (eol === "\r\n") {
+      assert(!/(^|[^\r])\n/.test(afterText), "CRLF file must not gain bare LF line endings");
+    } else {
+      assert(!afterText.includes("\r\n"), "LF file must not gain CRLF line endings");
+    }
+
+    const diffStat = execFileSync("git", ["--no-pager", "diff", "--stat", "--", "landing.html"], { cwd: ROOT, encoding: "utf8" });
+    const diffNumstat = execFileSync("git", ["--no-pager", "diff", "--numstat", "--", "landing.html"], { cwd: ROOT, encoding: "utf8" });
+    assert(/1 file changed, 2 insertions\(\+\)/.test(diffStat) && !/deletion/.test(diffStat), `Expected git diff --stat = 2 insertions(+), got:\n${diffStat}`);
+    assert(/^2\t0\tlanding\.html\s*$/m.test(diffNumstat), `Expected git diff --numstat = 2 0 landing.html, got:\n${diffNumstat}`);
+  } finally {
+    fs.writeFileSync(landingPath, original);
   }
 });
 

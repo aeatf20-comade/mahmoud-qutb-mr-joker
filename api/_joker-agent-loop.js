@@ -273,7 +273,7 @@ export function executeAgentTool(toolName, args = {}, ctx) {
     const { full, displayPath } = resolveAgentTargetPath(rootDir, filePath);
     const backup = makeBackup(rootDir, full);
     fs.mkdirSync(path.dirname(full), { recursive: true });
-    const cleanContent = sanitizeArabicOutput(content);
+    const cleanContent = content;
     fs.writeFileSync(full, cleanContent, "utf8");
     bumpRevision();
     if (readFiles && typeof readFiles.add === "function") {
@@ -348,7 +348,7 @@ export function executeAgentTool(toolName, args = {}, ctx) {
       };
     }
     const backup = makeBackup(rootDir, full);
-    const next = sanitizeArabicOutput(current.replace(target, replacement));
+    const next = current.replace(target, replacement);
     fs.writeFileSync(full, next, "utf8");
     bumpRevision();
     if (readFiles && typeof readFiles.add === "function") {
