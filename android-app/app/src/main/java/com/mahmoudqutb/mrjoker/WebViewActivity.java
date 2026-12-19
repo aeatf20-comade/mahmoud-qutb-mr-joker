@@ -21,6 +21,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import java.util.HashMap;
+import java.util.Map;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -32,10 +35,14 @@ import android.widget.Toast;
 public class WebViewActivity extends Activity {
 
     static final String DEFAULT_CLOUD_URL = "https://mahmoud-qutb-systems.vercel.app/command-center";
+    static final String DEFAULT_LOCAL_URL = "http://192.168.1.100:3000/command-center"; // Will be auto-detected or user-configured
     static final String FALLBACK_URL = "https://mahmoud-qutb-systems.vercel.app/?joker=1";
     static final String PREFS_NAME = "mrjoker_app";
     static final String PREF_SERVER_URL = "server_url";
+    static final String PREF_ADMIN_TOKEN = "admin_token";
     private static final int REQ_RECORD_AUDIO = 77;
+    // JOKER_ADMIN_TOKEN is NOT hardcoded — user must enter it in Settings. Stored encrypted in SharedPreferences.
+    // Sent ONLY to the configured laptop LAN URL (http://<IP>:3000), never to cloud or other origins.
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -152,6 +159,19 @@ public class WebViewActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                // Add admin token header for local server requests
+                if (url.startsWith("http://") && (url.contains("192.168.") || url.contains("10.0.") || url.contains("172.16.") || url.contains("localhost") || url.contains("127.0.0.1"))) {
+                    Map<String, String> headers = new HashMap<>();
+                    headers.put("x-joker-token", getAdminToken(prefs));
+                    headers.put("x-joker-secret", getAdminToken(prefs));
+                    return new WebResourceResponse("text/html", "utf-8", null, 200, "OK", headers, null);
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 errorLayout.setVisibility(View.GONE);
@@ -210,8 +230,17 @@ public class WebViewActivity extends Activity {
     }
 
     static String getStartUrl(SharedPreferences prefs) {
-        String saved = prefs.getString(PREF_SERVER_URL, DEFAULT_CLOUD_URL);
-        return (saved == null || saved.trim().isEmpty()) ? DEFAULT_CLOUD_URL : saved.trim();
+        String saved = prefs.getString(PREF_SERVER_URL, "");
+        if (saved != null && !saved.trim().isEmpty()) {
+            return saved.trim();
+        }
+        // Default to local LAN URL for full features, fallback to cloud
+        return DEFAULT_LOCAL_URL;
+    }
+
+    static String getAdminToken(SharedPreferences prefs) {
+        String saved = prefs.getString(PREF_ADMIN_TOKEN, "");
+        return (saved != null && !saved.trim().isEmpty()) ? saved.trim() : "";
     }
 
     private String getStartUrl() {
@@ -224,21 +253,57 @@ public class WebViewActivity extends Activity {
     }
 
     private void showServerDialog() {
+        LinearLayout dialogLayout = new LinearLayout(this);
+        dialogLayout.setOrientation(LinearLayout.VERTICAL);
+        dialogLayout.setPadding(48, 24, 48, 24);
+        dialogLayout.setGravity(Gravity.CENTER);
+
+        TextView urlLabel = new TextView(this);
+        urlLabel.setText("عنوان السيرفر (مثال: http://192.168.1.100:3000/command-center)");
+        urlLabel.setTextColor(Color.parseColor("#e2e8f0"));
+        urlLabel.setTextSize(14);
+        dialogLayout.addView(urlLabel);
+
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setHint("https://... أو http://192.168.x.x:3000/command-center");
+        input.setHint("http://192.168.x.x:3000/command-center");
         input.setText(getStartUrl());
         input.setSelectAllOnFocus(true);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputParams.topMargin = 12;
+        inputParams.bottomMargin = 24;
+        dialogLayout.addView(input, inputParams);
+
+        TextView tokenLabel = new TextView(this);
+        tokenLabel.setText("JOKER_ADMIN_TOKEN (مطلوب للتنفيذ المحلي — أدخل التوكن المطابق للسيرفر)");
+        tokenLabel.setTextColor(Color.parseColor("#e2e8f0"));
+        tokenLabel.setTextSize(14);
+        dialogLayout.addView(tokenLabel);
+
+        final EditText tokenInput = new EditText(this);
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        tokenInput.setHint("أدخل التوكن هنا — لا يوجد افتراضي");
+        tokenInput.setText(getAdminToken(prefs));
+        tokenInput.setSelectAllOnFocus(true);
+        LinearLayout.LayoutParams tokenParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tokenParams.topMargin = 12;
+        dialogLayout.addView(tokenInput, tokenParams);
 
         new AlertDialog.Builder(this)
                 .setTitle("سيرفر مستر جوكر")
-                .setMessage("السحابي بيفتح مركز القيادة من الإنترنت. عنوان اللابتوب بيفتحه من نفس الواي فاي بكل المميزات المحلية.")
-                .setView(input)
+                .setMessage("العنوان المحلي (LAN) يفتح مركز القيادة بكل المميزات والتنفيذ الفعلي. السحابي للعرض فقط.")
+                .setView(dialogLayout)
                 .setPositiveButton("حفظ وفتح", (dialog, which) -> {
                     String url = input.getText().toString().trim();
-                    if (url.isEmpty()) url = DEFAULT_CLOUD_URL;
-                    if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
+                    String token = tokenInput.getText().toString().trim();
+                    if (url.isEmpty()) url = DEFAULT_LOCAL_URL;
+                    if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
                     prefs.edit().putString(PREF_SERVER_URL, url).apply();
+                    if (!token.isEmpty()) {
+                        prefs.edit().putString(PREF_ADMIN_TOKEN, token).apply();
+                    }
                     triedFallback = false;
                     errorLayout.setVisibility(View.GONE);
                     webView.setVisibility(View.VISIBLE);

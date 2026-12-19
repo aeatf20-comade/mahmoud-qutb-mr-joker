@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, shell, session, ipcMain, globalShortcut } = re
 const path = require("node:path");
 const http = require("node:http");
 const https = require("node:https");
+const { spawn } = require("node:child_process");
 
 // السماح بتشغيل الصوت والمايكروفون تلقائياً فور فتح البرنامج (وضع Hands-Free الكامل بدون انتظار نقرة)
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
@@ -186,6 +187,36 @@ async function grabLatestWhatsAppImageFromWindow() {
   return extracted;
 }
 
+let devServerProcess = null;
+
+function startDevServer() {
+  return new Promise((resolve) => {
+    const serverPath = path.join(__dirname, "..", "dev-server.mjs");
+    console.log("[Mr. Joker Desktop] Starting local dev server:", serverPath);
+    devServerProcess = spawn(process.execPath, [serverPath], {
+      cwd: path.join(__dirname, ".."),
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, LOCAL_DEV_SERVER: "1" },
+    });
+    devServerProcess.stdout.on("data", (data) => console.log("[dev-server]", data.toString().trim()));
+    devServerProcess.stderr.on("data", (data) => console.error("[dev-server]", data.toString().trim()));
+    // Wait for server to be ready
+    const checkReady = setInterval(async () => {
+      if (await checkUrlReachable(`${LOCAL_ORIGIN}/`, 1000)) {
+        clearInterval(checkReady);
+        console.log("[Mr. Joker Desktop] Local dev server ready at", LOCAL_ORIGIN);
+        resolve(true);
+      }
+    }, 500);
+    // Timeout after 15 seconds
+    setTimeout(() => {
+      clearInterval(checkReady);
+      console.error("[Mr. Joker Desktop] Dev server failed to start in time");
+      resolve(false);
+    }, 15000);
+  });
+}
+
 function checkUrlReachable(urlStr, timeoutMs = 4500) {
   return new Promise((resolve) => {
     const mod = urlStr.startsWith("https:") ? https : http;
@@ -207,6 +238,14 @@ async function resolveTargetUrl(route = "/crm") {
   if (await checkUrlReachable(`${LOCAL_ORIGIN}/`, 1800)) {
     return localUrl;
   }
+  // لو السيرفر المحلي مش متاح، شغّله تلقائياً
+  console.log("[Mr. Joker Desktop] Local server not reachable, attempting to start dev-server.mjs...");
+  const started = await startDevServer();
+  if (started && await checkUrlReachable(`${LOCAL_ORIGIN}/`, 2000)) {
+    console.log("[Mr. Joker Desktop] Local dev server started successfully");
+    return localUrl;
+  }
+  console.warn("[Mr. Joker Desktop] Failed to start local dev server, falling back to cloud");
   const cloudUrl = `${CLOUD_ORIGIN}${route}`;
   if (await checkUrlReachable(`${CLOUD_ORIGIN}/api/joker-brain`, 4500)) {
     return cloudUrl;
@@ -227,6 +266,8 @@ function isInternalAppUrl(urlStr) {
   }
 }
 
+let isCloudMode = false;
+
 async function loadAppRoute(route = "/crm") {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   // مسح الكاش القديم وServiceWorker مع الإبقاء على localStorage (تسجيل الدخول) لضمان تحميل أحدث نسخة دائماً!
@@ -237,10 +278,35 @@ async function loadAppRoute(route = "/crm") {
   const target = await resolveTargetUrl(route);
   if (target) {
     const sep = target.includes("?") ? "&" : "?";
-    mainWindow.loadURL(`${target}${sep}desktop_fresh=${Date.now()}`);
+    const isCloud = target.startsWith(CLOUD_ORIGIN);
+    isCloudMode = isCloud;
+    mainWindow.loadURL(`${target}${sep}desktop_fresh=${Date.now()}&cloud_mode=${isCloud ? 1 : 0}`);
+    if (isCloud) {
+      // Inject cloud mode banner after load
+      mainWindow.webContents.once("did-finish-load", () => {
+        injectCloudModeBanner();
+      });
+    }
   } else {
     mainWindow.loadFile(path.join(__dirname, "offline.html"));
   }
+}
+
+function injectCloudModeBanner() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const bannerScript = `
+    (function() {
+      if (document.getElementById('joker-cloud-banner')) return;
+      const banner = document.createElement('div');
+      banner.id = 'joker-cloud-banner';
+      banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:linear-gradient(90deg,#b91c1c,#ef4444);color:#fff;padding:12px 20px;text-align:center;font-weight:800;font-size:14px;font-family:system-ui,sans-serif;box-shadow:0 4px 20px rgba(239,68,68,0.4);';
+      banner.innerHTML = '☁️ وضع السحابة: بدون تنفيذ — الأوامر البنائية والتعديلات معطلة. للتشغيل الفعلي، افتح التطبيق على نفس شبكة اللابتوب أو شغّل السيرفر المحلي.';
+      document.body.appendChild(banner);
+      // Add top margin to body to not hide content
+      document.body.style.paddingTop = '48px';
+    })();
+  `;
+  mainWindow.webContents.executeJavaScript(bannerScript).catch(() => {});
 }
 
 function buildAppMenu() {
@@ -428,6 +494,12 @@ if (!gotLock) {
   });
 
   app.on("window-all-closed", () => {
+    // Clean up dev server process
+    if (devServerProcess) {
+      console.log("[Mr. Joker Desktop] Stopping local dev server...");
+      devServerProcess.kill();
+      devServerProcess = null;
+    }
     app.quit();
   });
 }

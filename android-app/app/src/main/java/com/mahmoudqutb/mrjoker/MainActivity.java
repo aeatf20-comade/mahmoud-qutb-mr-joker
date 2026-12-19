@@ -46,6 +46,12 @@ public class MainActivity extends Activity {
     private static final String CLOUD_BASE = "https://mahmoud-qutb-systems.vercel.app";
     private static final int REQ_RECORD_AUDIO = 77;
 
+    private String getAdminToken() {
+        SharedPreferences prefs = getSharedPreferences(WebViewActivity.PREFS_NAME, MODE_PRIVATE);
+        String saved = prefs.getString(WebViewActivity.PREF_ADMIN_TOKEN, "");
+        return (saved != null && !saved.trim().isEmpty()) ? saved.trim() : "";
+    }
+
     private LinearLayout messagesContainer;
     private ScrollView scrollView;
     private EditText inputEdit;
@@ -376,6 +382,12 @@ public class MainActivity extends Activity {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setRequestMethod("POST");
         conn.setRequestProperty("Content-Type", "application/json");
+        // Add admin token for local server requests (user-configured only)
+        String adminToken = getAdminToken();
+        if (!adminToken.isEmpty() && urlStr.startsWith("http://") && (urlStr.contains("192.168.") || urlStr.contains("10.0.") || urlStr.contains("172.16.") || urlStr.contains("localhost") || urlStr.contains("127.0.0.1"))) {
+            conn.setRequestProperty("x-joker-token", adminToken);
+            conn.setRequestProperty("x-joker-secret", adminToken);
+        }
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(45000);
         conn.setDoOutput(true);
@@ -411,9 +423,16 @@ public class MainActivity extends Activity {
             try {
                 JSONObject payload = new JSONObject();
                 payload.put("text", text);
-                HttpURLConnection conn = (HttpURLConnection) new URL(getApiBase() + "/api/joker-voice").openConnection();
+                String voiceUrl = getApiBase() + "/api/joker-voice";
+                HttpURLConnection conn = (HttpURLConnection) new URL(voiceUrl).openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json");
+                // Add admin token for local server requests (user-configured only)
+                String adminToken = getAdminToken();
+                if (!adminToken.isEmpty() && voiceUrl.startsWith("http://") && (voiceUrl.contains("192.168.") || voiceUrl.contains("10.0.") || voiceUrl.contains("172.16.") || voiceUrl.contains("localhost") || voiceUrl.contains("127.0.0.1"))) {
+                    conn.setRequestProperty("x-joker-token", adminToken);
+                    conn.setRequestProperty("x-joker-secret", adminToken);
+                }
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(30000);
                 conn.setDoOutput(true);
