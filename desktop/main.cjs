@@ -196,20 +196,27 @@ function startDevServer() {
     devServerProcess = spawn(process.execPath, [serverPath], {
       cwd: path.join(__dirname, ".."),
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, LOCAL_DEV_SERVER: "1" },
+      // Electron's binary must run as plain Node for the child dev server.
+      env: { ...process.env, LOCAL_DEV_SERVER: "1", ELECTRON_RUN_AS_NODE: "1" },
     });
     devServerProcess.stdout.on("data", (data) => console.log("[dev-server]", data.toString().trim()));
     devServerProcess.stderr.on("data", (data) => console.error("[dev-server]", data.toString().trim()));
+    let settled = false;
     // Wait for server to be ready
     const checkReady = setInterval(async () => {
+      if (settled) return;
       if (await checkUrlReachable(`${LOCAL_ORIGIN}/`, 1000)) {
+        settled = true;
         clearInterval(checkReady);
+        clearTimeout(startupTimeout);
         console.log("[Mr. Joker Desktop] Local dev server ready at", LOCAL_ORIGIN);
         resolve(true);
       }
     }, 500);
     // Timeout after 15 seconds
-    setTimeout(() => {
+    const startupTimeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
       clearInterval(checkReady);
       console.error("[Mr. Joker Desktop] Dev server failed to start in time");
       resolve(false);
