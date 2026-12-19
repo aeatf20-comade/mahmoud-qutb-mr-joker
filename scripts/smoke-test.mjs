@@ -897,6 +897,105 @@ await checkAsync("LAN session exchange: user admin token -> scoped jks_ session 
   }
 });
 
+await checkAsync("LAN session hardening: 5 failed attempts -> temporary lockout, TTL expiry, socket remoteAddress (not X-Forwarded-For)", async () => {
+  const prevSecret = process.env.JOKER_ADMIN_SECRET;
+  const prevToken = process.env.JOKER_ADMIN_TOKEN;
+  const prevLocal = process.env.LOCAL_DEV_SERVER;
+  const prevLock = process.env.JOKER_SESSION_LOCKOUT_MS;
+  process.env.JOKER_ADMIN_SECRET = "smoke-lan-secret-456";
+  delete process.env.JOKER_ADMIN_TOKEN;
+  process.env.LOCAL_DEV_SERVER = "1";
+  process.env.JOKER_SESSION_LOCKOUT_MS = "120";
+  const SECRET = "smoke-lan-secret-456";
+  try {
+    const { default: sessionHandler, SESSION_TTL_MS, MAX_FAILURES, LOCKOUT_MS } = await import("../api/joker-session.js");
+    const guard = await import("../api/_guard.js");
+    assert(SESSION_TTL_MS === 12 * 60 * 60 * 1000, `SESSION_TTL_MS must be 12h, got ${SESSION_TTL_MS}`);
+    assert(MAX_FAILURES === 5, `MAX_FAILURES must be 5, got ${MAX_FAILURES}`);
+    assert(LOCKOUT_MS === 15 * 60 * 1000, `LOCKOUT_MS must be 15m, got ${LOCKOUT_MS}`);
+
+    const lanHeaders = { host: "192.168.1.10:3000", origin: "http://192.168.1.10:3000", "content-type": "application/json" };
+    const callSession = async (body, peer, extraHeaders = {}) => {
+      let code = 0;
+      let raw = "";
+      const setHeaders = {};
+      const res = {
+        status(c) { code = c; return this; },
+        json(o) { raw = JSON.stringify(o); return this; },
+        setHeader(k, v) { setHeaders[String(k).toLowerCase()] = String(v); },
+        end() {},
+      };
+      await sessionHandler({ method: "POST", url: "/api/joker-session", headers: { ...lanHeaders, ...extraHeaders }, socket: { remoteAddress: peer }, body }, res);
+      return { code, data: JSON.parse(raw || "{}"), headers: setHeaders };
+    };
+
+    // 1) TTL expiry: a token issued with a past expiry must be rejected; a short-lived token expires on schedule.
+    const expired = guard.issueLanSessionToken(-1);
+    assert(guard.verifyLanSessionToken(expired) === false, "Expired LAN session token must be rejected");
+    const shortLived = guard.issueLanSessionToken(60);
+    assert(guard.verifyLanSessionToken(shortLived) === true, "Fresh short-lived LAN token should verify");
+    await new Promise((r) => setTimeout(r, 90));
+    assert(guard.verifyLanSessionToken(shortLived) === false, "Short-lived LAN token must expire after its TTL");
+
+    // 2) Issued session carries the 12h expiry and is accepted from a private LAN socket.
+    const issued = await callSession({ token: SECRET }, "192.168.1.77");
+    assert(issued.code === 200 && issued.data.ok === true && String(issued.data.token).startsWith("jks_"), `Private LAN exchange failed: ${issued.code}`);
+    assert(issued.data.expiresInSec === 12 * 60 * 60, `expiresInSec must be 43200, got ${issued.data.expiresInSec}`);
+    assert(issued.headers["cache-control"] === "no-store", "Session response must be Cache-Control: no-store");
+    const payloadParts = String(issued.data.token).slice(4).split(".");
+    assert(payloadParts[0] === "lan_ui", "LAN token scope mismatch");
+    const expDelta = Number(payloadParts[1]) - Date.now();
+    assert(expDelta > SESSION_TTL_MS - 5000 && expDelta <= SESSION_TTL_MS, `Token exp not ~12h from now (delta=${expDelta})`);
+    assert(guard.verifyLanSessionToken(issued.data.token) === true, "Issued LAN token must verify before TTL");
+
+    // 3) Five failed attempts from one socket peer lock that peer out (even with the correct token) temporarily.
+    const peer = "192.168.1.90";
+    for (let i = 1; i <= 4; i++) {
+      const bad = await callSession({ token: `wrong-${i}` }, peer);
+      assert(bad.code === 401, `Attempt ${i} should return 401 before lockout, got ${bad.code}`);
+    }
+    const fifth = await callSession({ token: "wrong-5" }, peer);
+    assert(fifth.code === 401, `5th failed attempt should return 401, got ${fifth.code}`);
+    const locked = await callSession({ token: SECRET }, peer);
+    assert(locked.code === 429 && locked.data.locked === true && locked.data.retryAfterSec >= 1, `Peer must be temporarily locked after 5 failures, got ${locked.code} ${JSON.stringify(locked.data)}`);
+    assert(Number(locked.headers["retry-after"]) >= 1, "429 must include Retry-After header");
+
+    // Lockout is per-peer: another private peer is not affected.
+    const otherPeer = await callSession({ token: SECRET }, "192.168.1.91");
+    assert(otherPeer.code === 200 && otherPeer.data.ok === true, `Other peer must not be locked out (got ${otherPeer.code})`);
+
+    // Lockout is temporary: after the lockout window the same peer can exchange again.
+    await new Promise((r) => setTimeout(r, 180));
+    const afterLock = await callSession({ token: SECRET }, peer);
+    assert(afterLock.code === 200 && afterLock.data.ok === true, `Lockout must be temporary (got ${afterLock.code} after window)`);
+
+    // 4) Peer identity comes from socket.remoteAddress only — spoofed X-Forwarded-For cannot bypass or redirect lockout.
+    // Public socket spoofing a private XFF must be rejected.
+    const publicSpoof = await callSession({ token: SECRET }, "8.8.8.8", { "x-forwarded-for": "192.168.1.50" });
+    assert(publicSpoof.code === 403, `Public socket with spoofed private XFF must be rejected, got ${publicSpoof.code}`);
+    // Private socket sending X-Forwarded-For is treated as proxied and rejected by isPrivateLanRequest.
+    const proxyHeader = await callSession({ token: SECRET }, "192.168.1.92", { "x-forwarded-for": "8.8.8.8" });
+    assert(proxyHeader.code === 403, `Request carrying X-Forwarded-For must be rejected, got ${proxyHeader.code}`);
+    const lanTokenAuth = guard.requireAdminSecret({
+      headers: { ...lanHeaders, "x-forwarded-for": "192.168.1.77", "x-joker-session": issued.data.token },
+      socket: { remoteAddress: "192.168.1.77" },
+    }, { status() { return this; }, json() { return this; } });
+    assert(lanTokenAuth === false, "LAN session must not authenticate when X-Forwarded-For is present");
+    // Lockout of peer .90 must not leak to peer .93 despite identical XFF value sent.
+    for (let i = 0; i < 5; i++) {
+      const req = await callSession({ token: "bad" }, "192.168.1.90", { "x-forwarded-for": "192.168.1.93" });
+      assert(req.code === 403, "Proxied failed attempts must not be counted as another peer");
+    }
+    const spoofVictim = await callSession({ token: SECRET }, "192.168.1.93", {});
+    assert(spoofVictim.code === 200, `Unrelated peer must not inherit lockout through XFF (got ${spoofVictim.code})`);
+  } finally {
+    if (prevSecret === undefined) delete process.env.JOKER_ADMIN_SECRET; else process.env.JOKER_ADMIN_SECRET = prevSecret;
+    if (prevToken === undefined) delete process.env.JOKER_ADMIN_TOKEN; else process.env.JOKER_ADMIN_TOKEN = prevToken;
+    if (prevLocal === undefined) delete process.env.LOCAL_DEV_SERVER; else process.env.LOCAL_DEV_SERVER = prevLocal;
+    if (prevLock === undefined) delete process.env.JOKER_SESSION_LOCKOUT_MS; else process.env.JOKER_SESSION_LOCKOUT_MS = prevLock;
+  }
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);

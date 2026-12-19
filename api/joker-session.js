@@ -13,33 +13,56 @@ import {
   issueLanSessionToken,
 } from "./_guard.js";
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const FAIL_WINDOW_MS = 10 * 60 * 1000;
-const MAX_FAILURES = 8;
-const failuresByPeer = new Map(); // peer -> { count, firstAt }
+export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const MAX_FAILURES = 5;
+export const LOCKOUT_MS = 15 * 60 * 1000;
+const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const failuresByPeer = new Map(); // peer -> { count, firstAt, lockedUntil }
 
+// Peer identity is the actual TCP socket address only ? never X-Forwarded-For / X-Real-IP.
 function peerKey(req) {
-  return String(req?.socket?.remoteAddress || req?.connection?.remoteAddress || "unknown").trim().toLowerCase();
+  return String(req?.socket?.remoteAddress || "unknown").trim().toLowerCase();
 }
 
-function isThrottled(peer) {
+function lockoutDurationMs() {
+  const n = Number(process.env.JOKER_SESSION_LOCKOUT_MS);
+  return Number.isFinite(n) && n >= 50 && n <= 60 * 60 * 1000 ? n : LOCKOUT_MS;
+}
+
+function activeRecord(peer) {
   const rec = failuresByPeer.get(peer);
-  if (!rec) return false;
-  if (Date.now() - rec.firstAt > FAIL_WINDOW_MS) {
+  if (!rec) return null;
+  const now = Date.now();
+  if (rec.lockedUntil && now >= rec.lockedUntil) {
     failuresByPeer.delete(peer);
-    return false;
+    return null;
   }
-  return rec.count >= MAX_FAILURES;
+  if (!rec.lockedUntil && now - rec.firstAt > FAIL_WINDOW_MS) {
+    failuresByPeer.delete(peer);
+    return null;
+  }
+  return rec;
+}
+
+function lockInfo(peer) {
+  const rec = activeRecord(peer);
+  if (!rec) return { locked: false, retryAfterSec: 0 };
+  if (rec.lockedUntil) {
+    return { locked: rec.lockedUntil > Date.now(), retryAfterSec: Math.max(1, Math.ceil((rec.lockedUntil - Date.now()) / 1000)) };
+  }
+  return { locked: false, retryAfterSec: 0 };
 }
 
 function recordFailure(peer) {
   const now = Date.now();
-  const rec = failuresByPeer.get(peer);
-  if (!rec || now - rec.firstAt > FAIL_WINDOW_MS) {
-    failuresByPeer.set(peer, { count: 1, firstAt: now });
-  } else {
-    rec.count += 1;
+  const rec = activeRecord(peer);
+  if (!rec) {
+    failuresByPeer.set(peer, { count: 1, firstAt: now, lockedUntil: 0 });
+    return;
   }
+  rec.count += 1;
+  // 5 failed attempts -> temporary lockout of this socket peer for lockoutDurationMs().
+  if (rec.count >= MAX_FAILURES && !rec.lockedUntil) rec.lockedUntil = now + lockoutDurationMs();
 }
 
 function parseBody(req) {
@@ -75,8 +98,15 @@ export default async function handler(req, res) {
   }
 
   const peer = peerKey(req);
-  if (isThrottled(peer)) {
-    return res.status(429).json({ ok: false, error: "Too many failed attempts — try again later" });
+  const lock = lockInfo(peer);
+  if (lock.locked) {
+    res.setHeader("Retry-After", String(lock.retryAfterSec));
+    return res.status(429).json({
+      ok: false,
+      locked: true,
+      retryAfterSec: lock.retryAfterSec,
+      error: "Too many failed attempts — peer temporarily locked. Try again later",
+    });
   }
 
   const body = parseBody(req);
