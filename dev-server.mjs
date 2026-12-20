@@ -9,7 +9,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isLoopbackLocalRequest, isLoopbackSocketRequest, hasVerifiedLoopbackMarker, isOriginAllowed, requireAdminSecret } from "./api/_guard.js";
+import { isLoopbackLocalRequest, isLoopbackSocketRequest, hasVerifiedLoopbackMarker, isOriginAllowed, isOriginAllowedForRequest, applyStrictCors, requireAdminSecret } from "./api/_guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.LOCAL_DEV_SERVER = "1";
@@ -179,6 +179,9 @@ const server = http.createServer(async (req, res) => {
 
     // 1) Serverless API routes: /api/<name> (strict allowlist prevents path traversal / RCE)
     if (pathname.startsWith("/api/")) {
+      const cors = applyStrictCors(req, enhanceResponse(res), "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      if (cors.handled) return;
+
       const apiName = pathname.replace(/^\/api\//, "").replace(/\.js$/, "");
       if (!/^[a-z0-9][a-z0-9_-]*$/i.test(apiName) || apiName.startsWith("_")) {
         enhanceResponse(res).status(400).json({ ok: false, error: "Invalid API route name" });
@@ -507,8 +510,19 @@ server.listen(PORT, "0.0.0.0", async () => {
   console.log(`   • Mode:    ${keyMode}`);
   console.log(`   • Engineer models: ${orderedModels.join(" > ")}\n`);
   if (process.env.JOKER_DISABLE_BACKGROUND === "1") return;
-  publishTunnelUrlToSupabase("", lanUrl);
-  startCloudflareMobileTunnel(lanUrl);
+  const hfSpaceHost = String(process.env.SPACE_HOST || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  const renderExtUrl = String(process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/$/, "");
+  const isCloudContainer = Boolean(process.env.HF_SPACE === "1" || process.env.SPACE_ID || process.env.RENDER === "true" || process.env.RENDER_DOCKER === "1");
+  const publicHttpsUrl = renderExtUrl || (hfSpaceHost ? `https://${hfSpaceHost}` : "");
+  if (isCloudContainer) {
+    import("./api/_cloud-sync.js")
+      .then((m) => m.restoreProjectsFromCloud())
+      .catch((e) => console.warn("[Cloud Restore]", e?.message || e));
+  }
+  if (!isCloudContainer || publicHttpsUrl) {
+    publishTunnelUrlToSupabase(publicHttpsUrl, lanUrl);
+  }
+  if (!isCloudContainer) startCloudflareMobileTunnel(lanUrl);
   import("./api/joker-remote.js")
     .then((mod) => { if (typeof mod.startRemoteCommandListener === "function") mod.startRemoteCommandListener(); })
     .catch((e) => console.warn("[Remote Listener]", e?.message || e));

@@ -1091,18 +1091,15 @@ export default async function handler(req, res) {
       if (hasAudio || hasImage) return null;
       const groqKey = String(process.env.GROQ_API_KEY || "").trim();
       if (!groqKey) return null;
-      const groqModel = String(process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim();
-      const sr = await safeLoadSkillsAndRules();
-      const rulesTxt = (sr.rules || []).map((r) => r.content).join("\n\n");
-      const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 4000) : "";
+      const envModel = String(process.env.GROQ_MODEL || "").trim();
+      const groqCandidates = envModel
+        ? [envModel, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+        : ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+      const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 2500) : "";
       const sysTxt =
-        SYSTEM_INSTRUCTION +
-        customRulesBlock +
-        "\n\n" +
-        evolutionContextText() +
-        (rulesTxt ? "\n\n## قواعد .joker/rules:\n" + rulesTxt : "") +
+        String(SYSTEM_INSTRUCTION + customRulesBlock).slice(0, 9000) +
         invoked +
-        '\n\nأرجع كائن JSON صالح فقط بهذه المفاتيح بالظبط: {"reply":"ردك بالعامية المصرية","details":"","equations":[],"action":{"type":"none","target":""}}';
+        '\n\nReturn valid JSON only with these exact keys: {"reply":"ردك بالعامية المصرية الوافي والمباشر","details":"","equations":[],"action":{"type":"none","target":""}}';
 
       const groqHistory = cleanHistory
         .slice(-6)
@@ -1112,59 +1109,69 @@ export default async function handler(req, res) {
         }))
         .filter((m) => m.content);
 
-      const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey}`,
-        },
-        body: JSON.stringify({
-          model: groqModel,
-          temperature: 0.45,
-          max_tokens: 1024,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: sysTxt },
-            ...groqHistory,
-            {
-              role: "user",
-              content: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(enrichedScreenContext)}\nرسالة المتحدث الآن: ${message}`,
+      let lastGroqErr = null;
+      for (const groqModel of Array.from(new Set(groqCandidates))) {
+        try {
+          const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${groqKey}`,
             },
-          ],
-        }),
-        signal: AbortSignal.timeout(8500),
-      });
+            body: JSON.stringify({
+              model: groqModel,
+              temperature: 0.45,
+              max_tokens: 1024,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: sysTxt },
+                ...groqHistory,
+                {
+                  role: "user",
+                  content: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(enrichedScreenContext)}\nرسالة المتحدث الآن: ${message}`,
+                },
+              ],
+            }),
+            signal: AbortSignal.timeout(8000),
+          });
 
-      if (!groqRes.ok) {
-        const errBody = await groqRes.text().catch(() => "");
-        throw Object.assign(new Error(`groq_${groqRes.status}:${errBody.slice(0, 80)}`), { status: groqRes.status });
-      }
-      const groqJson = await groqRes.json();
-      const rawContent = String(groqJson?.choices?.[0]?.message?.content || "").trim();
-      if (!rawContent) return null;
+          if (!groqRes.ok) {
+            const errBody = await groqRes.text().catch(() => "");
+            lastGroqErr = Object.assign(new Error(`groq_${groqModel}_${groqRes.status}:${errBody.slice(0, 80)}`), { status: groqRes.status });
+            continue;
+          }
+          const groqJson = await groqRes.json();
+          const rawContent = String(groqJson?.choices?.[0]?.message?.content || "").trim();
+          if (!rawContent) continue;
 
-      let parsed = null;
-      try {
-        parsed = JSON.parse(rawContent);
-      } catch (_) {
-        const m = rawContent.match(/\{[\s\S]*\}/);
-        if (m) try { parsed = JSON.parse(m[0]); } catch (_2) {}
+          let parsed = null;
+          try {
+            parsed = JSON.parse(rawContent);
+          } catch (_) {
+            const m = rawContent.match(/\{[\s\S]*\}/);
+            if (m) try { parsed = JSON.parse(m[0]); } catch (_2) {}
+          }
+          const reply = sanitizeArabicOutput(String(parsed?.reply || rawContent).trim());
+          if (!reply) continue;
+          const equations = Array.isArray(parsed?.equations)
+            ? parsed.equations.map((eq) => sanitizeArabicOutput(String(eq || "").trim())).filter(Boolean).slice(0, 6)
+            : [];
+          return {
+            mode: `groq:${groqModel}`,
+            silent: false,
+            unclear: false,
+            heard: message,
+            reply,
+            details: sanitizeArabicOutput(String(parsed?.details || "")),
+            equations,
+            action: parsed?.action && typeof parsed.action === "object" ? parsed.action : { type: "none", target: "" },
+          };
+        } catch (err) {
+          lastGroqErr = err;
+        }
       }
-      const reply = sanitizeArabicOutput(String(parsed?.reply || rawContent).trim());
-      if (!reply) return null;
-      const equations = Array.isArray(parsed?.equations)
-        ? parsed.equations.map((eq) => sanitizeArabicOutput(String(eq || "").trim())).filter(Boolean).slice(0, 6)
-        : [];
-      return {
-        mode: `groq:${groqModel}`,
-        silent: false,
-        unclear: false,
-        heard: message,
-        reply,
-        details: sanitizeArabicOutput(String(parsed?.details || "")),
-        equations,
-        action: parsed?.action && typeof parsed.action === "object" ? parsed.action : { type: "none", target: "" },
-      };
+      if (lastGroqErr) throw lastGroqErr;
+      return null;
     };
 
     if ((aiEngine === "groq" || (!isHeavyCodeOrEngineering && aiEngine !== "gemini-free" && aiEngine !== "local-deepseek")) && !hasAudio && !hasImage) {
