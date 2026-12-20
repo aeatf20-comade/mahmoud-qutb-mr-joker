@@ -1172,6 +1172,27 @@ await checkAsync("Chat failures display clear classified Arabic reason instead o
   assert(cc.includes('addChatBubble("assistant", "❌ " + reason)'), "brain failure bubble missing in command-center.html");
 });
 
+// 28. Regression: agent timeline API contract — no calls to non-existent tl methods (appendLog bug class)
+check("command-center agent timeline API contract (no tl.appendLog-style calls)", () => {
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(!cc.includes("appendLog"), "command-center.html must not contain appendLog (historical bug)");
+  const fnBlock = cc.match(/function createAgentTimeline\(goalText, thoughtDetail\) \{[\s\S]*?return \{([\s\S]*?)\n      \};/);
+  assert(fnBlock, "createAgentTimeline return object not found");
+  const contractKeys = new Set(
+    [...fnBlock[1].matchAll(/^\s{8}([A-Za-z_$][\w$]*)\s*(?::|,|\()/gm)].map((m) => m[1])
+  );
+  const expected = new Set([
+    "card", "pushEquationTrace", "getTraces", "setAnalyzeDone", "setReadDone", "setEditRunning",
+    "setEditDone", "setVerifyDone", "logEvent", "addWrittenFile", "setTestResult", "getWrittenFiles", "getLiveEvents",
+  ]);
+  for (const k of expected) assert(contractKeys.has(k), `timeline contract missing method: ${k}`);
+  for (const k of contractKeys) assert(expected.has(k), `timeline contract has unexpected key: ${k}`);
+  const usedMethods = new Set([...cc.matchAll(/\btl\.([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]));
+  for (const m of usedMethods) {
+    assert(expected.has(m), `command-center calls non-existent timeline method tl.${m}() — will trigger self-diag alert`);
+  }
+});
+
 // 29. Build slug collisions: explicit replace/rename choice only (no silent random suffix) + model_serving recording
 check("engine slug collision choice + model_serving recording invariants", () => {
   const eng = fs.readFileSync(path.join(ROOT, "api", "joker-engineer.js"), "utf8");

@@ -41,9 +41,20 @@ try {
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let id = 1, sessionId = null;
   const pending = new Map();
+  const errors = [];
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+    if (m.method === "Runtime.consoleAPICalled" && m.params?.type === "error") {
+      errors.push("CONSOLE[error]: " + m.params.args.map((a) => a.value ?? a.description ?? "").join(" | ").slice(0, 300));
+    }
+    if (m.method === "Runtime.exceptionThrown") {
+      const d = m.params?.exceptionDetails;
+      errors.push("EXCEPTION: " + (d?.exception?.description || d?.text || "").slice(0, 300));
+    }
+    if (m.method === "Log.entryAdded" && m.params?.entry?.level === "error") {
+      errors.push("LOG[error]: " + String(m.params.entry.text || "").slice(0, 300));
+    }
   };
   const send = (method, params = {}) => new Promise((res) => {
     const mid = id++;
@@ -59,8 +70,10 @@ try {
   sessionId = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true })).result.sessionId;
   await send("Page.enable");
   await send("Runtime.enable");
+  await send("Log.enable");
   await send("Page.navigate", { url: "http://127.0.0.1:3000/command-center" });
   await sleep(2800);
+  errors.length = 0; // baseline: only capture errors after navigation settles
 
   // Case C1: Select profit-engine, then ask to edit todo-pro -> MUST BE REJECTED
   await send("Runtime.evaluate", {
@@ -98,18 +111,42 @@ try {
       document.getElementById('ccSendBtn').click();
     })()`,
   });
-  await sleep(2500);
-  const c2Body = await send("Runtime.evaluate", { expression: "(document.getElementById('ccChatStream')?.innerText || document.body.innerText)", returnByValue: true });
+  await sleep(1300);
+  const bannerEval = await send("Runtime.evaluate", { expression: "document.getElementById('ccChatStream')?.innerText || ''", returnByValue: true });
+  const bannerText = bannerEval.result?.result?.value || "";
+  const bannerShot = await send("Page.captureScreenshot", { format: "png" });
+  const bannerOut = path.join(EV, "c-02-selected-banner.png");
+  fs.writeFileSync(bannerOut, Buffer.from(bannerShot.result.data, "base64"));
+  const alertAtBanner = await send("Runtime.evaluate", { expression: "Boolean(document.getElementById('jokerSelfDiagAlert'))", returnByValue: true });
+  const bannerVisible = bannerText.includes("سيُعدَّل المشروع: main-website");
+  console.log("C2_BANNER_SHOT:", bannerOut);
+  console.log("C2_BANNER_AT_1.3S:", bannerVisible, "SELF_DIAG_ALERT_AT_BANNER:", alertAtBanner.result?.result?.value === true);
+  if (!bannerVisible) throw new Error("C2 banner not visible at 1.3s. Text tail: " + bannerText.slice(-300));
+  if (alertAtBanner.result?.result?.value === true) throw new Error("C2: jokerSelfDiagAlert visible at banner time — a runtime error occurred");
+
+  let c2Text = "", hasSuccess = false;
+  for (let i = 0; i < 12 && !hasSuccess; i++) {
+    await sleep(1000);
+    const r = await send("Runtime.evaluate", { expression: "document.getElementById('ccChatStream')?.innerText || ''", returnByValue: true });
+    c2Text = r.result?.result?.value || "";
+    hasSuccess = c2Text.includes("تم حقن الكود وحفظه في landing.html");
+  }
   const c2Shot = await send("Page.captureScreenshot", { format: "png" });
   const c2Out = path.join(EV, "c-02-selected-allowed.png");
   fs.writeFileSync(c2Out, Buffer.from(c2Shot.result.data, "base64"));
-  const c2Text = c2Body.result?.result?.value || "";
+  const finalAlert = await send("Runtime.evaluate", { expression: "Boolean(document.getElementById('jokerSelfDiagAlert'))", returnByValue: true });
   const hasBanner = c2Text.includes("سيُعدَّل المشروع: main-website");
-  const hasSuccess = c2Text.includes("تم حقن الكود وحفظه في landing.html");
   console.log("C2_SHOT:", c2Out);
-  console.log("C2_BANNER:", hasBanner, "C2_SUCCESS:", hasSuccess);
+  console.log("C2_BANNER:", hasBanner, "C2_SUCCESS:", hasSuccess, "SELF_DIAG_ALERT_FINAL:", finalAlert.result?.result?.value === true);
   if (!hasBanner || !hasSuccess) {
     throw new Error("C2 failed: expected target project banner + allowed edit. Text tail: " + c2Text.slice(-500));
+  }
+  if (finalAlert.result?.result?.value === true) {
+    throw new Error("C2: jokerSelfDiagAlert visible at completion — a runtime error occurred");
+  }
+  if (errors.length) {
+    console.log("CAPTURED_ERRORS:\n" + errors.join("\n"));
+    throw new Error("C2: " + errors.length + " runtime error(s) captured during the flow (see above)");
   }
 
   ws.close();
