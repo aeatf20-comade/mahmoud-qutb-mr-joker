@@ -25,15 +25,28 @@
   const TYPE_RE = new RegExp("^" + TYPE_WORDS + "(?=$|[\\s:：،,])", "i");
   const MOD_RE = new RegExp("^(?:" + NAME_ADJ + "|" + NAME_PREP + ")(?=$|[\\s:：،,])", "i");
   // "inside an existing project" markers — a build verb followed by these is an
-  // edit of an existing project, never a new build
+  // edit of an existing project, never a new build. The existing entity must be
+  // the target (right after the preposition), not part of a feature description:
+  // "في صفحة واحدة" or "فيه سلة" describe the new project, so they must not match.
   const INSIDE_ENTITY_RE = new RegExp(
     "(?:^|[\\s،,.])(?:في|داخل|جوّه|جوه|فيه|فيها|فيهم|in|inside|within|into)\\s+(?:ال)?(?:" + TYPE_WORDS + "|[a-z][a-z0-9_-]{1,40})",
     "i"
   );
-  const BARE_INSIDE_RE = /(?:^|[\s،,.])(?:فيه|فيها|فيهم)(?=$|[\s،,.:])/i;
+  // After the verb's direct object is the new project's type word, "فيه/فيها/فيهم"
+  // reads as a relative pronoun ("that has") and an indefinite entity is a
+  // feature, not an existing target: only a named slug or a definite (الـ) entity
+  // counts as edit-inside-existing here.
+  const TYPE_BRANCH_INSIDE_RE = new RegExp(
+    "(?:^|[\\s،,.])(?:في|داخل|جوّه|جوه|in|inside|within|into)\\s+(?:[a-z][a-z0-9_-]{1,40}|ال" + TYPE_WORDS + ")",
+    "i"
+  );
+  // bare فيه/فيها/فيهم only refers to the current project when it is the first
+  // token after the build verb ("ابنِ فيه قائمة"); mid-sentence it is a relative
+  // pronoun describing the new project ("ابنِ حاجة فيها بحث")
+  const BARE_INSIDE_RE = /^(?:فيه|فيها|فيهم)(?=$|[\s،,.:])/i;
   // after a direct slug: "create a section in the website" is an edit, not a build
   const AFTER_SLUG_INSIDE_RE = new RegExp(
-    "^\\s*(?:(?:in|inside|within|into)\\s+(?:the\\s+)?|(?:في|داخل|جوّه|جوه|فيه)\\s+)(?:ال)?(?:" + TYPE_WORDS + "|[a-z][a-z0-9_-]{1,40})",
+    "^\\s*(?:(?:in|inside|within|into)\\s+(?:the\\s+)?|(?:في|داخل|جوّه|جوه)\\s+)(?:[a-z][a-z0-9_-]{1,40}|ال" + TYPE_WORDS + ")",
     "i"
   );
 
@@ -63,7 +76,7 @@
       if (slug && !FILLER_TOKEN_RE.test(slug[0])) {
         return { kind: "build", slug: slug[0].toLowerCase() };
       }
-      if (INSIDE_ENTITY_RE.test(rest)) return { kind: "ambiguous-edit" };
+      if (TYPE_BRANCH_INSIDE_RE.test(rest)) return { kind: "ambiguous-edit" };
       return { kind: "build-needs-name" };
     }
 
