@@ -286,6 +286,7 @@ export default async function handler(req, res) {
                 filename: f.path,
                 code: f.content,
                 errorMessage: lastErrors.join("\n"),
+                sync: true,
               }),
             });
             const fixData = await fixRes.json();

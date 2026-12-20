@@ -227,6 +227,30 @@ function qaScanDiskJs(projectDir, relPaths) {
   }
   return bad;
 }
+function repairJsSyntaxDeterministic(code) {
+  const src = String(code ?? '');
+  const tryFix = (candidate) => {
+    try { new Function(candidate); return true; } catch (_) { return false; }
+  };
+  if (tryFix(src)) return src;
+  const fixes = [];
+  const openers = { '{': '}', '(': ')', '[': ']' };
+  const stack = [];
+  for (const ch of src) {
+    if (ch in openers) stack.push(openers[ch]);
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      if (stack.length && stack[stack.length - 1] === ch) stack.pop();
+    }
+  }
+  if (stack.length) {
+    const balanced = src.replace(/\s*$/, '') + stack.reverse().join('');
+    if (tryFix(balanced)) fixes.push(balanced);
+  }
+  const noTrailingComma = src.replace(/,\s*([)\]])/g, '$1');
+  if (noTrailingComma !== src && tryFix(noTrailingComma)) fixes.push(noTrailingComma);
+  return fixes[0] || null;
+}
+
 async function qaHealJsOnce(projectDir, badJs) {
   const healed = [];
   if (!badJs.length) return healed;
@@ -1122,6 +1146,55 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         qa: { ok: true, lightweightCheck: useLight, testReport: checkReport },
         summaryAr: `تم حقن الكود وحفظه في ${relPath} (مع نسخة احتياطية وفحص ${useLight ? 'خفيف' : 'آلي'} سليم).`,
       });
+    }
+
+    // ===== تصحيح كود خاطئ (fix_code_error): مسار متزامن — لا يتحول أبداً إلى 202/jobId =====
+    if (body.action === 'fix_code_error') {
+      const codeIn = String(body.code ?? '').trim();
+      const errMsg = String(body.errorMessage || body.error || '').slice(0, 800);
+      if (!codeIn) return res.status(400).json({ ok: false, success: false, action: 'fix_code_error', error: 'لا يوجد كود لإصلاحه' });
+      let fixedCode = null;
+      try { fixedCode = repairJsSyntaxDeterministic(codeIn); } catch (_) {}
+      if (fixedCode && fixedCode !== codeIn) {
+        return res.status(200).json({ ok: true, success: true, action: 'fix_code_error', fixedCode, model: 'deterministic-repair' });
+      }
+      try {
+        const fixPlan = await callFreeLLM(
+          `${EGYPTIAN_ARABIC_LOCK}\n${FULLSTACK_EXECUTION_RULE}\nأنت مصلح أخطاء برمجية. أصلح الكود التالي فقط وأرجع JSON فقط: {"fixedCode":"الكود الكامل المصحح"}. لا تغير المنطق المقصود ولا تضف روابط خارجية.`,
+          `أصلح هذا الخطأ البرمجي في الملف ${String(body.filename || 'unknown')}:\nالخطأ: ${errMsg}\nالكود:\n${codeIn.slice(0, 40000)}`,
+        );
+        const repaired = String(fixPlan?.fixedCode || '').trim();
+        if (repaired && repaired !== codeIn) return res.status(200).json({ ok: true, success: true, action: 'fix_code_error', fixedCode: repaired, model: 'gemini-free' });
+      } catch (_) {}
+      return res.status(200).json({ ok: false, success: false, action: 'fix_code_error', error: 'تعذر إصلاح الكود تلقائياً في هذه المحاولة' });
+    }
+
+    // ===== بناء من صورة (build_from_image): مسار متزامن يعيد previewHtml — لا 202 =====
+    if (body.action === 'build_from_image') {
+      const rawB64 = String(body.imageBase64 ?? '').replace(/\s+/g, '');
+      const mime = String(body.mimeType || 'image/png');
+      const imageDataUrl = body.imageDataUrl
+        ? String(body.imageDataUrl)
+        : (rawB64 ? `data:${mime};base64,${rawB64}` : '');
+      if (!imageDataUrl) return res.status(400).json({ ok: false, success: false, action: 'build_from_image', error: 'الصورة مطلوبة (imageBase64 أو imageDataUrl)' });
+      try {
+        const out = await executeBuildProject({
+          body: { ...body, imageDataUrl, sync: true },
+          prompt: String(body.prompt || 'صمّم واجهة تفاعلية Responsive مطابقة تماماً للصورة المرفقة (الألوان والتخطيط والعناصر)'),
+          emit: () => {},
+        });
+        return res.status(200).json({
+          ok: true,
+          success: true,
+          action: 'build_from_image',
+          previewHtml: out.payload?.html || '',
+          title: out.payload?.projectName || 'تصميم من الصورة',
+          summaryAr: out.payload?.summaryAr || out.payload?.reasoningSummaryAr || 'تم بناء الواجهة من الصورة.',
+          model: 'gemini-vision-free',
+        });
+      } catch (err) {
+        return res.status(500).json({ ok: false, success: false, action: 'build_from_image', error: 'تعذر بناء الواجهة من الصورة: ' + (err?.message || err) });
+      }
     }
 
     // ===== Surgical Edit: فقط عند طلب التعديل صراحةً على مشروع قائم بالاسم أو action='edit_project' =====
