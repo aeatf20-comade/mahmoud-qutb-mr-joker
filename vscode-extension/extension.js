@@ -91,31 +91,22 @@ async function ensureServer(client, interactive) {
 
 function friendlyError(error) {
   const message = String(error && error.message ? error.message : error || "");
-  if (/401|403|unauthorized|forbidden|جلسة|مصادقة|صلاحية/i.test(message)) {
-    return "خطأ مصادقة أو صلاحية: " + message;
+  if (/401|403|unauthorized|forbidden|مصادقة|صلاحية|جلسة/i.test(message)) {
+    return "خطأ مصادقة مع سيرفر مستر جوكر (401/403): جدّد الجلسة المحلية أو أعد تشغيل السيرفر.";
   }
-  if (/abort|timeout|timed out|408|504/i.test(message)) return "انتهت مهلة الطلب: السيرفر اتأخر في الرد. جرّب تاني.";
-  if (/429|quota|rate.?limit/i.test(message)) return "تجاوز حد الاستخدام للموديل (429): " + message;
-  if (/502|503|gemini|deepseek|model|موديل/i.test(message)) return "خطأ موديل أو خدمة تنفيذ: " + message;
+  if (/abort|timeout|timed out|مهلة/i.test(message)) {
+    return "انتهت مهلة انتظار الرد من السيرفر. جرّب مرة أخرى.";
+  }
+  if (/429|quota|rate.?limit|حصة/i.test(message)) {
+    return "تم تجاوز حصة الموديل مؤقتاً (HTTP 429). انتظر قليلاً أو بدّل للمحرك المحلي.";
+  }
+  if (/502|503|gemini|deepseek|ollama|model|موديل/i.test(message)) {
+    return "خطأ في استجابة موديل الذكاء (502/503): " + message;
+  }
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|connect/i.test(message)) {
     return "مش قادر أوصل للسيرفر. اتأكد إنه شغال على " + serverUrl() + ".";
   }
   return message || "حصلت مشكلة غير متوقعة.";
-}
-
-function classifyIntent(prompt) {
-  const p = String(prompt || "").trim();
-  const isEquation = /(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|pert|evm|roi|break.?even)/i.test(p);
-  if (isEquation) return { route: "executor", action: "equation_trace" };
-
-  const explicitBuild = /(?:^|\s)(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i.exec(p);
-  if (explicitBuild) return { route: "engineer", action: "build_project", projectName: explicitBuild[1] };
-
-  const isEditVerb = /(غيّر|غير|عدّل|عدل|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i.test(p);
-  const isEditTarget = /(main-website|movie-night|mr-speak|aqar|landing\.html|index\.html|command-center\.html|الصفحة الرئيسية|الموقع الرئيسي|لاندينج|projects\/[a-z0-9-]+|مشروع\s+[a-z0-9-]+)/i.test(p);
-  if (isEditVerb && isEditTarget) return { route: "engineer", action: "edit_project" };
-
-  return { route: "brain", action: "chat" };
 }
 
 class JokerClient {
@@ -152,11 +143,14 @@ class JokerClient {
           // Loopback requests are trusted by the local dev server even without a token.
         }
       }
+      const sig = opts.signal
+        ? AbortSignal.any([opts.signal, AbortSignal.timeout(timeout)])
+        : AbortSignal.timeout(timeout);
       return fetch(serverUrl() + pathname, {
         method,
         headers,
         body: opts.body == null ? undefined : JSON.stringify(opts.body),
-        signal: AbortSignal.timeout(timeout),
+        signal: sig,
       });
     };
     let response = await run(false);
@@ -184,11 +178,21 @@ class JokerClient {
     }
   }
 
-  async brain(message, screenContext, history) {
+  async brain(message, screenContext, history, signal) {
     return this.request("/api/joker-brain", {
       method: "POST",
-      timeout: 65000,
+      timeout: 240000,
+      signal,
       body: { message, screenContext, history },
+    });
+  }
+
+  async brainAudio(audioBase64, mimeType, screenContext, history, signal) {
+    return this.request("/api/joker-brain", {
+      method: "POST",
+      timeout: 120000,
+      signal,
+      body: { audioBase64, mimeType, screenContext, history },
     });
   }
 
@@ -220,6 +224,21 @@ class JokerClient {
     }
     throw new Error("انتهت مهلة انتظار نتيجة محرك المهندس (jobId: " + start.jobId + ")");
   }
+}
+
+function classifyIntent(prompt) {
+  const p = String(prompt || "").trim();
+  const isEquation = /(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|pert|evm|roi|break.?even)/i.test(p);
+  if (isEquation) return { route: "executor", action: "equation_trace" };
+
+  const explicitBuild = /(?:^|\s)(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i.exec(p);
+  if (explicitBuild) return { route: "engineer", action: "build_project", projectName: explicitBuild[1] };
+
+  const isEditVerb = /(غيّر|غير|عدّل|عدل|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i.test(p);
+  const isEditTarget = /(main-website|movie-night|mr-speak|aqar|landing\.html|index\.html|command-center\.html|الصفحة الرئيسية|الموقع الرئيسي|لاندينج|projects\/[a-z0-9-]+|مشروع\s+[a-z0-9-]+)/i.test(p);
+  if (isEditVerb && isEditTarget) return { route: "engineer", action: "edit_project" };
+
+  return { route: "brain", action: "chat" };
 }
 
 function activeEditorContext() {
@@ -388,6 +407,22 @@ class ChatViewProvider {
       await openInNewFile(String(message.code || ""), message.language);
       return;
     }
+    if (type === "speak") {
+      await this.speakRealJokerVoice(String(message.text || ""));
+      return;
+    }
+    if (type === "stop") {
+      this.stopExecution();
+      return;
+    }
+    if (type === "voiceStart") {
+      this.startNativeVoice();
+      return;
+    }
+    if (type === "voiceStop") {
+      await this.stopNativeVoice(Boolean(message.attachContext));
+      return;
+    }
     if (type === "openCommandCenter") {
       await vscode.commands.executeCommand("mrJoker.openCommandCenter");
       return;
@@ -409,6 +444,135 @@ class ChatViewProvider {
     if (type === "reset") {
       this.reset();
     }
+  }
+
+  startNativeVoice() {
+    if (this._voiceProc) return;
+    const os = require("os");
+    const { spawn } = require("child_process");
+    this._voiceWav = path.join(os.tmpdir(), `joker_vscode_mic_${Date.now()}.wav`);
+    const micDev = "audio=@device_cm_{33D9A762-90C8-11D0-BD43-00A0C911CE86}\\wave_{1B597A52-F91D-4A49-BAEE-58EA4E078BAD}";
+    try {
+      this._voiceProc = spawn("ffmpeg", ["-y", "-f", "dshow", "-i", micDev, "-ac", "1", "-ar", "16000", "-t", "20", this._voiceWav], {
+        windowsHide: true,
+        stdio: ["pipe", "ignore", "ignore"],
+      });
+      this._voiceProc.on("error", () => {
+        this._voiceProc = null;
+        this.post({ type: "voiceState", recording: false });
+        this.post({ type: "error", text: "تعذّر تشغيل الميكروفون عبر FFmpeg." });
+      });
+      this.post({ type: "voiceState", recording: true });
+      this.post({ type: "notice", text: "🎙️ جاري التسجيل داخل VS Code... اتكلم واضغط ⏹ للإرسال." });
+    } catch (e) {
+      this._voiceProc = null;
+      this.post({ type: "voiceState", recording: false });
+      this.post({ type: "error", text: "تعذّر بدء التسجيل: " + (e && e.message ? e.message : e) });
+    }
+  }
+
+  async stopNativeVoice(attachContext) {
+    const proc = this._voiceProc;
+    const wavPath = this._voiceWav;
+    this._voiceProc = null;
+    this.post({ type: "voiceState", recording: false });
+    if (!proc || !wavPath) return;
+
+    await new Promise((resolve) => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; resolve(); } };
+      proc.once("close", fin);
+      try { proc.stdin.write("q\n"); } catch (_) {}
+      setTimeout(() => { try { proc.kill("SIGINT"); } catch (_) {} fin(); }, 1800);
+    });
+
+    if (!fs.existsSync(wavPath) || fs.statSync(wavPath).size < 2000) {
+      this.post({ type: "notice", text: "لم يتم التقاط صوت واضح — جرّب تتكلم أقرب للمايك واضغط ⏹ بعد ما تخلص." });
+      return;
+    }
+
+    const b64 = fs.readFileSync(wavPath).toString("base64");
+    try { fs.unlinkSync(wavPath); } catch (_) {}
+
+    this.post({ type: "busy", busy: true });
+    try {
+      const ctxInfo = attachContext ? activeEditorContext() : { label: "", editor: null };
+      const screenContext = { page: "vscode", isOwner: true, activeFile: ctxInfo.label || "" };
+      const data = await this.client.brainAudio(b64, "audio/wav", screenContext, this.history.slice(-10));
+      if (data && data.heard) {
+        this.post({ type: "user", text: "🎙️ " + data.heard });
+        this.history.push({ role: "user", text: data.heard });
+      }
+      if (data && data.reply) {
+        this.post({
+          type: "reply",
+          reply: data.reply,
+          text: data.reply,
+          details: data.details || "",
+          equations: Array.isArray(data.equations) ? data.equations : [],
+          mode: data.mode || "voice",
+          contextLabel: ctxInfo.label || "",
+          action: data.action || {},
+        });
+        this.history.push({ role: "assistant", content: data.reply });
+      } else {
+        this.post({ type: "notice", text: "مستر جوكر مسمعش كلام واضح في التسجيل — جرّب تاني." });
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") {
+        this.post({ type: "notice", text: "⏹ تم إيقاف التنفيذ فوراً." });
+      } else {
+        this.post({ type: "error", text: friendlyError(e) });
+      }
+    } finally {
+      this._activeAbort = null;
+      this.post({ type: "busy", busy: false });
+    }
+  }
+
+  async speakRealJokerVoice(text) {
+    const clean = String(text || "").trim().slice(0, 500);
+    if (!clean) return;
+    try {
+      const headers = { "Content-Type": "application/json" };
+      try {
+        const tok = await this.client.getToken(false);
+        if (tok) headers["x-joker-session"] = tok;
+      } catch (_) {}
+      const res = await fetch(serverUrl() + "/api/joker-voice", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ text: clean, voice: "ar-eg-concierge-6", preferFast: true }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!res.ok) {
+        this.post({ type: "notice", text: "صوت مستر جوكر مشغول مؤقتاً (حصة Gemini TTS اليومية)، جرّب تاني بعد شوية." });
+        return;
+      }
+      const ct = (res.headers.get("content-type") || "audio/wav").split(";")[0];
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 500) {
+        this.post({ type: "notice", text: "لم يصل ملف صوتي من السيرفر — جرّب تاني." });
+        return;
+      }
+      this.post({ type: "playAudio", dataUrl: `data:${ct};base64,${buf.toString("base64")}` });
+    } catch (e) {
+      this.post({ type: "notice", text: "تعذّر تشغيل صوت مستر جوكر المصري: " + friendlyError(e) });
+    }
+  }
+
+  stopExecution() {
+    if (this._voiceProc) {
+      try { this._voiceProc.kill("SIGINT"); } catch (_) {}
+      this._voiceProc = null;
+      this.post({ type: "voiceState", recording: false });
+    }
+    if (this._activeAbort) {
+      try { this._activeAbort.abort(); } catch (_) {}
+      this._activeAbort = null;
+    }
+    this.post({ type: "busy", busy: false });
+    this.post({ type: "notice", text: "⏹ تم إيقاف تنفيذ مستر جوكر فوراً." });
   }
 
   reset() {
@@ -434,16 +598,19 @@ class ChatViewProvider {
       const screenContext = includeContext
         ? info.context
         : { page: "vscode", workspace: vscode.workspace.name || "" };
+      this._activeAbort = new AbortController();
       const routed = classifyIntent(prompt);
       let data;
       let reply;
       let details = "";
+      let equations = [];
       if (routed.route === "executor") {
         data = await this.client.executor({ action: routed.action, prompt }, 45000);
         if (!data || data.ok === false) throw new Error((data && data.error) || "فشل حساب المعادلة.");
         const traces = Array.isArray(data.traces) ? data.traces : (Array.isArray(data.equation_traces) ? data.equation_traces : []);
+        equations = traces.map((t) => `${t.formula || t.name || t.kind} | ${t.substitution || ""} ${t.result || ""}`.trim());
         reply = traces.length
-          ? traces.map((t) => `${t.name || t.kind}: ${t.result || ""}`).join("\n")
+          ? traces.map((t) => `${t.name || t.kind}: ${t.substitution ? t.substitution + " " : ""}${t.result || ""}`).join("\n")
           : String(data.reply || data.message || "تم الحساب.");
         details = "تم التوجيه إلى /api/joker-executor (" + routed.action + ")";
       } else if (routed.route === "engineer") {
@@ -457,10 +624,11 @@ class ChatViewProvider {
         reply = String(data.message || data.summaryAr || "تم التنفيذ بنجاح.").trim();
         details = "تم التوجيه إلى /api/joker-engineer (" + routed.action + ")";
       } else {
-        data = await this.client.brain(prompt, screenContext, this.history.slice(-8));
+        data = await this.client.brain(prompt, screenContext, this.history.slice(-8), this._activeAbort.signal);
         if (!data || data.ok === false) throw new Error((data && data.error) || "رد غير صالح من السيرفر.");
         reply = String(data.reply || "").trim() || "تم الاستلام.";
         details = String(data.details || "").trim();
+        equations = Array.isArray(data.equations) ? data.equations : [];
       }
       this.history.push({ role: "user", content: prompt }, { role: "assistant", content: reply });
       if (this.history.length > 16) this.history = this.history.slice(-16);
@@ -468,17 +636,23 @@ class ChatViewProvider {
         type: "reply",
         reply,
         details,
+        equations,
         mode: data.mode || routed.route,
         action: data.action || null,
         contextLabel: includeContext ? info.label : "",
       });
     } catch (error) {
-      this.post({
-        type: "error",
-        text: friendlyError(error),
-        canStart: true,
-      });
+      if (error && (error.name === "AbortError" || /aborted/i.test(String(error.message || "")))) {
+        this.post({ type: "notice", text: "⏹ تم إيقاف التنفيذ فوراً." });
+      } else {
+        this.post({
+          type: "error",
+          text: friendlyError(error),
+          canStart: true,
+        });
+      }
     } finally {
+      this._activeAbort = null;
       this.post({ type: "busy", busy: false });
     }
   }

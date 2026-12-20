@@ -539,7 +539,7 @@
       box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.12);
     }
 
-    #sendBtn {
+    #sendBtn, #micBtn, #stopBtn {
       flex: 0 0 36px;
       width: 36px;
       height: 36px;
@@ -551,6 +551,48 @@
       font-size: 15px;
       box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
       transition: filter 0.15s, transform 0.1s;
+      border: none;
+      cursor: pointer;
+    }
+    #stopBtn {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      box-shadow: 0 6px 16px rgba(220, 38, 38, 0.35);
+      font-size: 14px;
+    }
+    #micBtn {
+      background: rgba(17, 28, 48, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+      box-shadow: none;
+    }
+    #micBtn.recording {
+      background: #dc2626;
+      border-color: #f87171;
+      color: #fff;
+      animation: blink 0.9s infinite;
+    }
+    .eqTraceBox {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(6, 14, 28, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .speakBtn {
+      margin-top: 6px;
+      margin-inline-end: 6px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid rgba(230, 201, 155, 0.38);
+      background: rgba(212, 175, 55, 0.12);
+      color: #e6c99b;
+      font-size: 10.5px;
+      cursor: pointer;
     }
 
     #sendBtn:hover:not(:disabled) { filter: brightness(1.1); }
@@ -594,29 +636,15 @@
     <button id="startServerBtn">شغّله دلوقتي</button>
   </div>
 
-  <main id="messages" aria-live="polite">
-    <div class="welcome" id="welcome">
-      <div class="welcomeTitle">أنا مستر جوكر — مربوط بالملف اللي قدامك.</div>
-      <p>
-        اسألني عن الكود، خلّيني أراجع الملف أو المشروع كله، وأي بلوك كود هرجعه
-        تقدر تطبّقه على الملف بضغطة.
-      </p>
-      <div class="quickGrid">
-        <button type="button" data-quick="fix">🛠️ صلّح الملف الحالي</button>
-        <button type="button" data-quick="explain">📖 اشرح الملف الحالي</button>
-        <button type="button" data-quick="selection">🔍 اسأل عن التحديد</button>
-        <button type="button" data-quick="review">🧪 راجع المشروع</button>
-      </div>
-    </div>
-  </main>
+  <main id="messages" aria-live="polite"></main>
 
   <div class="typing hidden" id="typing">
     <span class="dots"><i></i><i></i><i></i></span>
-    مستر جوكر بيفكر…
+    <span id="typingPhase">🔍 Running: Analyzing prompt & workspace…</span>
   </div>
 
   <footer>
-    <div class="ctxRow">
+    <div class="ctxRow hidden">
       <label class="ctxToggle">
         <input type="checkbox" id="attachContext" checked />
         <span>أرفق سياق الملف</span>
@@ -624,10 +652,12 @@
       <span class="ctxLabel" id="ctxLabel">مفيش ملف مفتوح</span>
     </div>
     <div class="composer">
-      <textarea id="input" rows="1" placeholder="اكتب طلبك لمستر جوكر…" aria-label="رسالتك"></textarea>
+      <textarea id="input" rows="1" placeholder="اكتب طلبك أو اضغط 🎙️ واتكلم مع مستر جوكر…" aria-label="رسالتك"></textarea>
+      <button id="micBtn" type="button" title="تحدث بالصوت مع مستر جوكر داخل VS Code" aria-label="تسجيل صوتي">🎙️</button>
+      <button id="stopBtn" type="button" class="hidden" title="إيقاف التنفيذ فوراً (Stop)" aria-label="إيقاف">⏹</button>
       <button id="sendBtn" aria-label="إرسال">➤</button>
     </div>
-    <div class="hint">Enter يرسل · Shift+Enter سطر جديد</div>
+    <div class="hint hidden">Enter يرسل · Shift+Enter سطر جديد</div>
   </footer>
 
   <script nonce="{{nonce}}">
@@ -758,6 +788,40 @@
           bubble.appendChild(meta);
         }
 
+        const eqList = Array.isArray(message.equations) ? message.equations.filter(Boolean) : [];
+        if (eqList.length) {
+          const traceBox = document.createElement("div");
+          traceBox.className = "eqTraceBox";
+          traceBox.textContent = "📐 معادلات مستر جوكر (توليد حي):";
+          bubble.appendChild(traceBox);
+          eqList.forEach((eq, idx) => {
+            setTimeout(() => {
+              traceBox.textContent += "\n• " + eq;
+              scrollDown();
+            }, 180 * (idx + 1));
+          });
+        } else if (message.details && String(message.details).trim()) {
+          const traceBox = document.createElement("div");
+          traceBox.className = "eqTraceBox";
+          traceBox.textContent = "📐 المعادلات وخطوات التنفيذ:\n" + String(message.details).trim();
+          bubble.appendChild(traceBox);
+        }
+
+        const speakable = String(message.reply || message.text || "").trim();
+        if (speakable) {
+          const spk = document.createElement("button");
+          spk.type = "button";
+          spk.className = "speakBtn";
+          spk.textContent = "🔊 استمع بصوت مستر جوكر";
+          spk.addEventListener("click", () => {
+            spk.disabled = true;
+            spk.textContent = "⏳ جاري تجهيز صوت مستر جوكر...";
+            vscode.postMessage({ type: "speak", text: speakable });
+            setTimeout(() => { spk.disabled = false; spk.textContent = "🔊 استمع بصوت مستر جوكر"; }, 6000);
+          });
+          bubble.appendChild(spk);
+        }
+
         const action = message.action || {};
         const target = action && action.target ? String(action.target) : "";
         const isExternal = /^https?:\/\//i.test(target);
@@ -810,6 +874,50 @@
       }
 
       sendBtn.addEventListener("click", send);
+
+      const stopBtn = $("stopBtn");
+      if (stopBtn) {
+        stopBtn.addEventListener("click", () => {
+          vscode.postMessage({ type: "stop" });
+        });
+      }
+
+      // 🎙️ Native In-VS-Code Voice Mic Button (records directly via extension FFmpeg dshow — NEVER opens browser!)
+      const micBtn = $("micBtn");
+      let listening = false;
+      if (micBtn) {
+        micBtn.addEventListener("click", () => {
+          if (busy) return;
+          if (!listening) {
+            vscode.postMessage({ type: "voiceStart", attachContext: attachContext.checked });
+          } else {
+            vscode.postMessage({ type: "voiceStop", attachContext: attachContext.checked });
+          }
+        });
+      }
+
+      // Live running phase ticker so MQ chat never sits silently on "بيفكر..."
+      let phaseTimer = null;
+      const RUN_PHASES = [
+        "🔍 Running: Analyzing prompt & workspace files…",
+        "📐 Running: Evaluating engineering equations & formulas…",
+        "⚙️ Running: Executing tools & generating code…",
+        "🧪 Running: Verifying output & syntax…"
+      ];
+      function startPhaseTicker() {
+        stopPhaseTicker();
+        const el = $("typingPhase");
+        if (!el) return;
+        let idx = 0;
+        el.textContent = RUN_PHASES[0];
+        phaseTimer = setInterval(() => {
+          idx = (idx + 1) % RUN_PHASES.length;
+          el.textContent = RUN_PHASES[idx];
+        }, 1600);
+      }
+      function stopPhaseTicker() {
+        if (phaseTimer) { clearInterval(phaseTimer); phaseTimer = null; }
+      }
 
       inputEl.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -896,10 +1004,33 @@
           return;
         }
 
+        if (type === "playAudio" && message.dataUrl) {
+          try {
+            if (window._jokerAudio) { window._jokerAudio.pause(); }
+            window._jokerAudio = new Audio(message.dataUrl);
+            window._jokerAudio.play().catch(() => {});
+          } catch (_) {}
+          return;
+        }
+
+        if (type === "voiceState") {
+          listening = Boolean(message.recording);
+          if (micBtn) {
+            micBtn.classList.toggle("recording", listening);
+            micBtn.textContent = listening ? "⏹" : "🎙️";
+            micBtn.title = listening ? "اضغط لإيقاف التسجيل وإرسال الصوت لمستر جوكر" : "تحدث بالصوت مع مستر جوكر داخل VS Code";
+          }
+          return;
+        }
+
         if (type === "busy") {
           busy = Boolean(message.busy);
           typingEl.classList.toggle("hidden", !busy);
+          if (busy) startPhaseTicker(); else stopPhaseTicker();
           sendBtn.disabled = busy;
+          sendBtn.classList.toggle("hidden", busy);
+          if (stopBtn) stopBtn.classList.toggle("hidden", !busy);
+          if (micBtn) micBtn.disabled = busy;
           document.querySelectorAll("[data-quick]").forEach((button) => {
             button.disabled = busy;
           });
@@ -929,24 +1060,6 @@
 
         if (type === "reset") {
           messagesEl.innerHTML = "";
-          const welcome = document.createElement("div");
-          welcome.className = "welcome";
-          welcome.innerHTML =
-            '<div class="welcomeTitle">أنا مستر جوكر — مربوط بالملف اللي قدامك.</div>' +
-            "<p>اسألني عن الكود، خلّيني أراجع الملف أو المشروع كله، وأي بلوك كود هرجعه تقدر تطبّقه على الملف بضغطة.</p>" +
-            '<div class="quickGrid">' +
-              '<button type="button" data-quick="fix">🛠️ صلّح الملف الحالي</button>' +
-              '<button type="button" data-quick="explain">📖 اشرح الملف الحالي</button>' +
-              '<button type="button" data-quick="selection">🔍 اسأل عن التحديد</button>' +
-              '<button type="button" data-quick="review">🧪 راجع المشروع</button>' +
-            "</div>";
-          messagesEl.appendChild(welcome);
-          welcome.querySelectorAll("[data-quick]").forEach((button) => {
-            button.addEventListener("click", () => {
-              if (busy) return;
-              vscode.postMessage({ type: "quick", id: button.getAttribute("data-quick") });
-            });
-          });
           inputEl.value = "";
           inputEl.focus();
           return;
