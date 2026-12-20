@@ -1172,6 +1172,17 @@ await checkAsync("Chat failures display clear classified Arabic reason instead o
   assert(cc.includes('addChatBubble("assistant", "❌ " + reason)'), "brain failure bubble missing in command-center.html");
 });
 
+// 29. Build slug collisions: explicit replace/rename choice only (no silent random suffix) + model_serving recording
+check("engine slug collision choice + model_serving recording invariants", () => {
+  const eng = fs.readFileSync(path.join(ROOT, "api", "joker-engineer.js"), "utf8");
+  assert(!/slug\s*=\s*`\$\{slug\}-\$\{Date\.now\(\)/.test(eng), "silent random-suffix slug clobbering still present in engine");
+  assert(eng.includes("resolveBuildSlugCollision") && eng.includes("slugConflict") && eng.includes("slugChoice"), "explicit collision resolver missing from engine");
+  assert(eng.includes("event: 'model_serving'") && eng.includes("getLastFreeLLMServingModel"), "model_serving recording missing from engine");
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes("renderSlugConflictChoice") && cc.includes("ccSlugReplaceBtn") && cc.includes("ccSlugRenameBtn") && cc.includes("data-slug-choice"), "explicit conflict choice UI missing from command-center");
+  assert(cc.includes('eventName === "model_serving"') && cc.includes("الموديل الفعلي"), "model_serving event rendering missing from command-center");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);

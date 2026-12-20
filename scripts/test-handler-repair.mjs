@@ -48,10 +48,11 @@ try {
   // 3) Full executeBuildProject regression with mock LLM writing broken handler.js + broken schema.sql -> auto-repaired -> ok=true
   const slugOk = "mock-repair-ok-" + Date.now().toString(36).slice(-4);
   createdSlugs.push(slugOk);
+  const emittedEvents = [];
   const resRepaired = await executeBuildProject({
     body: { projectName: slugOk },
     prompt: "ابنِ مشروع اختبار إصلاح تلقائي",
-    emit: () => {},
+    emit: (ev) => emittedEvents.push(ev),
     llmRunner: async () => ({
       slug: slugOk,
       projectName: "Mock Repair App",
@@ -69,7 +70,9 @@ try {
   assert.equal(resRepaired.status, 200, "Auto-repaired build must return 200: " + JSON.stringify(resRepaired.payload?.qa));
   assert.equal(resRepaired.payload.ok, true, "Auto-repaired build must set ok=true");
   assert.equal(resRepaired.payload.qa.testReport.ok, true, "Auto-repaired build testReport must pass");
-  console.log("PASS | executeBuildProject with mock broken handler.js + schema.sql auto-repairs and passes 5/5");
+  assert.ok(emittedEvents.some((e) => e.event === "model_serving"), "model_serving event must be emitted during build");
+  assert.ok("model" in resRepaired.payload && "modelMode" in resRepaired.payload, "build payload must record model + modelMode");
+  console.log("PASS | executeBuildProject with mock broken handler.js + schema.sql auto-repairs and passes 5/5 (+ model_serving recorded)");
 
   // 4) Full executeBuildProject regression with unrepairable failing test (non-handler/non-template failure) -> MUST return ok=false (422)
   const slugFail = "mock-repair-fail-" + Date.now().toString(36).slice(-4);

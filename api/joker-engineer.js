@@ -56,17 +56,20 @@ async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillCon
   const mode = String(engineMode || 'auto').trim().toLowerCase();
   const tryGemini = async () => {
     if (!geminiApiKeys().length) throw new Error('مفتاح GEMINI_API_KEY غير مضبوط');
-    const { data } = await callGeminiGenerate(promptInput, {
+    const { data, model } = await callGeminiGenerate(promptInput, {
       generationConfig: { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 },
       timeoutMs: 90000,
     });
     const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    lastFreeLLMServingModel = 'gemini:' + model;
     return safeParseJsonPlan(text);
   };
   const tryLocalDeepSeek = async () => {
     if (imgMatch) throw new Error('DeepSeek المحلي للنصوص فقط');
     if (!(await isLocalDeepSeekReady())) throw new Error(`DeepSeek المحلي (${OLLAMA_MODEL}) غير جاهز حالياً`);
-    return await callLocalDeepSeek(fullSystem, userPrompt);
+    const out = await callLocalDeepSeek(fullSystem, userPrompt);
+    lastFreeLLMServingModel = 'local-deepseek:' + OLLAMA_MODEL;
+    return out;
   };
 
   const order = (!imgMatch && mode === 'local-deepseek') ? [tryLocalDeepSeek, tryGemini] : [tryGemini, tryLocalDeepSeek];
@@ -471,6 +474,7 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
   } catch (e) {
     return { status: 502, payload: { ok: false, success: false, error: 'تعذر التعديل الجراحي: ' + (e?.message || e), qa: { ok: false } } };
   }
+  const planModel = getLastFreeLLMServingModel();
   const edited = {};
   for (const [rel, content] of Object.entries(plan.files || {})) {
     let clean = String(rel).replace(/^\/+/, '');
@@ -599,6 +603,7 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
     status: qa.ok ? 200 : 422,
     payload: {
       ok: qa.ok, success: qa.ok, action: 'edit_project', slug: surgicalSlug, projectName: surgicalSlug,
+      model: planModel, modelMode: body.aiEngine || body.engineMode || 'auto',
       error: checksOk ? undefined : surgicalMsg,
       previewUrl: resolved.previewUrl, url: resolved.previewUrl,
       downloadUrl: `/exports/${surgicalSlug}.zip`, zipUrl: `/exports/${surgicalSlug}.zip`,
@@ -861,6 +866,8 @@ ${summarizeFounderDna()}
       error: qa.ok ? undefined : buildMsg,
       slug,
       projectName: plan.projectName || slug,
+      model: planModel,
+      modelMode: planModelMode,
       previewUrl,
       url: previewUrl,
       downloadUrl,
@@ -1247,7 +1254,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
           previewHtml: out.payload?.html || '',
           title: out.payload?.projectName || 'تصميم من الصورة',
           summaryAr: out.payload?.summaryAr || out.payload?.reasoningSummaryAr || 'تم بناء الواجهة من الصورة.',
-          model: 'gemini-vision-free',
+          model: out.payload?.model || 'gemini-vision-free',
         });
       } catch (err) {
         return res.status(500).json({ ok: false, success: false, action: 'build_from_image', error: 'تعذر بناء الواجهة من الصورة: ' + (err?.message || err) });
