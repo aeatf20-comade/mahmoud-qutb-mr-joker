@@ -6,6 +6,8 @@
 // - GET ?action=job&jobId=... returns a snapshot (events + result).
 // In-memory only (single local dev-server process); jobs expire after TTL.
 // ============================================================================
+import crypto from 'node:crypto';
+
 const jobs = new Map();
 const JOB_TTL_MS = Number(process.env.JOKER_JOB_TTL_MS || 30 * 60 * 1000);
 const MAX_JOBS = Number(process.env.JOKER_JOB_MAX || 200);
@@ -32,7 +34,7 @@ function pruneJobs() {
 
 export function createJob(kind, meta = {}) {
   pruneJobs();
-  const id = `job_${Date.now().toString(36)}_${(++seqCounter).toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = `job_${crypto.randomBytes(16).toString('hex')}`;
   const job = {
     id,
     kind: String(kind || 'engineer'),
