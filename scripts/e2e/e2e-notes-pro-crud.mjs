@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 const ROOT = "C:/Users/Hp/OneDrive/Desktop/mahmoud-landing";
 const DESKTOP = path.join(ROOT, "desktop");
 const ELECTRON = path.join(DESKTOP, "node_modules", "electron", "dist", "electron.exe");
-const OUT_DIR = path.join(process.env.LOCALAPPDATA || "C:/Users/Hp/AppData/Local", "Temp", "opencode", "joker-e2e");
+const OUT_DIR = path.join(process.env.TEMP || process.env.LOCALAPPDATA || "C:/Users/Hp/AppData/Local/Temp", "joker-evidence");
 const TMP_USER_DATA = path.join(OUT_DIR, `electron-notes-crud-${Date.now()}`);
 const PORT = 9339;
 const URL_NOTES = "http://127.0.0.1:3000/projects/notes-pro/index.html";

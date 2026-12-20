@@ -2728,12 +2728,36 @@
       return { code, targetFile };
     }
 
+    function verifyTargetProjectBeforeEdit(promptText, activeSlug, tl) {
+      const slug = activeSlug || unifiedActiveSlug || "main-website";
+      const pLower = String(promptText || "").toLowerCase();
+      const knownSlugs = (window.__ccProjectsList || []).map((pr) => String(pr.slug || "")).filter(Boolean);
+      const mentionedOther = knownSlugs
+        .slice()
+        .sort((a, b) => b.length - a.length)
+        .find((s) => s && s !== slug && new RegExp(`(?:^|[^a-z0-9-/])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9-]|$)`, "i").test(pLower));
+      if (mentionedOther) {
+        const msg = `⚠️ تم رفض التعديل لتجنب تعديل المشروع الخطأ: المشروع المختار حالياً هو (${slug}) بينما طلبك يذكر (${mentionedOther}). اختر المشروع المطلوب من القائمة أو أعد صياغة الطلب بوضوح.`;
+        if (tl) {
+          tl.setEditDone("مرفوض — تعارض مشروع");
+          tl.setVerifyDone(false, msg);
+        }
+        addChatBubble("assistant", msg);
+        return false;
+      }
+      const banner = `سيُعدَّل المشروع: ${slug}`;
+      if (tl) tl.logEvent({ event: "target_project", labelAr: banner, at: new Date().toISOString() });
+      addChatBubble("assistant", "🎯 " + banner);
+      return true;
+    }
+
     async function injectCodeIntoEditor(raw, fromVoice) {
       const parsed = extractCodeInjection(raw);
       if (!parsed) return false;
       const slug = unifiedActiveSlug || window.__ccActiveSlug || "main-website";
       const policy = document.getElementById("ccExecPolicySelect")?.value || "auto";
       const tl = createAgentTimeline(raw, `حقن وتعديل مباشر في ${slug} (${policy === "review" ? "مراجعة قبل الحفظ" : "تنفيذ تلقائي"})`);
+      if (!verifyTargetProjectBeforeEdit(raw, slug, tl)) return true;
       tl.setAnalyzeDone(`تحديد الملف المستهدف داخل ${slug}`);
       const targetPath = parsed.targetFile || __ccCurrentCodePath || "index.html";
       tl.setReadDone([targetPath]);
@@ -2789,7 +2813,9 @@
         });
         const d = await r.json().catch(() => ({ ok: false, error: "رد غير صالح" }));
         if (!d.ok) {
-          tl.setVerifyDone(false, d.error || "فشل حقن الكود");
+          const errMsg = d.error || d.message || "فشل حقن الكود";
+          tl.setVerifyDone(false, errMsg);
+          addChatBubble("assistant", "❌ " + errMsg);
           return true;
         }
         window.__ccCodeFilesCache[slug] = window.__ccCodeFilesCache[slug] || [];
@@ -3060,8 +3086,12 @@
         const isEngineerBuild = !isCrmPrompt && !pathMatch && (explicitProjectBuild || explicitNewProjectBuild);
         const isEngineerEdit = !isCrmPrompt && !pathMatch && !isEngineerBuild && (intent === "MODIFY_PROJECT" || (explicitEditVerb && explicitEditTarget && !explicitBuildVerb));
         if (isEngineerEdit || isEngineerBuild) {
+          if (isEngineerEdit) {
+            const activeForEdit = unifiedActiveSlug || "main-website";
+            if (!verifyTargetProjectBeforeEdit(p, activeForEdit, tl)) return;
+          }
           const payload = isEngineerEdit
-            ? { action: "edit_project", prompt: p }
+            ? { action: "edit_project", prompt: p, selectedSlug: unifiedActiveSlug || "main-website" }
             : { prompt: p, projectName: buildNameMatch ? buildNameMatch[1] : undefined };
           const engResult = await runEngineerJob(payload, tl, { fromVoice });
           if (engResult && engResult.ok !== false && engResult.success !== false && (!engResult.qa || engResult.qa.ok !== false)) {

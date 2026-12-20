@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ROOT_DIR as ROOT } from "../api/_shared.js";
 import { isLightweightOnlyEdit, runLightweightFileChecks } from "../api/_fullstack-scaffold.js";
+import engineerHandler from "../api/joker-engineer.js";
+
+process.env.LOCAL_DEV_SERVER = "1";
+delete process.env.VERCEL;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "joker-light-check-"));
 const results = [];
-const run = (name, fn) => {
+const run = async (name, fn) => {
   try {
-    fn();
+    await fn();
     results.push(`PASS | ${name}`);
   } catch (e) {
     results.push(`FAIL | ${name}: ${e.message}`);
@@ -16,13 +22,34 @@ const run = (name, fn) => {
   }
 };
 
+function callEngineerMock(body) {
+  let statusCode = 200;
+  let payload = null;
+  const req = {
+    method: "POST",
+    url: "/api/joker-engineer",
+    headers: { host: "localhost:3000", "content-type": "application/json" },
+    socket: { remoteAddress: "127.0.0.1" },
+    body,
+  };
+  const res = {
+    setHeader() {},
+    writeHead(c) { statusCode = c; },
+    status(c) { statusCode = c; return this; },
+    json(o) { payload = o; return this; },
+    write() {},
+    end() {},
+  };
+  return engineerHandler(req, res).then(() => ({ statusCode, payload }));
+}
+
 try {
-  run("isLightweightOnlyEdit true for html/css/md/txt/svg", () => {
+  await run("isLightweightOnlyEdit true for html/css/md/txt/svg", () => {
     assert.equal(isLightweightOnlyEdit(["index.html"]), true);
     assert.equal(isLightweightOnlyEdit(["index.html", "style.css", "README.md", "note.txt", "assets/logo.svg"]), true);
   });
 
-  run("isLightweightOnlyEdit false for js/mjs/json/sql", () => {
+  await run("isLightweightOnlyEdit false for js/mjs/json/sql", () => {
     assert.equal(isLightweightOnlyEdit(["app.js"]), false);
     assert.equal(isLightweightOnlyEdit(["index.html", "app.js"]), false);
     assert.equal(isLightweightOnlyEdit(["api/handler.js"]), false);
@@ -30,7 +57,7 @@ try {
     assert.equal(isLightweightOnlyEdit([]), false);
   });
 
-  run("lightweight pass on valid HTML + CSS + SVG", () => {
+  await run("lightweight pass on valid HTML + CSS + SVG", () => {
     fs.writeFileSync(path.join(tmp, "index.html"), "<!doctype html><html><head><title>OK</title></head><body><h1>Hi</h1><script>const x = 1 + 2;</script></body></html>");
     fs.writeFileSync(path.join(tmp, "style.css"), "body { color: #fff; } .card { padding: 8px; }");
     fs.writeFileSync(path.join(tmp, "logo.svg"), "<svg viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>");
@@ -40,7 +67,7 @@ try {
     assert.equal(r.failedCount, 0);
   });
 
-  run("lightweight fail on broken inline JS inside HTML", () => {
+  await run("lightweight fail on broken inline JS inside HTML", () => {
     fs.writeFileSync(path.join(tmp, "bad.html"), "<!doctype html><html><head><title>Bad</title></head><body><script>const x = ;</script></body></html>");
     const r = runLightweightFileChecks(tmp, ["bad.html"], "tmp-bad-html");
     assert.equal(r.ok, false);
@@ -48,26 +75,42 @@ try {
     assert.ok(r.logs.some((l) => l.startsWith("FAIL |") && l.includes("inline scripts syntax")));
   });
 
-  run("lightweight fail on unbalanced CSS braces", () => {
+  await run("lightweight fail on unbalanced CSS braces", () => {
     fs.writeFileSync(path.join(tmp, "bad.css"), "body { color: red; .x { margin: 0; }");
     const r = runLightweightFileChecks(tmp, ["bad.css"], "tmp-bad-css");
     assert.equal(r.ok, false);
     assert.ok(r.logs.some((l) => l.startsWith("FAIL |") && l.includes("balanced braces")));
   });
 
-  run("rollback restores original file after failed lightweight check", () => {
-    const target = path.join(tmp, "page.html");
-    const backup = path.join(tmp, "page.html.bak");
-    const original = "<!doctype html><html><head><title>Original</title></head><body>Safe</body></html>";
-    fs.writeFileSync(target, original);
-    fs.copyFileSync(target, backup);
-    // Simulate broken edit
-    fs.writeFileSync(target, "<!doctype html><html><head><title>Broken</title></head><body><script>function(</script></body></html>");
-    const r = runLightweightFileChecks(tmp, ["page.html"], "tmp-rb");
-    assert.equal(r.ok, false);
-    // Rollback
-    fs.copyFileSync(backup, target);
-    assert.equal(fs.readFileSync(target, "utf8"), original);
+  await run("D: inject_code broken HTML triggers lightweight check + rollback + HTTP 422 (no silent 502)", async () => {
+    const landingPath = path.join(ROOT, "landing.html");
+    const beforeHash = crypto.createHash("sha256").update(fs.readFileSync(landingPath)).digest("hex");
+    const { statusCode, payload } = await callEngineerMock({
+      action: "inject_code",
+      slug: "main-website",
+      path: "landing.html",
+      code: "<div id='d-unit-broken'><script>const broken = ;</script></div>",
+      instruction: "unit rollback test",
+    });
+    const afterHash = crypto.createHash("sha256").update(fs.readFileSync(landingPath)).digest("hex");
+    assert.equal(statusCode, 422, "Expected HTTP 422 (not 502), got " + statusCode);
+    assert.equal(payload?.ok, false);
+    assert.equal(payload?.rolledBack, true);
+    assert.equal(payload?.qa?.lightweightCheck, true);
+    assert.ok(String(payload?.error || "").includes("Rollback"), "Expected Rollback in error message: " + payload?.error);
+    assert.equal(afterHash, beforeHash, "landing.html SHA-256 must match exactly after rollback");
+  });
+
+  await run("C: edit_project rejects mismatched selectedSlug vs prompt slug with HTTP 409", async () => {
+    const { statusCode, payload } = await callEngineerMock({
+      action: "edit_project",
+      selectedSlug: "profit-engine",
+      prompt: "عدّل العنوان في مشروع todo-pro إلى مرحباً",
+      sync: true,
+    });
+    assert.equal(statusCode, 409, "Expected HTTP 409 on target project mismatch, got " + statusCode);
+    assert.equal(payload?.ok, false);
+    assert.ok(String(payload?.error || "").includes("profit-engine") && String(payload?.error || "").includes("todo-pro"));
   });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

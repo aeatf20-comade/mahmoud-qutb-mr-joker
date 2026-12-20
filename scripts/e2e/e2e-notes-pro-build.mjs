@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 const ROOT = "C:/Users/Hp/OneDrive/Desktop/mahmoud-landing";
 const DESKTOP = path.join(ROOT, "desktop");
 const ELECTRON = path.join(DESKTOP, "node_modules", "electron", "dist", "electron.exe");
-const OUT_DIR = path.join(process.env.LOCALAPPDATA || "C:/Users/Hp/AppData/Local", "Temp", "opencode", "joker-e2e");
+const OUT_DIR = path.join(process.env.TEMP || process.env.LOCALAPPDATA || "C:/Users/Hp/AppData/Local/Temp", "joker-evidence");
 const TMP_USER_DATA = path.join(OUT_DIR, `electron-notes-build-${Date.now()}`);
 const PORT = 9338;
 const NOTES_DIR = path.join(ROOT, "projects", "notes-pro");
@@ -160,11 +160,10 @@ async function main() {
       const elapsedSec = Math.round((Date.now() - t0) / 1000);
       console.log(`[POLL ${elapsedSec}s] notesDir=${dirExists} files=${fileCount} btnDisabled=${snap.btnDisabled} jobRunning=${snap.jobRunning}`);
 
-      // Check if completion indicators appear in bodyTail
-      const doneHit = /COMPLETED|تم البناء|اكتمل|تم إنشاء|فشل|FAILED|ERROR|خطأ|PASS/i.test(snap.bodyTail.slice(-1200));
-      if (elapsedSec >= 15 && !snap.btnDisabled && !snap.jobRunning && (dirExists || doneHit)) {
-        // Give it one extra settle screenshot
-        await sleep(3000);
+      // Wait strictly for job terminal SSE event or final chat bubble (not mere directory creation)
+      const doneHit = /\] done: ok=|قائمة القبول لمشروع|❌ فشل التنفيذ/i.test(snap.bodyTail);
+      if (elapsedSec >= 10 && doneHit) {
+        await sleep(2500);
         finished = true;
         lastStatus = snap.bodyTail;
         break;

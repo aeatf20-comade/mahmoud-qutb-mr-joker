@@ -563,10 +563,16 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
   const failReason = !checksOk
     ? (badJs.length ? `خطأ صياغة في JS: ${badJs.map(b => b.file || b).join(', ')}` : (testReport?.summaryAr || 'فشل الفحص بعد الكتابة'))
     : '';
+  const surgicalMsg = checksOk
+    ? `تم التعديل الجراحي على (${surgicalSlug}) في ${editedKeys.length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`
+    : (rolledBack
+      ? `تم التراجع عن التعديل تلقائياً (Rollback) في (${surgicalSlug}) لأن الفحص فشل: ${failReason}`
+      : `تم التطبيق لكن الفحص فشل في (${surgicalSlug}): ${failReason}`);
   return {
-    status: qa.ok ? 200 : 502,
+    status: qa.ok ? 200 : 422,
     payload: {
       ok: qa.ok, success: qa.ok, action: 'edit_project', slug: surgicalSlug, projectName: surgicalSlug,
+      error: checksOk ? undefined : surgicalMsg,
       previewUrl: resolved.previewUrl, url: resolved.previewUrl,
       downloadUrl: `/exports/${surgicalSlug}.zip`, zipUrl: `/exports/${surgicalSlug}.zip`,
       designUrls, images: designUrls,
@@ -577,11 +583,7 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
         ? sanitizeArabicOutput(String(plan.summaryAr || 'تم التعديل الجراحي بنجاح'))
         : (rolledBack ? `تم التراجع عن التعديل تلقائياً لأن الفحص فشل: ${failReason}` : `تم التطبيق لكن الفحص فشل: ${failReason}`),
       reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
-      message: checksOk
-        ? `تم التعديل الجراحي على (${surgicalSlug}) في ${editedKeys.length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`
-        : (rolledBack
-          ? `تم التراجع عن التعديل تلقائياً (Rollback) في (${surgicalSlug}) لأن الفحص فشل: ${failReason}`
-          : `تم التطبيق لكن الفحص فشل في (${surgicalSlug}): ${failReason}`),
+      message: surgicalMsg,
     },
   };
 }
@@ -1079,6 +1081,35 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
 
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, merged, 'utf8');
+      const useLight = isLightweightOnlyEdit([relPath]);
+      const checkReport = useLight
+        ? runLightweightFileChecks(resolved.dir, [relPath], slug)
+        : runProjectSmokeTests(resolved.dir, slug);
+      if (!checkReport.ok) {
+        let rolledBack = false;
+        try {
+          if (existed) fs.writeFileSync(full, prev, 'utf8');
+          else if (fs.existsSync(full)) fs.unlinkSync(full);
+          rolledBack = true;
+        } catch (_) {
+          rolledBack = false;
+        }
+        const failDetail = (checkReport.logs || []).filter((l) => l.startsWith('FAIL |')).join(' | ') || checkReport.summaryAr;
+        const rbMsg = rolledBack
+          ? `تم التراجع عن التعديل تلقائياً (Rollback) في (${slug}/${relPath}) لأن الفحص فشل: ${failDetail}`
+          : `تم التطبيق لكن الفحص فشل في (${slug}/${relPath}): ${failDetail}`;
+        return res.status(422).json({
+          ok: false,
+          success: false,
+          action: 'inject_code',
+          slug,
+          path: relPath,
+          rolledBack,
+          qa: { ok: false, lightweightCheck: useLight, rolledBack, testReport: checkReport },
+          error: rbMsg,
+          message: rbMsg,
+        });
+      }
       return res.status(200).json({
         ok: true,
         success: true,
@@ -1088,7 +1119,8 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         content: merged,
         injectedCode: code,
         previewUrl: resolved.previewUrl,
-        summaryAr: `تم حقن الكود وحفظه في ${relPath} (مع نسخة احتياطية).`,
+        qa: { ok: true, lightweightCheck: useLight, testReport: checkReport },
+        summaryAr: `تم حقن الكود وحفظه في ${relPath} (مع نسخة احتياطية وفحص ${useLight ? 'خفيف' : 'آلي'} سليم).`,
       });
     }
 
@@ -1097,6 +1129,14 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
     const EDIT_INTENT_RE = /(عدّل|عدل|غيّر|غير|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i;
     const NEW_PROJECT_RE = /(من الصفر|مشروع جديد|أنشئ مشروع|ابنِ مشروع|ابني مشروع|ابني موقع|تصميم جديد|create.*project|new project)/i;
     const explicitPromptSlug = resolveSurgicalTarget(rawPrompt, {});
+    if (body.action === 'edit_project' && body.selectedSlug && explicitPromptSlug && explicitPromptSlug !== body.selectedSlug) {
+      return res.status(409).json({
+        ok: false,
+        success: false,
+        action: 'edit_project',
+        error: `تعارض في اسم المشروع: المشروع المختار هو (${body.selectedSlug}) بينما الطلب يذكر (${explicitPromptSlug}). من فضلك حدد المشروع المقصود بدقة قبل التعديل.`,
+      });
+    }
     const surgicalSlug = body.action === 'edit_project' ? resolveSurgicalTarget(rawPrompt, body) : explicitPromptSlug;
     const wantsSurgical = Boolean(surgicalSlug) && !body.targetSelf &&
       (body.action === 'edit_project' || (Boolean(explicitPromptSlug) && EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
