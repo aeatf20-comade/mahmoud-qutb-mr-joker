@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node dev-server.mjs",
     "start": "node dev-server.mjs",
-    "test": "node scripts/smoke-test.mjs && node scripts/test-lightweight-checks.mjs && node scripts/test-handler-repair.mjs"
+    "test": "node scripts/smoke-test.mjs && node scripts/test-lightweight-checks.mjs && node scripts/test-handler-repair.mjs && node scripts/test-engineer-model-routing.mjs"
   },
   "dependencies": {
     "edge-tts-universal": "^1.4.0",

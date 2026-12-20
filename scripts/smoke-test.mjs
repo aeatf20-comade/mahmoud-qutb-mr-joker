@@ -1204,6 +1204,18 @@ check("engine slug collision choice + model_serving recording invariants", () =>
   assert(cc.includes('eventName === "model_serving"') && cc.includes("الموديل الفعلي"), "model_serving event rendering missing from command-center");
 });
 
+// 30. Build-path model routing: ENGINEER_MODEL honored, short first-model timeout, fallback recording
+check("build path honors ENGINEER_MODEL with first-model timeout + fallback recording", () => {
+  const eng = fs.readFileSync(path.join(ROOT, "api", "joker-engineer.js"), "utf8");
+  const loop = fs.readFileSync(path.join(ROOT, "api", "_joker-agent-loop.js"), "utf8");
+  assert(eng.includes("getEngineerModelPlan()") && eng.includes("modelPlan.configured"), "callFreeLLM must consult getEngineerModelPlan (configured flag)");
+  assert(loop.includes("configured: Boolean(requested)") && loop.includes("configured: true"), "getEngineerModelPlan must expose configured");
+  assert(eng.includes("ENGINEER_MODEL_TIMEOUT_MS") && eng.includes("getLastFreeLLMFallbacks"), "first-model timeout knob or fallback recording missing from engine");
+  assert(eng.includes("fallbacks: planFallbacks") && eng.includes("modelFallbacks: planFallbacks"), "model_serving emit / payloads must carry fallbacks");
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes("فالباك من"), "fallback display missing from command-center");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);
