@@ -105,8 +105,20 @@ async function main() {
     await cdp.send("Runtime.enable");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1160, height: 800, deviceScaleFactor: 1, mobile: false });
 
+    // Wait for desktop/main.cjs initial loadAppRoute("/crm") before navigating to notes-pro
+    for (let i = 0; i < 25; i++) {
+      const href = await cdp.eval(`location.href`).catch(() => "");
+      if (String(href).includes("/crm") || String(href).includes("offline.html")) break;
+      await sleep(300);
+    }
+
     await cdp.send("Page.navigate", { url: URL_NOTES });
-    await sleep(1800);
+    for (let i = 0; i < 20; i++) {
+      const ready = await cdp.eval(`location.href.includes('notes-pro') && document.readyState === 'complete'`).catch(() => false);
+      if (ready) break;
+      await sleep(300);
+    }
+    await sleep(600);
     await cdp.screenshot("notes-ui-01-loaded");
 
     // 1. Add note

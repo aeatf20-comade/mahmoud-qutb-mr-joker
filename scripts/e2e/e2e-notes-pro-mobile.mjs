@@ -50,9 +50,20 @@ try {
   sessionId = (await send("Target.attachToTarget", { targetId: page.targetId, flatten: true })).result.sessionId;
   await send("Page.enable");
   await send("Runtime.enable");
+  for (let i = 0; i < 25; i++) {
+    const h = await send("Runtime.evaluate", { expression: "location.href", returnByValue: true });
+    const href = h.result?.result?.value || "";
+    if (String(href).includes("/crm") || String(href).includes("offline.html")) break;
+    await sleep(300);
+  }
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Page.navigate", { url: "http://127.0.0.1:3000/projects/notes-pro/index.html" });
-  await sleep(1800);
+  for (let i = 0; i < 20; i++) {
+    const rdy = await send("Runtime.evaluate", { expression: "location.href.includes('notes-pro') && document.readyState === 'complete'", returnByValue: true });
+    if (rdy.result?.result?.value === true) break;
+    await sleep(300);
+  }
+  await sleep(600);
   const overflow = await send("Runtime.evaluate", {
     expression: "({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, overflow: document.documentElement.scrollWidth > window.innerWidth })",
     returnByValue: true,
