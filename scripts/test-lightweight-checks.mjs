@@ -101,6 +101,28 @@ try {
     assert.equal(afterHash, beforeHash, "landing.html SHA-256 must match exactly after rollback");
   });
 
+  await run("D: rollback failure -> explicit 'تم التطبيق لكن الفحص فشل' (no silent 502)", async () => {
+    const target = path.join(ROOT, "projects", "todo-pro", "assets", "e2e-d2-broken.html");
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+    const realUnlink = fs.unlinkSync;
+    fs.unlinkSync = () => { throw new Error("simulated unlink failure"); };
+    try {
+      const { statusCode, payload } = await callEngineerMock({
+        action: "inject_code",
+        slug: "todo-pro",
+        path: "assets/e2e-d2-broken.html",
+        code: "<div id='d2-broken'><script>const broken = ;</script></div>",
+        instruction: "unit applied-but-failed test",
+      });
+      assert.equal(statusCode, 422, "Expected HTTP 422 (not silent 502), got " + statusCode);
+      assert.equal(payload?.rolledBack, false, "Rollback must be reported as failed");
+      assert.ok(String(payload?.error || "").includes("تم التطبيق لكن الفحص فشل"), "Expected applied-but-check-failed message: " + payload?.error);
+    } finally {
+      fs.unlinkSync = realUnlink;
+      try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
+    }
+  });
+
   await run("C: edit_project rejects mismatched selectedSlug vs prompt slug with HTTP 409", async () => {
     const { statusCode, payload } = await callEngineerMock({
       action: "edit_project",
