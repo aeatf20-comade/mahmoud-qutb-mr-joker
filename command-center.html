@@ -764,6 +764,7 @@
 
   <!-- Egyptian Voice Engine & Voiceprint (background only, UI overlays hidden) -->
   <script src="/joker-bridge.js"></script>
+  <script src="/cc-intent.js"></script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
   <script defer src="mr-joker-live.js?v=20261209_v57_antigravity"></script>
 
@@ -3055,6 +3056,8 @@
       if (/(تصميمات|أفكار شكل|افكار شكل|اعملي تصميم|اعمل لي تصميم|صمملي|صمم لي|5d|3d|خماسي الأبعاد|(?:عرض|اعرض|وريني|أرني)[^"\n]{0,40}تصميم)/i.test(p)) {
         const topic = p.replace(/^(?:اعمل لي|اعملي|صمم لي|صمملي|اعرض لي|اعرض|وريني|أرني)\s+(?:تصميمات|تصميم)\s*(?:5d|3d)?\s*(?:لمشروع|لـ|ل|عن|شكل|لشكل)?\s*/i, "").trim() || p;
         const is5D = /(5d|3d|خماسي|تفاعلي فائق)/i.test(p);
+        addChatBubble("assistant", `🎨 سيُصمَّم: ${topic} — ستظهر 3 تصميمات للاعتماد قبل أي بناء.`);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("هصمّم لك 3 تصميمات للفكرة قبل ما نبنى المشروع.");
         showUnifiedMode("designs");
         await regenerateUnifiedDesigns(topic, is5D);
         return;
@@ -3097,6 +3100,35 @@
         return;
       }
 
+      // 1E. Intent-based build routing — never depends on a single phrasing.
+      const buildIntent = (window.CcIntent && window.CcIntent.classifyCommandIntent) ? window.CcIntent.classifyCommandIntent(p) : null;
+      if (!attachedImage && buildIntent && buildIntent.kind === "build") {
+        const tl = createAgentTimeline(p, `المحرك المركزي (/api/joker-core) · بناء مشروع جديد: ${buildIntent.slug}`);
+        tl.setAnalyzeDone("تصنيف النية: فعل بناء + اسم مشروع واضح");
+        tl.setReadDone([__ccCurrentCodePath || "index.html", "style.css", "app.js"]);
+        tl.setEditRunning("جاري التنفيذ…");
+        const payload = { prompt: p, projectName: buildIntent.slug };
+        window.__ccLastBuildPayload = payload;
+        const engResult = await runEngineerJob(payload, tl, { fromVoice });
+        if (engResult && engResult.ok !== false && engResult.success !== false && (!engResult.qa || engResult.qa.ok !== false)) {
+          addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "شغّل الاختبارات"]);
+        } else if (engResult) {
+          addProactiveSuggestions(["شغّل الاختبارات", "اعرض لي تصميمات للمشروع النشط"]);
+        }
+        return;
+      }
+      if (!attachedImage && buildIntent && buildIntent.kind === "build-needs-name") {
+        const askMsg = "📝 ما اسم المشروع؟ اكتبه بصيغة واضحة مثل: ابنِ اسم-المشروع: وصف مختصر — أو ابنِ مشروع جديد باسم اسم-المشروع.";
+        addChatBubble("assistant", askMsg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("ما اسم المشروع اللي تحب أبنيه؟");
+        addProactiveSuggestions([`ابنِ مشروع جديد باسم my-project: وصف المشروع`]);
+        return;
+      }
+      if (buildIntent && buildIntent.kind === "export") {
+        addChatBubble("assistant", "📦 سيُصدَّر المشروع (ZIP) إلى سطح المكتب…");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("هصدّر لك المشروع كملف ZIP على سطح المكتب.");
+      }
+
       // 2. Equations / Calculator -> Live Equation Trace Streaming under ⚡ مسار التنفيذ الحي
       if (/(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|\bربح\b|pert|evm|spi|cpi|مدة.*مشروع|أداء مشروع|اداء مشروع)/i.test(p)) {
         const tl = createAgentTimeline(p, "تحليل المعادلات الحتمية وبث خطوات التعويض والتحقق لحظياً");
@@ -3135,6 +3167,8 @@
       const forceDirectBuild = /(نفّذ مباشرة|نفذ مباشرة|نفّذ المشروع|نفذ المشروع|بدون تصميمات|على طول)/i.test(p);
       if (wantsNewIdea && !forceDirectBuild && !attachedImage) {
         const is5D = /(5d|3d|خماسي|تفاعلي فائق)/i.test(p);
+        addChatBubble("assistant", "🎨 سيُصمَّم المشروع من وصفك أولاً — اعتمد تصميمًا وسيُبنى، أو اكتب الاسم بوضوح: ابنِ اسم-المشروع: وصف.");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("هصمّم المشروع من وصفك أولاً وبعد اعتماد التصميم هنبنيه.");
         showUnifiedMode("designs");
         await regenerateUnifiedDesigns(p, is5D);
         return;
@@ -3190,6 +3224,7 @@
           const runSlug = intent === "CREATE_PROJECT" && targetSlug === "main-website"
             ? ("app-" + Date.now().toString(36).slice(-5))
             : targetSlug;
+          addChatBubble("assistant", `⚙️ سيُنفَّذ عبر المحرك المركزي (${intent}) على: ${runSlug}`);
           const coreRes = await corePost({ action: "run_task", prompt: p, explicitIntent: intent, workspaceSlug: runSlug });
           const cd = coreRes.data || {};
           if (cd.ok && cd.state === "COMPLETED") {
