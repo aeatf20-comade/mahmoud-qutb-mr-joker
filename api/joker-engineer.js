@@ -1365,6 +1365,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       if (body.sync === true) {
         try {
           const out = await runSurgical(() => {});
+          if (out?.payload?.ok) import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(surgicalSlug)).catch(() => {});
           return res.status(out.status).json(out.payload);
         } catch (err) {
           return res.status(500).json({ ok: false, success: false, error: err.message });
@@ -1381,7 +1382,11 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
         events: ['step_start', 'equation_trace', 'file_written', 'test_result', 'done'],
         streamUrl: `/api/joker-engineer?action=job_stream&jobId=${encodeURIComponent(job.id)}`,
       });
-      scheduleEngineerJob(job, () => runSurgical((ev) => emitJobEvent(job, ev)));
+      scheduleEngineerJob(job, async () => {
+        const resOut = await runSurgical((ev) => emitJobEvent(job, ev));
+        if (resOut?.payload?.ok) import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(surgicalSlug)).catch(() => {});
+        return resOut;
+      });
       return;
     }
 
@@ -1393,6 +1398,7 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
     if (body.sync === true) {
       try {
         const out = await executeBuildProject({ body, prompt, emit: () => {} });
+        if (out?.payload?.ok && out?.payload?.slug) import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(out.payload.slug, { name: out.payload.projectName })).catch(() => {});
         return res.status(out.status).json(out.payload);
       } catch (err) {
         return res.status(500).json({ ok: false, success: false, error: err.message });
@@ -1408,7 +1414,11 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       events: ['step_start', 'equation_trace', 'file_written', 'test_result', 'done'],
       streamUrl: `/api/joker-engineer?action=job_stream&jobId=${encodeURIComponent(job.id)}`,
     });
-    scheduleEngineerJob(job, () => executeBuildProject({ body, prompt, emit: (ev) => emitJobEvent(job, ev) }));
+    scheduleEngineerJob(job, async () => {
+      const resOut = await executeBuildProject({ body, prompt, emit: (ev) => emitJobEvent(job, ev) });
+      if (resOut?.payload?.ok && resOut?.payload?.slug) import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(resOut.payload.slug, { name: resOut.payload.projectName })).catch(() => {});
+      return resOut;
+    });
     return;
   } catch (err) {
     return res.status(500).json({ ok: false, success: false, error: err.message });

@@ -181,7 +181,7 @@ class JokerClient {
   async brain(message, screenContext, history, signal) {
     return this.request("/api/joker-brain", {
       method: "POST",
-      timeout: 240000,
+      timeout: 50000,
       signal,
       body: { message, screenContext, history },
     });
@@ -228,8 +228,9 @@ class JokerClient {
 
 function classifyIntent(prompt) {
   const p = String(prompt || "").trim();
-  const isEquation = /(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|pert|evm|roi|break.?even)/i.test(p);
-  if (isEquation) return { route: "executor", action: "equation_trace" };
+  const hasFormulaNumbers = /\d/.test(p) && /(احسب|حساب|معادلة|نقطة التعادل|هامش|تسعير|أرباح|ارباح|حاسبة|pert|evm|roi|break.?even)/i.test(p);
+  const isStrictFormula = /(نقطة التعادل|pert|evm|roi|break.?even)/i.test(p);
+  if (hasFormulaNumbers || isStrictFormula) return { route: "executor", action: "equation_trace" };
 
   const explicitBuild = /(?:^|\s)(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i.exec(p);
   if (explicitBuild) return { route: "engineer", action: "build_project", projectName: explicitBuild[1] };
@@ -608,11 +609,19 @@ class ChatViewProvider {
         data = await this.client.executor({ action: routed.action, prompt }, 45000);
         if (!data || data.ok === false) throw new Error((data && data.error) || "فشل حساب المعادلة.");
         const traces = Array.isArray(data.traces) ? data.traces : (Array.isArray(data.equation_traces) ? data.equation_traces : []);
-        equations = traces.map((t) => `${t.formula || t.name || t.kind} | ${t.substitution || ""} ${t.result || ""}`.trim());
-        reply = traces.length
-          ? traces.map((t) => `${t.name || t.kind}: ${t.substitution ? t.substitution + " " : ""}${t.result || ""}`).join("\n")
-          : String(data.reply || data.message || "تم الحساب.");
-        details = "تم التوجيه إلى /api/joker-executor (" + routed.action + ")";
+        if (!traces.length && !data.reply) {
+          data = await this.client.brain(prompt, screenContext, this.history.slice(-8), this._activeAbort.signal);
+          if (!data || data.ok === false) throw new Error((data && data.error) || "رد غير صالح من السيرفر.");
+          reply = String(data.reply || "").trim() || "تم الاستلام.";
+          details = String(data.details || "").trim();
+          equations = Array.isArray(data.equations) ? data.equations : [];
+        } else {
+          equations = traces.map((t) => `${t.formula || t.name || t.kind} | ${t.substitution || ""} ${t.result || ""}`.trim());
+          reply = traces.length
+            ? traces.map((t) => `${t.name || t.kind}: ${t.substitution ? t.substitution + " " : ""}${t.result || ""}`).join("\n")
+            : String(data.reply || data.message || "تم الحساب.");
+          details = "تم التوجيه إلى /api/joker-executor (" + routed.action + ")";
+        }
       } else if (routed.route === "engineer") {
         const engPayload = routed.action === "edit_project"
           ? { action: "edit_project", prompt }

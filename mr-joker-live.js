@@ -24,7 +24,11 @@
   const isCrmPage = /crm\.html|\/crm/i.test(location.pathname);
   const isLandingPage = /landing\.html|\/landing/i.test(location.pathname);
   const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
-  const API_BASE = location.protocol === "file:" ? CLOUD_ORIGIN : "";
+  const SAVED_HF_BACKEND = (function () {
+    try { return (localStorage.getItem("mq_joker_backend_url") || CFG.HF_BACKEND_URL || "").trim().replace(/\/$/, ""); } catch (_) { return (CFG.HF_BACKEND_URL || "").trim().replace(/\/$/, ""); }
+  })();
+  const IS_VERCEL_FRONT = /\.vercel\.app$/i.test(location.hostname || "");
+  const API_BASE = location.protocol === "file:" ? (SAVED_HF_BACKEND || CLOUD_ORIGIN) : (IS_VERCEL_FRONT && SAVED_HF_BACKEND ? SAVED_HF_BACKEND : "");
   const SITE_ORIGIN = location.protocol === "file:" ? CLOUD_ORIGIN : location.origin;
   const CLIENT_ENABLED_KEY = "mq_joker_enabled_for_public_clients";
   const TRAINING_NOTES_KEY = "mq_joker_training_notes";

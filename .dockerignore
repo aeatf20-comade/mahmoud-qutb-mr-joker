@@ -1,0 +1,30 @@
+# Dependencies & build caches
+node_modules
+**/node_modules
+npm-debug.log*
+*.log
+
+# Local secrets — NEVER bake .env files or credentials into Docker image
+.env
+.env.*
+!.env.example
+credentials.json
+gdrive-token.json
+client_secret*.json
+*.pem
+*.key
+
+# Heavy native desktop / mobile build artifacts not needed in cloud container
+.git
+.vercel
+desktop/dist
+desktop/node_modules
+android-app/.gradle
+android-app/build
+android-app/app/build
+bin/cloudflared.exe
+
+# Local temporary backups
+.engineer-backups
+.evolve-backups
+.self-upgrade-backups

@@ -13,11 +13,18 @@ let selfEvolveInFlight = null;
 import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest } from "./_guard.js";
 import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
-import { runSelfEvolveCycle } from "./joker-self-evolve.js";
-import { computeSelfEvolutionReport } from "./joker-self-upgrade.js";
 import { tryExecuteAutonomousAction } from "./_joker-actions.js";
 import { shouldUseAutonomousEngineerLoop, runAutonomousEngineerLoop, DEFAULT_MAX_ITERATIONS } from "./_joker-agent-loop.js";
-import { loadActiveSkillsAndRules } from "./joker-skills.js";
+
+// Dynamic imports for local-only modules excluded in .vercelignore
+async function safeLoadSkillsAndRules() {
+  try {
+    const mod = await import("./joker-skills.js");
+    return mod.loadActiveSkillsAndRules ? mod.loadActiveSkillsAndRules() : { rules: [], skills: [] };
+  } catch (_) {
+    return { rules: [], skills: [] };
+  }
+}
 
 const IDENTITY_GUARD = "هويتك الصارمة: أنت الشريك الهندسي ومدير التطوير الذاتي لنظام Mahmoud Qutb Systems للمهندس محمود قطب. ممنوع منعاً باتاً اختلاق سيناريوهات دعم فني (راوتر/إنترنت/واي فاي/أجهزة) أو التعامل معه كعميل يشتكي — أي مشكلة تُذكر تُربط فوراً بمشاريع المنظومة وملفاتها الحقيقية، وإن غاب السياق اسأل سؤالاً هندسياً واحداً محدداً عن المشروع أو الملف المطلوب.";
 
@@ -596,7 +603,10 @@ export default async function handler(req, res) {
       }
       try {
         if (!selfEvolveInFlight) {
-          selfEvolveInFlight = runSelfEvolveCycle({ action: "run_cycle" }).finally(() => {
+          selfEvolveInFlight = (async () => {
+            const { runSelfEvolveCycle } = await import("./joker-self-evolve.js");
+            return runSelfEvolveCycle({ action: "run_cycle" });
+          })().finally(() => {
             selfEvolveInFlight = null;
           });
         }
@@ -652,6 +662,7 @@ export default async function handler(req, res) {
       /^(?:حالة\s*المنظومة|تقرير\s*المنظومة|معادلات\s*التطوير\s*الذاتي|صحة\s*الكود\s*العام)\s*$/i.test(message.trim())
     ) {
       try {
+        const { computeSelfEvolutionReport } = await import("./joker-self-upgrade.js");
         const report = computeSelfEvolutionReport(ROOT_DIR);
         const projectsDir = path.join(ROOT_DIR, "projects");
         const realProjects = fs.existsSync(projectsDir)
@@ -941,13 +952,17 @@ export default async function handler(req, res) {
         const tc = getThinkingConfig(modelName);
         if (tc) genConfig.thinkingConfig = tc;
 
+        const sr = await safeLoadSkillsAndRules();
+        const rulesTxt = (sr.rules || []).map(r => r.content).join("\n\n");
+        const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 6000) : "";
+        const skillsExtraTxt = (rulesTxt ? "\n\n## قواعد .joker/rules:\n" + rulesTxt : "") + invoked;
         const geminiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() + (() => { try { const sr = loadActiveSkillsAndRules(); const rulesTxt = sr.rules.map(r => r.content).join("\n\n"); const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 6000) : ""; return (rulesTxt ? "\n\n## قواعد .joker/rules:\n" + rulesTxt : "") + invoked; } catch (_) { return ""; } })() }] },
+              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() + skillsExtraTxt }] },
               contents,
               generationConfig: genConfig,
             }),
@@ -1062,6 +1077,105 @@ export default async function handler(req, res) {
     let lastStatus = 500;
     const debugErrors = [];
     const aiEngine = String(body.aiEngine || screenContext?.aiEngine || "auto").trim().toLowerCase();
+
+    // ⚡ Groq LPU Fast Engine for normal/conversational replies (Gemini stays primary for heavy tasks, code, vision & audio)
+    const isHeavyCodeOrEngineering = Boolean(
+      hasAudio ||
+      hasImage ||
+      /(كود|ملف|باج|خطأ|عطل|معماري|schema|sql|refactor|debug|stack\s*trace|اختبار|بناء\s*مشروع|تعديل\s*ملف|api\/|\.js\b|\.html\b|\.css\b)/i.test(message) ||
+      String(screenContext?.selection || "").length > 600 ||
+      message.length > 350
+    );
+
+    const tryGroqFastBrain = async () => {
+      if (hasAudio || hasImage) return null;
+      const groqKey = String(process.env.GROQ_API_KEY || "").trim();
+      if (!groqKey) return null;
+      const groqModel = String(process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim();
+      const sr = await safeLoadSkillsAndRules();
+      const rulesTxt = (sr.rules || []).map((r) => r.content).join("\n\n");
+      const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 4000) : "";
+      const sysTxt =
+        SYSTEM_INSTRUCTION +
+        customRulesBlock +
+        "\n\n" +
+        evolutionContextText() +
+        (rulesTxt ? "\n\n## قواعد .joker/rules:\n" + rulesTxt : "") +
+        invoked +
+        '\n\nأرجع كائن JSON صالح فقط بهذه المفاتيح بالظبط: {"reply":"ردك بالعامية المصرية","details":"","equations":[],"action":{"type":"none","target":""}}';
+
+      const groqHistory = cleanHistory
+        .slice(-6)
+        .map((h) => ({
+          role: h.role === "model" ? "assistant" : "user",
+          content: (h.parts || []).map((p) => p.text || "").join(" ").trim(),
+        }))
+        .filter((m) => m.content);
+
+      const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: JSON.stringify({
+          model: groqModel,
+          temperature: 0.45,
+          max_tokens: 1024,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: sysTxt },
+            ...groqHistory,
+            {
+              role: "user",
+              content: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(enrichedScreenContext)}\nرسالة المتحدث الآن: ${message}`,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(8500),
+      });
+
+      if (!groqRes.ok) {
+        const errBody = await groqRes.text().catch(() => "");
+        throw Object.assign(new Error(`groq_${groqRes.status}:${errBody.slice(0, 80)}`), { status: groqRes.status });
+      }
+      const groqJson = await groqRes.json();
+      const rawContent = String(groqJson?.choices?.[0]?.message?.content || "").trim();
+      if (!rawContent) return null;
+
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawContent);
+      } catch (_) {
+        const m = rawContent.match(/\{[\s\S]*\}/);
+        if (m) try { parsed = JSON.parse(m[0]); } catch (_2) {}
+      }
+      const reply = sanitizeArabicOutput(String(parsed?.reply || rawContent).trim());
+      if (!reply) return null;
+      const equations = Array.isArray(parsed?.equations)
+        ? parsed.equations.map((eq) => sanitizeArabicOutput(String(eq || "").trim())).filter(Boolean).slice(0, 6)
+        : [];
+      return {
+        mode: `groq:${groqModel}`,
+        silent: false,
+        unclear: false,
+        heard: message,
+        reply,
+        details: sanitizeArabicOutput(String(parsed?.details || "")),
+        equations,
+        action: parsed?.action && typeof parsed.action === "object" ? parsed.action : { type: "none", target: "" },
+      };
+    };
+
+    if ((aiEngine === "groq" || (!isHeavyCodeOrEngineering && aiEngine !== "gemini-free" && aiEngine !== "local-deepseek")) && !hasAudio && !hasImage) {
+      try {
+        const groqWin = await tryGroqFastBrain();
+        if (groqWin) return res.status(200).json({ ok: true, tier: "free-groq", ...groqWin });
+      } catch (e) {
+        debugErrors.push(String(e?.message || e).slice(0, 100));
+      }
+    }
+
     const tryLocalDeepSeekBrain = async () => {
       if (hasAudio || hasImage) return null;
       if (!(await isLocalDeepSeekReady(1000))) return null;
@@ -1132,7 +1246,15 @@ export default async function handler(req, res) {
       }
     }
 
-    // Auto-Fallback تلقائي إلى Local DeepSeek (Ollama) عند فشل Gemini أو 429 Quota
+    // Auto-Fallback تلقائي إلى Groq ثم Local DeepSeek (Ollama) عند فشل Gemini أو 429 Quota
+    if (!hasAudio && !hasImage) {
+      try {
+        const groqFb = await tryGroqFastBrain();
+        if (groqFb) return res.status(200).json({ ok: true, tier: "free-groq-fallback", ...groqFb });
+      } catch (e) {
+        debugErrors.push(`groq-fb:${String(e?.message || e).slice(0, 100)}`);
+      }
+    }
     if (!hasAudio && !hasImage && aiEngine !== "local-deepseek") {
       try {
         const localFb = await tryLocalDeepSeekBrain();

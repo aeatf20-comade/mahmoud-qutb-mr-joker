@@ -10,7 +10,10 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
-import { executeRegisteredTool } from "./core/agent-orchestrator.js";
+async function safeExecuteRegisteredTool(args) {
+  const { executeRegisteredTool } = await import("./core/agent-orchestrator.js");
+  return executeRegisteredTool(args);
+}
 import { calcPertTime, calcProjectPricing } from "./_shared.js";
 
 const DESKTOP_DIR = path.join(os.homedir(), "OneDrive", "Desktop");
@@ -56,7 +59,7 @@ export async function tryExecuteAutonomousAction({ req, message, rootDir, isOwne
   if (/(?:هات\s+اسعار\s+السوق|اقترح\s+اسعار|اقترح\s+أسعار|سع[ّ]?ر\s+باقة)/i.test(msg)) {
     const hoursMatch = msg.match(/(\d+)\s*(?:ساعة|ساعات|hour)/i);
     const market = /خليج|سعودية|إمارات|gulf/i.test(msg) ? "gulf" : /مصر|egypt/i.test(msg) ? "egypt" : "hybrid";
-    const out = await executeRegisteredTool({
+    const out = await safeExecuteRegisteredTool({
       req,
       toolName: "website.suggest_pricing",
       params: { hours: hoursMatch ? Number(hoursMatch[1]) : 45, market },
@@ -75,7 +78,7 @@ export async function tryExecuteAutonomousAction({ req, message, rootDir, isOwne
   if (/(?:اعمل\s+خصم|عد[ّ]?ل\s+اسعار\s+الموقع|عد[ّ]?ل\s+أسعار\s+الموقع|حد[ّ]?ث\s+اسعار\s+اللاندينج)/i.test(msg)) {
     const discMatch = msg.match(/(\d{1,2})\s*%/);
     const discountPct = discMatch ? Number(discMatch[1]) : 20;
-    const out = await executeRegisteredTool({
+    const out = await safeExecuteRegisteredTool({
       req,
       toolName: "website.update_landing",
       params: {

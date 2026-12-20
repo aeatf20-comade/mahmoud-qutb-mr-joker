@@ -735,6 +735,9 @@ export default async function handler(req, res) {
       case 'save_project_file': {
         if (!enforcePolicy(req, res, { operation: 'executor.save_project_file', requiredPermissions: ['workspace:write', 'code:write'], targetFile: String(body.path || body.filePath || ''), scope: String(body.slug || body.activeSlug || 'default'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: body.slug || body.activeSlug || '', path: body.path || body.filePath || '' } })) return;
         data = saveProjectFile(body);
+        if (data?.ok !== false && (body.slug || body.activeSlug)) {
+          import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(body.slug || body.activeSlug)).catch(() => {});
+        }
         break;
       }
       case 'register_workspace': {
@@ -745,7 +748,13 @@ export default async function handler(req, res) {
       }
       case 'status': data = executorStatus(); break;
       case 'test_project': data = testProject(body); break;
-      case 'scaffold_fullstack': data = scaffoldFullStackProject(body); break;
+      case 'scaffold_fullstack': {
+        data = scaffoldFullStackProject(body);
+        if (data?.ok !== false && (body.slug || body.activeSlug)) {
+          import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(body.slug || body.activeSlug)).catch(() => {});
+        }
+        break;
+      }
       case 'git_commit': {
         if (!enforcePolicy(req, res, { operation: 'executor.git_commit', requiredPermissions: ['git:write'], scope: String(body.slug || 'main'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: body.slug || 'main', message: String(body.message || '').slice(0, 120) } })) return;
         data = gitCommitCheckpoint(body);

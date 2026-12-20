@@ -1,3 +1,12 @@
+---
+title: Mr. Joker AI — Autonomous Software Engineer
+emoji: 🃏
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+---
+
 # 🃏 Mr. Joker — Open-Source Autonomous Software Engineer & Business CRM
 
 An **Open-Source (MIT)** full-stack AI engineering & business operations platform built by **Mahmoud Qutb**.

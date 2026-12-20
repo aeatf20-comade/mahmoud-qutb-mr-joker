@@ -123,8 +123,14 @@ export const INTENT_POLICIES = Object.freeze({
 // Deterministic intent classification with explicit precedence & disambiguation
 const DB_SPECIFIC_CREATE_RE = /\b(create|design|write|update|alter|inspect|migrate)\s+(?:a\s+|an\s+|the\s+)?(database\s+schema|db\s+schema|sql\s+schema|migration|sql\s+table|rls\s+policy|postgres\s+table)\b/i;
 const CREATE_APP_RE = /\b(create|build|scaffold|bootstrap|generate|make|develop)\s+(?:a\s+|an\s+|the\s+)?(?:new\s+|small\s+|full[- ]?stack\s+|complete\s+|simple\s+)?(?:[a-z0-9-]+\s+){0,4}(project|app|application|website|web\s+app|web\s+application|saas|platform|system|api|dashboard)\b|(انشئ\s+مشروع|ابني\s+مشروع|صمم\s+تطبيق|ابني\s+تطبيق)/i;
+const ADVISORY_QUESTION_RE = /^(?:اعرض|قولي|قل\s*لي|ما\s*هي|ما\s*هو|كم|بكم|ايه|إيه|هل|كيف|لماذا|explain|what|how|tell\s+me|show\s+me|list)\b|(?:اسعار|أسعار|سعر|تكلفة|باقات|pricing|price|cost|quote)/i;
+const EXPLICIT_EDIT_OR_BUILD_RE = /(?:عد[ّ]?ل|غي[ّ]?ر|احذف|بد[ّ]?ل|صل[ّ]?ح|حط\s+سعر|اعمل\s+خصم|landing\.html|index\.html|\b(?:modify|update|refactor|edit|fix|patch|deploy)\b|(?:^|\s)(?:ابنِ|ابني|ابن|أنشئ|انشئ|build|create)\s+(?:لي\s+|مشروع\s+)?[a-z][a-z0-9-]*\s*[:：])/i;
 
 const INTENT_RULES = [
+  {
+    intent: INTENTS.GENERAL_QUESTION,
+    test: (p) => ADVISORY_QUESTION_RE.test(p) && !EXPLICIT_EDIT_OR_BUILD_RE.test(p) && !DB_SPECIFIC_CREATE_RE.test(p),
+  },
   {
     intent: INTENTS.DEPLOY_PROJECT,
     test: (p) => (/\b(deploy|push\s+to\s+prod|vercel\s+--prod|git\s+push|release\s+to\s+prod)\b|(?:نشر|ارفع\s+للموقع|ارفع\s+الإنتاج)/i.test(p)) && !CREATE_APP_RE.test(p),
@@ -155,7 +161,7 @@ const INTENT_RULES = [
   },
   {
     intent: INTENTS.MODIFY_PROJECT,
-    test: (p) => /\b(modify|update|refactor|add\s+feature|edit\s+project|upgrade|pricing|landing\s+page)\b|(?:تعديل|عدّل|عدل\s+اسعار\s+الموقع|عدّل\s+أسعار\s+الموقع|حط\s+سعر\s+باقة|هات\s+اسعار\s+السوق|اعمل\s+خصم\s+على\s+اللاندينج|أسعار\s+الباقات|حدّث|أضف\s+ميزة|طوّر|طور)/i.test(p),
+    test: (p) => /\b(modify|update|refactor|add\s+feature|edit\s+project|upgrade|landing\s+page)\b|(?:تعديل|عدّل|عدل\s+اسعار\s+الموقع|عدّل\s+أسعار\s+الموقع|حط\s+سعر\s+باقة|هات\s+اسعار\s+السوق|اعمل\s+خصم\s+على\s+اللاندينج|حدّث|أضف\s+ميزة|طوّر|طور)/i.test(p),
   },
   {
     intent: INTENTS.FILE_OPERATION,

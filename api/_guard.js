@@ -28,11 +28,19 @@ export function getAllowedOrigins() {
   const port = String(process.env.PORT || "3000").trim();
   const dynamicLocal = [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
   const activeTunnel = String(process.env.JOKER_ACTIVE_TUNNEL_ORIGIN || "").trim().replace(/\/$/, "");
+  const spaceHost = String(process.env.SPACE_HOST || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  const renderUrl = String(process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/$/, "");
   const raw = String(process.env.ALLOWED_ORIGINS || "").trim();
   const parsed = raw
     ? raw.split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean)
     : [];
   const all = [...DEFAULT_ALLOWED_ORIGINS, ...dynamicLocal, ...parsed];
+  if (spaceHost) {
+    all.push(`https://${spaceHost}`);
+  }
+  if (renderUrl && /^https:\/\/[a-z0-9-]+\.onrender\.com$/i.test(renderUrl)) {
+    all.push(renderUrl);
+  }
   if (activeTunnel && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(activeTunnel)) {
     all.push(activeTunnel);
   }
@@ -80,6 +88,20 @@ function sameOriginPrivateRequest(req, origin) {
 export function isOriginAllowedForRequest(req, origin) {
   if (!origin) return true;
   if (isOriginAllowed(origin)) return true;
+  if (process.env.HF_SPACE === "1" || process.env.SPACE_ID || process.env.RENDER === "true" || process.env.RENDER_DOCKER === "1") {
+    try {
+      const u = new URL(String(origin).trim());
+      const host = String(req?.headers?.host || "").trim().toLowerCase();
+      if (
+        u.protocol === "https:" &&
+        host &&
+        u.host.toLowerCase() === host &&
+        (u.hostname.endsWith(".hf.space") || u.hostname.endsWith(".onrender.com"))
+      ) {
+        return true;
+      }
+    } catch (_) {}
+  }
   return sameOriginPrivateRequest(req, origin);
 }
 

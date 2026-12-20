@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: mr-joker-server
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /index.html
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: LOCAL_DEV_SERVER
+        value: "1"
+      - key: RENDER_DOCKER
+        value: "1"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: JOKER_ADMIN_TOKEN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
