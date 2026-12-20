@@ -406,6 +406,35 @@ function resolveSurgicalTarget(promptText, body) {
   } catch (_) {}
   return slugs.includes('mr-speak') ? 'mr-speak' : (slugs[0] || null);
 }
+const EDIT_TARGET_ALIASES = [
+  ['main-website', ['الموقع الرئيسي', 'الصفحة الرئيسية', 'main-website', 'لاندينج', 'landing', 'بورتفوليو', 'portfolio']],
+  ['movie-night', ['movie night', 'موفي نايت']],
+  ['mr-speak', ['mr. speak', 'mr speak', 'مستر سبيك']],
+  ['aqar-crm-pro', ['عقارات', 'aqar']],
+  ['car-service-landing', ['صيانة سيارات', 'ورشة سيارات']],
+];
+// Explicit mention only: a project is "clearly mentioned" when the prompt names its
+// slug/path, a main-website file, a known alias or a workspace name.
+function detectExplicitMentionedSlug(promptText) {
+  const slugs = listProjectSlugs();
+  const raw = String(promptText || '').toLowerCase();
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const bounded = (k) => new RegExp(`(?:^|[^a-z0-9-])${esc(k)}(?:[^a-z0-9-]|$)`);
+  const pathHit = raw.match(/projects\/([a-z0-9][a-z0-9-]*)/);
+  if (pathHit && slugs.includes(pathHit[1])) return pathHit[1];
+  if (slugs.includes('main-website') && /(?:^|[^a-z0-9-])(?:landing|index|command-center|crm|meeting)\.html(?:[^a-z0-9-]|$)/.test(raw)) return 'main-website';
+  for (const s of slugs.filter(Boolean).sort((a, b) => b.length - a.length)) {
+    if (bounded(s.toLowerCase()).test(raw)) return s;
+  }
+  for (const [slug, keys] of EDIT_TARGET_ALIASES) {
+    if (slugs.includes(slug) && keys.some((k) => bounded(k.toLowerCase()).test(raw))) return slug;
+  }
+  try {
+    const ws = loadWorkspaces().find((w) => w.slug !== 'main-website' && (raw.includes(String(w.slug || '').toLowerCase()) || raw.includes(String(w.name || '').toLowerCase())));
+    if (ws) return ws.slug;
+  } catch (_) {}
+  return null;
+}
 function pickMainWebsiteFile(promptText) {
   const t = String(promptText || '').toLowerCase();
   if (/landing|لاندينج/.test(t)) return 'landing.html';
@@ -1302,15 +1331,30 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
     const EDIT_INTENT_RE = /(عدّل|عدل|غيّر|غير|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i;
     const NEW_PROJECT_RE = /(من الصفر|مشروع جديد|أنشئ مشروع|ابنِ مشروع|ابني مشروع|ابني موقع|تصميم جديد|create.*project|new project)/i;
     const explicitPromptSlug = resolveSurgicalTarget(rawPrompt, {});
-    if (body.action === 'edit_project' && body.selectedSlug && explicitPromptSlug && explicitPromptSlug !== body.selectedSlug) {
+    const mentionedPromptSlug = detectExplicitMentionedSlug(rawPrompt);
+    const requestedSelectedSlug = String(body.selectedSlug || '').trim();
+    const choiceConfirmed = body.targetChoiceConfirmed === true;
+    // Only a clear mention conflicts with the selected project; an explicit user choice
+    // (targetChoiceConfirmed) always wins. Without a choice nothing is executed (409).
+    if (body.action === 'edit_project' && requestedSelectedSlug && !choiceConfirmed && mentionedPromptSlug && mentionedPromptSlug !== requestedSelectedSlug) {
       return res.status(409).json({
         ok: false,
         success: false,
         action: 'edit_project',
-        error: `تعارض في اسم المشروع: المشروع المختار هو (${body.selectedSlug}) بينما الطلب يذكر (${explicitPromptSlug}). من فضلك حدد المشروع المقصود بدقة قبل التعديل.`,
+        selectedSlug: requestedSelectedSlug,
+        mentionedSlug: mentionedPromptSlug,
+        error: `تعارض في اسم المشروع: المشروع المختار هو (${requestedSelectedSlug}) بينما الطلب يذكر (${mentionedPromptSlug}). من فضلك حدد المشروع المقصود بدقة قبل التعديل.`,
       });
     }
-    const surgicalSlug = body.action === 'edit_project' ? resolveSurgicalTarget(rawPrompt, body) : explicitPromptSlug;
+    let surgicalSlug;
+    if (body.action === 'edit_project') {
+      if (choiceConfirmed && requestedSelectedSlug && resolveProjectDir(requestedSelectedSlug)) surgicalSlug = requestedSelectedSlug;
+      else if (mentionedPromptSlug) surgicalSlug = mentionedPromptSlug;
+      else if (requestedSelectedSlug && resolveProjectDir(requestedSelectedSlug)) surgicalSlug = requestedSelectedSlug;
+      else surgicalSlug = resolveSurgicalTarget(rawPrompt, body);
+    } else {
+      surgicalSlug = explicitPromptSlug;
+    }
     const wantsSurgical = Boolean(surgicalSlug) && !body.targetSelf &&
       (body.action === 'edit_project' || (Boolean(explicitPromptSlug) && EDIT_INTENT_RE.test(rawPrompt) && !NEW_PROJECT_RE.test(rawPrompt)));
     if (wantsSurgical) {

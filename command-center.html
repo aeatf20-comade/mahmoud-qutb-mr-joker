@@ -765,6 +765,7 @@
   <!-- Egyptian Voice Engine & Voiceprint (background only, UI overlays hidden) -->
   <script src="/joker-bridge.js"></script>
   <script src="/cc-intent.js"></script>
+  <script src="/cc-edit-target-guard.js"></script>
   <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
   <script defer src="mr-joker-live.js?v=20261209_v57_antigravity"></script>
 
@@ -2560,10 +2561,86 @@
       });
     }
 
+    function renderTargetChoiceBubble({ mentionedSlug, activeSlug, tl, onChoose }) {
+      const stream = document.getElementById("ccChatStream");
+      if (!stream) return;
+      const box = document.createElement("div");
+      box.className = "chat-bubble assistant";
+      box.setAttribute("data-target-choice", "1");
+      const title = document.createElement("div");
+      title.className = "font-bold mb-1";
+      title.textContent = `🎯 الطلب يخص (${mentionedSlug}) بينما المشروع النشط حالياً (${activeSlug})`;
+      box.appendChild(title);
+      const hint = document.createElement("div");
+      hint.className = "text-slate-300 mb-2 text-[12px]";
+      hint.textContent = "لن يُنفَّذ أي تعديل قبل اختيارك — اختر المشروع المقصود:";
+      box.appendChild(hint);
+      const row = document.createElement("div");
+      row.className = "flex flex-wrap items-center gap-2";
+      const mentionedBtn = document.createElement("button");
+      mentionedBtn.type = "button";
+      mentionedBtn.id = "ccTargetChoiceMentionedBtn";
+      mentionedBtn.setAttribute("data-target-slug", mentionedSlug);
+      mentionedBtn.className = "px-3 h-8 rounded-lg bg-[#06b6d4] hover:bg-[#0891b2] text-white text-xs font-semibold transition";
+      mentionedBtn.textContent = `عدّل ${mentionedSlug}`;
+      const activeBtn = document.createElement("button");
+      activeBtn.type = "button";
+      activeBtn.id = "ccTargetChoiceActiveBtn";
+      activeBtn.setAttribute("data-target-slug", activeSlug);
+      activeBtn.className = "px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 text-slate-100 text-xs font-semibold transition";
+      activeBtn.textContent = `عدّل ${activeSlug}`;
+      row.appendChild(mentionedBtn);
+      row.appendChild(activeBtn);
+      box.appendChild(row);
+      stream.appendChild(box);
+      stream.scrollTop = stream.scrollHeight;
+      const choose = (chosen) => {
+        mentionedBtn.disabled = true;
+        activeBtn.disabled = true;
+        mentionedBtn.classList.add("opacity-50");
+        activeBtn.classList.add("opacity-50");
+        try { onChoose(chosen); } catch (e) { console.error(e); }
+      };
+      mentionedBtn.addEventListener("click", () => choose(mentionedSlug));
+      activeBtn.addEventListener("click", () => choose(activeSlug));
+    }
+
+    async function runEngineerEditJob(prompt, selectedSlug, tl, opts = {}) {
+      window.__ccLastEditPrompt = prompt;
+      const payload = { action: "edit_project", prompt, selectedSlug, ...(opts.confirmed ? { targetChoiceConfirmed: true } : {}) };
+      const engResult = await runEngineerJob(payload, tl, { fromVoice: opts.fromVoice });
+      if (engResult && engResult.ok !== false && engResult.success !== false && (!engResult.qa || engResult.qa.ok !== false)) {
+        addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "شغّل الاختبارات"]);
+      } else if (engResult) {
+        addProactiveSuggestions(["شغّل الاختبارات", "اعرض لي تصميمات للمشروع النشط"]);
+      }
+      return engResult;
+    }
+
     function applyEngineerFinalResult(d, tl, fromVoice) {
       if (!d) {
         tl.setVerifyDone(false, "لم يصل رد من محرك المهندس");
         addChatBubble("assistant", "❌ لم يصل رد من محرك المهندس.");
+        return d;
+      }
+      const conflictMatch = d.action === "edit_project" ? String(d.error || "").match(/المشروع المختار هو \(([^)]+)\)\s*بينما الطلب يذكر \(([^)]+)\)/) : null;
+      if (conflictMatch && conflictMatch[1] !== conflictMatch[2]) {
+        const activeSlug = conflictMatch[1];
+        const mentionedSlug = conflictMatch[2];
+        const prompt = String(window.__ccLastEditPrompt || "");
+        tl.setEditDone("بانتظار اختيار المشروع");
+        tl.setVerifyDone(false, d.error);
+        renderTargetChoiceBubble({
+          mentionedSlug,
+          activeSlug,
+          tl,
+          onChoose: async (chosenSlug) => {
+            if (chosenSlug !== unifiedActiveSlug) setUnifiedProject(chosenSlug, true);
+            addChatBubble("assistant", `✅ تم اختيار المشروع: ${chosenSlug}`);
+            const nt = createAgentTimeline(prompt, `تعديل ${chosenSlug} بعد اختيار المستخدم`);
+            await runEngineerEditJob(prompt, chosenSlug, nt, { fromVoice, confirmed: true });
+          },
+        });
         return d;
       }
       if (d.slugConflict) {
@@ -2811,26 +2888,22 @@
     }
 
     function verifyTargetProjectBeforeEdit(promptText, activeSlug, tl) {
-      const slug = activeSlug || unifiedActiveSlug || "main-website";
-      const pLower = String(promptText || "").toLowerCase();
-      const knownSlugs = (window.__ccProjectsList || []).map((pr) => String(pr.slug || "")).filter(Boolean);
-      const mentionedOther = knownSlugs
-        .slice()
-        .sort((a, b) => b.length - a.length)
-        .find((s) => s && s !== slug && new RegExp(`(?:^|[^a-z0-9-/])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9-]|$)`, "i").test(pLower));
-      if (mentionedOther) {
-        const msg = `⚠️ تم رفض التعديل لتجنب تعديل المشروع الخطأ: المشروع المختار حالياً هو (${slug}) بينما طلبك يذكر (${mentionedOther}). اختر المشروع المطلوب من القائمة أو أعد صياغة الطلب بوضوح.`;
+      const slug = String(activeSlug || unifiedActiveSlug || "main-website").toLowerCase();
+      const guard = window.CcEditTargetGuard;
+      const gate = guard
+        ? guard.decideEditTargetGate(promptText, slug, window.__ccProjectsList || [])
+        : { status: "proceed", slug, mentionedSlug: slug };
+      if (gate.status === "choice") {
         if (tl) {
-          tl.setEditDone("مرفوض — تعارض مشروع");
-          tl.setVerifyDone(false, msg);
+          tl.setEditDone("بانتظار اختيار المشروع");
+          tl.setVerifyDone(false, gate.message);
         }
-        addChatBubble("assistant", msg);
-        return false;
+        return gate;
       }
-      const banner = `سيُعدَّل المشروع: ${slug}`;
+      const banner = `سيُعدَّل المشروع: ${gate.slug || slug}`;
       if (tl) tl.logEvent({ event: "target_project", labelAr: banner, at: new Date().toISOString() });
       addChatBubble("assistant", "🎯 " + banner);
-      return true;
+      return gate;
     }
 
     async function injectCodeIntoEditor(raw, fromVoice) {
@@ -2839,7 +2912,19 @@
       const slug = unifiedActiveSlug || window.__ccActiveSlug || "main-website";
       const policy = document.getElementById("ccExecPolicySelect")?.value || "auto";
       const tl = createAgentTimeline(raw, `حقن وتعديل مباشر في ${slug} (${policy === "review" ? "مراجعة قبل الحفظ" : "تنفيذ تلقائي"})`);
-      if (!verifyTargetProjectBeforeEdit(raw, slug, tl)) return true;
+      const gate = verifyTargetProjectBeforeEdit(raw, slug, tl);
+      if (gate.status === "choice") {
+        renderTargetChoiceBubble({
+          mentionedSlug: gate.mentionedSlug,
+          activeSlug: slug,
+          tl,
+          onChoose: async (chosenSlug) => {
+            if (chosenSlug !== unifiedActiveSlug) setUnifiedProject(chosenSlug, true);
+            await injectCodeIntoEditor(raw, fromVoice);
+          },
+        });
+        return true;
+      }
       tl.setAnalyzeDone(`تحديد الملف المستهدف داخل ${slug}`);
       const targetPath = parsed.targetFile || __ccCurrentCodePath || "index.html";
       tl.setReadDone([targetPath]);
@@ -3209,12 +3294,26 @@
         if (isEngineerEdit || isEngineerBuild) {
           if (isEngineerEdit) {
             const activeForEdit = unifiedActiveSlug || "main-website";
-            if (!verifyTargetProjectBeforeEdit(p, activeForEdit, tl)) return;
+            const gate = verifyTargetProjectBeforeEdit(p, activeForEdit, tl);
+            if (gate.status === "choice") {
+              renderTargetChoiceBubble({
+                mentionedSlug: gate.mentionedSlug,
+                activeSlug: activeForEdit,
+                tl,
+                onChoose: async (chosenSlug) => {
+                  if (chosenSlug !== unifiedActiveSlug) setUnifiedProject(chosenSlug, true);
+                  addChatBubble("assistant", `✅ تم اختيار المشروع: ${chosenSlug}`);
+                  const nt = createAgentTimeline(p, `تعديل ${chosenSlug} بعد اختيار المستخدم`);
+                  await runEngineerEditJob(p, chosenSlug, nt, { fromVoice, confirmed: true });
+                },
+              });
+              return;
+            }
+            await runEngineerEditJob(p, unifiedActiveSlug || "main-website", tl, { fromVoice });
+            return;
           }
-          const payload = isEngineerEdit
-            ? { action: "edit_project", prompt: p, selectedSlug: unifiedActiveSlug || "main-website" }
-            : { prompt: p, projectName: buildNameMatch ? buildNameMatch[1] : undefined };
-          if (isEngineerBuild) window.__ccLastBuildPayload = payload;
+          const payload = { prompt: p, projectName: buildNameMatch ? buildNameMatch[1] : undefined };
+          window.__ccLastBuildPayload = payload;
           const engResult = await runEngineerJob(payload, tl, { fromVoice });
           if (engResult && engResult.ok !== false && engResult.success !== false && (!engResult.qa || engResult.qa.ok !== false)) {
             addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "شغّل الاختبارات"]);

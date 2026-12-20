@@ -1,4 +1,4 @@
-// Electron CDP E2E Verification: Phase C (both cases: 1. mismatch rejected, 2. selected project allowed with banner)
+// Electron CDP E2E Verification: Phase C (both cases: 1. mismatch shows two-button target choice with nothing executed, 2. selected project allowed with banner)
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -75,7 +75,7 @@ try {
   await sleep(2800);
   errors.length = 0; // baseline: only capture errors after navigation settles
 
-  // Case C1: Select profit-engine, then ask to edit todo-pro -> MUST BE REJECTED
+  // Case C1: Select profit-engine, then ask to edit todo-pro -> MUST SHOW two-button choice (عدّل todo-pro / عدّل profit-engine), nothing executed
   await send("Runtime.evaluate", {
     expression: `(() => {
       if (typeof setUnifiedProject === 'function') setUnifiedProject('profit-engine', true);
@@ -92,12 +92,14 @@ try {
   const c1Out = path.join(EV, "c-01-mismatch-rejected.png");
   fs.writeFileSync(c1Out, Buffer.from(c1Shot.result.data, "base64"));
   const c1Text = c1Body.result?.result?.value || "";
-  const c1Rejected = c1Text.includes("تم رفض التعديل") && c1Text.includes("profit-engine") && c1Text.includes("todo-pro");
+  const c1ChoiceEval = await send("Runtime.evaluate", { expression: `(() => { const b = document.querySelector('[data-target-choice]'); return b ? { text: b.innerText, m: document.getElementById('ccTargetChoiceMentionedBtn')?.innerText || '', a: document.getElementById('ccTargetChoiceActiveBtn')?.innerText || '' } : null; })()`, returnByValue: true });
+  const c1Choice = c1ChoiceEval.result?.result?.value;
+  const c1Rejected = Boolean(c1Choice && c1Choice.m.includes("todo-pro") && c1Choice.a.includes("profit-engine") && !c1Text.includes("تم رفض التعديل"));
   const afterTodoHash = crypto.createHash("sha256").update(fs.readFileSync(todoHtmlPath)).digest("hex");
   console.log("C1_SHOT:", c1Out);
-  console.log("C1_REJECTED:", c1Rejected, "TODO_UNCHANGED:", afterTodoHash === origTodoHash);
+  console.log("C1_CHOICE_BUBBLE:", Boolean(c1Choice), "C1_CHOICE_OK:", c1Rejected, "TODO_UNCHANGED:", afterTodoHash === origTodoHash);
   if (!c1Rejected || afterTodoHash !== origTodoHash) {
-    throw new Error("C1 failed: expected mismatch rejection and untouched todo-pro. Text tail: " + c1Text.slice(-500));
+    throw new Error("C1 failed: expected two-button target choice and untouched todo-pro. Text tail: " + c1Text.slice(-500));
   }
 
   // Case C2: Select main-website, send a valid edit on landing.html -> MUST SHOW "سيُعدَّل المشروع: main-website" AND SUCCEED

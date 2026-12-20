@@ -7,7 +7,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isLoopbackLocalRequest, isLoopbackSocketRequest, hasVerifiedLoopbackMarker, isOriginAllowed, requireAdminSecret } from "./api/_guard.js";
 
@@ -23,9 +23,35 @@ process.on("unhandledRejection", (reason) => {
   console.error("[dev-server] Unhandled rejection kept alive:", reason?.message || reason);
 });
 
+// Windows injects persisted User/Machine environment variables (e.g. set once with
+// `setx`) into every child process. Such inherited values must not shadow the project's
+// env files; a value explicitly passed to this process (tests, one-off overrides) still wins.
+function readOsPersistedEnv() {
+  const persisted = new Map();
+  if (process.platform !== "win32") return persisted;
+  for (const root of [
+    "HKCU\\Environment",
+    "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+  ]) {
+    try {
+      const out = execFileSync("reg", ["query", root], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of out.split(/\r?\n/)) {
+        const m = line.match(/^\s+(\S+)\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/);
+        if (m && !persisted.has(m[1].toUpperCase())) persisted.set(m[1].toUpperCase(), m[2]);
+      }
+    } catch (_) {}
+  }
+  return persisted;
+}
+
+// JOKER_ENV_FILE (tests) replaces the default env files and overrides every inherited value.
+const forcedEnvFile = String(process.env.JOKER_ENV_FILE || "").trim();
+const envFiles = forcedEnvFile ? [forcedEnvFile] : [".env.local", ".env"];
+const osPersistedEnv = readOsPersistedEnv();
+const loadedFromFile = new Set();
 // Load .env.local or .env if present (ignoring Vercel "[SENSITIVE]" placeholders)
-for (const envFile of [".env.local", ".env"]) {
-  const full = path.join(__dirname, envFile);
+for (const envFile of envFiles) {
+  const full = path.isAbsolute(envFile) ? envFile : path.join(__dirname, envFile);
   if (fs.existsSync(full)) {
     const lines = fs.readFileSync(full, "utf8").split(/\r?\n/);
     for (const line of lines) {
@@ -38,8 +64,12 @@ for (const envFile of [".env.local", ".env"]) {
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
       }
-      if (val && val !== "[SENSITIVE]" && !process.env[key]) {
+      if (!val || val === "[SENSITIVE]") continue;
+      const cur = process.env[key];
+      const inheritedFromOs = cur !== undefined && osPersistedEnv.get(key.toUpperCase()) === cur;
+      if (!cur || forcedEnvFile || (inheritedFromOs && !loadedFromFile.has(key))) {
         process.env[key] = val;
+        loadedFromFile.add(key);
       }
     }
   }
@@ -457,18 +487,26 @@ server.on("error", (err) => {
   console.error("[dev-server] Server error:", err?.message || err);
 });
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, "0.0.0.0", async () => {
   const lanIp = getLanIp();
   const lanUrl = `http://${lanIp}:${PORT}`;
   const keyMode = process.env.GEMINI_API_KEY
     ? "Local GEMINI_API_KEY (Free Tier)"
     : "Local Free Engines + Cloud Proxy for Gemini Studio";
+  let orderedModels = [];
+  try {
+    const { getEngineerModelPlan } = await import("./api/_joker-agent-loop.js");
+    const plan = getEngineerModelPlan();
+    orderedModels = plan.provider === "local" ? [plan.requested] : plan.models;
+  } catch (_) {}
   console.log(`\n🃏 Mr. Joker Local Server Ready!`);
   console.log(`   • Website: http://localhost:${PORT}/`);
   console.log(`   • CRM Hub: http://localhost:${PORT}/crm`);
   console.log(`   • Command: http://localhost:${PORT}/command-center`);
   console.log(`   • LAN WiFi: ${lanUrl}/command-center`);
-  console.log(`   • Mode:    ${keyMode}\n`);
+  console.log(`   • Mode:    ${keyMode}`);
+  console.log(`   • Engineer models: ${orderedModels.join(" > ")}\n`);
+  if (process.env.JOKER_DISABLE_BACKGROUND === "1") return;
   publishTunnelUrlToSupabase("", lanUrl);
   startCloudflareMobileTunnel(lanUrl);
   import("./api/joker-remote.js")

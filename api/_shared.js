@@ -871,11 +871,13 @@ export async function callGeminiGenerate(textOrParts, { models = GEMINI_MODELS, 
   const keys = geminiApiKeys();
   if (!keys.length) throw new Error('مفتاح GEMINI_API_KEY غير مضبوط في البيئة');
   const parts = Array.isArray(textOrParts) ? textOrParts : [{ text: String(textOrParts ?? '') }];
+  // Resolved per call so a local fake upstream can be used in tests.
+  const geminiBaseUrl = String(process.env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com').trim().replace(/\/+$/, '');
   let lastError = '';
   for (let ki = 0; ki < keys.length; ki++) {
     for (const model of models) {
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(keys[ki])}`, {
+        const res = await fetch(`${geminiBaseUrl}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(keys[ki])}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
