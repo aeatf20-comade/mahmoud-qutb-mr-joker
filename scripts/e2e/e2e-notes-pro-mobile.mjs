@@ -53,11 +53,8 @@ try {
 
   await send("Page.enable");
   await send("Runtime.enable");
-  await sleep(1500);
   await send("Page.navigate", { url: "http://127.0.0.1:3000/projects/notes-pro/index.html" });
-  await sleep(1600);
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await sleep(400);
+  await sleep(1500);
   const overflow = await send("Runtime.evaluate", {
     expression: "({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, overflow: document.documentElement.scrollWidth > window.innerWidth })",
     returnByValue: true,

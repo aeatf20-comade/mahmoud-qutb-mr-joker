@@ -99,10 +99,8 @@ async function main() {
     await cdp.connect();
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
-
-    await sleep(1500);
     await cdp.send("Page.navigate", { url: URL_NOTES });
-    await sleep(1600);
+    await sleep(1500);
     await cdp.screenshot("notes-ui-01-loaded");
 
     // 1. Add note
