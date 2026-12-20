@@ -1,0 +1,108 @@
+// Regression: command-center build/design/export intent routing (cc-intent.js).
+// The router must depend on clear intent, never on one exact phrasing.
+import assert from "node:assert";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import "../cc-intent.js"; // classic-script/ESM hybrid — sets globalThis.CcIntent
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const Cc = globalThis.CcIntent;
+assert(Cc && typeof Cc.classifyCommandIntent === "function", "cc-intent.js must expose classifyCommandIntent on globalThis");
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    console.log(`PASS | ${name}`);
+    passed++;
+  } catch (e) {
+    console.log(`FAIL | ${name}\n      ${e?.message || e}`);
+    failed++;
+  }
+}
+
+const buildCases = [
+  ["ابنِ notes-pro: تطبيق ملاحظات", "notes-pro"],
+  ["ابنِ test-app: تطبيق قائمة مهام", "test-app"],
+  ["ابنِ مشروع جديد باسم my-cafe موقع تعريفي", "my-cafe"],
+  ["ابنِ مشروع جديد باسمه crm-x لشركة", "crm-x"],
+  ["اعمل لي تطبيق todo-list لحفظ المهام", "todo-list"],
+  ["أنشئ مشروع crm-pro", "crm-pro"],
+  ["ابنِ موقع school-portal للطلاب", "school-portal"],
+  ["create project landing-page", "landing-page"],
+  ["make a todo app", "todo"],
+];
+test("build intent: 9 phrasings all extract the project name", () => {
+  for (const [prompt, slug] of buildCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    assert(r && r.kind === "build", `expected build intent for: ${prompt} — got ${JSON.stringify(r)}`);
+    assert.equal(r.slug, slug, `wrong slug extracted from: ${prompt}`);
+  }
+});
+
+const designCases = [
+  ["اعرض لي تصميمات لمشروع المقهى", "design"],
+  ["صمم لي تصميم لموقع عيادة", "design"],
+  ["وريني أفكار شكل لصفحة هبوط", "design"],
+];
+test("design intent: 3 phrasings classify as design", () => {
+  for (const [prompt, kind] of designCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    assert(r && r.kind === kind, `expected ${kind} for: ${prompt} — got ${JSON.stringify(r)}`);
+  }
+});
+
+const exportCases = [
+  ["صدّر المشروع ZIP", "export"],
+  ["حمّل نسخة من المشروع", "export"],
+  ["تصدير المشروع", "export"],
+  ["export project", "export"],
+];
+test("export intent: 4 phrasings classify as export", () => {
+  for (const [prompt, kind] of exportCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    assert(r && r.kind === kind, `expected ${kind} for: ${prompt} — got ${JSON.stringify(r)}`);
+  }
+});
+
+const askCases = [
+  "اعمل لي تطبيق ملاحظات ذكية",
+  "ابنِ موقع للشركة",
+  "أنشئ مشروع جديد",
+  "ابنِ مشروع",
+];
+test("ambiguous build intent: 4 phrasings ask for a name instead of executing", () => {
+  for (const prompt of askCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    assert(r && r.kind === "build-needs-name", `expected build-needs-name for: ${prompt} — got ${JSON.stringify(r)}`);
+  }
+});
+
+const nonBuildCases = [
+  "عدّل landing.html وضيف قسم تواصل",
+  "افتح المشروع الحالي",
+  "احسب هامش الربح للمشروع",
+  "ابن آدم خلق من تراب",
+  "ابنِ تطبيق لتصدير التقارير",
+];
+test("non-build phrasings: 5 cases do not trigger build intent", () => {
+  for (const prompt of nonBuildCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    assert(!r || r.kind !== "build", `must not be build for: ${prompt} — got ${JSON.stringify(r)}`);
+  }
+});
+
+test("command-center.html wires the classifier and the explicit announcements", () => {
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  assert(cc.includes('src="/cc-intent.js"'), "cc-intent.js script tag missing");
+  assert(cc.includes("classifyCommandIntent(p)"), "build intent classifier not consulted in the submit router");
+  assert(cc.includes("build-needs-name") && cc.includes("ما اسم المشروع"), "ask-for-name flow missing");
+  assert(cc.includes("سيُصمَّم"), "design-path announcement missing");
+  assert(cc.includes("سيُصدَّر"), "export-path announcement missing");
+  assert(!cc.includes("appendLog"), "appendLog must stay absent");
+});
+
+console.log(`TOTAL: ${passed + failed}, FAIL: ${failed}`);
+if (failed > 0) process.exit(1);

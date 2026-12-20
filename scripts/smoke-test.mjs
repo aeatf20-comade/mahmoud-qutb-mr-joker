@@ -1216,6 +1216,17 @@ check("build path honors ENGINEER_MODEL with first-model timeout + fallback reco
   assert(cc.includes("فالباك من"), "fallback display missing from command-center");
 });
 
+// 31. Intent-based build routing: routing must depend on clear intent, not one phrasing
+check("command-center intent routing: build intent classifier + explicit path announcements", () => {
+  const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
+  const ci = fs.readFileSync(path.join(ROOT, "cc-intent.js"), "utf8");
+  assert(ci.includes("classifyCommandIntent") && ci.includes("build-needs-name"), "cc-intent.js classifier missing");
+  assert(cc.includes('src="/cc-intent.js"'), "classifier script not wired into command-center");
+  assert(cc.includes("classifyCommandIntent(p)"), "submit router does not consult the classifier");
+  assert(cc.includes("ما اسم المشروع"), "ask-for-name flow missing");
+  assert(cc.includes("سيُصمَّم") && cc.includes("سيُصدَّر"), "design/export path announcements missing");
+});
+
 if (failures > 0) {
   console.error(`\nSmoke test failed with ${failures} error(s).`);
   process.exit(1);
