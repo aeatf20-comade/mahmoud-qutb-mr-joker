@@ -6,6 +6,7 @@ import {
   getLastFreeLLMServingModel,
   getLastFreeLLMFallbacks,
 } from "../api/joker-engineer.js";
+import { configuredModelAttempted } from "./e2e/e2e-asserts.mjs";
 
 const OK_PLAN_JSON = '{"slug":"ok-proj","projectName":"ok-proj","files":{"index.html":"<h1>ok</h1>"}}';
 const OK_BODY = { candidates: [{ content: { parts: [{ text: OK_PLAN_JSON }] } }] };
@@ -131,6 +132,21 @@ try {
       assert.deepEqual(fallbacks, [{ model: "gemini:gemini-3.6-flash", reason: "high demand" }], "high-demand rejection must be classified");
       assert.equal(getLastFreeLLMServingModel(), "gemini:gemini-3.8-flash", "fallback model must serve");
     } finally { mock.restore(); }
+  });
+
+  await test("(e) e2e model-attempt assertion FAILS when the configured model was never tried", async () => {
+    const CFG = "gemini-3.5-flash-lite";
+    const LBL = "gemini:" + CFG;
+    assert.equal(configuredModelAttempted("🧠 الموديل الفعلي: gemini:gemini-3.5-flash-lite (الوضع: auto)", CFG, LBL), true,
+      "configured model serving must pass");
+    assert.equal(configuredModelAttempted("🧠 الموديل الفعلي: gemini:gemini-3.8-flash (فالباك من: gemini:gemini-3.5-flash-lite (high demand)، gemini:gemini-3.6-flash (timeout))", CFG, LBL), true,
+      "configured model recorded in fallbacks must pass");
+    assert.equal(configuredModelAttempted("🧠 الموديل الفعلي: gemini:gemini-3.8-flash (فالباك من: gemini:gemini-3.6-flash (timeout)، gemini:gemini-3.1-flash-lite (timeout))", CFG, LBL), false,
+      "configured model absent from serving AND fallbacks must FAIL");
+    assert.equal(configuredModelAttempted("✅ تم بناء المشروع بنجاح", CFG, LBL), false,
+      "missing model line must FAIL");
+    assert.equal(configuredModelAttempted("الموديل الفعلي: gemini:gemini-3.8-flash (فالباك من: gemini:gemini-3.6-flash (timeout)) · وصف طلبك يذكر gemini-3.5-flash-lite", CFG, LBL), false,
+      "configured name outside the fallback segment must not count");
   });
 } finally {
   restoreEnv();

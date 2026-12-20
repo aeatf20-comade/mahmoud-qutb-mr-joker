@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { configuredModelAttempted } from "./e2e-asserts.mjs";
 
 const ROOT = "C:/Users/Hp/OneDrive/Desktop/mahmoud-landing";
 const DESKTOP = path.join(ROOT, "desktop");
@@ -216,8 +217,7 @@ async function main() {
     const fallbackShown = finalText.streamText.includes("فالباك من");
     // The configured model must have been attempted: either it served or it is
     // listed in the recorded fallbacks (upstream flakiness is legal, silence is not)
-    const configuredTried = finalText.streamText.includes(`الموديل الفعلي: ${SERVING_LABEL}`)
-      || (fallbackShown && finalText.streamText.includes(CONFIGURED_MODEL));
+    const configuredTried = configuredModelAttempted(finalText.streamText, CONFIGURED_MODEL, SERVING_LABEL);
 
     console.log("FINISHED:", finished, "ELAPSED_SEC:", Math.round((Date.now() - t0) / 1000), "TOTAL_SEC:", Math.round((Date.now() - startedAt) / 1000));
     console.log("NEW_DIRS:", JSON.stringify(newDirs), "SLUG_DIR_CREATED:", slugDirCreated);

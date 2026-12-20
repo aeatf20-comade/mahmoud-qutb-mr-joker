@@ -80,6 +80,25 @@ test("ambiguous build intent: 4 phrasings ask for a name instead of executing", 
   }
 });
 
+// Edit-inside-existing phrasings: build verb + project/app/site words, but the
+// target is an existing project — must never create a new project (asked, not executed)
+const editCases = [
+  "ابنِ قسماً جديداً في تطبيق الملاحظات",
+  "اعمل زراً في الموقع",
+  "أنشئ صفحة تواصل داخل المشروع الحالي",
+  "ابنِ فيه قائمة",
+  "ابنِ قسم في notes-pro",
+  "create a section in the website",
+  "أنشئ مشروع داخل notes-pro",
+  "اعملي صفحة جديدة في الموقع",
+];
+test("edit-inside-existing: 8 phrasings classify as ambiguous-edit (never a new build)", () => {
+  for (const prompt of editCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    assert(r && r.kind === "ambiguous-edit", `expected ambiguous-edit for: ${prompt} — got ${JSON.stringify(r)}`);
+  }
+});
+
 const nonBuildCases = [
   "عدّل landing.html وضيف قسم تواصل",
   "افتح المشروع الحالي",
@@ -99,6 +118,7 @@ test("command-center.html wires the classifier and the explicit announcements", 
   assert(cc.includes('src="/cc-intent.js"'), "cc-intent.js script tag missing");
   assert(cc.includes("classifyCommandIntent(p)"), "build intent classifier not consulted in the submit router");
   assert(cc.includes("build-needs-name") && cc.includes("ما اسم المشروع"), "ask-for-name flow missing");
+  assert(cc.includes("ambiguous-edit") && cc.includes("تعديل داخل مشروع قائم"), "edit-inside-existing clarify flow missing");
   assert(cc.includes("سيُصمَّم"), "design-path announcement missing");
   assert(cc.includes("سيُصدَّر"), "export-path announcement missing");
   assert(!cc.includes("appendLog"), "appendLog must stay absent");
