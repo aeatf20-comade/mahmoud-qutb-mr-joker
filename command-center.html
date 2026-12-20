@@ -3124,6 +3124,12 @@
         addProactiveSuggestions([`ابنِ مشروع جديد باسم my-project: وصف المشروع`]);
         return;
       }
+      if (!attachedImage && buildIntent && buildIntent.kind === "ambiguous-edit") {
+        const clarifyMsg = "🤔 يبدو أن الطلب تعديل داخل مشروع قائم وليس بناء مشروع جديد. حدد المشروع المطلوب من القائمة ثم اكتب: عدّل <ما تريده> في <اسم المشروع>.";
+        addChatBubble("assistant", clarifyMsg);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("يبدو أن ده تعديل داخل مشروع موجود. حدد المشروع الأول وبعدين اكتب اللي عايز تعدله.");
+        return;
+      }
       if (buildIntent && buildIntent.kind === "export") {
         addChatBubble("assistant", "📦 سيُصدَّر المشروع (ZIP) إلى سطح المكتب…");
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("هصدّر لك المشروع كملف ZIP على سطح المكتب.");

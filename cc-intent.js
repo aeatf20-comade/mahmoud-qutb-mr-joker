@@ -24,6 +24,18 @@
   const LEAD_RE = /^(?:لي|لـ|a|an|the)(?=\s|$)/i;
   const TYPE_RE = new RegExp("^" + TYPE_WORDS + "(?=$|[\\s:：،,])", "i");
   const MOD_RE = new RegExp("^(?:" + NAME_ADJ + "|" + NAME_PREP + ")(?=$|[\\s:：،,])", "i");
+  // "inside an existing project" markers — a build verb followed by these is an
+  // edit of an existing project, never a new build
+  const INSIDE_ENTITY_RE = new RegExp(
+    "(?:^|[\\s،,.])(?:في|داخل|جوّه|جوه|فيه|فيها|فيهم|in|inside|within|into)\\s+(?:ال)?(?:" + TYPE_WORDS + "|[a-z][a-z0-9_-]{1,40})",
+    "i"
+  );
+  const BARE_INSIDE_RE = /(?:^|[\s،,.])(?:فيه|فيها|فيهم)(?=$|[\s،,.:])/i;
+  // after a direct slug: "create a section in the website" is an edit, not a build
+  const AFTER_SLUG_INSIDE_RE = new RegExp(
+    "^\\s*(?:(?:in|inside|within|into)\\s+(?:the\\s+)?|(?:في|داخل|جوّه|جوه|فيه)\\s+)(?:ال)?(?:" + TYPE_WORDS + "|[a-z][a-z0-9_-]{1,40})",
+    "i"
+  );
 
   function classifyCommandIntent(prompt) {
     const s = String(prompt || "").replace(/\s+/g, " ").trim();
@@ -51,13 +63,18 @@
       if (slug && !FILLER_TOKEN_RE.test(slug[0])) {
         return { kind: "build", slug: slug[0].toLowerCase() };
       }
+      if (INSIDE_ENTITY_RE.test(rest)) return { kind: "ambiguous-edit" };
       return { kind: "build-needs-name" };
     }
 
     const direct = rest.match(SLUG_RE);
     if (direct && !FILLER_TOKEN_RE.test(direct[0])) {
+      const after = rest.slice(direct[0].length);
+      if (AFTER_SLUG_INSIDE_RE.test(after)) return { kind: "ambiguous-edit" };
       return { kind: "build", slug: direct[0].toLowerCase() };
     }
+
+    if (INSIDE_ENTITY_RE.test(rest) || BARE_INSIDE_RE.test(rest)) return { kind: "ambiguous-edit" };
     return null;
   }
 
