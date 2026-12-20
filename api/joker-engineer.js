@@ -7,6 +7,7 @@ import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_works
 import { loadActiveSkillsAndRules } from './joker-skills.js';
 import { ensureFullStackFiles, runProjectSmokeTests, isLightweightOnlyEdit, runLightweightFileChecks, buildDefaultApiHandlerJs, buildDefaultSmokeTestMjs, buildDefaultSupabaseSchemaSql } from './_fullstack-scaffold.js';
 import { createJob, emitJobEvent, completeJob, failJob, getJob, getJobSnapshot, streamJobToResponse } from './_joker-jobs.js';
+import { getEngineerModelPlan } from './_joker-agent-loop.js';
 
 function safeParseJsonPlan(rawText) {
   const cleaned = String(rawText || '{}')
@@ -34,9 +35,25 @@ async function callLocalDeepSeek(systemPrompt, userPrompt) {
 }
 
 let lastFreeLLMServingModel = null;
+let lastFreeLLMFallbacks = [];
 export function getLastFreeLLMServingModel() { return lastFreeLLMServingModel; }
+export function getLastFreeLLMFallbacks() { return lastFreeLLMFallbacks; }
 
-async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillContent = '', engineMode = 'auto') {
+function classifyModelFailureReason(message) {
+  const m = String(message || '');
+  if (/aborted due to timeout|timed?\s*out/i.test(m)) return 'timeout';
+  if (/high demand|overloaded|resource_exhausted|\b429\b/i.test(m)) return 'high demand';
+  return m.slice(0, 140) || 'unknown';
+}
+
+// Short cap for the FIRST (configured) model only so a hanging model (e.g.
+// gemini-3.8-flash) cannot eat the full 90s before the fallback chain runs.
+function getEngineerFirstModelTimeoutMs(env = process.env) {
+  const n = Number(env.ENGINEER_MODEL_TIMEOUT_MS || 0);
+  return Number.isFinite(n) && n >= 500 ? Math.floor(n) : 25000;
+}
+
+export async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillContent = '', engineMode = 'auto') {
   let lastLlmError = '';
   let rulesAndSkill = '';
   try {
@@ -53,16 +70,32 @@ async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillCon
       ]
     : fullSystem + '\n\n' + userPrompt;
 
+  lastFreeLLMFallbacks = [];
   const mode = String(engineMode || 'auto').trim().toLowerCase();
+  const modelPlan = getEngineerModelPlan();
+  const geminiConfigured = modelPlan.provider === 'gemini' && modelPlan.configured;
+  const geminiModels = geminiConfigured ? modelPlan.models : GEMINI_MODELS;
+  const firstTimeoutMs = geminiConfigured ? getEngineerFirstModelTimeoutMs() : 90000;
   const tryGemini = async () => {
     if (!geminiApiKeys().length) throw new Error('مفتاح GEMINI_API_KEY غير مضبوط');
-    const { data, model } = await callGeminiGenerate(promptInput, {
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 },
-      timeoutMs: 90000,
-    });
-    const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
-    lastFreeLLMServingModel = 'gemini:' + model;
-    return safeParseJsonPlan(text);
+    const generationConfig = { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 };
+    for (let i = 0; i < geminiModels.length; i++) {
+      const model = geminiModels[i];
+      const timeoutMs = i === 0 ? firstTimeoutMs : 90000;
+      try {
+        const { data, model: served } = await callGeminiGenerate(promptInput, {
+          models: [model],
+          generationConfig,
+          timeoutMs,
+        });
+        const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+        lastFreeLLMServingModel = 'gemini:' + served;
+        return safeParseJsonPlan(text);
+      } catch (e) {
+        lastFreeLLMFallbacks.push({ model: 'gemini:' + model, reason: classifyModelFailureReason(e?.message || String(e)) });
+      }
+    }
+    throw new Error('فشلت كل موديلات Gemini المجانية: ' + lastFreeLLMFallbacks.map((f) => `${f.model} (${f.reason})`).join('، '));
   };
   const tryLocalDeepSeek = async () => {
     if (imgMatch) throw new Error('DeepSeek المحلي للنصوص فقط');
@@ -72,7 +105,7 @@ async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillCon
     return out;
   };
 
-  const order = (!imgMatch && mode === 'local-deepseek') ? [tryLocalDeepSeek, tryGemini] : [tryGemini, tryLocalDeepSeek];
+  const order = (!imgMatch && (mode === 'local-deepseek' || modelPlan.provider === 'local')) ? [tryLocalDeepSeek, tryGemini] : [tryGemini, tryLocalDeepSeek];
   for (const runner of order) {
     try {
       return await runner();
@@ -475,6 +508,7 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
     return { status: 502, payload: { ok: false, success: false, error: 'تعذر التعديل الجراحي: ' + (e?.message || e), qa: { ok: false } } };
   }
   const planModel = getLastFreeLLMServingModel();
+  const planFallbacks = getLastFreeLLMFallbacks();
   const edited = {};
   for (const [rel, content] of Object.entries(plan.files || {})) {
     let clean = String(rel).replace(/^\/+/, '');
@@ -603,7 +637,7 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
     status: qa.ok ? 200 : 422,
     payload: {
       ok: qa.ok, success: qa.ok, action: 'edit_project', slug: surgicalSlug, projectName: surgicalSlug,
-      model: planModel, modelMode: body.aiEngine || body.engineMode || 'auto',
+      model: planModel, modelMode: body.aiEngine || body.engineMode || 'auto', modelFallbacks: planFallbacks,
       error: checksOk ? undefined : surgicalMsg,
       previewUrl: resolved.previewUrl, url: resolved.previewUrl,
       downloadUrl: `/exports/${surgicalSlug}.zip`, zipUrl: `/exports/${surgicalSlug}.zip`,
@@ -658,8 +692,9 @@ ${summarizeFounderDna()}
 
   const plan = await llmRunner(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
   const planModel = getLastFreeLLMServingModel();
+  const planFallbacks = getLastFreeLLMFallbacks();
   const planModelMode = body.aiEngine || body.engineMode || 'auto';
-  try { emit({ event: 'model_serving', model: planModel, mode: planModelMode }); } catch (_) {}
+  try { emit({ event: 'model_serving', model: planModel, mode: planModelMode, fallbacks: planFallbacks }); } catch (_) {}
   let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
   if (!body.targetSelf && !body.workspacePath) {
     const collision = resolveBuildSlugCollision({ slug, body, root: ROOT });
@@ -670,7 +705,7 @@ ${summarizeFounderDna()}
           ok: false, success: false, action: 'build_project',
           slugConflict: true, existingSlug: collision.existingSlug,
           options: collision.options || ['replace', 'rename'],
-          model: planModel, modelMode: planModelMode,
+          model: planModel, modelMode: planModelMode, modelFallbacks: planFallbacks,
           error: collision.error || `مشروع باسم (${collision.existingSlug}) موجود بالفعل. اختر: استبدال المشروع الحالي أو إنشاء باسم جديد.`,
         },
       };
@@ -868,6 +903,7 @@ ${summarizeFounderDna()}
       projectName: plan.projectName || slug,
       model: planModel,
       modelMode: planModelMode,
+      modelFallbacks: planFallbacks,
       previewUrl,
       url: previewUrl,
       downloadUrl,

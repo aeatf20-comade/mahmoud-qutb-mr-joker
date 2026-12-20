@@ -2141,7 +2141,7 @@
           else if (eventName === "error") detail = String(ev.error || "error");
           else if (eventName === "job_created") detail = `jobId=${ev.jobId || ""} kind=${ev.kind || ""}`;
           else if (eventName === "step_done") detail = `ok=${ev.ok} count=${ev.count ?? ""}`;
-          else if (eventName === "model_serving") detail = `${ev.model || "غير معروف"}${ev.mode ? ` · الوضع: ${ev.mode}` : ""}`;
+          else if (eventName === "model_serving") detail = `${ev.model || "غير معروف"}${ev.mode ? ` · الوضع: ${ev.mode}` : ""}${Array.isArray(ev.fallbacks) && ev.fallbacks.length ? ` · فالباك من: ${ev.fallbacks.map((f) => `${f.model} (${f.reason})`).join("، ")}` : ""}`;
           else detail = JSON.stringify(ev).slice(0, 180);
           row.textContent = `[${ts}] ${eventName}: ${detail}`;
           if (eventName === "error" || (eventName === "done" && ev.ok === false)) row.className = "text-rose-300";
@@ -2497,7 +2497,7 @@
       if (d.model) {
         const line = document.createElement("div");
         line.className = "text-cyan-300";
-        line.textContent = `🧠 الموديل الفعلي: ${d.model}${d.modelMode ? ` · الوضع: ${d.modelMode}` : ""}`;
+        line.textContent = `🧠 الموديل الفعلي: ${d.model}${d.modelMode ? ` · الوضع: ${d.modelMode}` : ""}${Array.isArray(d.modelFallbacks) && d.modelFallbacks.length ? ` · فالباك من: ${d.modelFallbacks.map((f) => `${f.model} (${f.reason})`).join("، ")}` : ""}`;
         box.appendChild(line);
       }
       stream.appendChild(box);
@@ -2594,7 +2594,7 @@
       if (list.length) tl.setReadDone(list.slice(0, 6));
       const verifyText = d.message || d.summaryAr
         || (d.qa && d.qa.ok === false ? "تم التنفيذ مع ملاحظات QA" : "تم التنفيذ وتحديث المعاينة الحية");
-      const modelLine = d.model ? `\n🧠 الموديل الفعلي: ${d.model}${d.modelMode ? ` (الوضع: ${d.modelMode})` : ""}` : "";
+      const modelLine = d.model ? `\n🧠 الموديل الفعلي: ${d.model}${d.modelMode ? ` (الوضع: ${d.modelMode})` : ""}${Array.isArray(d.modelFallbacks) && d.modelFallbacks.length ? ` (فالباك من: ${d.modelFallbacks.map((f) => `${f.model} (${f.reason})`).join("، ")})` : ""}` : "";
       tl.setVerifyDone(true, verifyText + modelLine);
       addChatBubble("assistant", "✅ " + verifyText + modelLine + (d.previewUrl ? `\n🔗 المعاينة: ${d.previewUrl}` : ""));
       renderAcceptanceChecklist(d);

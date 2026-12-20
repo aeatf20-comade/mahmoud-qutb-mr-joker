@@ -53,12 +53,12 @@ export function getEngineerModelPlan(env = process.env) {
   const requested = String(env.ENGINEER_MODEL || env.JOKER_ENGINEER_MODEL || "").trim();
   const fallback = ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
   if (/^(local|ollama)(?::|$)/i.test(requested)) {
-    return { provider: "local", requested: requested || "local", models: [] };
+    return { provider: "local", requested: requested || "local", models: [], configured: true };
   }
   const models = requested
     ? [requested, ...fallback.filter((m) => m !== requested)]
     : fallback;
-  return { provider: "gemini", requested: requested || fallback[0], models };
+  return { provider: "gemini", requested: requested || fallback[0], models, configured: Boolean(requested) };
 }
 
 function getEngineerTimeoutMs(env = process.env) {
