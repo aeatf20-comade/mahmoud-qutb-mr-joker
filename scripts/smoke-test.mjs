@@ -1096,6 +1096,47 @@ await checkAsync("Engineer jobs: jobId + SSE order (step_start -> equation_trace
   assert(cc.includes("data-live-log") && cc.includes("data-test-raw") && cc.includes("data-acceptance-list"), "command-center.html missing live log/raw test/acceptance UI");
 });
 
+// 25b. Phase E.1: ?action=job / job_stream ترفض الطلب بلا مصادقة + jobId عشوائي غير قابل للتخمين
+await checkAsync("E.1: job/job_stream reject unauthenticated requests + unguessable jobId", async () => {
+  const jobs = await import("../api/_joker-jobs.js");
+  const { default: engineerHandler } = await import("../api/joker-engineer.js");
+  const makeJsonRes = () => {
+    const r = { statusCode: 0, body: null, status(c) { this.statusCode = c; return this; }, json(o) { this.body = o; return this; }, setHeader() {}, writeHead() {}, write() {}, end() {} };
+    return r;
+  };
+  const j = jobs.createJob("test_auth", {});
+  const unauthReq = { method: "GET", headers: { host: "localhost:3000" }, socket: { remoteAddress: "8.8.8.8" } };
+  for (const url of [`/api/joker-engineer?action=job&jobId=${j.id}`, `/api/joker-engineer?action=job_stream&jobId=${j.id}`]) {
+    const r = makeJsonRes();
+    await engineerHandler({ ...unauthReq, url }, r);
+    assert(r.statusCode !== 200 && [401, 403, 503].includes(r.statusCode), `${url} must fail closed for unauthenticated requests, got ${r.statusCode}`);
+  }
+  const a = jobs.createJob("test_rand", {}).id;
+  const b = jobs.createJob("test_rand", {}).id;
+  assert(/^job_[0-9a-f]{32}$/.test(a) && /^job_[0-9a-f]{32}$/.test(b), `jobId must be job_ + 32 hex chars (128-bit random), got ${a} / ${b}`);
+  assert(a !== b, "two jobIds must differ (no sequential/predictable ids)");
+});
+
+// 25c. Phase E.3: كل caller لـ api/joker-engineer يتعامل مع 202+jobId أو sync:true
+await checkAsync("E.3: every api/joker-engineer caller handles 202+jobId or sync:true", async () => {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+  const engSrc = read("api/joker-engineer.js");
+  const actions = read("js/joker-actions.js");
+  const stream = read("api/joker-stream.js");
+  const cc = read("command-center.html");
+  const crm4 = read("crm-assets/crm-script-4.js");
+  const monitor = read("api/joker-monitor.js");
+
+  assert(cc.includes("runEngineerJob") && cc.includes("streamEngineerJobSse") && cc.includes("action=job_stream"), "command-center.html must consume 202+jobId via SSE stream");
+  assert(/action:\s*["']build_project["']/.test(actions) && /sync:\s*true/.test(actions), "js/joker-actions.js must call build_project with sync:true");
+  assert(/action:\s*["']build_project["']/.test(stream) && /action:\s*["']fix_code_error["']/.test(stream) && /sync:\s*true/.test(stream), "api/joker-stream.js must send sync:true for build_project and fix_code_error");
+  assert(engSrc.includes("action === 'iterate_ui'"), "engine must handle iterate_ui synchronously");
+  assert(engSrc.includes("action === 'build_from_image'") && engSrc.includes("previewHtml"), "engine must handle build_from_image synchronously with previewHtml (no 202)");
+  assert(engSrc.includes("action === 'fix_code_error'"), "engine must handle fix_code_error synchronously (no fall-through to async build)");
+  assert(crm4.includes("action=context"), "crm-script-4 must stay read-only via ?action=context");
+  assert(monitor.includes("expectAny"), "joker-monitor must use an expectAny status allowlist probe");
+});
+
 // 26. Non-equation requests must NOT trigger equation_trace board
 await checkAsync("Non-equation chat request does not show equation board", async () => {
   const { buildEquationTraces } = await import("../api/_shared.js");
