@@ -72,7 +72,7 @@ try {
   });
   await sleep(2500);
 
-  const dBody = await send("Runtime.evaluate", { expression: "document.body.innerText.slice(-2500)", returnByValue: true });
+  const dBody = await send("Runtime.evaluate", { expression: "(document.getElementById('ccChatStream')?.innerText || document.body.innerText)", returnByValue: true });
   const dShot = await send("Page.captureScreenshot", { format: "png" });
   const dOut = path.join(EV, "d-01-broken-html-rollback.png");
   fs.writeFileSync(dOut, Buffer.from(dShot.result.data, "base64"));

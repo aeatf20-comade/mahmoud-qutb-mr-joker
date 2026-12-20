@@ -145,7 +145,7 @@ async function main() {
       await sleep(5000);
       const snap = await cdp.eval(`(() => {
         const log = document.getElementById('ccLiveLog') || document.getElementById('ccLog') || document.getElementById('ccChatFeed') || document.getElementById('ccOutput');
-        const bodyText = (document.body.innerText || '').slice(-3500);
+        const bodyText = ((document.getElementById('ccChatStream')?.innerText || '') + '\n' + (document.body.innerText || '')).slice(0, 12000);
         const btnDisabled = !!document.getElementById('ccSendBtn')?.disabled;
         const jobRunning = /جاري|RUNNING|BUILDING|يتم الآن|queued|in_progress/i.test((document.getElementById('ccStatusBadge')?.innerText || '') + ' ' + (document.getElementById('ccJobStatus')?.innerText || ''));
         return {
@@ -182,6 +182,7 @@ async function main() {
         const el = document.getElementById(id);
         if (el) out[id] = el.innerText.slice(-3000);
       }
+      out._chatStream = (document.getElementById('ccChatStream')?.innerText || '').slice(-4000);
       out._bodyTail = (document.body.innerText || '').slice(-4000);
       return out;
     })()`);

@@ -74,7 +74,7 @@ try {
     })()`,
   });
   await sleep(2200);
-  const c1Body = await send("Runtime.evaluate", { expression: "document.body.innerText.slice(-2500)", returnByValue: true });
+  const c1Body = await send("Runtime.evaluate", { expression: "(document.getElementById('ccChatStream')?.innerText || document.body.innerText)", returnByValue: true });
   const c1Shot = await send("Page.captureScreenshot", { format: "png" });
   const c1Out = path.join(EV, "c-01-mismatch-rejected.png");
   fs.writeFileSync(c1Out, Buffer.from(c1Shot.result.data, "base64"));
@@ -99,7 +99,7 @@ try {
     })()`,
   });
   await sleep(2500);
-  const c2Body = await send("Runtime.evaluate", { expression: "document.body.innerText.slice(-2500)", returnByValue: true });
+  const c2Body = await send("Runtime.evaluate", { expression: "(document.getElementById('ccChatStream')?.innerText || document.body.innerText)", returnByValue: true });
   const c2Shot = await send("Page.captureScreenshot", { format: "png" });
   const c2Out = path.join(EV, "c-02-selected-allowed.png");
   fs.writeFileSync(c2Out, Buffer.from(c2Shot.result.data, "base64"));
