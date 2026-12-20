@@ -9,17 +9,21 @@ const EV = path.join(process.env.TEMP || "C:/Users/Hp/AppData/Local/Temp", "joke
 fs.mkdirSync(EV, { recursive: true });
 const UD = path.join(EV, "electron-mobile-" + Date.now());
 fs.mkdirSync(UD, { recursive: true });
-const PORT = 9349;
+const PORT = 9355;
+const URL_NOTES = "http://127.0.0.1:3000/projects/notes-pro/index.html";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const bootFile = path.join(UD, "boot.cjs");
+fs.writeFileSync(
+  bootFile,
+  `const {app,BrowserWindow}=require('electron');app.disableHardwareAcceleration();app.whenReady().then(()=>{const w=new BrowserWindow({width:390,height:844,useContentSize:true,show:false,webPreferences:{offscreen:true}});w.loadURL(${JSON.stringify(URL_NOTES)});});`,
+);
 
 const proc = spawn(ELECTRON, [
   `--remote-debugging-port=${PORT}`,
   "--user-data-dir=" + UD,
-  "--window-size=390,844",
   "--no-sandbox",
-  "--disable-gpu",
-  "--headless=new",
-  ".",
+  bootFile,
 ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: "ignore" });
 
 try {
@@ -29,11 +33,11 @@ try {
       const r = await fetch(`http://127.0.0.1:${PORT}/json/list`);
       if (r.ok) {
         const list = await r.json();
-        const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        const page = list.find((t) => t.type === "page" && t.url.includes("notes-pro") && t.webSocketDebuggerUrl);
         if (page) { pageWsUrl = page.webSocketDebuggerUrl; break; }
       }
     } catch (_) {}
-    await sleep(400);
+    await sleep(300);
   }
   if (!pageWsUrl) throw new Error("Electron mobile CDP target not ready");
   const ws = new WebSocket(pageWsUrl);
@@ -53,8 +57,7 @@ try {
 
   await send("Page.enable");
   await send("Runtime.enable");
-  await send("Page.navigate", { url: "http://127.0.0.1:3000/projects/notes-pro/index.html" });
-  await sleep(1500);
+  await sleep(1000);
   const overflow = await send("Runtime.evaluate", {
     expression: "({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, overflow: document.documentElement.scrollWidth > window.innerWidth })",
     returnByValue: true,

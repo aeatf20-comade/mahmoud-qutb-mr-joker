@@ -1,4 +1,4 @@
-// Electron CDP E2E Verification: notes-pro CRUD + Search + localStorage persistence + Delete
+// Electron CDP E2E Verification: notes-pro CRUD + Search + localStorage persistence + Delete (show:false offscreen CDP)
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -8,12 +8,18 @@ const DESKTOP = path.join(ROOT, "desktop");
 const ELECTRON = path.join(DESKTOP, "node_modules", "electron", "dist", "electron.exe");
 const OUT_DIR = path.join(process.env.TEMP || process.env.LOCALAPPDATA || "C:/Users/Hp/AppData/Local/Temp", "joker-evidence");
 const TMP_USER_DATA = path.join(OUT_DIR, `electron-notes-crud-${Date.now()}`);
-const PORT = 9348;
+const PORT = 9354;
 const URL_NOTES = "http://127.0.0.1:3000/projects/notes-pro/index.html";
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.mkdirSync(TMP_USER_DATA, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const bootFile = path.join(TMP_USER_DATA, "boot.cjs");
+fs.writeFileSync(
+  bootFile,
+  `const {app,BrowserWindow}=require('electron');app.disableHardwareAcceleration();app.whenReady().then(()=>{const w=new BrowserWindow({width:1160,height:800,show:false,webPreferences:{offscreen:true}});w.loadURL(${JSON.stringify(URL_NOTES)});});`,
+);
 
 class CdpPageClient {
   constructor(wsUrl) {
@@ -72,22 +78,19 @@ async function startElectronPage() {
   const proc = spawn(ELECTRON, [
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${TMP_USER_DATA}`,
-    "--window-size=1160,800",
     "--no-sandbox",
-    "--disable-gpu",
-    "--headless=new",
-    ".",
+    bootFile,
   ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: "ignore" });
   for (let i = 0; i < 30; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}/json/list`);
       if (r.ok) {
         const list = await r.json();
-        const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        const page = list.find((t) => t.type === "page" && t.url.includes("notes-pro") && t.webSocketDebuggerUrl);
         if (page) return { proc, pageWsUrl: page.webSocketDebuggerUrl };
       }
     } catch (_) {}
-    await sleep(400);
+    await sleep(300);
   }
   throw new Error("Electron CDP page target did not become ready");
 }
@@ -99,8 +102,7 @@ async function main() {
     await cdp.connect();
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
-    await cdp.send("Page.navigate", { url: URL_NOTES });
-    await sleep(1500);
+    await sleep(1000);
     await cdp.screenshot("notes-ui-01-loaded");
 
     // 1. Add note
@@ -169,8 +171,8 @@ async function main() {
     await sleep(300);
 
     // 4. Reload & verify localStorage persistence
-    await cdp.send("Page.navigate", { url: URL_NOTES });
-    await sleep(1600);
+    await cdp.send("Page.reload", { ignoreCache: true });
+    await sleep(1200);
     const afterReload = await cdp.eval(`({
       cards: document.querySelectorAll('.note-card').length,
       text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || '',
