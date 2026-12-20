@@ -1,4 +1,4 @@
-// Electron CDP E2E Verification: notes-pro CRUD + Search + localStorage persistence
+// Electron CDP E2E Verification: notes-pro CRUD + Search + localStorage persistence + Delete
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -8,20 +8,19 @@ const DESKTOP = path.join(ROOT, "desktop");
 const ELECTRON = path.join(DESKTOP, "node_modules", "electron", "dist", "electron.exe");
 const OUT_DIR = path.join(process.env.TEMP || process.env.LOCALAPPDATA || "C:/Users/Hp/AppData/Local/Temp", "joker-evidence");
 const TMP_USER_DATA = path.join(OUT_DIR, `electron-notes-crud-${Date.now()}`);
-const PORT = 9339;
+const PORT = 9348;
 const URL_NOTES = "http://127.0.0.1:3000/projects/notes-pro/index.html";
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.mkdirSync(TMP_USER_DATA, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-class CdpClient {
+class CdpPageClient {
   constructor(wsUrl) {
     this.wsUrl = wsUrl;
     this.ws = null;
     this.pending = new Map();
     this.nextId = 1;
-    this.sessionId = null;
   }
   connect() {
     return new Promise((resolve, reject) => {
@@ -31,30 +30,27 @@ class CdpClient {
       this.ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
-          if (msg.id !== undefined) {
+          if (msg.id !== undefined && this.pending.has(msg.id)) {
             const p = this.pending.get(msg.id);
-            if (p) {
-              this.pending.delete(msg.id);
-              if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
-              else p.resolve(msg);
-            }
+            this.pending.delete(msg.id);
+            if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+            else p.resolve(msg);
           }
         } catch (_) {}
       };
     });
   }
   send(method, params = {}) {
-    const msg = { id: this.nextId++, method, params };
-    if (this.sessionId) msg.sessionId = this.sessionId;
+    const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(msg.id, { resolve, reject });
-      this.ws.send(JSON.stringify(msg));
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
       setTimeout(() => {
-        if (this.pending.has(msg.id)) {
-          this.pending.delete(msg.id);
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
           reject(new Error("CDP timeout: " + method));
         }
-      }, 20000);
+      }, 15000);
     });
   }
   async eval(expression) {
@@ -72,7 +68,7 @@ class CdpClient {
   close() { if (this.ws) this.ws.close(); }
 }
 
-async function startElectron() {
+async function startElectronPage() {
   const proc = spawn(ELECTRON, [
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${TMP_USER_DATA}`,
@@ -84,42 +80,29 @@ async function startElectron() {
   ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: "ignore" });
   for (let i = 0; i < 30; i++) {
     try {
-      const r = await fetch(`http://127.0.0.1:${PORT}/json/version`);
-      if (r.ok) return { proc, wsUrl: (await r.json()).webSocketDebuggerUrl };
+      const r = await fetch(`http://127.0.0.1:${PORT}/json/list`);
+      if (r.ok) {
+        const list = await r.json();
+        const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        if (page) return { proc, pageWsUrl: page.webSocketDebuggerUrl };
+      }
     } catch (_) {}
-    await sleep(700);
+    await sleep(400);
   }
-  throw new Error("Electron CDP did not become ready");
+  throw new Error("Electron CDP page target did not become ready");
 }
 
 async function main() {
-  const { proc, wsUrl } = await startElectron();
-  const cdp = new CdpClient(wsUrl);
+  const { proc, pageWsUrl } = await startElectronPage();
+  const cdp = new CdpPageClient(pageWsUrl);
   try {
     await cdp.connect();
-    await sleep(700);
-    const targets = (await cdp.send("Target.getTargets")).result.targetInfos;
-    const pageTarget = targets.find((t) => t.type === "page");
-    if (!pageTarget) throw new Error("No Electron page target");
-    cdp.sessionId = (await cdp.send("Target.attachToTarget", { targetId: pageTarget.targetId, flatten: true })).result.sessionId;
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1160, height: 800, deviceScaleFactor: 1, mobile: false });
 
-    // Wait for desktop/main.cjs initial loadAppRoute("/crm") before navigating to notes-pro
-    for (let i = 0; i < 25; i++) {
-      const href = await cdp.eval(`location.href`).catch(() => "");
-      if (String(href).includes("/crm") || String(href).includes("offline.html")) break;
-      await sleep(300);
-    }
-
+    await sleep(1500);
     await cdp.send("Page.navigate", { url: URL_NOTES });
-    for (let i = 0; i < 20; i++) {
-      const ready = await cdp.eval(`location.href.includes('notes-pro') && document.readyState === 'complete'`).catch(() => false);
-      if (ready) break;
-      await sleep(300);
-    }
-    await sleep(600);
+    await sleep(1600);
     await cdp.screenshot("notes-ui-01-loaded");
 
     // 1. Add note
@@ -161,7 +144,10 @@ async function main() {
       s.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await sleep(400);
-    const searchHit = await cdp.eval(`({ cards: document.querySelectorAll('.note-card').length, text: document.getElementById('notesGrid')?.innerText || '' })`);
+    const searchHit = await cdp.eval(`({
+      cards: document.querySelectorAll('.note-card').length,
+      text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || ''
+    })`);
     console.log("SEARCH_HIT:", JSON.stringify(searchHit));
     if (searchHit.cards !== 1) throw new Error("Search hit failed");
     await cdp.screenshot("notes-ui-04-search");
@@ -185,8 +171,8 @@ async function main() {
     await sleep(300);
 
     // 4. Reload & verify localStorage persistence
-    await cdp.send("Page.reload", { ignoreCache: true });
-    await sleep(1500);
+    await cdp.send("Page.navigate", { url: URL_NOTES });
+    await sleep(1600);
     const afterReload = await cdp.eval(`({
       cards: document.querySelectorAll('.note-card').length,
       text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || '',
