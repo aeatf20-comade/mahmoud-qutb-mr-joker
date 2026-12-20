@@ -106,7 +106,8 @@ async function main() {
 
     await cdp.send("Page.navigate", { url: URL_NOTES });
     await sleep(1800);
-    await cdp.eval(`localStorage.clear(); location.reload();`);
+    await cdp.eval(`localStorage.clear();`);
+    await cdp.send("Page.reload", { ignoreCache: true });
     await sleep(1500);
     await cdp.screenshot("notes-ui-01-loaded");
 
@@ -119,7 +120,7 @@ async function main() {
     await sleep(500);
     const afterAdd = await cdp.eval(`({
       cards: document.querySelectorAll('.note-card').length,
-      text: document.getElementById('notesGrid')?.innerText || ''
+      text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || ''
     })`);
     console.log("AFTER_ADD:", JSON.stringify(afterAdd));
     if (afterAdd.cards !== 1 || !afterAdd.text.includes("ملاحظة اختبار E2E")) throw new Error("Add failed");
@@ -136,7 +137,7 @@ async function main() {
     await sleep(500);
     const afterEdit = await cdp.eval(`({
       cards: document.querySelectorAll('.note-card').length,
-      text: document.getElementById('notesGrid')?.innerText || ''
+      text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || ''
     })`);
     console.log("AFTER_EDIT:", JSON.stringify(afterEdit));
     if (afterEdit.cards !== 1 || !afterEdit.text.includes("ملاحظة معدّلة E2E")) throw new Error("Edit failed");
@@ -177,7 +178,7 @@ async function main() {
     await sleep(1500);
     const afterReload = await cdp.eval(`({
       cards: document.querySelectorAll('.note-card').length,
-      text: document.getElementById('notesGrid')?.innerText || '',
+      text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || '',
       storage: localStorage.getItem('notes_pro_data')
     })`);
     console.log("AFTER_RELOAD:", JSON.stringify(afterReload));
@@ -189,7 +190,7 @@ async function main() {
     await sleep(500);
     const afterDelete = await cdp.eval(`({
       cards: document.querySelectorAll('.note-card').length,
-      text: document.getElementById('notesGrid')?.innerText || ''
+      text: (document.getElementById('notesContainer') || document.getElementById('notesGrid') || document.querySelector('.notes-grid'))?.innerText || ''
     })`);
     console.log("AFTER_DELETE:", JSON.stringify(afterDelete));
     if (afterDelete.cards !== 0) throw new Error("Delete failed");
