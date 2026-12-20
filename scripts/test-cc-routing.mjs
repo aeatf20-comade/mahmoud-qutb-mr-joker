@@ -33,8 +33,17 @@ const buildCases = [
   ["ابنِ موقع school-portal للطلاب", "school-portal"],
   ["create project landing-page", "landing-page"],
   ["make a todo app", "todo"],
+  // في/داخل/فيه inside the FEATURE text of a named build must never demote it
+  ["ابنِ todo-pro: تطبيق يحفظ المهام في المتصفح ويعرض الإحصائيات في صفحة واحدة", "todo-pro"],
+  ["ابنِ shop-x: متجر صغير فيه سلة وبحث وتصفية", "shop-x"],
+  ["ابنِ notes-pro: تطبيق ملاحظات بإضافة وتعديل وحذف وبحث وحفظ محلي وتصميم responsive واختبارات", "notes-pro"],
+  ["ابنِ test-in: تطبيق يحفظ المهام في المتصفح ويعرض الإحصائيات في صفحة واحدة", "test-in"],
+  // previous e2e/live prompts verbatim
+  ["ابنِ مشروع جديد باسم intent-e2e-mxw62la3: تطبيق قائمة مهام بإضافة وحذف وحفظ محلي", "intent-e2e-mxw62la3"],
+  ["ابنِ mc-model-e2e-mxw4qtbd: تطبيق قائمة مهام بإضافة وحذف وحفظ محلي", "mc-model-e2e-mxw4qtbd"],
+  ["ابنِ test-final: تطبيق قائمة مهام بإضافة وحذف وحفظ محلي", "test-final"],
 ];
-test("build intent: 9 phrasings all extract the project name", () => {
+test("build intent: 16 phrasings all extract the project name", () => {
   for (const [prompt, slug] of buildCases) {
     const r = Cc.classifyCommandIntent(prompt);
     assert(r && r.kind === "build", `expected build intent for: ${prompt} — got ${JSON.stringify(r)}`);
@@ -96,6 +105,30 @@ test("edit-inside-existing: 8 phrasings classify as ambiguous-edit (never a new 
   for (const prompt of editCases) {
     const r = Cc.classifyCommandIntent(prompt);
     assert(r && r.kind === "ambiguous-edit", `expected ambiguous-edit for: ${prompt} — got ${JSON.stringify(r)}`);
+  }
+});
+
+// The reverse risk: في/داخل/فيه inside the FEATURE description of a new project
+// must never claim edit-inside-existing. Only a named slug or a definite (الـ)
+// entity right after the preposition is an existing target.
+const featureCases = [
+  ["ابنِ موقع فيه صفحة تواصل", "build-needs-name"],
+  ["ابنِ متجر فيه صفحة تواصل", "build-needs-name"],
+  ["ابنِ تطبيق يعرض الإحصائيات في صفحة واحدة", "build-needs-name"],
+  ["ابنِ تطبيق فيه سلة", "build-needs-name"],
+  ["ابنِ تطبيق يحفظ المهام في المتصفح", "build-needs-name"],
+  ["ابنِ حاجة فيها بحث وتصفية", null],
+  // definite existing target after the preposition stays an edit
+  ["ابنِ تطبيق داخل الموقع", "ambiguous-edit"],
+];
+test("في/داخل in feature text: 7 cases obey the target rule (no false ambiguous-edit)", () => {
+  for (const [prompt, expected] of featureCases) {
+    const r = Cc.classifyCommandIntent(prompt);
+    if (expected === null) {
+      assert.equal(r, null, `expected null for: ${prompt} — got ${JSON.stringify(r)}`);
+    } else {
+      assert(r && r.kind === expected, `expected ${expected} for: ${prompt} — got ${JSON.stringify(r)}`);
+    }
   }
 });
 
