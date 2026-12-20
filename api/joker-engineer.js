@@ -5,7 +5,7 @@ import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed } from './_
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, OLLAMA_URL, OLLAMA_MODEL, isLocalDeepSeekReady, callLocalDeepSeekChat, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote, buildEquationTraces } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
-import { ensureFullStackFiles, runProjectSmokeTests, isLightweightOnlyEdit, runLightweightFileChecks } from './_fullstack-scaffold.js';
+import { ensureFullStackFiles, runProjectSmokeTests, isLightweightOnlyEdit, runLightweightFileChecks, buildDefaultApiHandlerJs, buildDefaultSmokeTestMjs, buildDefaultSupabaseSchemaSql } from './_fullstack-scaffold.js';
 import { createJob, emitJobEvent, completeJob, failJob, getJob, getJobSnapshot, streamJobToResponse } from './_joker-jobs.js';
 
 function safeParseJsonPlan(rawText) {
@@ -586,7 +586,7 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
   };
 }
 
-async function executeBuildProject({ body, prompt, emit }) {
+export async function executeBuildProject({ body, prompt, emit, llmRunner = callFreeLLM }) {
   if (body.workspacePath && !body.targetSelf && !isWorkspacePathAllowed(body.workspacePath)) {
     return { status: 403, payload: { ok: false, error: 'workspacePath خارج المسارات المسموحة أمنياً.' } };
   }
@@ -606,7 +606,7 @@ ${CROSS_PROJECT_RULE}
 ${summarizeFounderDna()}
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","equations":["Equation 1 = ...","Equation 2 = ..."],"proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
 
-  const plan = await callFreeLLM(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
+  const plan = await llmRunner(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
   let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
   if (!body.targetSelf && !body.workspacePath && fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
     slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
@@ -664,7 +664,76 @@ ${summarizeFounderDna()}
     badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
   }
   emitStep(emit, 'test', 'تشغيل اختبارات المشروع (npm test)', { slug });
-  const testReport = !body.targetSelf ? runProjectSmokeTests(projectDir, slug) : null;
+  let testReport = !body.targetSelf ? runProjectSmokeTests(projectDir, slug) : null;
+  if (!body.targetSelf && testReport && !testReport.ok) {
+    for (let repairTry = 1; repairTry <= 3 && !testReport.ok; repairTry++) {
+      const logJoined = (testReport.logs || []).join('\n');
+      let changed = false;
+      if (/Backend API handler|api\/handler\.js|GET \/api\/handler|POST validation/i.test(logJoined)) {
+        const handlerPath = path.join(projectDir, 'api', 'handler.js');
+        fs.mkdirSync(path.dirname(handlerPath), { recursive: true });
+        const fixedHandler = buildDefaultApiHandlerJs(slug, plan.projectName || slug);
+        fs.writeFileSync(handlerPath, fixedHandler, 'utf8');
+        filesMap['api/handler.js'] = fixedHandler;
+        emitFileWritten(emit, slug, 'api/handler.js', fixedHandler, 'repaired');
+        healedExtra.push(`استعادة api/handler.js من القالب القياسي الموثوق (محاولة ${repairTry})`);
+        changed = true;
+      }
+      if (/Supabase PostgreSQL schema|schema\.sql|RLS/i.test(logJoined)) {
+        const sqlPath = path.join(projectDir, 'supabase', 'schema.sql');
+        fs.mkdirSync(path.dirname(sqlPath), { recursive: true });
+        const fixedSql = buildDefaultSupabaseSchemaSql(slug, plan.projectName || slug);
+        fs.writeFileSync(sqlPath, fixedSql, 'utf8');
+        filesMap['supabase/schema.sql'] = fixedSql;
+        emitFileWritten(emit, slug, 'supabase/schema.sql', fixedSql, 'repaired');
+        healedExtra.push(`استعادة supabase/schema.sql بمعايير RLS والفهارس (محاولة ${repairTry})`);
+        changed = true;
+      }
+      if (/Spec docs \(PRD, ARCHITECTURE, TASKS\)/i.test(logJoined)) {
+        delete filesMap['docs/PRD.md'];
+        delete filesMap['docs/ARCHITECTURE.md'];
+        delete filesMap['docs/TASKS.md'];
+        ensureFullStackFiles(filesMap, { slug, projectName: plan.projectName || slug, brief: prompt });
+        for (const docRel of ['docs/PRD.md', 'docs/ARCHITECTURE.md', 'docs/TASKS.md']) {
+          const docFull = path.join(projectDir, docRel);
+          fs.mkdirSync(path.dirname(docFull), { recursive: true });
+          fs.writeFileSync(docFull, String(filesMap[docRel] || ''), 'utf8');
+          emitFileWritten(emit, slug, docRel, filesMap[docRel], 'repaired');
+        }
+        healedExtra.push(`استعادة وثائق المواصفات PRD/ARCHITECTURE/TASKS (محاولة ${repairTry})`);
+        changed = true;
+      }
+      if (/tests\/smoke\.test\.mjs/i.test(logJoined) && !fs.existsSync(path.join(projectDir, 'tests', 'smoke.test.mjs'))) {
+        const smokePath = path.join(projectDir, 'tests', 'smoke.test.mjs');
+        fs.mkdirSync(path.dirname(smokePath), { recursive: true });
+        const fixedSmoke = buildDefaultSmokeTestMjs(slug);
+        fs.writeFileSync(smokePath, fixedSmoke, 'utf8');
+        filesMap['tests/smoke.test.mjs'] = fixedSmoke;
+        healedExtra.push(`استعادة tests/smoke.test.mjs (محاولة ${repairTry})`);
+        changed = true;
+      }
+      if (!changed && logicProblems.length) {
+        try {
+          const rep = await qaRepairLogicAndDomOnce(projectDir, filesMap, logicProblems, prompt, body.aiEngine || body.engineMode || 'auto');
+          if (rep.length) { healedExtra.push(...rep); changed = true; }
+        } catch (_) {}
+      }
+      if (!changed) {
+        badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
+        if (badJs.length) {
+          try {
+            const healedJs = await qaHealJsOnce(projectDir, badJs);
+            if (healedJs.length) { healedExtra.push(...healedJs); changed = true; }
+          } catch (_) {}
+        }
+      }
+      if (!changed) break;
+      emitStep(emit, 'test', `إعادة تشغيل اختبارات المشروع بعد الإصلاح التلقائي (${repairTry}/3)`, { slug });
+      testReport = runProjectSmokeTests(projectDir, slug);
+    }
+    badJs = qaScanDiskJs(projectDir, Object.keys(filesMap));
+    logicProblems = qaAuditLogicAndDom(projectDir, filesMap);
+  }
   emitTestResult(emit, slug, testReport, { action: 'build_project' });
   const allIssues = [...qaPre.issues, ...logicProblems];
   const qa = {
@@ -713,11 +782,15 @@ ${summarizeFounderDna()}
     fs.writeFileSync(ctxPath, JSON.stringify(ctx, null, 2));
   }
 
+  const buildMsg = qa.ok
+    ? `تم بناء (${plan.projectName || slug}) بالكامل بعدد ${Object.keys(filesMap).length} ملف و ${designUrls.length} تصميم مخصص. اجتاز الاختبارات الآلية (${testReport?.passedCount || 0} فحص سليم)${qa.healed.length ? ' (تم إصلاح: ' + qa.healed.join('، ') + ')' : ''}.`
+    : `❌ فشل بناء (${plan.projectName || slug}) بعد الاختبارات الآلية (ناجح: ${testReport?.passedCount || 0} / فاشل: ${testReport?.failedCount || 1}): ${testReport?.summaryAr || (allIssues[0] || 'راجع السجل الخام')}`;
   return {
-    status: 200,
+    status: qa.ok ? 200 : 422,
     payload: {
-      ok: true,
-      success: true,
+      ok: qa.ok,
+      success: qa.ok,
+      error: qa.ok ? undefined : buildMsg,
       slug,
       projectName: plan.projectName || slug,
       previewUrl,
@@ -732,7 +805,7 @@ ${summarizeFounderDna()}
       qa,
       equations: Array.isArray(plan.equations) ? plan.equations : [],
       reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
-      message: `تم بناء (${plan.projectName || slug}) بالكامل بعدد ${Object.keys(filesMap).length} ملف و ${designUrls.length} تصميم مخصص. فحص ذاتي: ${qa.ok ? 'سليم' : 'يوجد ملفات JS تحتاج مراجعة'}${qa.healed.length ? ' (تم إصلاح: ' + qa.healed.join('، ') + ')' : ''}.`
+      message: buildMsg,
     },
   };
 }
