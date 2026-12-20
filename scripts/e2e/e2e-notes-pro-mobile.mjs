@@ -16,6 +16,7 @@ const proc = spawn(ELECTRON, [
   "--user-data-dir=" + UD,
   "--window-size=390,844",
   "--no-sandbox",
+  "--disable-gpu",
   "--headless=new",
   ".",
 ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: "ignore" });

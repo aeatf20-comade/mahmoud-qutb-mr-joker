@@ -78,6 +78,7 @@ async function startElectron() {
     `--user-data-dir=${TMP_USER_DATA}`,
     "--window-size=1160,800",
     "--no-sandbox",
+    "--disable-gpu",
     "--headless=new",
     ".",
   ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: "ignore" });
