@@ -80,7 +80,7 @@ async function startElectron() {
     "--no-sandbox",
     "--headless=new",
     ".",
-  ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  ], { cwd: DESKTOP, env: { ...process.env, JOKER_TEST: "1" }, stdio: "ignore" });
   for (let i = 0; i < 30; i++) {
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}/json/version`);
