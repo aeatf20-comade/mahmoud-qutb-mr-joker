@@ -189,10 +189,13 @@ async function main() {
     for (let i = 0; i < 60; i++) {
       await sleep(5000);
       const snap = await cdp.eval(`(() => {
-        const liveLog = document.querySelector('[data-live-log]');
-        const bodyText = ((document.getElementById('ccChatStream')?.innerText || '') + '\\n' + (document.body.innerText || '')).slice(0, 12000);
+        const liveLogs = [...document.querySelectorAll('[data-live-log]')];
+        const liveLog = liveLogs.length ? liveLogs[liveLogs.length - 1] : null;
+        const streamText = document.getElementById('ccChatStream')?.innerText || '';
+        const bodyText = (streamText + '\\n' + (document.body.innerText || '')).slice(0, 12000);
         return {
           logText: liveLog ? liveLog.innerText.slice(-3000) : '',
+          streamTail: streamText.slice(-4000),
           bodyTail: bodyText
         };
       })()`);
@@ -202,8 +205,9 @@ async function main() {
       const elapsedSec = Math.round((Date.now() - t0) / 1000);
       console.log(`[POLL ${elapsedSec}s] newDir=${dirExists} files=${fileCount} modelServingInLog=${snap.logText.includes("model_serving")}`);
 
-      // Wait strictly for job terminal SSE event or final chat bubble (not mere directory creation)
-      const doneHit = /\] done: ok=|قائمة القبول لمشروع|❌ فشل التنفيذ|موجود بالفعل/i.test(snap.bodyTail);
+      // Wait strictly for the renamed job's terminal markers (last timeline log + stream bubbles),
+      // never job 1's stale 409 text ("موجود بالفعل" / done ok=false) which caused premature exit
+      const doneHit = /\] done: ok=/i.test(snap.logText) || /قائمة القبول لمشروع|❌ فشل التنفيذ/i.test(snap.streamTail);
       if (elapsedSec >= 15 && doneHit) {
         await sleep(2500);
         finished = true;
@@ -218,7 +222,8 @@ async function main() {
 
     // Extract detailed UI output
     const finalText = await cdp.eval(`(() => {
-      const liveLog = document.querySelector('[data-live-log]');
+      const liveLogs = [...document.querySelectorAll('[data-live-log]')];
+      const liveLog = liveLogs.length ? liveLogs[liveLogs.length - 1] : null;
       const out = {};
       out._liveLog = liveLog ? liveLog.innerText.slice(-4000) : '';
       out._chatStream = (document.getElementById('ccChatStream')?.innerText || '').slice(-5000);
