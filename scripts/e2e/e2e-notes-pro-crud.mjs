@@ -103,12 +103,10 @@ async function main() {
     cdp.sessionId = (await cdp.send("Target.attachToTarget", { targetId: pageTarget.targetId, flatten: true })).result.sessionId;
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1160, height: 800, deviceScaleFactor: 1, mobile: false });
 
     await cdp.send("Page.navigate", { url: URL_NOTES });
     await sleep(1800);
-    await cdp.eval(`localStorage.clear();`);
-    await cdp.send("Page.reload", { ignoreCache: true });
-    await sleep(1500);
     await cdp.screenshot("notes-ui-01-loaded");
 
     // 1. Add note
