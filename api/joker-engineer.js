@@ -33,6 +33,9 @@ async function callLocalDeepSeek(systemPrompt, userPrompt) {
   return safeParseJsonPlan(text || '{}');
 }
 
+let lastFreeLLMServingModel = null;
+export function getLastFreeLLMServingModel() { return lastFreeLLMServingModel; }
+
 async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', skillContent = '', engineMode = 'auto') {
   let lastLlmError = '';
   let rulesAndSkill = '';
@@ -612,6 +615,22 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
   };
 }
 
+export function resolveBuildSlugCollision({ slug, body = {}, root = ROOT }) {
+  const exists = fs.existsSync(path.join(root, 'projects', slug, 'index.html'));
+  if (!exists) return { conflict: false, slug };
+  const choice = String(body.slugChoice || '').trim();
+  if (choice === 'replace') return { conflict: false, slug, replace: true };
+  if (choice === 'rename') {
+    const next = slugify(body.slugName || '');
+    if (!next) return { conflict: true, existingSlug: slug, options: ['replace', 'rename'], error: 'الاسم الجديد غير صالح.' };
+    if (fs.existsSync(path.join(root, 'projects', next, 'index.html'))) {
+      return { conflict: true, existingSlug: slug, options: ['replace', 'rename'], error: `الاسم الجديد (${next}) موجود أيضاً؛ اختر اسماً آخر.` };
+    }
+    return { conflict: false, slug: next, renamed: true };
+  }
+  return { conflict: true, existingSlug: slug, options: ['replace', 'rename'] };
+}
+
 export async function executeBuildProject({ body, prompt, emit, llmRunner = callFreeLLM }) {
   if (body.workspacePath && !body.targetSelf && !isWorkspacePathAllowed(body.workspacePath)) {
     return { status: 403, payload: { ok: false, error: 'workspacePath خارج المسارات المسموحة أمنياً.' } };
@@ -633,9 +652,32 @@ ${summarizeFounderDna()}
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","equations":["Equation 1 = ...","Equation 2 = ..."],"proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
 
   const plan = await llmRunner(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
+  const planModel = getLastFreeLLMServingModel();
+  const planModelMode = body.aiEngine || body.engineMode || 'auto';
+  try { emit({ event: 'model_serving', model: planModel, mode: planModelMode }); } catch (_) {}
   let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
-  if (!body.targetSelf && !body.workspacePath && fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
-    slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+  if (!body.targetSelf && !body.workspacePath) {
+    const collision = resolveBuildSlugCollision({ slug, body, root: ROOT });
+    if (collision.conflict) {
+      return {
+        status: 409,
+        payload: {
+          ok: false, success: false, action: 'build_project',
+          slugConflict: true, existingSlug: collision.existingSlug,
+          options: collision.options || ['replace', 'rename'],
+          model: planModel, modelMode: planModelMode,
+          error: collision.error || `مشروع باسم (${collision.existingSlug}) موجود بالفعل. اختر: استبدال المشروع الحالي أو إنشاء باسم جديد.`,
+        },
+      };
+    }
+    if (collision.replace) {
+      const backupRoot = path.join(ROOT, '.engineer-backups');
+      fs.mkdirSync(backupRoot, { recursive: true });
+      const backupDir = path.join(backupRoot, `${collision.slug}-before-replace-${Date.now()}`);
+      fs.renameSync(path.join(ROOT, 'projects', collision.slug), backupDir);
+      emitStep(emit, 'edit', `نسخ احتياطي للمشروع المستبدَل (${collision.slug})`, { backupDir: `.engineer-backups/${path.basename(backupDir)}` });
+    }
+    if (collision.renamed) slug = collision.slug;
   }
   let wsEntry = null;
   if (body.workspacePath && !body.targetSelf) {
@@ -969,9 +1011,21 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
       const html = String(body.html || '').trim();
       if (!html || !html.includes('<')) return res.status(400).json({ ok: false, error: 'كود التصميم غير صالح للحفظ' });
       let slug = slugify(brief) || 'adopted-design';
-      if (fs.existsSync(path.join(ROOT, 'projects', slug, 'index.html'))) {
-        slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+      const collision = resolveBuildSlugCollision({ slug, body, root: ROOT });
+      if (collision.conflict) {
+        return res.status(409).json({
+          ok: false, success: false, action: 'save_adopted_design',
+          slugConflict: true, existingSlug: collision.existingSlug,
+          options: collision.options || ['replace', 'rename'],
+          error: collision.error || `مشروع باسم (${collision.existingSlug}) موجود بالفعل. اختر: استبدال المشروع الحالي أو إنشاء باسم جديد.`,
+        });
       }
+      if (collision.replace) {
+        const backupRoot = path.join(ROOT, '.engineer-backups');
+        fs.mkdirSync(backupRoot, { recursive: true });
+        fs.renameSync(path.join(ROOT, 'projects', collision.slug), path.join(backupRoot, `${collision.slug}-before-replace-${Date.now()}`));
+      }
+      if (collision.renamed) slug = collision.slug;
       const projectDir = path.join(ROOT, 'projects', slug);
       fs.mkdirSync(projectDir, { recursive: true });
       const filesMap = { 'index.html': html };
@@ -1183,6 +1237,9 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
           prompt: String(body.prompt || 'صمّم واجهة تفاعلية Responsive مطابقة تماماً للصورة المرفقة (الألوان والتخطيط والعناصر)'),
           emit: () => {},
         });
+        if (out.status === 409) {
+          return res.status(409).json({ ...(out.payload || {}), action: 'build_from_image' });
+        }
         return res.status(200).json({
           ok: true,
           success: true,

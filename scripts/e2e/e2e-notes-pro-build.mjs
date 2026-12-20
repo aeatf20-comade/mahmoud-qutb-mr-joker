@@ -1,5 +1,7 @@
 // Electron CDP E2E Build Test: notes-pro via real command-center UI
+// New flow: notes-pro already exists -> UI must show explicit replace/rename choice (no silent suffix) -> rename -> build completes
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
@@ -10,11 +12,16 @@ const OUT_DIR = path.join(process.env.TEMP || process.env.LOCALAPPDATA || "C:/Us
 const TMP_USER_DATA = path.join(OUT_DIR, `electron-notes-build-${Date.now()}`);
 const PORT = 9338;
 const NOTES_DIR = path.join(ROOT, "projects", "notes-pro");
+const NOTES_HTML = path.join(NOTES_DIR, "index.html");
 const PROMPT = "ابنِ notes-pro: تطبيق ملاحظات بإضافة وتعديل وحذف وبحث وحفظ محلي وتصميم responsive واختبارات";
+const NEW_SLUG = `notes-pro-e2e-${Date.now().toString(36)}`;
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.mkdirSync(TMP_USER_DATA, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const origNotesHash = crypto.createHash("sha256").update(fs.readFileSync(NOTES_HTML)).digest("hex");
+console.log("NEW_SLUG:", NEW_SLUG);
 
 class CdpClient {
   constructor(wsUrl) {
@@ -135,34 +142,69 @@ async function main() {
       document.getElementById('ccSendBtn').click();
     })()`);
 
-    await sleep(5000);
-    await cdp.screenshot("notes-02-sent");
+    // Wait up to 180s for the explicit conflict choice bubble (notes-pro already exists)
+    let conflictText = "";
+    let conflictShown = false;
+    for (let i = 0; i < 60; i++) {
+      await sleep(3000);
+      const snap = await cdp.eval(`(() => {
+        const box = document.querySelector('[data-slug-choice]');
+        return box ? box.innerText : '';
+      })()`);
+      if (snap && snap.includes("موجود بالفعل")) {
+        conflictText = snap;
+        conflictShown = true;
+        break;
+      }
+      const elapsedSec = Math.round((Date.now() - t0) / 1000);
+      console.log(`[WAIT-CONFLICT ${elapsedSec}s] ${snap ? snap.slice(0, 80) : "no bubble yet"}`);
+    }
+    console.log("CONFLICT_SHOWN:", conflictShown, "TEXT:", JSON.stringify(conflictText.slice(0, 400)));
+    if (!conflictShown) throw new Error("Conflict choice bubble never appeared for existing notes-pro slug");
+    await cdp.screenshot("notes-02-conflict-choice");
 
-    // Wait up to 240s for build completion
+    const hasChoiceButtons = await cdp.eval(`({
+      replace: !!document.getElementById('ccSlugReplaceBtn'),
+      rename: !!document.getElementById('ccSlugRenameBtn'),
+      input: !!document.getElementById('ccSlugRenameInput')
+    })`);
+    console.log("CHOICE_BUTTONS:", JSON.stringify(hasChoiceButtons));
+    if (!hasChoiceButtons.replace || !hasChoiceButtons.rename || !hasChoiceButtons.input) {
+      throw new Error("Explicit replace/rename choice UI incomplete");
+    }
+
+    // Choose "rename" with a fresh unique name (no silent random suffix — explicit choice only)
+    await cdp.eval(`(() => {
+      const input = document.getElementById('ccSlugRenameInput');
+      input.value = ${JSON.stringify(NEW_SLUG)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('ccSlugRenameBtn').click();
+    })()`);
+    console.log("RENAME_CLICKED:", NEW_SLUG);
+
+    // Wait up to 300s for the renamed build to complete
     let finished = false;
     let lastStatus = "";
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 60; i++) {
       await sleep(5000);
       const snap = await cdp.eval(`(() => {
-        const log = document.getElementById('ccLiveLog') || document.getElementById('ccLog') || document.getElementById('ccChatFeed') || document.getElementById('ccOutput');
+        const liveLog = document.querySelector('[data-live-log]');
         const bodyText = ((document.getElementById('ccChatStream')?.innerText || '') + '\\n' + (document.body.innerText || '')).slice(0, 12000);
-        const btnDisabled = !!document.getElementById('ccSendBtn')?.disabled;
-        const jobRunning = /جاري|RUNNING|BUILDING|يتم الآن|queued|in_progress/i.test((document.getElementById('ccStatusBadge')?.innerText || '') + ' ' + (document.getElementById('ccJobStatus')?.innerText || ''));
         return {
-          logText: log ? log.innerText.slice(-3000) : '',
-          bodyTail: bodyText,
-          btnDisabled,
-          jobRunning
+          logText: liveLog ? liveLog.innerText.slice(-3000) : '',
+          bodyTail: bodyText
         };
       })()`);
-      const dirExists = fs.existsSync(NOTES_DIR);
-      const fileCount = dirExists ? fs.readdirSync(NOTES_DIR).length : 0;
+      const newDir = path.join(ROOT, "projects", NEW_SLUG);
+      const dirExists = fs.existsSync(newDir);
+      const fileCount = dirExists ? fs.readdirSync(newDir).length : 0;
       const elapsedSec = Math.round((Date.now() - t0) / 1000);
-      console.log(`[POLL ${elapsedSec}s] notesDir=${dirExists} files=${fileCount} btnDisabled=${snap.btnDisabled} jobRunning=${snap.jobRunning}`);
+      console.log(`[POLL ${elapsedSec}s] newDir=${dirExists} files=${fileCount} modelServingInLog=${snap.logText.includes("model_serving")}`);
 
       // Wait strictly for job terminal SSE event or final chat bubble (not mere directory creation)
-      const doneHit = /\] done: ok=|قائمة القبول لمشروع|❌ فشل التنفيذ/i.test(snap.bodyTail);
-      if (elapsedSec >= 10 && doneHit) {
+      const doneHit = /\] done: ok=|قائمة القبول لمشروع|❌ فشل التنفيذ|موجود بالفعل/i.test(snap.bodyTail);
+      if (elapsedSec >= 15 && doneHit) {
         await sleep(2500);
         finished = true;
         lastStatus = snap.bodyTail;
@@ -176,23 +218,35 @@ async function main() {
 
     // Extract detailed UI output
     const finalText = await cdp.eval(`(() => {
-      const ids = ['ccLiveLog', 'ccChatFeed', 'ccMessages', 'ccOutput', 'ccResult', 'ccStatusBadge', 'ccAcceptance', 'ccJobMeta'];
+      const liveLog = document.querySelector('[data-live-log]');
       const out = {};
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el) out[id] = el.innerText.slice(-3000);
-      }
-      out._chatStream = (document.getElementById('ccChatStream')?.innerText || '').slice(-4000);
+      out._liveLog = liveLog ? liveLog.innerText.slice(-4000) : '';
+      out._chatStream = (document.getElementById('ccChatStream')?.innerText || '').slice(-5000);
       out._bodyTail = (document.body.innerText || '').slice(-4000);
       return out;
     })()`);
 
+    const newDir = path.join(ROOT, "projects", NEW_SLUG);
+    const newHtml = path.join(newDir, "index.html");
+    const newDirExists = fs.existsSync(newHtml);
+    const afterNotesHash = crypto.createHash("sha256").update(fs.readFileSync(NOTES_HTML)).digest("hex");
+    const successHit = lastStatus.includes("قائمة القبول لمشروع");
+    const modelRecorded = String(finalText._liveLog || "").includes("model_serving") || String(finalText._chatStream || "").includes("الموديل الفعلي");
+
     console.log("FINISHED:", finished, "ELAPSED_SEC:", totalSec, "TOTAL_SEC:", Math.round((Date.now() - startedAt) / 1000));
-    console.log("NOTES_DIR_EXISTS:", fs.existsSync(NOTES_DIR));
-    if (fs.existsSync(NOTES_DIR)) {
-      console.log("NOTES_FILES:", JSON.stringify(fs.readdirSync(NOTES_DIR, { recursive: true })));
+    console.log("NEW_DIR_EXISTS:", newDirExists, "SUCCESS_BUBBLE:", successHit);
+    console.log("ORIGINAL_NOTES_UNCHANGED:", afterNotesHash === origNotesHash);
+    console.log("MODEL_RECORDED:", modelRecorded);
+    if (newDirExists) {
+      console.log("NEW_FILES:", JSON.stringify(fs.readdirSync(newDir, { recursive: true })));
     }
     console.log("FINAL_UI_JSON:", JSON.stringify(finalText, null, 2));
+
+    if (!newDirExists) throw new Error(`Renamed build did not create projects/${NEW_SLUG}/index.html`);
+    if (!successHit) throw new Error("Acceptance checklist bubble never appeared. Tail: " + lastStatus.slice(-600));
+    if (afterNotesHash !== origNotesHash) throw new Error("Original projects/notes-pro was modified during the rename flow");
+    if (!modelRecorded) throw new Error("model_serving / الموديل الفعلي not recorded in job events or report");
+    console.log("NOTES_BUILD_CONFLICT_RENAME_ALL_PASS");
   } finally {
     cdp.close();
     proc.kill();

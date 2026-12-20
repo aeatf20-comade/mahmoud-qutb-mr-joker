@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { ROOT_DIR as ROOT } from "../api/_shared.js";
 import { isLightweightOnlyEdit, runLightweightFileChecks } from "../api/_fullstack-scaffold.js";
-import engineerHandler from "../api/joker-engineer.js";
+import engineerHandler, { resolveBuildSlugCollision } from "../api/joker-engineer.js";
 
 process.env.LOCAL_DEV_SERVER = "1";
 delete process.env.VERCEL;
@@ -121,6 +121,42 @@ try {
       fs.unlinkSync = realUnlink;
       try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch (_) {}
     }
+  });
+
+  await run("slug collision: existing slug without choice -> conflict with replace/rename options", () => {
+    const r = resolveBuildSlugCollision({ slug: "todo-pro", body: {} });
+    assert.equal(r.conflict, true);
+    assert.equal(r.existingSlug, "todo-pro");
+    assert.deepEqual(r.options, ["replace", "rename"]);
+  });
+
+  await run("slug collision: explicit replace -> same slug with replace:true", () => {
+    const r = resolveBuildSlugCollision({ slug: "todo-pro", body: { slugChoice: "replace" } });
+    assert.equal(r.conflict, false);
+    assert.equal(r.slug, "todo-pro");
+    assert.equal(r.replace, true);
+  });
+
+  await run("slug collision: explicit rename to a free name -> renamed slug", () => {
+    const fresh = "lc-rename-" + Date.now().toString(36);
+    const r = resolveBuildSlugCollision({ slug: "todo-pro", body: { slugChoice: "rename", slugName: fresh } });
+    assert.equal(r.conflict, false);
+    assert.equal(r.slug, fresh);
+    assert.equal(r.renamed, true);
+  });
+
+  await run("slug collision: rename to another existing name -> still conflict with clear error", () => {
+    const r = resolveBuildSlugCollision({ slug: "todo-pro", body: { slugChoice: "rename", slugName: "todo-pro" } });
+    assert.equal(r.conflict, true);
+    assert.equal(r.existingSlug, "todo-pro");
+    assert.ok(String(r.error || "").includes("موجود أيضاً"));
+  });
+
+  await run("slug collision: non-existing slug -> no conflict", () => {
+    const fresh = "lc-free-" + Date.now().toString(36);
+    const r = resolveBuildSlugCollision({ slug: fresh, body: {} });
+    assert.equal(r.conflict, false);
+    assert.equal(r.slug, fresh);
   });
 
   await run("C: edit_project rejects mismatched selectedSlug vs prompt slug with HTTP 409", async () => {

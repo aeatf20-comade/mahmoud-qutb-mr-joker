@@ -1391,7 +1391,7 @@
       adoptUnifiedDesignFor(item.preset, item.name);
     }
 
-    async function adoptUnifiedDesignFor(preset, name) {
+    async function adoptUnifiedDesignFor(preset, name, extra = {}) {
       const html = (window.__ccUnifiedGeneratedDesigns && window.__ccUnifiedGeneratedDesigns[preset]) || "";
       const brief = window.__ccLastDesignTopic || "مشروع جديد";
       if (!html) {
@@ -1403,9 +1403,14 @@
         const r = await fetch("/api/joker-engineer", {
           method: "POST",
           headers: await getAuthHeaders(),
-          body: JSON.stringify({ action: "save_adopted_design", brief, title: name, html }),
+          body: JSON.stringify({ action: "save_adopted_design", brief, title: name, html, ...extra }),
         });
         const d = await r.json();
+        if (d.slugConflict) {
+          addChatBubble("assistant", "⚠️ " + (d.error || `مشروع باسم (${d.existingSlug || ""}) موجود بالفعل.`));
+          renderSlugConflictChoice(d, (chosen) => adoptUnifiedDesignFor(preset, name, chosen));
+          return;
+        }
         if (!d.ok) {
           execLog("✖ " + (d.error || "فشل حفظ التصميم"));
           return;
@@ -2492,10 +2497,78 @@
       stream.scrollTop = stream.scrollHeight;
     }
 
+    function renderSlugConflictChoice(d, retry) {
+      const stream = document.getElementById("ccChatStream");
+      if (!stream) return;
+      const box = document.createElement("div");
+      box.className = "chat-bubble assistant";
+      box.setAttribute("data-slug-choice", "1");
+      const title = document.createElement("div");
+      title.className = "font-bold mb-1";
+      title.textContent = `🚧 مشروع باسم (${d.existingSlug || ""}) موجود بالفعل`;
+      box.appendChild(title);
+      const hint = document.createElement("div");
+      hint.className = "text-slate-300 mb-2 text-[12px]";
+      hint.textContent = "لن أُنشئ نسخة بلاحقة عشوائية — اختر صراحةً: استبدال المشروع الحالي (مع نسخة احتياطية تلقائية) أو إنشاء باسم جديد.";
+      box.appendChild(hint);
+      const row = document.createElement("div");
+      row.className = "flex flex-wrap items-center gap-2";
+      const replaceBtn = document.createElement("button");
+      replaceBtn.type = "button";
+      replaceBtn.id = "ccSlugReplaceBtn";
+      replaceBtn.className = "px-3 h-8 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-white text-xs font-semibold transition";
+      replaceBtn.textContent = `🔄 استبدال (${d.existingSlug || ""})`;
+      const renameBtn = document.createElement("button");
+      renameBtn.type = "button";
+      renameBtn.id = "ccSlugRenameBtn";
+      renameBtn.className = "px-3 h-8 rounded-lg bg-[#10b981] hover:bg-[#059669] text-white text-xs font-semibold transition";
+      renameBtn.textContent = "➕ إنشاء باسم جديد";
+      const input = document.createElement("input");
+      input.id = "ccSlugRenameInput";
+      input.placeholder = "الاسم الجديد (kebab-case)";
+      input.className = "px-2 h-8 rounded-lg bg-[#0f172a] border border-[#334155] text-[#e2e8f0] text-xs mono";
+      input.style.maxWidth = "220px";
+      row.appendChild(replaceBtn);
+      row.appendChild(renameBtn);
+      row.appendChild(input);
+      box.appendChild(row);
+      stream.appendChild(box);
+      stream.scrollTop = stream.scrollHeight;
+
+      const restart = (extra) => {
+        replaceBtn.disabled = true;
+        renameBtn.disabled = true;
+        input.disabled = true;
+        retry(extra);
+      };
+      replaceBtn.addEventListener("click", () => restart({ slugChoice: "replace" }));
+      renameBtn.addEventListener("click", () => {
+        const name = String(input.value || "").trim();
+        if (!name) {
+          addChatBubble("assistant", "⚠️ اكتب الاسم الجديد أولاً (أحرف لاتينية صغيرة وشرطات).");
+          return;
+        }
+        restart({ slugChoice: "rename", slugName: name });
+      });
+    }
+
     function applyEngineerFinalResult(d, tl, fromVoice) {
       if (!d) {
         tl.setVerifyDone(false, "لم يصل رد من محرك المهندس");
         addChatBubble("assistant", "❌ لم يصل رد من محرك المهندس.");
+        return d;
+      }
+      if (d.slugConflict) {
+        const conflictMsg = d.error || `مشروع باسم (${d.existingSlug || ""}) موجود بالفعل.`;
+        tl.setVerifyDone(false, conflictMsg);
+        addChatBubble("assistant", "⚠️ " + conflictMsg);
+        renderSlugConflictChoice(d, (extra) => {
+          const last = window.__ccLastBuildPayload || { prompt: "" };
+          const payload = { ...last, ...extra };
+          window.__ccLastBuildPayload = payload;
+          const nt = createAgentTimeline(String(payload.prompt || ""), "إعادة تنفيذ البناء بعد اختيار اسم المشروع");
+          runEngineerJob(payload, nt);
+        });
         return d;
       }
       const qaOk = !d.qa || d.qa.ok !== false;
@@ -3093,6 +3166,7 @@
           const payload = isEngineerEdit
             ? { action: "edit_project", prompt: p, selectedSlug: unifiedActiveSlug || "main-website" }
             : { prompt: p, projectName: buildNameMatch ? buildNameMatch[1] : undefined };
+          if (isEngineerBuild) window.__ccLastBuildPayload = payload;
           const engResult = await runEngineerJob(payload, tl, { fromVoice });
           if (engResult && engResult.ok !== false && engResult.success !== false && (!engResult.qa || engResult.qa.ok !== false)) {
             addProactiveSuggestions(["افتح المعاينة الحية للمشروع", "شغّل الاختبارات"]);

@@ -95,6 +95,48 @@ try {
   assert.equal(resUnrepaired.status, 422, "Build with failing smoke test must return 422 (not 200 or silent 502)");
   assert.ok(String(resUnrepaired.payload.message || "").includes("❌"), "Failure message must include ❌ banner");
   console.log("PASS | executeBuildProject with unrepairable failing check returns ok=false (422) with ❌ reason");
+
+  // 5) Build into an existing project slug without an explicit choice -> 409 slugConflict, existing dir untouched (no silent suffix)
+  const todoDir = path.join(ROOT, "projects", "todo-pro");
+  const todoHtml = path.join(todoDir, "index.html");
+  const todoHash = fs.readFileSync(todoHtml, "utf8");
+  const resConflict = await executeBuildProject({
+    body: { projectName: "todo-pro" },
+    prompt: "ابنِ مشروع بنفس اسم todo-pro",
+    emit: () => {},
+    llmRunner: async () => ({ slug: "todo-pro", projectName: "Todo Pro", domain: "custom", files: {} }),
+  });
+  assert.equal(resConflict.status, 409, "Existing slug without choice must return 409: " + JSON.stringify(resConflict.payload));
+  assert.equal(resConflict.payload.slugConflict, true, "Conflict payload must set slugConflict=true");
+  assert.equal(resConflict.payload.existingSlug, "todo-pro", "Conflict payload must name the existing slug");
+  assert.deepEqual(resConflict.payload.options, ["replace", "rename"], "Conflict payload must offer replace/rename options");
+  assert.equal(fs.readFileSync(todoHtml, "utf8"), todoHash, "Existing todo-pro/index.html must remain untouched on conflict");
+  console.log("PASS | executeBuildProject on existing slug returns 409 slugConflict with options, existing project untouched");
+
+  // 6) Explicit rename choice builds under the new slug; existing project stays untouched
+  const renameSlug = "rename-e2e-" + Date.now().toString(36);
+  const resRename = await executeBuildProject({
+    body: { projectName: "todo-pro", slugChoice: "rename", slugName: renameSlug },
+    prompt: "ابنِ مشروع باسم جديد عبر خيار إعادة التسمية",
+    emit: () => {},
+    llmRunner: async () => ({
+      slug: "todo-pro",
+      projectName: "Renamed Build",
+      domain: "custom",
+      files: {
+        "index.html": "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'><title>Renamed</title><link rel='stylesheet' href='style.css'></head><body><h1 id='hdr'>مرحباً</h1><script src='app.js'></script></body></html>",
+        "style.css": "body { background: #0b0d12; color: #f8fafc; }",
+        "app.js": "document.addEventListener('DOMContentLoaded', () => { const h = document.getElementById('hdr'); const items = JSON.parse(localStorage.getItem('rn_items_v1') || '[]'); function render() { if (h) h.textContent = 'العناصر: ' + items.length; } function addItem(t) { items.push({ id: Date.now(), title: t }); localStorage.setItem('rn_items_v1', JSON.stringify(items)); render(); } window.addItem = addItem; render(); });",
+        "api/handler.js": "export default async function handler(req, res) { return res.status(200).json({ status: 'broken' }); }",
+        "supabase/schema.sql": "create table items (id int);",
+      },
+    }),
+  });
+  if (resRename.payload?.slug && !createdSlugs.includes(resRename.payload.slug)) createdSlugs.push(resRename.payload.slug);
+  assert.equal(resRename.status, 200, "Rename-choice build must succeed: " + JSON.stringify(resRename.payload?.error || resRename.payload?.qa));
+  assert.equal(resRename.payload.slug, renameSlug, "Renamed build must use the chosen slug, got " + resRename.payload.slug);
+  assert.equal(fs.readFileSync(todoHtml, "utf8"), todoHash, "Existing todo-pro/index.html must remain untouched after rename build");
+  console.log("PASS | explicit slugChoice=rename builds under the new slug, original project untouched");
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
   for (const s of createdSlugs) {
