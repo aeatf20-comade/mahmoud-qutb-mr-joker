@@ -5,7 +5,7 @@ import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed } from './_
 import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, OLLAMA_URL, OLLAMA_MODEL, isLocalDeepSeekReady, callLocalDeepSeekChat, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote, buildEquationTraces } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
-import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
+import { ensureFullStackFiles, runProjectSmokeTests, isLightweightOnlyEdit, runLightweightFileChecks } from './_fullstack-scaffold.js';
 import { createJob, emitJobEvent, completeJob, failJob, getJob, getJobSnapshot, streamJobToResponse } from './_joker-jobs.js';
 
 function safeParseJsonPlan(rawText) {
@@ -474,24 +474,67 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
   }
   const existingKeys = surgicalSlug === 'main-website' ? new Set(Object.keys(readProjectFiles(ROOT))) : new Set(Object.keys(existing));
   const qaPre = qaHealFilesMap(edited, surgicalSlug, existingKeys);
+  const editedKeys = Object.keys(edited);
   const backupDir = path.join(ROOT, '.engineer-backups', `${surgicalSlug}-${Date.now()}`);
   fs.mkdirSync(backupDir, { recursive: true });
-  for (const rel of Object.keys(edited)) {
+  const backedUpFiles = [];
+  const newlyCreatedFiles = [];
+  for (const rel of editedKeys) {
     const src = path.join(resolved.dir, rel);
     if (fs.existsSync(src)) {
       const bd = path.join(backupDir, rel);
       fs.mkdirSync(path.dirname(bd), { recursive: true });
       fs.copyFileSync(src, bd);
+      backedUpFiles.push(rel);
+    } else {
+      newlyCreatedFiles.push(rel);
     }
   }
-  emitStep(emit, 'edit', 'كتابة التعديل الجراحي على الملفات', { slug: surgicalSlug, files: Object.keys(edited) });
+  emitStep(emit, 'edit', 'كتابة التعديل الجراحي على الملفات', { slug: surgicalSlug, files: editedKeys });
   for (const [rel, content] of Object.entries(edited)) {
     const { full } = resolveSafePath(resolved.dir, rel, { blockSecrets: true, blockSystemCore: true });
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, String(content), 'utf8');
     emitFileWritten(emit, surgicalSlug, rel, content, existing[rel] !== undefined ? 'edited' : 'created');
   }
-  if (surgicalSlug !== 'main-website' && resolved.dir.startsWith(path.join(ROOT, 'projects'))) {
+  emitStep(emit, 'qa', 'فحص صياغة JavaScript والإصلاح الذاتي', { slug: surgicalSlug });
+  let badJs = qaScanDiskJs(resolved.dir, editedKeys);
+  const healedExtra = [];
+  if (badJs.length) {
+    try { healedExtra.push(...await qaHealJsOnce(resolved.dir, badJs)); } catch (_) {}
+    badJs = qaScanDiskJs(resolved.dir, editedKeys);
+  }
+  const useLightweight = isLightweightOnlyEdit(editedKeys);
+  emitStep(
+    emit,
+    'test',
+    useLightweight ? 'تشغيل فحوصات خفيفة مرتبطة بالملف فقط' : 'تشغيل اختبارات الدخان (npm test)',
+    { slug: surgicalSlug, lightweight: useLightweight, files: editedKeys },
+  );
+  const testReport = !body.targetSelf
+    ? (useLightweight ? runLightweightFileChecks(resolved.dir, editedKeys, surgicalSlug) : runProjectSmokeTests(resolved.dir, surgicalSlug))
+    : null;
+  emitTestResult(emit, surgicalSlug, testReport, { action: 'edit_project' });
+  const checksOk = badJs.length === 0 && (!testReport || testReport.ok);
+  let rolledBack = false;
+  let rollbackError = '';
+  if (!checksOk) {
+    try {
+      for (const rel of backedUpFiles) {
+        const bd = path.join(backupDir, rel);
+        const dest = path.join(resolved.dir, rel);
+        if (fs.existsSync(bd)) fs.copyFileSync(bd, dest);
+      }
+      for (const rel of newlyCreatedFiles) {
+        const dest = path.join(resolved.dir, rel);
+        if (fs.existsSync(dest)) fs.unlinkSync(dest);
+      }
+      rolledBack = true;
+    } catch (rbErr) {
+      rollbackError = rbErr?.message || String(rbErr);
+    }
+  }
+  if (checksOk && surgicalSlug !== 'main-website' && resolved.dir.startsWith(path.join(ROOT, 'projects'))) {
     const zipPath = path.join(ROOT, 'exports', `${surgicalSlug}.zip`);
     try {
       fs.mkdirSync(path.dirname(zipPath), { recursive: true });
@@ -502,28 +545,24 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
       );
     } catch (_) {}
   }
-  emitStep(emit, 'qa', 'فحص صياغة JavaScript والإصلاح الذاتي', { slug: surgicalSlug });
-  let badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
-  const healedExtra = [];
-  if (badJs.length) {
-    try { healedExtra.push(...await qaHealJsOnce(resolved.dir, badJs)); } catch (_) {}
-    badJs = qaScanDiskJs(resolved.dir, Object.keys(edited));
-  }
-  emitStep(emit, 'test', 'تشغيل اختبارات الدخان (npm test)', { slug: surgicalSlug });
-  const testReport = !body.targetSelf ? runProjectSmokeTests(resolved.dir, surgicalSlug) : null;
-  emitTestResult(emit, surgicalSlug, testReport, { action: 'edit_project' });
   const qa = {
-    ok: badJs.length === 0 && (!testReport || testReport.ok),
+    ok: checksOk,
     jsSyntaxOk: badJs.length === 0,
     badJs,
     healed: [...qaPre.healed, ...healedExtra],
     issues: qaPre.issues,
     scaffoldAdded: [],
     testReport,
+    lightweightCheck: useLightweight,
+    rolledBack,
+    rollbackError: rollbackError || undefined,
   };
   const urlPrefix = resolved.previewUrl.replace(/\/index\.html$/, '');
-  const designUrls = Object.keys(edited).filter(k => k.toLowerCase().endsWith('.svg'))
+  const designUrls = editedKeys.filter(k => k.toLowerCase().endsWith('.svg'))
     .map(k => `${urlPrefix}/${k}`);
+  const failReason = !checksOk
+    ? (badJs.length ? `خطأ صياغة في JS: ${badJs.map(b => b.file || b).join(', ')}` : (testReport?.summaryAr || 'فشل الفحص بعد الكتابة'))
+    : '';
   return {
     status: qa.ok ? 200 : 502,
     payload: {
@@ -531,12 +570,18 @@ async function executeSurgicalEdit({ body, rawPrompt, surgicalSlug, resolved, em
       previewUrl: resolved.previewUrl, url: resolved.previewUrl,
       downloadUrl: `/exports/${surgicalSlug}.zip`, zipUrl: `/exports/${surgicalSlug}.zip`,
       designUrls, images: designUrls,
-      filesCreated: Object.keys(edited), filesEdited: Object.keys(edited),
+      filesCreated: editedKeys, filesEdited: editedKeys,
       qa, proposal: '',
       html: edited['index.html'] || existing['index.html'] || '',
-      summaryAr: sanitizeArabicOutput(String(plan.summaryAr || 'تم التعديل الجراحي بنجاح')),
+      summaryAr: checksOk
+        ? sanitizeArabicOutput(String(plan.summaryAr || 'تم التعديل الجراحي بنجاح'))
+        : (rolledBack ? `تم التراجع عن التعديل تلقائياً لأن الفحص فشل: ${failReason}` : `تم التطبيق لكن الفحص فشل: ${failReason}`),
       reasoningSummaryAr: sanitizeArabicOutput(String(plan.reasoningSummaryAr || '')),
-      message: `تم التعديل الجراحي على (${surgicalSlug}) في ${Object.keys(edited).length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`,
+      message: checksOk
+        ? `تم التعديل الجراحي على (${surgicalSlug}) في ${editedKeys.length} ملف بدون إعادة بناء — النسخة الاحتياطية في ${backupDir}`
+        : (rolledBack
+          ? `تم التراجع عن التعديل تلقائياً (Rollback) في (${surgicalSlug}) لأن الفحص فشل: ${failReason}`
+          : `تم التطبيق لكن الفحص فشل في (${surgicalSlug}): ${failReason}`),
     },
   };
 }

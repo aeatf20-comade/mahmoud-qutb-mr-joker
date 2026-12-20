@@ -3050,13 +3050,16 @@
 
         // 4B-Engineer: long build/edit jobs -> POST /api/joker-engineer returns jobId immediately,
         // then GET SSE streams step_start → equation_trace → file_written → test_result → done live.
+        const buildNameMatch = p.match(/(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i);
         const explicitEditVerb = /(غيّر|غير|عدّل|عدل|أضف|اضف|احذف|بدّل|صلّح|أصلح|حدّث|حدث|edit|change|update|fix|modify)/i.test(p);
-        const explicitBuildVerb = explicitProjectBuild || /(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|نفّذ|build|create)\s+(?:لي\s+)?(?:مشروع|تطبيق|موقع|نظام|منصة|app|project)/i.test(p);
+        const explicitBuildVerb = explicitProjectBuild || Boolean(buildNameMatch) || /(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|نفّذ|build|create)\s+(?:لي\s+)?(?:مشروع|تطبيق|موقع|نظام|منصة|app|project)/i.test(p);
+        const namedBuildSlug = buildNameMatch ? buildNameMatch[1].toLowerCase() : "";
+        const namedBuildAlreadyExists = Boolean(namedBuildSlug && (window.__ccProjectsList || []).some((pr) => String(pr.slug || "").toLowerCase() === namedBuildSlug));
+        const explicitNewProjectBuild = Boolean(namedBuildSlug && !namedBuildAlreadyExists);
         const explicitEditTarget = Boolean(existing) || /(main-website|movie-night|mr-speak|aqar|landing\.html|index\.html|command-center\.html|الصفحة الرئيسية|الموقع الرئيسي|لاندينج|projects\/[a-z0-9-]+|مشروع\s+[a-z0-9-]+)/i.test(p);
-        const isEngineerEdit = !isCrmPrompt && !pathMatch && (intent === "MODIFY_PROJECT" || (explicitEditVerb && explicitEditTarget && !explicitBuildVerb));
-        const isEngineerBuild = !isCrmPrompt && !pathMatch && explicitProjectBuild;
+        const isEngineerBuild = !isCrmPrompt && !pathMatch && (explicitProjectBuild || explicitNewProjectBuild);
+        const isEngineerEdit = !isCrmPrompt && !pathMatch && !isEngineerBuild && (intent === "MODIFY_PROJECT" || (explicitEditVerb && explicitEditTarget && !explicitBuildVerb));
         if (isEngineerEdit || isEngineerBuild) {
-          const buildNameMatch = p.match(/(?:ابنِ|ابني|ابن|أنشئ|انشئ|اصنع|build|create)\s+(?:لي\s+|مشروع\s+)?([a-z][a-z0-9-]*)\s*[:：]/i);
           const payload = isEngineerEdit
             ? { action: "edit_project", prompt: p }
             : { prompt: p, projectName: buildNameMatch ? buildNameMatch[1] : undefined };

@@ -508,3 +508,95 @@ export function runProjectSmokeTests(projectDir, slug = "project") {
         : `رُصد ${failedCount} خطأ في (${slug}) يحتاج إصلاحاً جذرياً.`,
   };
 }
+
+/**
+ * Returns true when every edited path is a presentation/text file (HTML/CSS/MD/TXT/SVG)
+ * that should run lightweight file-scoped checks instead of the full project smoke suite.
+ */
+export function isLightweightOnlyEdit(relPaths = []) {
+  const list = (Array.isArray(relPaths) ? relPaths : []).filter(Boolean);
+  if (!list.length) return false;
+  return list.every((rel) => /\.(html?|css|txt|md|svg)$/i.test(String(rel)));
+}
+
+/**
+ * Runs lightweight, file-scoped checks only on the edited paths (syntax + basic element/structure checks).
+ */
+export function runLightweightFileChecks(projectDir, relPaths = [], slug = "project") {
+  const logs = [];
+  let passedCount = 0;
+  let failedCount = 0;
+  const record = (ok, label, detail = "") => {
+    if (ok) {
+      passedCount++;
+      logs.push(`PASS | ${label}`);
+    } else {
+      failedCount++;
+      logs.push(`FAIL | ${label}${detail ? ": " + detail : ""}`);
+    }
+  };
+
+  for (const rawRel of (Array.isArray(relPaths) ? relPaths : [])) {
+    const rel = String(rawRel || "").replace(/\\/g, "/");
+    if (!rel) continue;
+    const full = path.join(projectDir, rel);
+    if (!fs.existsSync(full)) {
+      record(false, `${rel} exists`, "file missing after write");
+      continue;
+    }
+    const content = fs.readFileSync(full, "utf8");
+    record(content.trim().length > 0, `${rel} non-empty`);
+
+    if (/\.html?$/i.test(rel)) {
+      const hasDocTag = /<!doctype\s+html|<html\b/i.test(content);
+      if (hasDocTag) {
+        record(/<\/html>/i.test(content), `${rel} closing </html> tag`);
+      }
+      const hasTitle = /<title>[\s\S]*?<\/title>/i.test(content);
+      if (hasDocTag) {
+        record(hasTitle, `${rel} <title> element present`);
+      }
+      const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+      let m, idx = 0, inlineOk = true, inlineErr = "";
+      while ((m = re.exec(content)) !== null) {
+        if (m[1].trim()) {
+          idx++;
+          try {
+            new vm.Script(m[1], { filename: `${rel}#script${idx}` });
+          } catch (e) {
+            inlineOk = false;
+            inlineErr = e.message;
+          }
+        }
+      }
+      record(inlineOk, `${rel} inline scripts syntax (${idx} blocks)`, inlineErr);
+    } else if (/\.css$/i.test(rel)) {
+      const opens = (content.match(/\{/g) || []).length;
+      const closes = (content.match(/\}/g) || []).length;
+      record(opens === closes, `${rel} balanced braces ({=${opens}, }=${closes})`);
+    } else if (/\.svg$/i.test(rel)) {
+      record(/<svg\b/i.test(content) && /<\/svg>/i.test(content), `${rel} valid <svg> root element`);
+    } else if (/\.(js|mjs)$/i.test(rel)) {
+      record(nodeCheck(full), `node --check ${rel}`);
+    } else if (/\.json$/i.test(rel)) {
+      try {
+        JSON.parse(content);
+        record(true, `${rel} valid JSON`);
+      } catch (e) {
+        record(false, `${rel} valid JSON`, e.message);
+      }
+    }
+  }
+
+  return {
+    ok: failedCount === 0,
+    runner: "lightweight-file-checks",
+    passedCount,
+    failedCount,
+    logs,
+    summaryAr:
+      failedCount === 0
+        ? `نجحت الفحوصات الخفيفة على (${slug}) (${passedCount} فحص سليم) بدون تشغيل كامل اختبارات المشروع.`
+        : `فشل ${failedCount} فحص خفيف على (${slug}) — راجع التفاصيل.`,
+  };
+}
