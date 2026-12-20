@@ -145,7 +145,7 @@ async function main() {
       await sleep(5000);
       const snap = await cdp.eval(`(() => {
         const log = document.getElementById('ccLiveLog') || document.getElementById('ccLog') || document.getElementById('ccChatFeed') || document.getElementById('ccOutput');
-        const bodyText = ((document.getElementById('ccChatStream')?.innerText || '') + '\n' + (document.body.innerText || '')).slice(0, 12000);
+        const bodyText = ((document.getElementById('ccChatStream')?.innerText || '') + '\\n' + (document.body.innerText || '')).slice(0, 12000);
         const btnDisabled = !!document.getElementById('ccSendBtn')?.disabled;
         const jobRunning = /جاري|RUNNING|BUILDING|يتم الآن|queued|in_progress/i.test((document.getElementById('ccStatusBadge')?.innerText || '') + ' ' + (document.getElementById('ccJobStatus')?.innerText || ''));
         return {
