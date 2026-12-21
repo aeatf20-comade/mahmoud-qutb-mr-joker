@@ -927,6 +927,28 @@
     </div>
   </div>
 
+  <!-- 🔑 Cloud Server & Admin Token Modal (WebView / Electron / Mobile Safe — replaces window.prompt) -->
+  <div id="ccCloudAuthModal" class="hidden fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="ccCloudAuthTitle">
+    <div class="w-full max-w-md rounded-2xl border border-[#3b82f6]/50 bg-[#0d1117] shadow-2xl p-5 text-right space-y-3.5" dir="rtl">
+      <div class="flex items-center gap-2 text-amber-300 font-bold text-sm">
+        <span>🔑</span>
+        <h3 id="ccCloudAuthTitle">ربط السيرفر السحابي ورمز الإدارة</h3>
+      </div>
+      <div class="space-y-1">
+        <label for="ccCloudTokenInput" class="block text-xs text-slate-300 font-semibold">رمز الإدارة (<code class="text-cyan-300">JOKER_ADMIN_TOKEN</code>)</label>
+        <input type="password" id="ccCloudTokenInput" autocomplete="off" placeholder="الصق قيمة JOKER_ADMIN_TOKEN هنا…" class="w-full rounded-xl bg-[#161b22] border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-[#3b82f6]" dir="ltr" />
+      </div>
+      <div class="space-y-1">
+        <label for="ccCloudBackendInput" class="block text-[11px] text-slate-400">رابط سيرفر خارجي مخصص (اختياري — اتركه فارغاً للاكتشاف التلقائي لنفق جهازك وVercel)</label>
+        <input type="url" id="ccCloudBackendInput" autocomplete="off" placeholder="اتركه فارغاً للوضع التلقائي الهجين…" class="w-full rounded-xl bg-[#161b22] border border-slate-800 px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-[#3b82f6]" dir="ltr" />
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" id="ccCloudCancelBtn" onclick="document.getElementById('ccCloudAuthModal')?.classList.add('hidden')" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">إلغاء</button>
+        <button type="button" id="ccCloudSaveBtn" onclick="saveRemoteAdminTokenFromModal()" class="px-4 py-2 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-bold transition">✅ حفظ وربط فوري</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Egyptian Voice Engine & Voiceprint (background only, UI overlays hidden) -->
   <script src="/joker-bridge.js"></script>
   <script src="/cc-intent.js"></script>
@@ -985,31 +1007,40 @@
     }
 
     function promptRemoteAdminToken() {
-      const curUrl = (function () { try { return localStorage.getItem("mq_joker_backend_url") || (window.SITE_CONFIG && window.SITE_CONFIG.HF_BACKEND_URL) || ""; } catch (_) { return ""; } })();
-      const nextUrl = window.prompt("1) رابط سيرفر Hugging Face Space (مثال: https://username-space.hf.space — اتركه فارغاً للسيرفر الحالي):", curUrl);
-      if (nextUrl !== null) {
-        const cleanUrl = String(nextUrl).trim().replace(/\/$/, "");
-        try {
-          if (cleanUrl) localStorage.setItem("mq_joker_backend_url", cleanUrl);
-          else localStorage.removeItem("mq_joker_backend_url");
-        } catch (_) {}
-      }
-      const cur = (function () { try { return localStorage.getItem("mq_joker_admin_token") || ""; } catch (_) { return ""; } })();
-      const val = window.prompt("2) أدخل JOKER_ADMIN_TOKEN الخاص بالسيرفر السحابي (يُحفظ في متصفحك فقط):", cur);
-      if (val !== null) {
-        const clean = String(val).trim();
-        try {
-          if (clean) localStorage.setItem("mq_joker_admin_token", clean);
-          else localStorage.removeItem("mq_joker_admin_token");
-        } catch (_) {}
-        const activeBase = window.getJokerBackendBase() || location.origin;
-        addChatBubble("assistant", clean ? `✅ تم الربط بنجاح مع السيرفر (${activeBase}) — يمكنك الآن تنفيذ كل الأوامر وبناء المشاريع مباشرة.` : "ℹ️ تم تحديث إعدادات الاتصال.");
-        if (clean) {
-          autoDiscoverHfBackendFromSupabase().finally(() => { try { loadExecutorProjects(); } catch (_) {} });
-        }
+      const modal = document.getElementById("ccCloudAuthModal");
+      const urlEl = document.getElementById("ccCloudBackendInput");
+      const tokEl = document.getElementById("ccCloudTokenInput");
+      if (!modal || !tokEl) return;
+      try {
+        if (urlEl) urlEl.value = localStorage.getItem("mq_joker_backend_url") || "";
+        tokEl.value = localStorage.getItem("mq_joker_admin_token") || "";
+      } catch (_) {}
+      modal.classList.remove("hidden");
+      setTimeout(() => tokEl.focus(), 50);
+    }
+
+    async function saveRemoteAdminTokenFromModal() {
+      const modal = document.getElementById("ccCloudAuthModal");
+      const urlEl = document.getElementById("ccCloudBackendInput");
+      const tokEl = document.getElementById("ccCloudTokenInput");
+      const cleanUrl = String(urlEl?.value || "").trim().replace(/\/$/, "");
+      const cleanTok = String(tokEl?.value || "").trim();
+      try {
+        if (cleanUrl) localStorage.setItem("mq_joker_backend_url", cleanUrl);
+        else localStorage.removeItem("mq_joker_backend_url");
+        if (cleanTok) localStorage.setItem("mq_joker_admin_token", cleanTok);
+        else localStorage.removeItem("mq_joker_admin_token");
+      } catch (_) {}
+      if (modal) modal.classList.add("hidden");
+      if (cleanTok) {
+        await autoDiscoverHfBackendFromSupabase();
+        const activeBase = window.__ccLaptopTunnelOrigin || window.getJokerBackendBase() || location.origin;
+        addChatBubble("assistant", `✅ تم حفظ رمز الإدارة والربط بنجاح مع (${activeBase}) — كل الأوامر والمشاريع جاهزة الآن!`);
+        try { loadExecutorProjects(); loadSkillsRegistry(); refreshSelfEvolvePill(); } catch (_) {}
+      } else {
+        addChatBubble("assistant", "ℹ️ تم مسح رمز الإدارة المحفوظ.");
       }
     }
-    autoDiscoverHfBackendFromSupabase();
 
     async function getExecutorToken() {
       // Android WebView: native bridge mints/caches a LAN session server-side;
@@ -3989,9 +4020,11 @@
       });
 
       addChatBubble("assistant", "أهلاً يا محمود، جاهز — اختر مشروعاً من القائمة أو اكتب أمرك هنا.");
-      loadExecutorProjects();
-      loadSkillsRegistry();
-      refreshSelfEvolvePill();
+      autoDiscoverHfBackendFromSupabase().finally(() => {
+        loadExecutorProjects();
+        loadSkillsRegistry();
+        refreshSelfEvolvePill();
+      });
       initSupabaseRealtime();
 
       // Unified Cross-Page Bridge Sync (JokerBridge)
