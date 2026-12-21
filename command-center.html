@@ -97,52 +97,135 @@
     ::-webkit-scrollbar-thumb { background: #2a2e37; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #3b414e; }
 
-    /* Hide legacy floating overlays; keep Mr. Joker floating freely on the left and draggable */
+    /* Hide legacy floating overlays. Mr. Joker is docked inside the sidebar so it never covers the editor or live preview. */
     #jokerAntigravityDrawer,
     #jokerMeetingOverlay,
     .joker-live-fab {
       display: none !important;
     }
-    #mrJokerHumanStage {
-      position: fixed;
-      left: 18px;
-      bottom: 18px;
-      right: auto;
-      top: auto;
-      width: 256px;
-      z-index: 9995;
-      pointer-events: none;
-      filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.6));
+    #mrJokerHumanStage { display: none !important; }
+    #ccJokerDock {
+      background: rgba(17, 19, 23, 0.55);
     }
-    /* Mr. Joker as a rectangular live presenter tile (positioned on the left & freely draggable) */
-    #mrJokerHumanStage .joker-character-wrap {
-      width: 248px !important;
-      height: 150px !important;
-      border-radius: 12px;
-      background: #000;
+    #ccJokerDockToggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 10px;
       border: 1px solid #262930;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-      pointer-events: auto;
-      cursor: grab;
+      background: #111317;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: right;
+      cursor: pointer;
+      transition: border-color .15s, color .15s;
     }
-    #mrJokerHumanStage .joker-character-wrap:active { cursor: grabbing; }
-    #mrJokerHumanStage .joker-spin-ring { border-radius: 13px; inset: -3px; animation: none !important; opacity: 0.55; }
-    #mrJokerHumanStage .joker-avatar-portal { width: 100% !important; height: 100% !important; border-radius: 12px; }
-    #mrJokerHumanStage .joker-avatar-inner { border-radius: 12px; border: none; }
-    #mrJokerHumanStage .joker-avatar-img { object-position: center 12%; -webkit-user-drag: none; user-select: none; pointer-events: none; }
-    #mrJokerHumanStage .joker-live-pill {
-      position: relative;
+    #ccJokerDockToggle:hover,
+    #ccJokerDockToggle[aria-expanded="true"] {
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #f8fafc;
+    }
+    #ccJokerDockToggle img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      object-fit: cover;
+      object-position: center 12%;
+      border: 1px solid #262930;
+      flex-shrink: 0;
+    }
+    #ccJokerDock.collapsed #ccJokerDockSlot { display: none; }
+    #ccJokerDockSlot:not(:empty) { margin-top: 8px; }
+    #ccJokerDockSlot #mrJokerHumanStage {
+      display: flex !important;
+      position: static !important;
+      left: auto !important;
+      right: auto !important;
+      top: auto !important;
+      bottom: auto !important;
+      transform: none !important;
+      width: 100% !important;
+      z-index: auto !important;
+      pointer-events: auto;
+      filter: none;
+      flex-direction: column;
+      align-items: stretch;
+      user-select: none;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-character-wrap {
+      width: 100% !important;
+      height: 92px !important;
+      border-radius: 10px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+      cursor: default;
+      animation: none;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-character-wrap:active { cursor: default; }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-spin-ring {
+      border-radius: 11px;
+      inset: 0;
+      opacity: 0.35;
+      animation: none !important;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-avatar-portal {
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 10px;
+      box-shadow: none;
+      transform: none !important;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-avatar-inner {
+      border-radius: 10px;
+      border: 1px solid #262930;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-avatar-img {
+      object-position: center 12%;
+      -webkit-user-drag: none;
+      user-select: none;
+      pointer-events: none;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-status-badge {
+      top: 7px;
+      left: 7px;
+      width: 14px;
+      height: 14px;
+      border-width: 2px;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-live-pill {
+      display: block;
+      position: static;
       z-index: 3;
-      align-self: flex-end;
-      margin: 0 0 -138px 8px !important;
-      background: rgba(17, 19, 23, 0.85) !important;
-      max-width: 226px;
+      align-self: stretch;
+      margin: 0 0 5px !important;
+      background: rgba(17, 19, 23, 0.9) !important;
+      max-width: 100%;
+      padding: 4px 8px;
+      font-size: 10px;
+      text-align: center;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      backdrop-filter: blur(4px);
       pointer-events: none;
     }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-wave-bars {
+      height: 14px;
+      margin-top: 2px;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-orb-dock {
+      margin-top: 5px;
+      padding: 4px 6px;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-icon-btn {
+      width: 28px;
+      height: 28px;
+      font-size: 0.8rem;
+    }
+    #ccJokerDockSlot #mrJokerHumanStage .joker-blueprint-toast { flex-wrap: wrap; }
 
     /* 3-Column IDE Shell + Subtle Approved MQ Watermark */
     #ccAppShell {
@@ -477,21 +560,35 @@
       #ccAppShell.cc-workspace-expanded #ccWorkspaceColumn {
         display: flex !important;
       }
-      #mrJokerHumanStage {
-        left: 10px !important;
-        top: 6px !important;
-        bottom: auto !important;
-        right: auto !important;
-        width: 74px !important;
-        z-index: 9995;
+      #mrJokerHumanStage { display: none !important; }
+      #ccMobileBar { padding-inline-end: 10px; }
+      #ccDesignSwitcherBar {
+        flex-wrap: wrap;
+        gap: 6px;
       }
-      #mrJokerHumanStage .joker-character-wrap {
-        width: 72px !important;
-        height: 46px !important;
-        border-radius: 10px;
+      #ccDesignSwitcherBar > div:first-child {
+        flex-wrap: wrap;
       }
-      #mrJokerHumanStage .joker-live-pill {
-        display: none !important;
+      #ccBreadcrumbBar {
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 6px;
+        padding: 8px 10px;
+      }
+      #ccBreadcrumbBar #ccBreadcrumbPath {
+        flex: 1 1 100%;
+        min-width: 0;
+      }
+      #ccBreadcrumbBar > div {
+        width: 100%;
+        min-width: 0;
+        flex-shrink: 1 !important;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      #ccBreadcrumbBar button {
+        padding: 4px 8px;
+        font-size: 10px;
       }
       #ccGreeting {
         padding: 10px 12px 8px !important;
@@ -542,6 +639,7 @@
         <span class="text-xs font-semibold text-[#e2e8f0] truncate">مستر جوكر — Command Center</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="ccMobileJokerBtn" onclick="toggleMobileJokerDrawer()" title="اسأل مستر جوكر عن مشروعك" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#1c1f26] border border-[#262930] text-cyan-300">🃏</button>
         <button type="button" onclick="promptRemoteAdminToken()" title="إدخال رمز الإدارة للسيرفر السحابي" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#1c1f26] border border-[#262930] text-amber-300">🔑</button>
         <button type="button" id="ccMobileChatBtn" onclick="document.getElementById('ccAppShell')?.classList.remove('cc-mobile-workspace','cc-workspace-expanded')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#3b82f6] text-white">💬 الشات</button>
         <button type="button" id="ccMobilePreviewBtn" onclick="document.getElementById('ccAppShell')?.classList.add('cc-mobile-workspace')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#1c1f26] border border-[#262930] text-[#cbd5e1]">👁️ المعاينة</button>
@@ -563,6 +661,15 @@
           <span>+</span>
           <span>محادثة / أمر جديد</span>
         </button>
+      </div>
+
+      <div id="ccJokerDock" class="p-2.5 border-b border-[#262930] shrink-0 collapsed">
+        <button type="button" id="ccJokerDockToggle" onclick="toggleJokerDock()" aria-expanded="false" title="فتح/طي مساعد مستر جوكر داخل الشريط الجانبي بدون تغطية المعاينة">
+          <img src="assets/mr_joker_avatar.jpg" alt="مستر جوكر" onerror="this.style.display='none'" />
+          <span class="flex-1 min-w-0 truncate">اسأل مستر جوكر عن مشروعك</span>
+          <span id="ccJokerDockChevron" aria-hidden="true">▾</span>
+        </button>
+        <div id="ccJokerDockSlot" aria-live="polite"></div>
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-4">
@@ -677,7 +784,7 @@
         <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto overflow-hidden"></div>
         <div id="ccLiveTicker" class="hidden mx-2 px-2 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-200 truncate max-w-[240px] cursor-pointer shrink" onclick="showUnifiedMode('calc')" title="افتح البث الحي"></div>
         <div class="flex items-center shrink-0 border-s border-[#262930]">
-          <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
+          <button type="button" id="ccTabLive" class="ide-tab active" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
           <button type="button" id="ccTabSkills" class="ide-tab" onclick="showUnifiedMode('skills')">🧠 المهارات</button>
           <button type="button" id="ccTabCode" class="ide-tab" onclick="showUnifiedMode('code')">💻 الكود</button>
@@ -689,7 +796,7 @@
       <div id="ccIdeFileMenu" class="hidden px-3 py-2 bg-[#16181d] border-b border-[#262930] flex flex-wrap gap-1.5 shrink-0"></div>
 
       <!-- Breadcrumb Bar -->
-      <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
+      <div id="ccBreadcrumbBar" class="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
         <span id="ccBreadcrumbPath" dir="ltr" class="mono text-[#94a3b8] truncate flex-1 text-left">project > index.html</span>
         <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
           <button type="button" id="ccPreviewLandingBtn" onclick="openPlatformInPreview('/', 'الموقع الرئيسي (Landing)')" title="معاينة اللاندينج بيدج والأسعار مباشرة بعد أي تعديل" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-cyan-300 hover:text-white hover:border-cyan-500/50 transition">🌐 معاينة اللاندينج</button>
@@ -717,16 +824,16 @@
         <button type="button" onclick="document.getElementById('ccGitCommitBar')?.classList.add('hidden')" class="px-2 py-1 rounded-lg border border-[#262930] text-[#94a3b8] hover:text-white text-[11px]">✕</button>
       </div>
 
-      <!-- Mode 1: Code Editor (default when clicking a file tab) -->
-      <div id="ccModeCode" class="flex-1 min-h-0 flex flex-col" style="display:flex">
+      <!-- Mode 1: Code Editor (shown when clicking a file or the Code tab) -->
+      <div id="ccModeCode" class="flex-1 min-h-0 flex flex-col" style="display:none">
         <div id="ccCodeEditorWrap">
           <div id="ccCodeGutter" dir="ltr" class="mono">1</div>
           <pre id="ccCodeView" dir="ltr" contenteditable="true" spellcheck="false" class="mono">// جاري تحميل ملفات المشروع…</pre>
         </div>
       </div>
 
-      <!-- Mode 2: Live Preview -->
-      <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col bg-[#111317]" style="display:none">
+      <!-- Mode 2: Live Preview (default landing mode) -->
+      <div id="ccModeLive" class="flex-1 min-h-0 flex flex-col bg-[#111317]" style="display:flex">
         <div class="flex items-center justify-between px-3 py-1.5 bg-[#16181d] border-b border-[#262930] text-[11px] shrink-0">
           <span id="ccUnifiedLiveTitle" class="text-[#94a3b8] truncate">معاينة حية</span>
           <div class="flex items-center gap-1">
@@ -999,7 +1106,7 @@
     let __ccVoiceActive = false;
     window.__ccProjectsList = [];
     window.__ccCodeFilesCache = {};
-    window.__ccUnifiedMode = "code";
+    window.__ccUnifiedMode = "live";
 
     // Register live SSE feed listener early so replayed hub events are never missed.
     if (window.JokerBridge && typeof window.JokerBridge.onEvent === "function") {
@@ -1477,6 +1584,59 @@
         window.JokerBridge.openPage(url, { title: title || url }).catch(() => {});
       }
     }
+
+    function mountJokerIntoDock() {
+      const slot = document.getElementById("ccJokerDockSlot");
+      const stage = document.getElementById("mrJokerHumanStage");
+      if (!slot || !stage) return false;
+      if (stage.parentElement !== slot) slot.appendChild(stage);
+      return true;
+    }
+
+    function setupJokerDock() {
+      mountJokerIntoDock();
+      if (window.__ccJokerDockObserver || !document.body) return;
+      const obs = new MutationObserver(() => {
+        const stage = document.getElementById("mrJokerHumanStage");
+        const slot = document.getElementById("ccJokerDockSlot");
+        if (stage && slot && stage.parentElement !== slot) {
+          slot.appendChild(stage);
+        }
+      });
+      obs.observe(document.body, { childList: true });
+      window.__ccJokerDockObserver = obs;
+    }
+
+    function toggleJokerDock(force) {
+      const dock = document.getElementById("ccJokerDock");
+      const btn = document.getElementById("ccJokerDockToggle");
+      const chevron = document.getElementById("ccJokerDockChevron");
+      if (!dock) return;
+      const willCollapse = typeof force === "boolean" ? !force : !dock.classList.contains("collapsed");
+      dock.classList.toggle("collapsed", willCollapse);
+      if (btn) btn.setAttribute("aria-expanded", willCollapse ? "false" : "true");
+      if (chevron) chevron.textContent = willCollapse ? "▾" : "▴";
+      if (!willCollapse) mountJokerIntoDock();
+    }
+    window.toggleJokerDock = toggleJokerDock;
+    window.setupJokerDock = setupJokerDock;
+
+    function toggleMobileJokerDrawer() {
+      const drawer = document.getElementById("jokerCommDrawer");
+      if (!drawer) {
+        execLog("⏳ مساعد مستر جوكر لسه بيجهّز… جرّب بعد لحظة.");
+        return;
+      }
+      const willOpen = !drawer.classList.contains("open");
+      drawer.classList.toggle("open", willOpen);
+      drawer.setAttribute("aria-hidden", willOpen ? "false" : "true");
+      const btn = document.getElementById("ccMobileJokerBtn");
+      if (btn) {
+        btn.classList.toggle("bg-[#3b82f6]", willOpen);
+        btn.classList.toggle("text-white", willOpen);
+      }
+    }
+    window.toggleMobileJokerDrawer = toggleMobileJokerDrawer;
 
     function showUnifiedMode(mode) {
       const normalized = mode === "designs" ? "live" : mode;
@@ -4290,6 +4450,8 @@
 
     // --- Boot ---
     function initCommandCenter() {
+      setupJokerDock();
+      showUnifiedMode("live");
       // Auto-resize composer textarea & Enter-to-send
       const ta = document.getElementById("ccUnifiedPrompt");
       if (ta) {
