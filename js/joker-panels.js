@@ -346,6 +346,7 @@
   let lastMeetingReportData = null;
 
   function ensureMeetingOverlayDOM() {
+    if (!isCrmPage) return null;
     let overlay = document.getElementById("jokerMeetingOverlay");
     if (overlay) return overlay;
 
@@ -1527,6 +1528,7 @@
   }
 
   function openSelfPatchModal() {
+    if (!isCrmPage) return;
     const modal = ensureSelfPatchModalDOM();
     modal.style.display = "flex";
     setTimeout(() => document.getElementById("jokerSelfPatchInput")?.focus(), 60);

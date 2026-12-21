@@ -303,6 +303,18 @@
       .nav-links { display: none; }
       .hero-grid, .cta-box, .joker-showcase-grid { grid-template-columns: 1fr !important; }
     }
+    @media (max-width: 640px) {
+      .nav-inner { padding: 10px 0; gap: 8px; }
+      .brand { gap: 8px; min-width: 0; flex: 1; }
+      .brand img { width: 38px; height: 38px; flex-shrink: 0; }
+      .brand-text { min-width: 0; }
+      .brand-text strong { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-text span { display: block; font-size: 0.68rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .nav-actions { gap: 6px; flex-shrink: 0; }
+      .nav-actions .btn { padding: 8px 13px; font-size: 0.8rem; border-radius: 10px; white-space: nowrap; }
+      .lang-btn { padding: 6px 10px; font-size: 0.76rem; }
+      .hero { padding: 36px 0 36px; }
+    }
 
     /* Modern Tech Strip & AI Joker Showcase */
     @keyframes pulseLive {
@@ -370,16 +382,14 @@
         </div>
       </a>
       <div class="nav-links">
-        <a href="#ai-joker" data-ar="مستر جوكر AI" data-en="Mr. Joker AI">مستر جوكر AI</a>
         <a href="#services" data-ar="الخدمات" data-en="Services">الخدمات</a>
         <a href="#portfolio" data-ar="الأعمال" data-en="Portfolio">الأعمال</a>
         <a href="#packages" data-ar="الباقات" data-en="Packages">الباقات</a>
-        <a href="#tips" data-ar="نصائح تقنية" data-en="Tech Tips">نصائح تقنية</a>
+        <a href="#ai-joker" data-ar="حلول الذكاء الاصطناعي" data-en="AI Solutions">حلول الذكاء الاصطناعي</a>
         <a href="#faq" data-ar="الأسئلة الشائعة" data-en="FAQ">الأسئلة الشائعة</a>
       </div>
       <div class="nav-actions">
         <button class="lang-btn" id="langToggle" onclick="toggleLang()">EN</button>
-        <a class="btn btn-outline" href="/crm" data-ar="دخول CRM" data-en="CRM">دخول CRM</a>
         <a class="btn btn-primary" href="#contact" data-ar="اطلب نظامك الآن" data-en="Request System">اطلب نظامك الآن</a>
       </div>
     </div>
@@ -388,26 +398,26 @@
   <header class="hero">
     <div class="container hero-grid">
       <div>
-        <div class="badge" data-ar="⚡ منظومة 2026 المتكاملة • Gemini 3.8 AI + CRM + Apps + IoT" data-en="⚡ 2026 All-in-One Ecosystem • Gemini 3.8 AI + CRM + Apps + IoT">⚡ منظومة 2026 المتكاملة • Gemini 3.8 AI + CRM + Apps + IoT</div>
+        <div class="badge" data-ar="⚡ حلول برمجية متكاملة للشركات • مواقع • تطبيقات • أنظمة إدارة وذكاء اصطناعي" data-en="⚡ Enterprise Software Solutions • Web • Mobile Apps • Custom CRM & AI">⚡ حلول برمجية متكاملة للشركات • مواقع • تطبيقات • أنظمة إدارة وذكاء اصطناعي</div>
         <h1 data-ar='حوّل فكرة مشروعك لـ <span class="accent">نظام وتطبيق وذكاء اصطناعي</span> يدير شغلك لايف' data-en='Turn Your Idea Into a <span class="accent">Smart System, App & Live AI</span> Built to Scale'>حوّل فكرة مشروعك لـ <span class="accent">نظام وتطبيق وذكاء اصطناعي</span> يدير شغلك لايف</h1>
-        <p data-ar="أنا محمود قطب — مطور أنظمة وتطبيقات وهندسة برمجيات وذكاء اصطناعي. نبني لشركتك أنظمة CRM مخصصة، تطبيقات موبايل وديسكتوب، مواقع حديثة، أنظمة إلكترونيات وIoT، ومساعدين صوتيين أذكياء زي مستر جوكر." data-en="I'm Mahmoud Qutb — Systems, Apps & AI Developer. We engineer custom CRM platforms, mobile & desktop apps, modern websites, IoT/electronics systems, and live voice AI engineers like Mr. Joker.">أنا محمود قطب — مطور أنظمة وتطبيقات وهندسة برمجيات وذكاء اصطناعي. نبني لشركتك أنظمة CRM مخصصة، تطبيقات موبايل وديسكتوب، مواقع حديثة، أنظمة إلكترونيات وIoT، ومساعدين صوتيين أذكياء زي مستر جوكر.</p>
+        <p data-ar="أنا محمود قطب — مطور أنظمة وتطبيقات وهندسة برمجيات. نصمم وننفذ لشركتك أنظمة CRM وERP مخصصة، تطبيقات موبايل Android وiOS، مواقع ومنصات إلكترونية سريعة، ومساعدين أذكياء لخدمة عملائك 24/7." data-en="I'm Mahmoud Qutb — Systems, Apps & Software Architect. We engineer custom CRM/ERP platforms, Android & iOS mobile apps, modern websites, IoT systems, and 24/7 smart customer assistants.">أنا محمود قطب — مطور أنظمة وتطبيقات وهندسة برمجيات. نصمم وننفذ لشركتك أنظمة CRM وERP مخصصة، تطبيقات موبايل Android وiOS، مواقع ومنصات إلكترونية سريعة، ومساعدين أذكياء لخدمة عملائك 24/7.</p>
         <div class="hero-cta">
-          <button type="button" class="btn btn-primary" onclick="launchMrJokerHere()" data-ar="🎙️ اتكلم مع مستر جوكر الآن" data-en="🎙️ Talk to Mr. Joker Live">🎙️ اتكلم مع مستر جوكر الآن</button>
-          <a class="btn btn-outline" href="/crm" style="border-color:#a855f7;color:#e9d5ff;" data-ar="📊 دخول منظومة الـ CRM ↗" data-en="📊 Open CRM Dashboard ↗">📊 دخول منظومة الـ CRM ↗</a>
+          <a class="btn btn-primary" href="#packages" data-ar="💼 استعرض الباقات والأسعار" data-en="💼 View Packages & Pricing">💼 استعرض الباقات والأسعار</a>
           <a class="btn btn-outline" href="#contact" data-ar="ابدأ مشروعك عبر واتساب 💬" data-en="Start on WhatsApp 💬">ابدأ مشروعك عبر واتساب 💬</a>
+          <button type="button" class="btn btn-outline" onclick="openJokerChatHub()" data-ar="🤖 استشِر المساعد الذكي" data-en="🤖 Ask Smart Assistant">🤖 استشِر المساعد الذكي</button>
         </div>
         <div class="hero-stats">
           <div class="stat">
-            <strong>Gemini 3.8 AI</strong>
-            <span data-ar="ذكاء وصوت مصري استوديو طبيعي" data-en="Studio Egyptian Voice & AI">ذكاء وصوت مصري استوديو طبيعي</span>
+            <strong>CRM & ERP</strong>
+            <span data-ar="أنظمة إدارة مبيعات وتشغيل مخصصة" data-en="Custom Sales & Operations Systems">أنظمة إدارة مبيعات وتشغيل مخصصة</span>
           </div>
           <div class="stat">
-            <strong>CRM + PDF + Meet</strong>
-            <span data-ar="إدارة وتقارير واجتماعات لحظية" data-en="Live Operations, PDF & Meet">إدارة وتقارير واجتماعات لحظية</span>
+            <strong>Web & Apps</strong>
+            <span data-ar="مواقع سريعة وتطبيقات موبايل وديسكتوب" data-en="Web, Android, iOS & Desktop Apps">مواقع سريعة وتطبيقات موبايل وديسكتوب</span>
           </div>
           <div class="stat">
-            <strong>Apps & Electronics</strong>
-            <span data-ar="موبايل، ويب، ديسكتوب، وIoT" data-en="Mobile, Web, Desktop & IoT">موبايل، ويب، ديسكتوب، وIoT</span>
+            <strong>AI & IoT</strong>
+            <span data-ar="مساعدين أذكياء للعملاء وأنظمة ذكية" data-en="24/7 AI Assistants & Smart IoT">مساعدين أذكياء للعملاء وأنظمة ذكية</span>
           </div>
         </div>
       </div>
@@ -415,63 +425,61 @@
       <div class="hero-visual">
         <img src="assets/cover.png" alt="Mahmoud Qutb Systems & AI Developer" />
         <div class="hero-visual-bar">
-          <span><span class="dot"></span><span data-ar="متاح لمشاريع جديدة • Gemini 3.8 Live Active" data-en="Available Now • Gemini 3.8 Live Active">متاح لمشاريع جديدة • Gemini 3.8 Live Active</span></span>
+          <span><span class="dot"></span><span data-ar="متاح لاستقبال المشاريع الجديدة" data-en="Available for New Projects">متاح لاستقبال المشاريع الجديدة</span></span>
           <strong>Egypt & MENA • 24/7</strong>
         </div>
       </div>
     </div>
     <div class="container">
       <div class="tech-strip">
-        <span class="tech-pill">🧠 Gemini 3.8 AI & Master KB</span>
-        <span class="tech-pill">🎙️ Studio Egyptian Voice (5 نبرات)</span>
-        <span class="tech-pill">🧬 ذاكرة تعلم ذاتي مستمرة</span>
-        <span class="tech-pill">📊 Custom CRM, ERP & PDF Reports</span>
-        <span class="tech-pill">📱 Android / iOS / Desktop</span>
-        <span class="tech-pill">🔌 Electronics & IoT Systems</span>
-        <span class="tech-pill">⚡ Vercel Edge & Supabase</span>
+        <span class="tech-pill">🏢 أنظمة إدارة الشركات (CRM & ERP)</span>
+        <span class="tech-pill">📱 تطبيقات موبايل Android & iOS</span>
+        <span class="tech-pill">🌐 مواقع ومتاجر إلكترونية سريعة</span>
+        <span class="tech-pill">🤖 مساعدين أذكياء لخدمة العملاء 24/7</span>
+        <span class="tech-pill">🔌 أنظمة الإلكترونيات والـ IoT</span>
+        <span class="tech-pill">🛡️ استضافة سحابية وتأمين متكامل</span>
       </div>
     </div>
   </header>
 
-  <section id="ai-joker">
+    <section id="ai-joker">
     <div class="container">
       <div class="joker-showcase">
         <div class="joker-showcase-grid">
           <div>
-            <div class="joker-live-badge"><span class="dot"></span><span data-ar="الإصدار الجديد 2026 • Gemini 3.8 Studio Voice + ذاكرة تطوير ذاتي" data-en="2026 Upgrade • Gemini 3.8 Studio Voice + Self-Learning">الإصدار الجديد 2026 • Gemini 3.8 Studio Voice + ذاكرة تطوير ذاتي</span></div>
-            <h2 style="font-size:clamp(1.6rem,3vw,2.25rem); font-weight:900; margin-bottom:12px;" data-ar="مستر جوكر — مهندس البرمجيات والإلكترونيات الحي 🤖" data-en="Mr. Joker — Live AI Software & Electronics Engineer 🤖">مستر جوكر — مهندس البرمجيات والإلكترونيات الحي 🤖</h2>
-            <p style="color:var(--muted); font-size:1.02rem;" data-ar="أول مهندس ذكاء اصطناعي تفاعلي بصوت مصري طبيعي بجودة استوديو (Gemini 3.8)، موجود معاك على الويب سايت وجوه الـ CRM — يسمعك، يتطور بتوجيهاتك، يطلعلك تقارير PDF، يدخل معاك اجتماعات لايف، ويبني مشاريع كاملة." data-en="An interactive Studio-Voice Egyptian AI engineer powered by Gemini 3.8 — live on both the website and CRM. Listens, self-improves from your feedback, exports PDF reports, joins live meetings, and architects full systems.">أول مهندس ذكاء اصطناعي تفاعلي بصوت مصري طبيعي بجودة استوديو (Gemini 3.8)، موجود معاك على الويب سايت وجوه الـ CRM — يسمعك، يتطور بتوجيهاتك، يطلعلك تقارير PDF، يدخل معاك اجتماعات لايف، ويبني مشاريع كاملة.</p>
+            <div class="joker-live-badge"><span class="dot"></span><span data-ar="خدمة مخصصة للشركات • مساعد مبيعات وخدمة عملاء ذكي 24/7" data-en="For Businesses • 24/7 Smart AI Sales & Support Assistant">خدمة مخصصة للشركات • مساعد مبيعات وخدمة عملاء ذكي 24/7</span></div>
+            <h2 style="font-size:clamp(1.6rem,3vw,2.25rem); font-weight:900; margin-bottom:12px;" data-ar="أضف مساعداً ذكياً باللهجة المصرية لموقعك أو شركتك 🤖" data-en="Add a Natural Egyptian-Voice AI Assistant to Your Business 🤖">أضف مساعداً ذكياً باللهجة المصرية لموقعك أو شركتك 🤖</h2>
+            <p style="color:var(--muted); font-size:1.02rem;" data-ar="بنبني لشركتك مساعد ذكاء اصطناعي تفاعلي يرد على عملائك بالصوت والكتابة على مدار الساعة، يشرح خدماتك وأسعارك بدقة، ويسجّل بيانات العملاء المهتمين تلقائياً لزيادة مبيعاتك." data-en="We build custom interactive voice & chat AI assistants for your company that answer customer inquiries 24/7, present your packages clearly, and capture qualified leads automatically.">بنبني لشركتك مساعد ذكاء اصطناعي تفاعلي يرد على عملائك بالصوت والكتابة على مدار الساعة، يشرح خدماتك وأسعارك بدقة، ويسجّل بيانات العملاء المهتمين تلقائياً لزيادة مبيعاتك.</p>
             <div class="joker-feature-grid">
               <div class="joker-feat">
-                <strong data-ar="🎙️ صوت مصري استوديو (5 نبرات)" data-en="🎙️ Studio Egyptian Voice">🎙️ صوت مصري استوديو (5 نبرات)</strong>
-                <span style="color:var(--muted);" data-ar="اختر نبرته المفضلة (تنفيذي، مستشار، ودود، هادئ) بحوار طبيعي دافي." data-en="Switch between 5 authentic Egyptian male studio voices anytime.">اختر نبرته المفضلة (تنفيذي، مستشار، ودود، هادئ) بحوار طبيعي دافي.</span>
+                <strong data-ar="🎙️ رد صوتي وكتابي طبيعي" data-en="🎙️ Natural Voice & Chat">🎙️ رد صوتي وكتابي طبيعي</strong>
+                <span style="color:var(--muted);" data-ar="يتحدث مع عملائك بلهجة مصرية أو عربية احترافية واضحة وسريعة على مدار 24 ساعة." data-en="Answers your visitors naturally in Arabic or English 24/7.">يتحدث مع عملائك بلهجة مصرية أو عربية احترافية واضحة وسريعة على مدار 24 ساعة.</span>
               </div>
               <div class="joker-feat">
-                <strong data-ar="🧬 تعلم ذاتي وتواصل مستمر" data-en="🧬 Self-Learning Memory">🧬 تعلم ذاتي وتواصل مستمر</strong>
-                <span style="color:var(--muted);" data-ar="علّمه قواعدك وأسلوبك المفضل في الشغل وهيحفظها ويطور نفسه معاك دايماً." data-en="Teach him your rules and style — he remembers and improves continuously.">علّمه قواعدك وأسلوبك المفضل في الشغل وهيحفظها ويطور نفسه معاك دايماً.</span>
+                <strong data-ar="💼 شرح خدماتك وباقاتك بدقة" data-en="💼 Accurate Product & Pricing Guide">💼 شرح خدماتك وباقاتك بدقة</strong>
+                <span style="color:var(--muted);" data-ar="مدرَّب بالكامل على تفاصيل شركتك وأسعارك ليرشّح لكل عميل الحل الأنسب لاحتياجه." data-en="Trained on your exact services and packages to guide customers to the right choice.">مدرَّب بالكامل على تفاصيل شركتك وأسعارك ليرشّح لكل عميل الحل الأنسب لاحتياجه.</span>
               </div>
               <div class="joker-feat">
-                <strong data-ar="📄 تقارير PDF + اجتماعات لايف" data-en="📄 PDF Reports & Live Meet">📄 تقارير PDF + اجتماعات لايف</strong>
-                <span style="color:var(--muted);" data-ar="يجهزلك التقرير التنفيذي PDF بضغطة ويدخل معاك غرفة اجتماع يشرح النقط." data-en="Generates executive PDF reports and opens interactive live meeting rooms.">يجهزلك التقرير التنفيذي PDF بضغطة ويدخل معاك غرفة اجتماع يشرح النقط.</span>
+                <strong data-ar="📈 تسجيل العملاء وربط واتساب" data-en="📈 Lead Capture & WhatsApp Sync">📈 تسجيل العملاء وربط واتساب</strong>
+                <span style="color:var(--muted);" data-ar="يحوّل الزوار إلى عملاء فعليين ويرسل طلباتهم مباشرة إلى فريق مبيعاتك وواتساب." data-en="Converts visitors into leads and routes inquiries straight to WhatsApp & sales.">يحوّل الزوار إلى عملاء فعليين ويرسل طلباتهم مباشرة إلى فريق مبيعاتك وواتساب.</span>
               </div>
               <div class="joker-feat">
-                <strong data-ar="🔌 برمجيات، معادلات، وإلكترونيات" data-en="🔌 Software, Formulas & IoT">🔌 برمجيات، معادلات، وإلكترونيات</strong>
-                <span style="color:var(--muted);" data-ar="قاعدة معرفة شاملة لـ CRM/ERP، المعادلات المالية، ESP32، والـ IoT." data-en="Master KB for CRM/ERP, ROI formulas, web/mobile builds & embedded IoT.">قاعدة معرفة شاملة لـ CRM/ERP، المعادلات المالية، ESP32، والـ IoT.</span>
+                <strong data-ar="🏢 تكامل مع موقعك وتطبيقك" data-en="🏢 Web & Mobile Integration">🏢 تكامل مع موقعك وتطبيقك</strong>
+                <span style="color:var(--muted);" data-ar="يعمل بسلاسة على الموبايل والكمبيوتر مع هوية وتصميم علامتك التجارية." data-en="Works seamlessly across mobile and desktop with your brand identity.">يعمل بسلاسة على الموبايل والكمبيوتر مع هوية وتصميم علامتك التجارية.</span>
               </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
-              <button type="button" class="btn btn-primary" onclick="launchMrJokerHere()" data-ar="🎙️ تحدث مع مستر جوكر الآن" data-en="🎙️ Talk to Mr. Joker">🎙️ تحدث مع مستر جوكر الآن</button>
-              <button type="button" class="btn btn-outline" style="border-color:#22d3ee;color:#a5f3fc;" onclick="openJokerChatHub()" data-ar="💬 غرفة التواصل ونبرة الصوت" data-en="💬 Chat & Voice Settings">💬 غرفة التواصل ونبرة الصوت</button>
-              <a class="btn btn-outline" href="/crm" data-ar="افتح منظومة الـ CRM الكاملة ↗" data-en="Open Full CRM System ↗">افتح منظومة الـ CRM الكاملة ↗</a>
+              <button type="button" class="btn btn-primary" onclick="openJokerChatHub()" data-ar="💬 جرّب المساعد الذكي الآن" data-en="💬 Try Smart Assistant Now">💬 جرّب المساعد الذكي الآن</button>
+              <a class="btn btn-outline" href="#contact" data-ar="اطلب مساعداً ذكياً لشركتك ↗" data-en="Request AI Assistant for Your Company ↗">اطلب مساعداً ذكياً لشركتك ↗</a>
             </div>
           </div>
 
           <div class="joker-media-card">
             <div class="joker-media-header">
-              <img src="assets/mr_joker_avatar.jpg" alt="Mr. Joker AI Engineer" />
+              <img src="assets/mr_joker_avatar.jpg" alt="Smart AI Business Assistant" />
               <div>
-                <strong style="display:block; font-size:1.05rem;">MR. JOKER — AI ENGINEER</strong>
-                <span style="font-size:0.82rem; color:var(--cyan); font-weight:700;" data-ar="مهندس برمجيات وإلكترونيات • صوت حي" data-en="Software & Electronics AI • Live Voice">مهندس برمجيات وإلكترونيات • صوت حي</span>
+                <strong style="display:block; font-size:1.05rem;">MQ SMART AI ASSISTANT</strong>
+                <span style="font-size:0.82rem; color:var(--cyan); font-weight:700;" data-ar="نموذج حي لمساعد المبيعات وخدمة العملاء" data-en="Live Sales & Customer Support AI Demo">نموذج حي لمساعد المبيعات وخدمة العملاء</span>
               </div>
             </div>
             <video class="project-video" style="max-height:280px;" controls playsinline preload="metadata" poster="assets/mr_joker_avatar.jpg">
@@ -947,11 +955,11 @@
       try { localStorage.setItem('mq_joker_enabled_for_public_clients', 'true'); } catch (_) {}
       if (window.MrJokerLiveEngine && typeof window.MrJokerLiveEngine.enableLiveMode === 'function') {
         window.MrJokerLiveEngine.enableLiveMode();
-        window.MrJokerLiveEngine.speak('أهلاً بحضرتك يا فندم! أنا مستر جوكر، كبير مهندسي منظومة المهندس محمود قطب. احكيلي فكرة مشروعك أو النظام اللي محتاجه وأنا معاك لايف دلوقتي!');
+        window.MrJokerLiveEngine.speak('أهلاً بحضرتك يا فندم! أنا مستر جوكر، مستشار الحلول البرمجية في منظومة المهندس محمود قطب. احكيلي فكرة مشروعك أو النظام اللي محتاجه وأنا معاك لايف دلوقتي!');
         return;
       }
       const s = document.createElement('script');
-      s.src = 'mr-joker-live.js?v=20261209_v56_final';
+      s.src = 'mr-joker-live.js?v=20261221_clean3';
       s.onload = () => {
         if (window.MrJokerLiveEngine?.enableLiveMode) {
           window.MrJokerLiveEngine.enableLiveMode();
@@ -970,14 +978,14 @@
       }
     }
   </script>
-  <script defer src="js/joker-voiceprint.js?v=20261206_v35_vp"></script>
-  <script defer src="mr-joker-live.js?v=20261209_v56_final"></script>
+  <script defer src="js/joker-voiceprint.js?v=20261221_clean3"></script>
+  <script defer src="mr-joker-live.js?v=20261221_clean3"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
   </script>
-  <script defer src="mr-joker-live.js?v=20261210_v58_dna"></script>
+  <script defer src="mr-joker-live.js?v=20261221_clean3"></script>
   <style>#mrJokerHumanStage{width:150px !important;left:10px !important;bottom:10px !important;opacity:.94}#mrJokerHumanStage .joker-character-wrap{width:68px !important;height:68px !important}#mrJokerHumanStage .joker-avatar-portal{width:62px !important;height:62px !important}#mrJokerHumanStage .joker-live-pill,#mrJokerHumanStage .joker-wave-bars{display:none !important}</style>
   <script>
   (function () {

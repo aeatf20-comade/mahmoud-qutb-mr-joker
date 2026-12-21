@@ -22,6 +22,7 @@
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkdG1xa2F4am9zbHRlb29kb291Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTA0MzcsImV4cCI6MjExMTM4NjQzN30.VkmJd2WxxHwTPM-ne5xwnHQfN0poiP-paEMNH_pFLcY";
 
   const isCrmPage = /crm\.html|\/crm/i.test(location.pathname);
+  const isPublicCustomerSite = !isCrmPage;
   const isLandingPage = /landing\.html|\/landing/i.test(location.pathname);
   const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
   const SAVED_HF_BACKEND = (function () {
@@ -32,7 +33,7 @@
   const SITE_ORIGIN = location.protocol === "file:" ? CLOUD_ORIGIN : location.origin;
   const CLIENT_ENABLED_KEY = "mq_joker_enabled_for_public_clients";
   const TRAINING_NOTES_KEY = "mq_joker_training_notes";
-  const CHAT_HISTORY_KEY = "mq_joker_chat_history";
+  const CHAT_HISTORY_KEY = isCrmPage ? "mq_joker_chat_history" : "mq_customer_sales_chat_v2";
 
   function escapeHtml(val) {
     return String(val ?? "")
@@ -834,8 +835,8 @@
         document.head.appendChild(s);
       });
     _submodulesPromise = Promise.all([
-      loadOne("js/joker-panels.js?v=20261213_mod"),
-      loadOne("js/joker-actions.js?v=20261213_mod"),
+      loadOne("js/joker-panels.js?v=20261221_clean3"),
+      loadOne("js/joker-actions.js?v=20261221_clean3"),
     ]).then(() => __J);
     return _submodulesPromise;
   }
@@ -2233,9 +2234,9 @@
 
       <div class="joker-orb-dock">
         <button type="button" class="joker-icon-btn" id="jokerMicBtn" title="تحدث مع مستر جوكر (الاستماع المباشر نشط)">🎙️</button>
-        <button type="button" class="joker-icon-btn" id="jokerCommBtn" title="صندوق المحادثة والتطوير الذاتي">💬</button>
-        <button type="button" class="joker-icon-btn" id="jokerLinkBtn" title="اجتماع مباشر مع مستر جوكر">🔗</button>
-        <button type="button" class="joker-icon-btn" id="jokerWalkBtn" title="تحرك على الشاشة">🚶</button>
+        <button type="button" class="joker-icon-btn" id="jokerCommBtn" title="${isPublicCustomerSite ? "استشارة ومبيعات" : "صندوق المحادثة والتطوير الذاتي"}">💬</button>
+        ${isPublicCustomerSite ? "" : '<button type="button" class="joker-icon-btn" id="jokerLinkBtn" title="اجتماع مباشر مع مستر جوكر">🔗</button>'}
+        ${isPublicCustomerSite ? "" : '<button type="button" class="joker-icon-btn" id="jokerWalkBtn" title="تحرك على الشاشة">🚶</button>'}
         <button type="button" class="joker-icon-btn" id="jokerMuteBtn" title="تشغيل / كتم الصوت">🔊</button>
       </div>
 
@@ -2249,11 +2250,33 @@
     const drawer = document.createElement("div");
     drawer.id = "jokerCommDrawer";
     drawer.className = "joker-comm-drawer";
-    drawer.innerHTML = `
+    drawer.innerHTML = isPublicCustomerSite ? `
+      <div class="joker-comm-head">
+        <div>
+          <strong style="font-size:0.9rem;color:#22d3ee;">🤖 مستشار الحلول البرمجية — م. محمود قطب</strong>
+          <div style="font-size:0.68rem;color:#94a3b8;font-weight:700;">استشارات المشاريع والباقات • رد فوري 24/7</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" id="jokerClearChatBtn" title="مسح المحادثة" style="background:none;border:none;color:#94a3b8;font-size:0.86rem;cursor:pointer;">🗑️</button>
+          <button type="button" id="jokerCommCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <div class="joker-quick-chips">
+        <button type="button" class="joker-quick-chip" data-joker-chip="إيه الباقات والأسعار المتاحة لتصميم موقع أو تطبيق؟">💼 الباقات والأسعار</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="عايز أعمل موقع أو تطبيق موبايل لشركتي">📱 موقع أو تطبيق موبايل</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="عايز نظام CRM لإدارة المبيعات والعملاء في شركتي">🏢 نظام CRM للشركات</button>
+        <button type="button" class="joker-quick-chip" data-joker-chip="إزاي أتواصل مع المهندس محمود قطب لبدء مشروعي؟">💬 حجز استشارة مباشرة</button>
+      </div>
+      <div class="joker-comm-messages" id="jokerCommMessages"></div>
+      <form class="joker-comm-row" id="jokerCommForm">
+        <input type="text" class="joker-comm-input" id="jokerCommInput" placeholder="اكتب فكرة مشروعك أو استفسارك عن الباقات..." />
+        <button type="submit" class="joker-comm-send">إرسال</button>
+      </form>
+    ` : `
       <div class="joker-comm-head">
         <div>
           <strong style="font-size:0.9rem;color:#22d3ee;">🃏 مساعدك البشري — Mr. Joker</strong>
-          <div style="font-size:0.68rem;color:#4ade80;font-weight:700;">✅ مجاني 100% (Free Tier) • صوت مصري طبيعي</div>
+          <div style="font-size:0.68rem;color:#4ade80;font-weight:700;">⚡ غرفة التحكم الهندسي • صوت مصري طبيعي</div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
           <button type="button" id="jokerClearChatBtn" title="مسح المحادثة" style="background:none;border:none;color:#94a3b8;font-size:0.86rem;cursor:pointer;">🗑️</button>
@@ -2290,29 +2313,50 @@
     document.body.appendChild(stage);
     document.body.appendChild(drawer);
     const openSpBtn = document.getElementById("jokerOpenSelfPatchBtn");
-    if (openSpBtn) openSpBtn.addEventListener("click", () => openSelfPatchModal());
+    if (openSpBtn && !isPublicCustomerSite) openSpBtn.addEventListener("click", () => openSelfPatchModal());
     bindHumanCharacterEvents();
     renderCommDrawer();
     startHumanAnimationLoop();
     startAutonomousScreenObserver();
 
-    // الحفاظ على سجل الهيستوري الفعلي دائماً بدون مسحه عند إعادة التحميل
-    try {
-      if (!localStorage.getItem("mq_joker_v17_live_reset")) {
-        localStorage.setItem("mq_joker_v17_live_reset", "1");
-      }
-      syncPersistedExecutionHistory();
-    } catch (_) { }
+    // Never load internal build execution history into public customer website drawer!
+    if (!isPublicCustomerSite) {
+      try {
+        if (!localStorage.getItem("mq_joker_v17_live_reset")) {
+          localStorage.setItem("mq_joker_v17_live_reset", "1");
+        }
+        syncPersistedExecutionHistory();
+      } catch (_) { }
+    }
 
-    // بدء محادثة Gemini 3.8 Live الصوتية البشرية المباشرة تلقائياً فور فتح الـ CRM (بدون تسجيل كلام وبدون شات معرقل للشاشة)
-    if (handsFreeMode && isCrmPage) {
+    // Never auto-record or display owner avatar on the unauthenticated /crm login screen!
+    const isCrmAuthScreenVisible = () => {
+      const authEl = document.getElementById("authScreen");
+      return Boolean(authEl && !authEl.classList.contains("hidden") && authEl.offsetParent !== null);
+    };
+    if (isCrmPage) {
+      const syncCrmAuthVisibility = () => {
+        const locked = isCrmAuthScreenVisible();
+        stage.style.display = locked ? "none" : "";
+        if (locked) {
+          drawer.classList.remove("open");
+          try { stopVoiceListening(); } catch (_) {}
+        }
+      };
+      syncCrmAuthVisibility();
+      const obs = new MutationObserver(syncCrmAuthVisibility);
+      const authEl = document.getElementById("authScreen");
+      if (authEl) obs.observe(authEl, { attributes: true, attributeFilter: ["class", "style"] });
+    }
+
+    if (handsFreeMode && isCrmPage && !isCrmAuthScreenVisible()) {
       isLiveConversation = true;
       isVoiceMuted = false;
       drawer.classList.remove("open");
       updateCharacterVisualState();
       setStatusPill("⚡ جاري الاتصال المباشر...", "thinking");
       setTimeout(() => {
-        if (!isVoiceMuted) startVoiceListening(true);
+        if (!isVoiceMuted && !isCrmAuthScreenVisible()) startVoiceListening(true);
       }, 300);
     } else {
       setStatusPill("🎙️ اسأل مستر جوكر عن مشروعك", "idle");

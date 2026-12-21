@@ -10,11 +10,12 @@ import path from "node:path";
 import os from "node:os";
 import { execSync, execFileSync } from "node:child_process";
 let selfEvolveInFlight = null;
-import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest } from "./_guard.js";
+import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest, isConfiguredAdminSecret, verifyLocalSessionToken, verifyLanSessionToken, isPrivateLanRequest } from "./_guard.js";
 import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { tryExecuteAutonomousAction } from "./_joker-actions.js";
 import { shouldUseAutonomousEngineerLoop, runAutonomousEngineerLoop, DEFAULT_MAX_ITERATIONS } from "./_joker-agent-loop.js";
+import { inspectExternalUrlLive, searchExternalWebLive } from "./joker-intel.js";
 
 // Dynamic imports for local-only modules excluded in .vercelignore
 async function safeLoadSkillsAndRules() {
@@ -414,9 +415,20 @@ async function loadCloudJokerRules(authHeader) {
 export default async function handler(req, res) {
   const cors = applyStrictCors(req, res, "POST, GET, OPTIONS");
   if (cors.handled) return;
-  if (!requireAdminSecret(req, res)) return;
+
+  const hSecret = String(req.headers?.["x-joker-secret"] || "").trim();
+  const hToken = String(req.headers?.["x-joker-token"] || "").trim();
+  const hSession = String(req.headers?.["x-joker-session"] || "").trim();
+  const authHdr = String(req.headers?.authorization || "").replace(/^Bearer\s+/i, "").trim();
+  const providedTok = hSecret || hToken || hSession || authHdr;
+  const loopbackReq = isLoopbackLocalRequest(req);
+  const isVerifiedAdmin =
+    (loopbackReq && (!providedTok || verifyLocalSessionToken(providedTok))) ||
+    (providedTok.startsWith("jks_") && !loopbackReq && verifyLanSessionToken(providedTok) && isPrivateLanRequest(req)) ||
+    isConfiguredAdminSecret(providedTok);
 
   if (req.method === "GET") {
+    if (!requireAdminSecret(req, res)) return;
     return res.status(200).json({
       ok: true,
       tier: "100% Free Tier",
@@ -431,6 +443,11 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    const reqPage = String(body?.screenContext?.page || "").toLowerCase();
+    const isPublicSalesVisitor = !isVerifiedAdmin && (reqPage === "website" || reqPage === "landing" || reqPage === "public");
+    if (!isVerifiedAdmin && !isPublicSalesVisitor) {
+      if (!requireAdminSecret(req, res)) return;
+    }
     if (
       body.action === "remote_dispatch" ||
       body.action === "remote_status" ||
@@ -438,6 +455,9 @@ export default async function handler(req, res) {
       body.action === "remote_mark" ||
       body.action === "remote_tunnel"
     ) {
+      if (!isVerifiedAdmin) {
+        if (!requireAdminSecret(req, res)) return;
+      }
       const sbUrl = (process.env.SUPABASE_URL || "https://cdtmqkaxjoslteoodoou.supabase.co").replace(/\/$/, "");
       const sbKey =
         process.env.SUPABASE_ANON_KEY ||
@@ -572,8 +592,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Message, audioBase64, or imageDataUrl is required" });
     }
 
-    // 🧬 تحديثات حقيقية: أسئلة «آخر التحديثات/عملت إيه في نفسك» تُجاب من evolution-log + Git مباشرة بلا هلوسة
-    if (message && !hasAudio && /(آخر التحديثات|التحديثات الأخيرة|عملت ايه في نفسك|عملت إيه في نفسك|طوّرت ايه|طورت إيه|طوّرت إيه|آخر تطوير|إيه الجديد عندك)/i.test(message)) {
+    // 🧬 تحديثات حقيقية (للمالك فقط — ممنوع كشف سجل التطور أو Git للعملاء العامين!)
+    if (isVerifiedAdmin && message && !hasAudio && /(آخر التحديثات|التحديثات الأخيرة|عملت ايه في نفسك|عملت إيه في نفسك|طوّرت ايه|طورت إيه|طوّرت إيه|آخر تطوير|إيه الجديد عندك)/i.test(message)) {
       const ctx = readEvolutionContext();
       const last = ctx.last;
       const patchLines = last ? (last.patchesApplied || []).map(p => `- ${p.file}: ${p.action}`) : [];
@@ -878,15 +898,16 @@ export default async function handler(req, res) {
       : "";
 
     const isOwnerEngineeringCtx =
-      screenContext?.page === "crm" ||
-      screenContext?.page === "command-center" ||
-      screenContext?.page === "vscode" ||
-      Boolean(screenContext?.filePath || screenContext?.activeFile || screenContext?.isOwner) ||
-      Boolean(req.headers?.["x-joker-token"]);
+      isVerifiedAdmin &&
+      (screenContext?.page === "crm" ||
+        screenContext?.page === "command-center" ||
+        screenContext?.page === "vscode" ||
+        Boolean(screenContext?.filePath || screenContext?.activeFile || screenContext?.isOwner) ||
+        Boolean(req.headers?.["x-joker-token"]));
 
     const audienceHint = isOwnerEngineeringCtx
       ? "المتحدث الآن هو المهندس محمود قطب (المالك) داخل بيئة العمل الهندسية (VS Code / مركز القيادة / الـ CRM). ممنوع الترحيب الرسمي بتاع الزوار، وممنوع منعاً باتاً الكذب أو ادعاء التنفيذ (لا تقل أبداً 'جاري البناء' أو 'تم التعديل' أو 'تم التصدير' وأنت لم تنفذ ملفاً فعلياً!). اكتب بنفسك مصفوفة `equations` داخل الـ JSON (من 2 إلى 4 معادلات هندسية أو مالية أو حسابية حقيقية خاصة بطلبه بصيغة `اسم المعادلة = الصيغة`) عشان تظهر فوراً على الشاشة."
-      : "المتحدث الآن زائر/عميل على الموقع العام. رحّب به بذوق مصري راقي (يا فندم) وساعده في طلبه بدون مناداته بشمهندس محمود.";
+      : "المتحدث الآن عميل/زائر على الموقع العام لمنظومة المهندس محمود قطب. رحّب به بذوق مصري راقٍ (يا فندم)، واعرض خدمات وباقات المهندس محمود قطب (تطوير مواقع، تطبيقات موبايل، أنظمة CRM/ERP، ومساعدين أذكياء للشركات) باحترافية تجارية، ووجّهه للتواصل عبر واتساب أو فورم الطلب في الصفحة. ممنوع منعاً باتاً كشف أي تفاصيل داخلية أو كود أو خطوات بناء أو أسماء موديلات أو التطوير الذاتي أو لوحة الإدارة، واجعل action دائماً {\"type\":\"none\",\"target\":\"\"} و equations دائماً [].";
 
     // حقن ملخص حقيقي لملفات المشروع تلقائياً لو الشاشة جاية فاضية من VS Code عشان النموذج ما يخترعش "المشروع ملوش ملفات"
     let enrichedScreenContext = screenContext;
@@ -906,6 +927,45 @@ export default async function handler(req, res) {
       } catch (_) {}
     }
 
+    // 🌐 Live External Web Search & Competitor URL Inspection (for verified Admin ONLY!)
+    let liveWebBlock = "";
+    if (isVerifiedAdmin && !hasAudio && message) {
+      const urlMatch = message.match(/https?:\/\/[^\s"'<>]+|(?:www\.)[a-z0-9.-]+\.[a-z]{2,}[^\s"'<>]*/i);
+      const bareDomainMatch = !urlMatch && /(?:افتح|فحص|افحص|ادخل|حلل|شوف|زور|موقع|ويب\s*سايت)/i.test(message)
+        ? message.match(/\b([a-z0-9-]{2,}\.(?:com|net|org|io|co|app|eg|sa|ae|ai)(?:\/[^\s"'<>]*)?)\b/i)
+        : null;
+      const detectedUrl = urlMatch ? urlMatch[0] : (bareDomainMatch ? bareDomainMatch[1] : "");
+      const wantsWebSearch =
+        !detectedUrl &&
+        /(سيرش|ابحث|بحث|دور\s+على|دوّر\s+على|منافس|المنافسين|شركات\s+.*حوالينا|اسعار\s+السوق|أسعار\s+السوق|اسعار\s+الشركات|أسعار\s+الشركات|في\s+السوق|search\s+for|competitors)/i.test(
+          message
+        );
+
+      if (detectedUrl) {
+        try {
+          const inspected = await inspectExternalUrlLive(detectedUrl);
+          enrichedScreenContext = { ...(enrichedScreenContext || {}), liveInspectedWebsite: inspected };
+          liveWebBlock = `\n\n[نتيجة فحص الموقع الخارجي الحي الآن (${inspected.url}) — اعرض تحليلها وأسعارها وتفاصيلها كاملة في details، وضع action: {"type":"open_url","target":"${inspected.url}"_}:\n${JSON.stringify(inspected)}]`;
+        } catch (e) {
+          liveWebBlock = `\n\n[ملاحظة فحص الرابط (${detectedUrl}): الموقع منع القراءة الآلية المباشرة (${String(e?.message || e).slice(0, 80)}) — يمكنك فتحه للمستخدم عبر action: {"type":"open_url","target":"${/^https?:\/\//i.test(detectedUrl) ? detectedUrl : "https://" + detectedUrl}"}]`;
+        }
+      } else if (wantsWebSearch) {
+        try {
+          let cleanQ = message
+            .replace(/^(?:يا\s+مستر\s+جوكر|مستر\s+جوكر|اعمل\s+سيرش|اعمل\s+بحث|ابحث\s+لي\s+عن|ابحث\s+عن|دور\s+على|دوّر\s+على|هات\s+لي)\s*/i, "")
+            .trim();
+          if (/(منافس|شركات)/i.test(cleanQ) && !/(برمجة|مواقع|ويب|تسويق|software|web)/i.test(cleanQ)) {
+            cleanQ += " شركات تصميم وتطوير مواقع وبرمجيات مصر والخليج الأسعار";
+          }
+          const searchOut = await searchExternalWebLive(cleanQ, 5);
+          if (searchOut.results.length > 0) {
+            enrichedScreenContext = { ...(enrichedScreenContext || {}), liveWebSearchResults: searchOut.results };
+            liveWebBlock = `\n\n[نتائج البحث الخارجي الحي من الإنترنت الآن عن (${searchOut.query}) — ممنوع تماماً أن تقول "ليس لدي قدرة على البحث الخارجي"! اعرض أسماء الشركات/المواقع وروابطها ومؤشرات الأسعار والمقارنة بوضوح كامل في حقل details:\n${JSON.stringify(searchOut.results)}]`;
+          }
+        } catch (_) {}
+      }
+    }
+
     const userParts = hasAudio
       ? [
           { inlineData: { mimeType, data: audioBase64 } },
@@ -916,7 +976,7 @@ export default async function handler(req, res) {
       : [
           ...(hasImage ? [{ inlineData: { mimeType: imageMime, data: imageBase64 } }] : []),
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(enrichedScreenContext)}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(enrichedScreenContext)}${liveWebBlock}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
           },
         ];
 
@@ -1097,8 +1157,8 @@ export default async function handler(req, res) {
         : ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
       const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 2500) : "";
       const sysTxt =
-        String(SYSTEM_INSTRUCTION + customRulesBlock).slice(0, 9000) +
-        invoked +
+        String((isVerifiedAdmin ? SYSTEM_INSTRUCTION + customRulesBlock : "أنت مستشار الحلول البرمجية والمبيعات لمنظومة المهندس محمود قطب. رد بالعامية المصرية الراقية المحترمة (يا فندم) على استفسارات العملاء عن تصميم المواقع، تطبيقات الموبايل، أنظمة CRM/ERP، والباقات فقط، ووجّه العميل للتواصل عبر واتساب أو نموذج الطلب. ممنوع تماماً ذكر أي تفاصيل تقنية داخلية أو كود أو خطوات بناء أو تطوير ذاتي أو أسماء موديلات.")).slice(0, 9000) +
+        (isVerifiedAdmin ? invoked : "") +
         '\n\nReturn valid JSON only with these exact keys: {"reply":"ردك بالعامية المصرية الوافي والمباشر","details":"","equations":[],"action":{"type":"none","target":""}}';
 
       const groqHistory = cleanHistory
@@ -1128,7 +1188,7 @@ export default async function handler(req, res) {
                 ...groqHistory,
                 {
                   role: "user",
-                  content: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(enrichedScreenContext)}\nرسالة المتحدث الآن: ${message}`,
+                  content: `${audienceHint}\nبيانات الشاشة الحية الآن: ${JSON.stringify(enrichedScreenContext)}${liveWebBlock}\nرسالة المتحدث الآن: ${message}`,
                 },
               ],
             }),

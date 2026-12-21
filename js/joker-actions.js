@@ -1083,19 +1083,22 @@ create table if not exists public.projects (
 
   function renderCommDrawer() {
     const msgBox = document.getElementById("jokerCommMessages");
+    const isPublicSite = !isCrmPage;
     if (msgBox) {
       if (!__J.jokerHistory.length) {
-        msgBox.innerHTML = '<div style="font-size:0.8rem;color:#94a3b8;text-align:center;padding:12px;">مسار موحّد: اكتب أي أمر أو ارفع صورة تصميم (أو اسحب من واتساب) وهيظهر هنا التنفيذ الفعلي + المعادلات + الملفات الحقيقية.</div>';
+        msgBox.innerHTML = isPublicSite
+          ? '<div style="font-size:0.82rem;color:#cbd5e1;text-align:center;padding:14px;line-height:1.6;">أهلاً بحضرتك يا فندم في منظومة المهندس محمود قطب! احكيلي فكرة مشروعك أو النظام اللي محتاجه شركتك وهساعدك تختار الباقة الأنسب فوراً.</div>'
+          : '<div style="font-size:0.8rem;color:#94a3b8;text-align:center;padding:12px;">مسار موحّد: اكتب أي أمر أو ارفع صورة تصميم (أو اسحب من واتساب) وهيظهر هنا التنفيذ الفعلي + المعادلات + الملفات الحقيقية.</div>';
       } else {
         msgBox.innerHTML = __J.jokerHistory.slice(-24).map((m) => `
           <div style="display:flex;justify-content:${m.role === "user" ? "flex-start" : "flex-end"};margin-bottom:8px;">
             <div style="max-width:94%;padding:8px 11px;border-radius:12px;font-size:0.79rem;line-height:1.5;background:${m.role === "user" ? "rgba(34,211,238,0.14)" : "rgba(15,23,42,0.94)"};border:1px solid ${m.role === "user" ? "rgba(34,211,238,0.42)" : "rgba(168,85,247,0.38)"};color:#f1f5f9;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px;">
-                <strong style="font-size:0.68rem;color:${m.role === "user" ? "#22d3ee" : "#c084fc"};">${m.role === "user" ? "م. محمود" : "مستر جوكر (تنفيذ فعلي)"}</strong>
+                <strong style="font-size:0.68rem;color:${m.role === "user" ? "#22d3ee" : "#c084fc"};">${m.role === "user" ? (isPublicSite ? "حضرتك" : "م. محمود") : (isPublicSite ? "مستشار الحلول البرمجية" : "مستر جوكر (تنفيذ فعلي)")}</strong>
                 <span style="font-size:0.62rem;color:#64748b;">${m.at ? new Date(m.at).toLocaleTimeString("ar-EG") : ""}</span>
               </div>
               <div style="white-space:pre-wrap;word-break:break-word;">${escapeHtmlSafe(m.text || "")}</div>
-              ${buildAntigravityTraceHtml(m.trace)}
+              ${isPublicSite ? "" : buildAntigravityTraceHtml(m.trace)}
             </div>
           </div>
         `).join("");

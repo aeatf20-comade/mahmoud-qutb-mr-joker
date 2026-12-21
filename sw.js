@@ -2,7 +2,7 @@
 // 🃏 Mr. Joker CRM — Network-First Service Worker (PWA)
 // يضمن وصول كل التحديثات من Vercel فوراً مع دعم التثبيت كتطبيق سطح مكتب
 // ============================================================================
-const CACHE_NAME = "mr-joker-pwa-v1";
+const CACHE_NAME = "mr-joker-pwa-v3-clean";
 const CORE_ASSETS = ["/manifest.json", "/assets/logo.png", "/assets/mr_joker_avatar.jpg"];
 
 self.addEventListener("install", (event) => {
