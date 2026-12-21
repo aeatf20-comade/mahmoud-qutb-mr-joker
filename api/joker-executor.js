@@ -17,12 +17,13 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed, requireApprovalToken } from './_guard.js';
 import { enforcePolicy, RISK_LEVELS } from './core/policy-engine.js';
-import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput, geminiApiKeys, GEMINI_MODELS, isLocalDeepSeekReady, callLocalDeepSeekChat } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 import { buildEquationTraces, recalculateEquationTrace } from './_shared.js';
 export { buildEquationTraces, recalculateEquationTrace };
 import { loadWorkspaces, registerWorkspace } from './_workspaces.js';
 import { ensureFullStackFiles, runProjectSmokeTests } from './_fullstack-scaffold.js';
+import { publishLiveEvent } from './joker-hub.js';
 
 const ZIP_EXCLUDED_SEGMENTS = new Set([
   'node_modules', '.git', '.vercel', 'exports', '_archive',
@@ -592,6 +593,302 @@ function testProject(body) {
   };
 }
 
+function emitLive(type, payload) {
+  try {
+    publishLiveEvent(type, payload);
+  } catch (_) {}
+}
+
+function normalizeProjectSlug(raw) {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .slice(0, 40);
+  if (!clean || !/^[a-z0-9][a-z0-9-_]*$/.test(clean)) return '';
+  return clean;
+}
+
+function sanitizeRelProjectPath(raw) {
+  const s = String(raw || '').trim().replace(/\\/g, '/').replace(/^\.\/+/, '');
+  if (!s || s.length > 120 || s.startsWith('/') || /^[a-zA-Z]:/.test(s)) return '';
+  const normalized = path.posix.normalize(s);
+  if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) return '';
+  if (/(^|\/)(node_modules|\.git|\.vercel)(\/|$)/i.test(normalized)) return '';
+  if (/(^|\/)(\.env[^/]*|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json)$/i.test(normalized)) return '';
+  if (/\.pem$/i.test(normalized)) return '';
+  if (!/\.(html?|css|js|mjs|cjs|json|md|txt|svg)$/i.test(normalized)) return '';
+  return normalized;
+}
+
+function clampInt(value, fallback, min, max) {
+  const n = Number.parseInt(String(value ?? ''), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function parseModelJson(text) {
+  const raw = String(text || '').trim();
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try { return JSON.parse(cleaned); } catch (_) {}
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(cleaned.slice(start, end + 1)); } catch (_) {}
+  }
+  throw new Error('رد الموديل مش JSON صالح');
+}
+
+async function callBuildLLM({ systemPrompt, userPrompt, jsonMode = false, timeoutMs = 13000, maxOutputTokens = 4096, temperature = 0.2, signal } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  const errors = [];
+  const makeSignal = (budgetMs) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(500, budgetMs));
+    const onParent = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onParent, { once: true });
+    }
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onParent);
+    };
+    return { signal: controller.signal, cleanup, controller };
+  };
+  if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+
+  const keys = geminiApiKeys();
+  if (keys.length) {
+    const geminiBaseUrl = String(process.env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com').trim().replace(/\/+$/, '');
+    const models = GEMINI_MODELS.slice(0, 2);
+    const attempts = [];
+    for (const key of keys.slice(0, 2)) for (const model of models) attempts.push({ key, model });
+    const remaining = Math.max(1000, deadline - Date.now());
+    const attemptControllers = [];
+    const attempt = async ({ key, model }) => {
+      const { signal: attemptSignal, cleanup, controller } = makeSignal(Math.min(remaining, 7000));
+      attemptControllers.push(controller);
+      try {
+        const res = await fetch(`${geminiBaseUrl}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+            generationConfig: { temperature, maxOutputTokens },
+          }),
+          signal: attemptSignal,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) throw new Error(String(data?.error?.message || `Gemini HTTP ${res.status}`).slice(0, 180));
+        const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || '').join('').trim();
+        if (!text) throw new Error('رد فارغ من الموديل');
+        return { text, model };
+      } finally {
+        cleanup();
+      }
+    };
+    try {
+      const winner = await Promise.any(attempts.map(attempt));
+      for (const controller of attemptControllers) {
+        try { controller.abort(); } catch (_) {}
+      }
+      return winner;
+    } catch (agg) {
+      for (const e of agg?.errors || [agg]) errors.push(String(e?.message || e).slice(0, 160));
+      if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+    }
+  }
+
+  if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+  const remainingLocal = deadline - Date.now();
+  if (remainingLocal > 1500 && await isLocalDeepSeekReady(700)) {
+    if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+    try {
+      const localPromise = callLocalDeepSeekChat({
+        systemPrompt,
+        userPrompt,
+        jsonMode,
+        temperature,
+        timeoutMs: Math.min(remainingLocal, 6000),
+      });
+      const localResult = await new Promise((resolve, reject) => {
+        let settled = false;
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          reject(Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' }));
+        };
+        const finish = (fn, value) => {
+          if (settled) return;
+          settled = true;
+          if (signal) signal.removeEventListener('abort', onAbort);
+          fn(value);
+        };
+        if (signal) {
+          if (signal.aborted) return onAbort();
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
+        localPromise.then((val) => finish(resolve, val), (err) => finish(reject, err));
+      });
+      const { text } = localResult || {};
+      if (text && text.trim()) return { text: text.trim(), model: 'local-deepseek' };
+      errors.push('ollama: رد فارغ');
+    } catch (e) {
+      if (signal?.aborted || e?.code === 'ABORTED') throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+      errors.push('ollama:' + String(e?.message || e).slice(0, 140));
+    }
+  }
+  if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+  throw new Error('تعذّر توليد خطة/ملف من محركات الذكاء الاصطناعي: ' + (errors.slice(0, 3).join(' | ') || 'لا يوجد محرك متاح'));
+}
+
+function createProject(body) {
+  const slug = normalizeProjectSlug(body.slug);
+  if (!slug) throw Object.assign(new Error('slug غير صالح — استخدم حروف إنجليزية وأرقام و - _ فقط'), { status: 400 });
+  if (slug === 'main-website' || slug === 'movie-night') throw Object.assign(new Error('اسم المشروع محجوز: ' + slug), { status: 400 });
+  const projectsRoot = path.resolve(ROOT, 'projects');
+  const dir = path.resolve(projectsRoot, slug);
+  if (!dir.startsWith(projectsRoot + path.sep)) throw Object.assign(new Error('مسار المشروع غير مسموح'), { status: 403 });
+  const existed = fs.existsSync(dir);
+  if (!existed) fs.mkdirSync(dir, { recursive: true });
+  emitLive('live_step', {
+    event: 'step_done',
+    step: 'create_project',
+    slug,
+    ok: true,
+    created: !existed,
+    labelAr: existed ? `المشروع ${slug} موجود بالفعل` : `تم إنشاء مجلد المشروع ${slug}`,
+  });
+  return { steps: [`Project ${existed ? 'Ready' : 'Created'}: projects/${slug}`], slug, dir: `projects/${slug}`, created: !existed };
+}
+
+async function planProjectFiles(body, signal) {
+  const idea = String(body.idea || body.prompt || '').trim();
+  if (!idea) throw Object.assign(new Error('idea مطلوب لتجهيز خطة المشروع'), { status: 400 });
+  if (idea.length > 6000) throw Object.assign(new Error('فكرة المشروع طويلة جداً (الحد 6000 حرف)'), { status: 413 });
+  const maxFiles = clampInt(body.maxFiles, 6, 1, 8);
+  let slug = normalizeProjectSlug(body.slug);
+  if (!slug) slug = 'proj-' + Date.now().toString(36).slice(-6);
+  const projectName = String(body.projectName || '').trim().slice(0, 80) || slug;
+
+  emitLive('live_step', { event: 'step_start', step: 'plan', slug, labelAr: 'جاري تجهيز خطة الملفات…' });
+  const traces = buildEquationTraces(idea, { slug });
+  for (const tr of traces) emitLive('live_equation', { ...tr, prompt: idea.slice(0, 500), sourceTool: 'build_plan' });
+
+  const systemPrompt = [
+    'أنت مهندس برمجيات خبير. حوّل فكرة المشروع إلى خطة ملفات صغيرة قابلة للتنفيذ.',
+    'أعد JSON فقط بدون أي شرح خارجي ولا markdown، بالشكل:',
+    '{"summaryAr":"جملة عربية قصيرة","equations":["معادلة نصية إن وجدت"],"files":[{"path":"index.html","purpose":"..."},{"path":"style.css","purpose":"..."},{"path":"app.js","purpose":"..."},{"path":"tests/smoke.test.mjs","purpose":"..."}]}',
+    `القيود: مسارات نسبية بحروف إنجليزية فقط بدون ..، عدد الملفات ≤ ${maxFiles}، يجب أن تشمل index.html و tests/smoke.test.mjs، وأنواع مسموحة: html css js mjs json md svg.`,
+    'اجعل المشروع ويب بسيط يعمل فوراً: واجهة عربية RTL، منطق حقيقي في app.js، واختبار smoke فعلي في tests/smoke.test.mjs يطبع أسطر PASS | ... ويخرج بكود 0.',
+  ].join('\n');
+  const userPrompt = `فكرة المشروع: ${idea}\nاسم المشروع: ${projectName}\nslug: ${slug}\nأقصى عدد ملفات: ${maxFiles}`;
+
+  let planData = null;
+  let model = '';
+  try {
+    const llm = await callBuildLLM({ systemPrompt, userPrompt, jsonMode: true, timeoutMs: 13000, maxOutputTokens: 1400, temperature: 0.2, signal });
+    model = llm.model;
+    planData = parseModelJson(llm.text);
+  } catch (e) {
+    const aborted = e?.code === 'ABORTED' || signal?.aborted;
+    emitLive('live_step', { event: 'error', step: 'plan', slug, error: aborted ? 'تم إلغاء الطلب' : String(e?.message || e).slice(0, 180) });
+    if (aborted) throw e;
+    throw Object.assign(new Error(String(e?.message || e)), { status: 502 });
+  }
+
+  const files = [];
+  const seen = new Set();
+  const addFile = (rawPath, rawPurpose) => {
+    if (files.length >= maxFiles) return;
+    const rel = sanitizeRelProjectPath(rawPath);
+    if (!rel || seen.has(rel)) return;
+    seen.add(rel);
+    files.push({ path: rel, purpose: String(rawPurpose || '').trim().slice(0, 160) });
+  };
+  addFile('index.html', 'واجهة المشروع الرئيسية القابلة للتشغيل');
+  if (maxFiles >= 4) {
+    addFile('style.css', 'تنسيقات الواجهة');
+    addFile('app.js', 'منطق التطبيق الحقيقي');
+  }
+  const rawFiles = Array.isArray(planData?.files) ? planData.files : [];
+  for (const item of rawFiles) {
+    addFile(typeof item === 'string' ? item : item?.path, typeof item === 'object' ? item?.purpose : '');
+  }
+  if (maxFiles >= 2 && !seen.has('tests/smoke.test.mjs')) {
+    if (files.length >= maxFiles) files.pop();
+    addFile('tests/smoke.test.mjs', 'اختبار Smoke فعلي يطبع PASS | ويتحقق من الملفات والتشغيل');
+  }
+  const summaryAr = String(planData?.summaryAr || '').trim().slice(0, 500) || `خطة بناء مشروع ${projectName} (${files.length} ملف).`;
+  const equations = Array.isArray(planData?.equations)
+    ? planData.equations.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 8)
+    : [];
+  const plan = { slug, projectName, summaryAr, files, equations };
+  emitLive('live_step', { event: 'step_done', step: 'plan', ok: true, slug, count: files.length, labelAr: summaryAr });
+  return {
+    steps: [`Plan Ready: ${files.length} ملف — ${summaryAr}`],
+    slug, projectName, summaryAr, files, equations, traces, plan, model,
+  };
+}
+
+async function generateProjectFile(body, signal) {
+  const idea = String(body.idea || body.prompt || '').trim();
+  if (!idea) throw Object.assign(new Error('idea مطلوب لتوليد الملف'), { status: 400 });
+  if (idea.length > 6000) throw Object.assign(new Error('فكرة المشروع طويلة جداً (الحد 6000 حرف)'), { status: 413 });
+  const slug = normalizeProjectSlug(body.slug);
+  if (!slug) throw Object.assign(new Error('slug غير صالح'), { status: 400 });
+  const relPath = sanitizeRelProjectPath(body.path || body.filePath);
+  if (!relPath) throw Object.assign(new Error('مسار ملف غير مسموح: ' + String(body.path || body.filePath || '')), { status: 403 });
+  const purpose = String(body.purpose || '').trim().slice(0, 200);
+  const projectName = String(body.projectName || body.plan?.projectName || slug).trim().slice(0, 80) || slug;
+  const plan = body.plan && typeof body.plan === 'object' ? body.plan : {};
+  const files = (Array.isArray(plan.files) ? plan.files : [])
+    .slice(0, 8)
+    .map((f) => ({ path: sanitizeRelProjectPath(typeof f === 'string' ? f : f?.path), purpose: String(f?.purpose || '').slice(0, 120) }))
+    .filter((f) => f.path);
+  const errorContext = String(body.errorContext || '').trim().slice(0, 1200);
+
+  emitLive('live_step', { event: 'step_start', step: 'generate_file', slug, path: relPath, labelAr: 'جاري توليد ' + relPath });
+
+  const systemPrompt = [
+    'أنت مهندس برمجيات خبير. اكتب المحتوى الكامل لملف واحد فقط داخل مشروع الويب المطلوب.',
+    'أعد محتوى الملف الخام فقط بدون أي شرح قبله أو بعده وبدون markdown fences.',
+    'استخدم كوداً حقيقياً يعمل فوراً بدون مكتبات خارجية أو CDN، وواجهة عربية RTL إن كان الملف HTML.',
+    relPath === 'tests/smoke.test.mjs'
+      ? 'هذا الملف اختبار Node مستقل ومتين: استخدم node:fs و node:path و node:assert/strict (و child_process عند الحاجة)، بدون DOM أو متصفح. اختبر فقط: وجود كل ملفات الخطة، ووجود dir="rtl" في index.html، وسلامة صياغة ملفات .js/.mjs عبر node --check. لا تفحص وجود كلمة TODO، ولا تفترض أسماء مفاتيح أو نصوصاً داخل ملف محدد، ولا تفحص ملف الاختبار نفسه. اطبع "PASS | ..." لكل فحص ناجح واخرج بكود 0.'
+      : '',
+  ].filter(Boolean).join('\n');
+  const userPrompt = [
+    `فكرة المشروع: ${idea}`,
+    `اسم المشروع: ${projectName}`,
+    `slug: ${slug}`,
+    `الملف المطلوب: ${relPath}`,
+    `وظيفته: ${purpose || 'جزء من المشروع'}`,
+    `ملفات الخطة: ${JSON.stringify(files)}`,
+    errorContext ? `أخطاء سابقة يجب إصلاحها:\n${errorContext}` : '',
+    `اكتب المحتوى الكامل للملف ${relPath} فقط.`,
+  ].filter(Boolean).join('\n');
+
+  try {
+    const llm = await callBuildLLM({ systemPrompt, userPrompt, jsonMode: false, timeoutMs: 14000, maxOutputTokens: 4096, temperature: 0.2, signal });
+    let content = String(llm.text || '').trim();
+    content = content.replace(/^```(?:html|css|javascript|js|json|markdown|md|text)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    if (!content) throw new Error('رد فارغ من الموديل');
+    if (content.length > 120000) content = content.slice(0, 120000);
+    const bytes = Buffer.byteLength(content, 'utf8');
+    emitLive('live_step', { event: 'step_done', step: 'generate_file', ok: true, slug, path: relPath, bytes, labelAr: 'تم توليد ' + relPath });
+    return { steps: [`File Generated: ${relPath} (${content.length} حرف)`], slug, path: relPath, content, bytes, model: llm.model };
+  } catch (e) {
+    const aborted = e?.code === 'ABORTED' || signal?.aborted;
+    emitLive('live_step', { event: 'error', step: 'generate_file', slug, path: relPath, error: aborted ? 'تم إلغاء الطلب' : String(e?.message || e).slice(0, 180) });
+    if (aborted) throw e;
+    throw Object.assign(new Error(String(e?.message || e)), { status: 502 });
+  }
+}
+
 function scaffoldFullStackProject(body) {
   const slug = String(body.slug || body.activeSlug || '').trim();
   if (!slug || slug === 'main-website') {
@@ -694,6 +991,16 @@ export default async function handler(req, res) {
   }
   const action = String(body.action || 'status').trim();
 
+  const clientAbort = new AbortController();
+  if (req && typeof req.on === 'function') {
+    req.on('aborted', () => clientAbort.abort());
+  }
+  if (res && typeof res.on === 'function') {
+    res.on('close', () => {
+      if (!res.writableEnded) clientAbort.abort();
+    });
+  }
+
   try {
     // Live SSE streaming mode for step_start + equation_trace events
     if (action === 'equation_trace') {
@@ -711,11 +1018,19 @@ export default async function handler(req, res) {
         res.write(`data: ${JSON.stringify({ event: 'step_done', ok: true, count: traces.length, at: new Date().toISOString() })}\n\n`);
         return res.end();
       }
+      if (traces.length) {
+        const promptText = String(body.prompt || body.message || '').slice(0, 500);
+        const sourceTool = String(body.sourceTool || body.tool || 'joker_equations');
+        emitLive('live_step', { event: 'step_start', step: 'equation_trace', labelAr: 'جاري حساب المعادلات…', prompt: promptText, sourceTool });
+        for (const tr of traces) emitLive('live_equation', { ...tr, prompt: promptText, sourceTool });
+        emitLive('live_step', { event: 'step_done', step: 'equation_trace', ok: true, count: traces.length, labelAr: `تم حساب ${traces.length} معادلة`, prompt: promptText, sourceTool });
+      }
       return res.status(200).json({ ok: true, success: true, action, event: 'equation_trace', traces, equation_traces: traces });
     }
 
     if (action === 'recalc_equation') {
       const trace = recalculateEquationTrace(body.spec || body);
+      emitLive('live_equation', { ...trace, sourceTool: 'recalc_equation' });
       return res.status(200).json({ ok: true, success: true, action, event: 'equation_trace', trace });
     }
 
@@ -732,9 +1047,25 @@ export default async function handler(req, res) {
       case 'list_projects': data = listProjects(); break;
       case 'list_project_files': data = listProjectFiles(body.slug || body.activeSlug); break;
       case 'read_project_file': data = readProjectFile(body.slug || body.activeSlug, body.path || body.filePath); break;
+      case 'create_project': {
+        if (!enforcePolicy(req, res, { operation: 'executor.create_project', requiredPermissions: ['workspace:write', 'code:write'], scope: String(body.slug || 'default'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: String(body.slug || '') } })) return;
+        data = createProject(body);
+        break;
+      }
+      case 'plan_project_files': data = await planProjectFiles(body, clientAbort.signal); break;
+      case 'generate_project_file': data = await generateProjectFile(body, clientAbort.signal); break;
       case 'save_project_file': {
         if (!enforcePolicy(req, res, { operation: 'executor.save_project_file', requiredPermissions: ['workspace:write', 'code:write'], targetFile: String(body.path || body.filePath || ''), scope: String(body.slug || body.activeSlug || 'default'), riskLevel: RISK_LEVELS.MEDIUM, params: { slug: body.slug || body.activeSlug || '', path: body.path || body.filePath || '' } })) return;
         data = saveProjectFile(body);
+        emitLive('live_step', {
+          event: 'file_written',
+          slug: String(body.slug || body.activeSlug || data.slug || ''),
+          path: data.path,
+          bytes: Buffer.byteLength(String(body.content ?? ''), 'utf8'),
+          syntaxOk: data.syntaxOk !== false,
+          backupDir: data.backupDir || null,
+          sourceTool: 'save_project_file',
+        });
         if (data?.ok !== false && (body.slug || body.activeSlug)) {
           import('./_cloud-sync.js').then((m) => m.syncProjectToCloud(body.slug || body.activeSlug)).catch(() => {});
         }
@@ -747,7 +1078,20 @@ export default async function handler(req, res) {
         break;
       }
       case 'status': data = executorStatus(); break;
-      case 'test_project': data = testProject(body); break;
+      case 'test_project': {
+        data = testProject(body);
+        emitLive('live_step', {
+          event: 'test_result',
+          slug: data.slug,
+          ok: data.testOk !== false,
+          runner: data.testReport?.runner || '',
+          passedCount: data.testReport?.passedCount ?? 0,
+          failedCount: data.testReport?.failedCount ?? 0,
+          logs: Array.isArray(data.testReport?.logs) ? data.testReport.logs.slice(0, 8) : [],
+          sourceTool: 'test_project',
+        });
+        break;
+      }
       case 'scaffold_fullstack': {
         data = scaffoldFullStackProject(body);
         if (data?.ok !== false && (body.slug || body.activeSlug)) {
@@ -766,13 +1110,17 @@ export default async function handler(req, res) {
         break;
       }
       default:
-        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy', 'equation_trace', 'recalc_equation'] });
+        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'create_project', 'plan_project_files', 'generate_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy', 'equation_trace', 'recalc_equation'] });
     }
     const equation_traces = (action === 'run_custom_task' || action === 'scaffold_fullstack' || action === 'test_project')
       ? buildEquationTraces(body.prompt || action, { slug: body.slug })
       : undefined;
     return res.status(200).json({ ok: true, success: true, action, ...(equation_traces ? { equation_traces } : {}), ...data });
   } catch (err) {
+    if (clientAbort.signal.aborted || err?.code === 'ABORTED') {
+      try { if (res && !res.writableEnded) res.end(); } catch (_) {}
+      return;
+    }
     const payload = { ok: false, success: false, action, error: err?.message || String(err) };
     if (Array.isArray(err?.steps) && err.steps.length) payload.steps = err.steps;
     return res.status(Number(err?.status) || 500).json(payload);

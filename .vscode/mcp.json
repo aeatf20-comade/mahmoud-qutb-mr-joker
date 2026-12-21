@@ -2,11 +2,14 @@
   "servers": {
     "mr-joker": {
       "type": "stdio",
-      "command": "node",
-      "args": ["${workspaceFolder}/mcp-server.mjs"],
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing\\mcp-server.mjs"
+      ],
       "env": {
         "JOKER_SERVER_URL": "http://localhost:3000"
-      }
+      },
+      "timeoutSeconds": 180
     }
   }
 }

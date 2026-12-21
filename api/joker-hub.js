@@ -13,6 +13,8 @@ const SUPPORTED_EVENTS = new Set([
   'sync_crm',
   'meeting_signal',
   'sync',
+  'live_equation',
+  'live_step',
 ]);
 
 function defaultState() {
@@ -53,6 +55,29 @@ function broadcast(event) {
   }
 }
 
+export function publishLiveEvent(type, payload = {}, meta = {}) {
+  if (type !== 'live_equation' && type !== 'live_step') return null;
+  const event = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    type,
+    source: String(meta.source || 'joker-executor'),
+    target: String(meta.target || 'command-center'),
+    payload: payload && typeof payload === 'object' ? payload : {},
+    at: new Date().toISOString(),
+  };
+  try {
+    const state = readState();
+    state.events = Array.isArray(state.events) ? state.events : [];
+    state.events.unshift(event);
+    state.events = state.events.slice(0, 50);
+    writeState(state);
+  } catch {
+    // البث الحي لا يتوقف لو تعذّر حفظ الحالة على القرص
+  }
+  broadcast(event);
+  return event;
+}
+
 function parseBody(raw) {
   if (!raw) return {};
   if (typeof raw === 'object') return raw;
@@ -81,7 +106,19 @@ export default async function handler(req, res) {
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    res.write(`data: ${JSON.stringify({ type: 'init', state: readState() })}\n\n`);
+    const currentState = readState();
+    res.write(`data: ${JSON.stringify({ type: 'init', state: currentState })}\n\n`);
+    const replay = (Array.isArray(currentState.events) ? currentState.events : [])
+      .filter((ev) => ev && (ev.type === 'live_equation' || ev.type === 'live_step'))
+      .slice(0, 20)
+      .reverse();
+    for (const ev of replay) {
+      try {
+        res.write(`data: ${JSON.stringify(ev)}\n\n`);
+      } catch {
+        break;
+      }
+    }
     clients.add(res);
 
     const heartbeat = setInterval(() => {

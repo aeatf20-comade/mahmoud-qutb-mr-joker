@@ -807,7 +807,7 @@ export default async function handler(req, res) {
 
       // 🛠️ حلقة المهندس البرمجي الحقيقية (Autonomous Software Engineer Loop):
       // كتابة كود حقيقي ← تشغيل اختبارات Node فعلية على كل معادلة ودالة ← قراءة الأخطاء وإصلاح الكود تلقائياً ← التحقق النهائي
-      if (ownerNow && shouldUseAutonomousEngineerLoop(message, screenContext)) {
+      if (ownerNow && screenContext?.skipAutonomousLoop !== true && shouldUseAutonomousEngineerLoop(message, screenContext)) {
         try {
           const engResult = await runAutonomousEngineerLoop({
             message,

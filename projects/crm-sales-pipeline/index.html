@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام CRM لإدارة المبيعات والعملاء</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>نظام CRM</h2>
+                <p>إدارة المبيعات والعملاء</p>
+            </div>
+            <nav class="nav-menu">
+                <a href="#dashboard" class="nav-item active" data-target="dashboard-view">لوحة الإحصائيات</a>
+                <a href="#leads" class="nav-item" data-target="leads-view">العملاء المحتملين (Leads)</a>
+                <a href="#pipeline" class="nav-item" data-target="pipeline-view">مسار الصفقات</a>
+            </nav>
+            <div class="sidebar-footer">
+                <button id="reset-demo-btn" class="btn btn-outline">استعادة البيانات التجريبية</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="top-bar">
+                <h1 id="view-title">لوحة الإحصائيات الحية</h1>
+                <div class="user-profile">
+                    <span>مرحباً، المدير</span>
+                </div>
+            </header>
+
+            <div class="content-body">
+                <!-- Dashboard View -->
+                <section id="dashboard-view" class="view-section active">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <h3>إجمالي العملاء</h3>
+                            <p id="stat-total-leads" class="stat-number">0</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3>الإيراد المتوقع</h3>
+                            <p id="stat-expected-revenue" class="stat-number">0 د.أ</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3>معدل التحويل</h3>
+                            <p id="stat-conversion-rate" class="stat-number">0%</p>
+                        </div>
+                        <div class="stat-card">
+                            <h3>الصفقات المغلقة</h3>
+                            <p id="stat-closed-deals" class="stat-number">0</p>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-charts">
+                        <div class="panel">
+                            <h3>توزيع الحالات</h3>
+                            <div id="status-distribution" class="distribution-bars">
+                                <!-- Dynamic Bars -->
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Leads View -->
+                <section id="leads-view" class="view-section">
+                    <div class="action-bar">
+                        <button id="open-add-lead-modal" class="btn btn-primary">+ إضافة عميل جديد</button>
+                        <div class="search-filter">
+                            <input type="text" id="search-input" placeholder="بحث بالاسم أو الشركة...">
+                            <select id="filter-status">
+                                <option value="">كل الحالات</option>
+                                <option value="جديد">جديد</option>
+                                <option value="متابعة">متابعة</option>
+                                <option value="مهتم">مهتم</option>
+                                <option value="مغلق">مغلق</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم العميل</th>
+                                    <th>الشركة</th>
+                                    <th>الهاتف</th>
+                                    <th>الحالة</th>
+                                    <th>قيمة الصفقة</th>
+                                    <th>الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leads-table-body">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Pipeline View -->
+                <section id="pipeline-view" class="view-section">
+                    <div class="pipeline-board">
+                        <div class="pipeline-column" data-status="جديد">
+                            <h3>جديد (<span class="count">0</span>)</h3>
+                            <div class="pipeline-cards" id="pipeline-جديد"></div>
+                        </div>
+                        <div class="pipeline-column" data-status="متابعة">
+                            <h3>متابعة (<span class="count">0</span>)</h3>
+                            <div class="pipeline-cards" id="pipeline-متابعة"></div>
+                        </div>
+                        <div class="pipeline-column" data-status="مهتم">
+                            <h3>مهتم (<span class="count">0</span>)</h3>
+                            <div class="pipeline-cards" id="pipeline-مهتم"></div>
+                        </div>
+                        <div class="pipeline-column" data-status="مغلق">
+                            <h3>مغلق (<span class="count">0</span>)</h3>
+                            <div class="pipeline-cards" id="pipeline-مغلق"></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div id="lead-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modal-title">إضافة عميل جديد</h3>
+                <span class="close-modal">&times;</span>
+            </div>
+            <form id="lead-form">
+                <input type="hidden" id="lead-id">
+                <div class="form-group">
+                    <label>اسم العميل</label>
+                    <input type="text" id="lead-name" required>
+                </div>
+                <div class="form-group">
+                    <label>اسم الشركة</label>
+                    <input type="text" id="lead-company" required>
+                </div>
+                <div class="form-group">
+                    <label>رقم الهاتف</label>
+                    <input type="text" id="lead-phone" required>
+                </div>
+                <div class="form-group">
+                    <label>الحالة</label>
+                    <select id="lead-status">
+                        <option value="جديد">جديد</option>
+                        <option value="متابعة">متابعة</option>
+                        <option value="مهتم">مهتم</option>
+                        <option value="مغلق">مغلق</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>قيمة الصفقة المتوقعة (د.أ)</label>
+                    <input type="number" id="lead-value" min="0" value="0" required>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">حفظ البيانات</button>
+                    <button type="button" class="btn btn-outline close-modal-btn">إلغاء</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

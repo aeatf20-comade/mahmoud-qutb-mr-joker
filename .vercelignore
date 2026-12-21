@@ -14,6 +14,7 @@ _archive/
 bin/
 scripts/
 dev-server.mjs
+mcp-server.mjs
 Founder_DNA.json
 evolution-log.json
 project-context.json

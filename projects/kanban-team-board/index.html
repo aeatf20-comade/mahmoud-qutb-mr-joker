@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة مهام الفريق Kanban</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-content">
+            <h1>لوحة مهام الفريق Kanban</h1>
+            <p>إدارة المشاريع والمهام بكفاءة وسرعة</p>
+        </div>
+        <div class="header-actions">
+            <button id="openModalBtn" class="btn btn-primary">+ مهمة جديدة</button>
+        </div>
+    </header>
+
+    <main class="app-main">
+        <section class="progress-section">
+            <div class="progress-info">
+                <span>نسبة الإنجاز الكلية</span>
+                <span id="progressPercentage">0%</span>
+            </div>
+            <div class="progress-bar-container">
+                <div id="progressBar" class="progress-bar" style="width: 0%;"></div>
+            </div>
+        </section>
+
+        <div class="kanban-board">
+            <!-- عمود قيد الانتظار -->
+            <div class="kanban-column" data-status="todo">
+                <div class="column-header">
+                    <h2>قيد الانتظار</h2>
+                    <span class="task-count" id="count-todo">0</span>
+                </div>
+                <div class="task-list" id="list-todo" ondragover="allowDrop(event)" ondrop="drop(event, 'todo')"></div>
+            </div>
+
+            <!-- عمود جاري التنفيذ -->
+            <div class="kanban-column" data-status="inprogress">
+                <div class="column-header">
+                    <h2>جاري التنفيذ</h2>
+                    <span class="task-count" id="count-inprogress">0</span>
+                </div>
+                <div class="task-list" id="list-inprogress" ondragover="allowDrop(event)" ondrop="drop(event, 'inprogress')"></div>
+            </div>
+
+            <!-- عمود تم -->
+            <div class="kanban-column" data-status="done">
+                <div class="column-header">
+                    <h2>تم</h2>
+                    <span class="task-count" id="count-done">0</span>
+                </div>
+                <div class="task-list" id="list-done" ondragover="allowDrop(event)" ondrop="drop(event, 'done')"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- نافذة إضافة/تعديل مهمة -->
+    <div id="taskModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">إضافة مهمة جديدة</h3>
+                <span class="close-btn" id="closeModalBtn">&times;</span>
+            </div>
+            <form id="taskForm">
+                <input type="hidden" id="taskId">
+                <div class="form-group">
+                    <label for="taskTitle">عنوان المهمة</label>
+                    <input type="text" id="taskTitle" required placeholder="أدخل عنوان المهمة...">
+                </div>
+                <div class="form-group">
+                    <label for="taskDesc">الوصف</label>
+                    <textarea id="taskDesc" rows="3" placeholder="تفاصيل إضافية للمهمة..."></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="taskPriority">الأولوية</label>
+                        <select id="taskPriority">
+                            <option value="low">منخفضة</option>
+                            <option value="medium" selected>متوسطة</option>
+                            <option value="high">عالية</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskDueDate">الموعد النهائي</label>
+                        <input type="date" id="taskDueDate" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="taskStatus">الحالة</label>
+                    <select id="taskStatus">
+                        <option value="todo">قيد الانتظار</option>
+                        <option value="inprogress">جاري التنفيذ</option>
+                        <option value="done">تم</option>
+                    </select>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" id="cancelModalBtn">إلغاء</button>
+                    <button type="submit" class="btn btn-primary" id="saveTaskBtn">حفظ المهمة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

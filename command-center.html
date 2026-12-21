@@ -675,6 +675,7 @@
       <!-- Top IDE Tabs Bar -->
       <div class="flex items-center bg-[#16181d] border-b border-[#262930] shrink-0">
         <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto overflow-hidden"></div>
+        <div id="ccLiveTicker" class="hidden mx-2 px-2 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-200 truncate max-w-[240px] cursor-pointer shrink" onclick="showUnifiedMode('calc')" title="افتح البث الحي"></div>
         <div class="flex items-center shrink-0 border-s border-[#262930]">
           <button type="button" id="ccTabLive" class="ide-tab" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
@@ -908,6 +909,28 @@
             <span id="ccQuoteCopyStatus" class="text-[11px] text-emerald-300"></span>
           </div>
         </details>
+
+        <!-- 4) Live Equations & Execution Steps Feed -->
+        <details open id="ccLiveFeedCard" class="rounded-xl border border-emerald-500/40 bg-[#16181d] p-3">
+          <summary class="text-xs font-semibold text-emerald-300 cursor-pointer select-none flex items-center justify-between gap-2">
+            <span>٤) ⚡ البث الحي — المعادلات وخطوات التنفيذ Live</span>
+            <span id="ccLiveFeedStatus" class="text-[10px] font-normal text-[#64748b]">جاهز</span>
+          </summary>
+          <div class="flex items-center justify-between gap-2 mt-2 mb-2">
+            <p class="text-[11px] text-[#64748b]">أي نداء joker_equations أو خطوة تنفيذ من سيرفر MCP تظهر هنا فوراً بدون إعادة رفع، ومعها آخر 20 حدثاً محفوظاً عند فتح الصفحة.</p>
+            <button type="button" id="ccLiveFeedClearBtn" onclick="clearLiveDashboardFeed()" class="px-2.5 py-1 rounded-lg bg-[#111317] hover:bg-[#1c1f26] border border-[#262930] text-[#94a3b8] text-[11px] shrink-0">مسح</button>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+            <div class="rounded-lg bg-[#111317] border border-[#262930] p-2.5">
+              <div class="text-[11px] font-semibold text-cyan-300 mb-1.5">📐 آخر المعادلات الحية</div>
+              <div id="ccLiveEquationsList" class="space-y-1.5 text-[11px] max-h-52 overflow-y-auto"></div>
+            </div>
+            <div class="rounded-lg bg-[#111317] border border-[#262930] p-2.5">
+              <div class="text-[11px] font-semibold text-amber-300 mb-1.5">🛠️ سجل خطوات التنفيذ</div>
+              <div id="ccLiveStepsLog" class="space-y-1 text-[11px] font-mono max-h-52 overflow-y-auto" dir="rtl"></div>
+            </div>
+          </div>
+        </details>
       </div>
     </main>
   </div>
@@ -972,6 +995,15 @@
     window.__ccProjectsList = [];
     window.__ccCodeFilesCache = {};
     window.__ccUnifiedMode = "code";
+
+    // Register live SSE feed listener early so replayed hub events are never missed.
+    if (window.JokerBridge && typeof window.JokerBridge.onEvent === "function") {
+      window.JokerBridge.onEvent((msg) => {
+        if (!msg) return;
+        if (msg.type === "live_equation") applyLiveEquationToDashboard(msg.payload || {}, msg.at);
+        else if (msg.type === "live_step") applyLiveStepToDashboard(msg.payload || {}, msg.at);
+      });
+    }
 
     // --- Auth & API Helpers ---
     async function autoDiscoverHfBackendFromSupabase() {
@@ -3902,6 +3934,116 @@
       window.__ccLastProjectExec = projectExec;
 
       return { marginUnit, marginPct, net, breakeven, revenue, conv, cpa, roi, projectExec };
+    }
+
+    // --- Live Dashboard Feed (hub SSE replay + realtime) ---
+    function fmtLiveTime(at) {
+      const d = at ? new Date(at) : new Date();
+      if (!d || isNaN(d.getTime())) return new Date().toLocaleTimeString("ar-EG", { hour12: false });
+      return d.toLocaleTimeString("ar-EG", { hour12: false });
+    }
+
+    function setLiveFeedStatus(text) {
+      const el = document.getElementById("ccLiveFeedStatus");
+      if (el) el.textContent = String(text || "جاهز");
+      const ticker = document.getElementById("ccLiveTicker");
+      if (ticker && text) {
+        ticker.textContent = "⚡ " + String(text);
+        ticker.title = "افتح تبويب المعادلات — " + String(text);
+        ticker.classList.remove("hidden");
+      }
+    }
+
+    function appendLiveEquationRow(payload, at) {
+      const list = document.getElementById("ccLiveEquationsList");
+      if (!list) return;
+      const data = payload && typeof payload === "object" ? payload : {};
+      const kind = String(data.kind || "equation");
+      const name = String(data.name || kind);
+      const status = String(data.status || "valid");
+      const resultCls = status === "valid" ? "text-emerald-300" : status === "warning" ? "text-amber-300" : "text-rose-300";
+      const row = document.createElement("div");
+      row.className = "rounded-lg bg-[#16181d] border border-[#262930] p-2";
+      row.dataset.liveKind = kind;
+      const head = document.createElement("div");
+      head.className = "flex items-center justify-between gap-2 mb-1";
+      const title = document.createElement("span");
+      title.className = "font-semibold text-cyan-200";
+      title.textContent = "■ " + name;
+      const meta = document.createElement("span");
+      meta.className = "text-[10px] text-[#64748b] mono shrink-0";
+      meta.textContent = (data.sourceTool ? data.sourceTool + " · " : "") + fmtLiveTime(at);
+      head.appendChild(title);
+      head.appendChild(meta);
+      row.appendChild(head);
+      const addLine = (label, value, cls) => {
+        const text = String(value == null ? "" : value).trim();
+        if (!text) return;
+        const div = document.createElement("div");
+        div.className = "text-[11px] leading-5 " + (cls || "text-[#cbd5e1]");
+        div.textContent = label + " " + text;
+        row.appendChild(div);
+      };
+      addLine("الصيغة:", data.formula, "text-[#94a3b8]");
+      addLine("التعويض:", data.substitution, "text-[#cbd5e1]");
+      addLine("النتيجة:", data.result, "font-semibold " + resultCls);
+      if (data.warning) addLine("تحذير:", data.warning, "text-amber-300");
+      if (data.prompt) addLine("المسألة:", String(data.prompt).slice(0, 180), "text-[#64748b]");
+      list.prepend(row);
+      while (list.children.length > 30) list.removeChild(list.lastElementChild);
+    }
+
+    function applyLiveEquationToDashboard(payload, at) {
+      const data = payload && typeof payload === "object" ? payload : {};
+      appendLiveEquationRow(data, at);
+      if (applyEquationTracesToCalc([data])) updateUnifiedCalc();
+      setLiveFeedStatus(`آخر معادلة: ${data.name || data.kind || "معادلة"} · ${fmtLiveTime(at)}`);
+    }
+
+    function applyLiveStepToDashboard(payload, at) {
+      const log = document.getElementById("ccLiveStepsLog");
+      if (!log) return;
+      const data = payload && typeof payload === "object" ? payload : {};
+      const event = String(data.event || "step");
+      const isError = event === "error" || data.ok === false;
+      const isSuccess = event === "step_done" || event === "file_written" || event === "test_result";
+      const icon = isError ? "✖" : isSuccess ? "✓" : event === "step_start" ? "…" : "•";
+      const parts = [];
+      if (data.step) parts.push(String(data.step));
+      if (data.path) parts.push(String(data.path));
+      if (data.slug && data.step !== "plan") parts.push("[" + data.slug + "]");
+      if (data.count != null) parts.push("عدد: " + data.count);
+      if (data.bytes != null) parts.push(data.bytes + " حرف");
+      if (data.passedCount != null || data.failedCount != null) {
+        parts.push(`ناجح ${data.passedCount || 0} / فاشل ${data.failedCount || 0}`);
+      }
+      if (data.runner) parts.push(String(data.runner));
+      if (data.syntaxOk === false) parts.push("صياغة JS غير سليمة");
+      if (data.ok === false && event === "test_result") parts.push("FAIL");
+      if (data.labelAr) parts.push(String(data.labelAr).slice(0, 140));
+      if (data.prompt) parts.push("«" + String(data.prompt).slice(0, 120) + "»");
+      if (data.error) parts.push("الخطأ: " + String(data.error).slice(0, 180));
+      const row = document.createElement("div");
+      row.className =
+        "rounded px-2 py-1 border " +
+        (isError
+          ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+          : isSuccess
+          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+          : "border-[#262930] bg-[#16181d] text-[#cbd5e1]");
+      const body = parts.join(" · ") || event;
+      row.textContent = `${fmtLiveTime(at)} ${icon} ${body}`;
+      log.prepend(row);
+      while (log.children.length > 80) log.removeChild(log.lastElementChild);
+      setLiveFeedStatus(("آخر خطوة: " + body).slice(0, 120));
+    }
+
+    function clearLiveDashboardFeed() {
+      const eq = document.getElementById("ccLiveEquationsList");
+      const steps = document.getElementById("ccLiveStepsLog");
+      if (eq) eq.textContent = "";
+      if (steps) steps.textContent = "";
+      setLiveFeedStatus("تم مسح العرض فقط — الأحداث المحفوظة على السيرفر لم تُحذف");
     }
 
     function copyProjectQuotePlan(sendToCrm) {

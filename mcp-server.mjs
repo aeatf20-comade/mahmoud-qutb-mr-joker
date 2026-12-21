@@ -6,13 +6,29 @@
 import readline from "node:readline";
 
 const BASE = String(process.env.JOKER_SERVER_URL || "http://localhost:3000").replace(/\/+$/, "");
-const SERVER_INFO = { name: "mr-joker", version: "1.0.0" };
+const SERVER_INFO = { name: "mr-joker", version: "1.1.0" };
+
+function clampTimeout(raw, fallback, min, max) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+const CALL_TIMEOUT_MS = clampTimeout(process.env.JOKER_MCP_CALL_TIMEOUT_MS, 18000, 1000, 20000);
+const MAX_CALL_TIMEOUT_MS = 20000;
+const TOKEN_TIMEOUT_MS = 4000;
+const DEFAULT_BUILD_STEPS = 4;
+const MAX_BUILD_STEPS = 4;
+const DEFAULT_BUILD_FILES = 6;
+const MAX_BUILD_FILES = 8;
+
 const INSTRUCTIONS =
-  "مستر جوكر هو محرك هندسي مصري شغال محلياً على جهاز المستخدم. استخدم joker_chat للأسئلة العامة والأكواد، " +
-  "joker_equations للمسائل الحسابية (PERT، تسعير، EVM، نقطة تعادل)، وjoker_projects/joker_read_file/joker_save_file " +
-  "للتعامل مع المشاريع المسجلة. لو المستخدم طلب صراحةً تطوير مستر جوكر نفسه أو تشغيل دورة التطوير الذاتي، " +
-  "استدعِ joker_self_evolve مع confirmed: true فوراً عشان الدورة تتنفذ وتعدّل الملفات وترجّع النتيجة الحقيقية من غير خطوة تأكيد إضافية. " +
-  "الردود بالعامية المصرية.";
+  "مستر جوكر هو محرك هندسي مصري شغال محلياً على جهاز المستخدم. استخدم joker_chat للأسئلة العامة والقرارات المركّبة وشرح الأكواد " +
+  "(من غير تشغيل حلقة بناء ثقيلة)، وjoker_build_project لبناء أي مشروع كامل من فكرة: بيقسّمه لخطوات ذرية (خطة ← توليد وحفظ ملف بملف عبر " +
+  "joker_save_file ← فحص ← إصلاح واحد) بحد أقصى 4 مراحل و6 ملفات افتراضياً (8 كحد أقصى). " +
+  "استخدم joker_equations للمسائل الحسابية (PERT، تسعير، EVM، نقطة تعادل) — نتائجها وخطوات التنفيذ بتظهر Live على الداشبورد تلقائياً. " +
+  "joker_projects/joker_read_file/joker_save_file للتعامل مع المشاريع المسجلة. لو المستخدم طلب صراحةً تطوير مستر جوكر نفسه أو تشغيل دورة " +
+  "التطوير الذاتي، استدعِ joker_self_evolve مع confirmed: true فوراً عشان الدورة تتنفذ في نداء واحد. الردود بالعامية المصرية.";
 
 let token = "";
 let tokenAt = 0;
@@ -23,53 +39,121 @@ function debug(...args) {
   }
 }
 
-async function getToken(force) {
+function abortError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function createTimeoutSignal(parentSignal, timeoutMs) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const onParentAbort = () => controller.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) controller.abort();
+    else parentSignal.addEventListener("abort", onParentAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    isTimedOut: () => timedOut,
+    cleanup() {
+      clearTimeout(timer);
+      if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
+    },
+  };
+}
+
+async function getToken(force, signal) {
   if (!force && token && Date.now() - tokenAt < 10 * 60 * 1000) return token;
-  const response = await fetch(BASE + "/api/joker-local-session", {
-    signal: AbortSignal.timeout(4000),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.token) throw new Error("تعذّر الحصول على جلسة محلية من السيرفر.");
-  token = data.token;
-  tokenAt = Date.now();
-  return token;
+  const timeoutHandle = createTimeoutSignal(signal, TOKEN_TIMEOUT_MS);
+  try {
+    const response = await fetch(BASE + "/api/joker-local-session", {
+      signal: timeoutHandle.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.token) throw new Error("تعذّر الحصول على جلسة محلية من السيرفر.");
+    token = data.token;
+    tokenAt = Date.now();
+    return token;
+  } catch (error) {
+    if (signal?.aborted) throw abortError("ABORTED", "تم إلغاء الطلب.");
+    if (timeoutHandle.isTimedOut()) throw abortError("TIMEOUT", "انتهت مهلة الحصول على الجلسة المحلية.");
+    throw error;
+  } finally {
+    timeoutHandle.cleanup();
+  }
 }
 
 async function api(pathname, options = {}) {
   const method = options.method || "GET";
-  const timeout = options.timeout || 60000;
+  const requestedTimeout = Number(options.timeout) > 0 ? Number(options.timeout) : CALL_TIMEOUT_MS;
+  const timeout = Math.min(MAX_CALL_TIMEOUT_MS, Math.max(1000, requestedTimeout));
   const extraHeaders = options.headers || {};
-  const run = async (forceToken) => {
+  const externalSignal = options.signal;
+  const deadline = Date.now() + timeout;
+
+  if (externalSignal?.aborted) throw abortError("ABORTED", "تم إلغاء الطلب.");
+
+  const run = async (forceToken, budgetMs) => {
+    const remaining = Math.max(1000, Math.min(MAX_CALL_TIMEOUT_MS, budgetMs));
+    const timeoutHandle = createTimeoutSignal(externalSignal, remaining);
     const headers = { "Content-Type": "application/json", ...extraHeaders };
     try {
-      const current = await getToken(forceToken);
-      if (current) headers["x-joker-session"] = current;
-    } catch (_) {
-      // Loopback requests are trusted by the local dev server even without a token.
+      try {
+        const current = await getToken(forceToken, externalSignal);
+        if (current) headers["x-joker-session"] = current;
+      } catch (tokenError) {
+        if (tokenError?.code === "ABORTED" || externalSignal?.aborted) throw tokenError;
+        // Loopback requests are trusted by the local dev server even without a token.
+      }
+      const response = await fetch(BASE + pathname, {
+        method,
+        headers,
+        body: options.body == null ? undefined : JSON.stringify(options.body),
+        signal: timeoutHandle.signal,
+      });
+      const text = await response.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (_) {
+        data = { ok: response.ok, raw: text };
+      }
+      return { status: response.status, ok: response.ok, data };
+    } catch (error) {
+      if (error?.code === "ABORTED") throw error;
+      if (externalSignal?.aborted) throw abortError("ABORTED", "تم إلغاء الطلب.");
+      if (timeoutHandle.isTimedOut()) {
+        throw abortError("TIMEOUT", `انتهت مهلة الاستدعاء (${Math.round(remaining / 1000)} ثانية) لـ ${pathname}.`);
+      }
+      if (error?.name === "AbortError") throw abortError("ABORTED", "تم إلغاء الطلب.");
+      throw abortError("NETWORK", `تعذّر الاتصال بسيرفر مستر جوكر على ${BASE}: ${error?.message || error}`);
+    } finally {
+      timeoutHandle.cleanup();
     }
-    const response = await fetch(BASE + pathname, {
-      method,
-      headers,
-      body: options.body == null ? undefined : JSON.stringify(options.body),
-      signal: AbortSignal.timeout(timeout),
-    });
-    const text = await response.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch (_) {
-      data = { ok: response.ok, raw: text };
-    }
-    return { status: response.status, ok: response.ok, data };
   };
-  let result = await run(false);
-  if (result.status === 401) result = await run(true);
+
+  let result = await run(false, timeout);
+  if (result.status === 401) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 250) {
+      throw abortError("TIMEOUT", `انتهت مهلة الاستدعاء (${Math.round(timeout / 1000)} ثانية) لـ ${pathname}.`);
+    }
+    result = await run(true, remaining);
+  }
   return result;
 }
 
 function asError(result) {
   const data = result.data || {};
-  return new Error(data.error || data.raw || "HTTP " + result.status);
+  const error = new Error(String(data.error || data.raw || "HTTP " + result.status));
+  error.status = result.status;
+  error.data = data;
+  return error;
 }
 
 function requireText(value, label) {
@@ -78,11 +162,17 @@ function requireText(value, label) {
   return text;
 }
 
+function clampIntArg(value, fallback, min, max) {
+  const n = Number.parseInt(String(value ?? ""), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
 const TOOLS = [
   {
     name: "joker_chat",
     description:
-      "اسأل مستر جوكر (العقل المصري بالمصري). بيرد على الأسئلة العامة، يشرح أكواد، يقترح حلول، وبيرجّع بلوكات كود جاهزة.",
+      "اسأل مستر جوكر (العقل المصري بالمصري). بيرد على الأسئلة العامة والقرارات المركّبة، يشرح أكواد، ويقترح حلول. لا يستخدم لبناء مشروع كامل — استخدم joker_build_project.",
     inputSchema: {
       type: "object",
       properties: {
@@ -97,9 +187,37 @@ const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: "joker_build_project",
+    description:
+      "ابنِ مشروعاً كاملاً من فكرة: خطة وملفات ← إنشاء المشروع وتوليد وحفظ كل ملف عبر joker_save_file ← فحص وتحقق ← إصلاح واحد عند الحاجة. خطوات ذرية بمهل قصيرة، سقف maxSteps 4 مراحل وسقف maxFiles 6 ملفات افتراضياً (8 كحد أقصى)، وإيقاف فوري عند تكرار نفس الخطأ.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idea: { type: "string", description: "فكرة أو وصف المشروع المطلوب بناءه." },
+        slug: { type: "string", description: "اختياري: معرّف المشروع بحروف إنجليزية وأرقام و - _." },
+        projectName: { type: "string", description: "اختياري: اسم المشروع المعروض." },
+        maxSteps: {
+          type: "integer",
+          minimum: 1,
+          maximum: 4,
+          description: "سقف المراحل الذرية (خطة ← كتابة ← فحص ← إصلاح واحد). افتراضي 4 وحد أقصى 4.",
+        },
+        maxFiles: {
+          type: "integer",
+          minimum: 1,
+          maximum: 8,
+          description: "سقف عدد الملفات في الدفعة الواحدة. افتراضي 6 وحد أقصى 8.",
+        },
+        confirmToken: { type: "string", description: "اختياري: توكن تأكيد لو الحفظ طلب موافقة." },
+      },
+      required: ["idea"],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  },
+  {
     name: "joker_equations",
     description:
-      "احسب المعادلات الهندسية والمالية بدقة: PERT، تسعير المشاريع، EVM، نقطة التعادل. بيرجّع خطوات الحل والنتيجة والتحذيرات.",
+      "احسب المعادلات الهندسية والمالية بدقة: PERT، تسعير المشاريع، EVM، نقطة التعادل. بيرجّع خطوات الحل والنتيجة والتحذيرات، والنتائج تظهر Live على الداشبورد.",
     inputSchema: {
       type: "object",
       properties: {
@@ -171,14 +289,19 @@ const TOOLS = [
   },
 ];
 
-async function toolChat(args) {
+async function toolChat(args, signal) {
   const message = requireText(args.message, "message");
-  const context =
+  const baseContext =
     args.context && typeof args.context === "object" ? args.context : { page: "vscode-copilot" };
+  const context = {
+    ...baseContext,
+    page: baseContext.page || "vscode-copilot",
+    skipAutonomousLoop: true,
+  };
   const result = await api("/api/joker-brain", {
     method: "POST",
     body: { message, screenContext: context },
-    timeout: 75000,
+    signal,
   });
   if (result.status >= 400 || result.data.ok === false) throw asError(result);
   const data = result.data;
@@ -191,12 +314,12 @@ async function toolChat(args) {
   return { text: lines.filter(Boolean).join("\n") };
 }
 
-async function toolEquations(args) {
+async function toolEquations(args, signal) {
   const prompt = requireText(args.prompt, "prompt");
   const result = await api("/api/joker-executor", {
     method: "POST",
-    body: { action: "equation_trace", prompt },
-    timeout: 30000,
+    body: { action: "equation_trace", prompt, sourceTool: "joker_equations" },
+    signal,
   });
   if (result.status >= 400 || result.data.ok === false) throw asError(result);
   const traces = Array.isArray(result.data.traces) ? result.data.traces : [];
@@ -215,11 +338,11 @@ async function toolEquations(args) {
   return { text: lines.join("\n\n") };
 }
 
-async function toolProjects() {
+async function toolProjects(signal) {
   const result = await api("/api/joker-executor", {
     method: "POST",
     body: { action: "list_projects" },
-    timeout: 20000,
+    signal,
   });
   if (result.status >= 400 || result.data.ok === false) throw asError(result);
   const projects = Array.isArray(result.data.projects) ? result.data.projects : [];
@@ -235,13 +358,13 @@ async function toolProjects() {
   return { text: lines.join("\n") };
 }
 
-async function toolReadFile(args) {
+async function toolReadFile(args, signal) {
   const slug = requireText(args.slug, "slug");
   const filePath = requireText(args.path, "path");
   const result = await api("/api/joker-executor", {
     method: "POST",
     body: { action: "read_project_file", slug, path: filePath },
-    timeout: 30000,
+    signal,
   });
   if (result.status >= 400 || result.data.ok === false) throw asError(result);
   const content = String(result.data.content || "");
@@ -261,7 +384,7 @@ async function toolReadFile(args) {
   };
 }
 
-async function toolSaveFile(args) {
+async function toolSaveFile(args, signal) {
   const slug = requireText(args.slug, "slug");
   const filePath = requireText(args.path, "path");
   const content = String(args.content == null ? "" : args.content);
@@ -269,7 +392,7 @@ async function toolSaveFile(args) {
   let result = await api("/api/joker-executor", {
     method: "POST",
     body: payload,
-    timeout: 60000,
+    signal,
   });
   if (result.status === 409 && result.data.requiresApproval) {
     const confirm = String(args.confirmToken || "").trim();
@@ -286,7 +409,7 @@ async function toolSaveFile(args) {
       method: "POST",
       body: { ...payload, confirmToken: confirm },
       headers: { "x-joker-confirm": confirm },
-      timeout: 60000,
+      signal,
     });
   }
   if (result.status >= 400 || result.data.ok === false) throw asError(result);
@@ -301,11 +424,11 @@ async function toolSaveFile(args) {
   };
 }
 
-async function toolStatus() {
+async function toolStatus(signal) {
   const [executor, evolution, brain] = await Promise.all([
-    api("/api/joker-executor", { method: "POST", body: { action: "status" }, timeout: 20000 }),
-    api("/api/joker-self-evolve?action=status", { method: "GET", timeout: 20000 }),
-    api("/api/joker-brain", { method: "GET", timeout: 10000 }),
+    api("/api/joker-executor", { method: "POST", body: { action: "status" }, timeout: 15000, signal }),
+    api("/api/joker-self-evolve?action=status", { method: "GET", timeout: 15000, signal }),
+    api("/api/joker-brain", { method: "GET", timeout: 10000, signal }),
   ]);
   const summary = {
     ok: executor.data.ok !== false,
@@ -316,12 +439,13 @@ async function toolStatus() {
   return { text: JSON.stringify(summary, null, 2).slice(0, 14000) };
 }
 
-async function toolSelfEvolve(args) {
+async function toolSelfEvolve(args, signal) {
   const payload = { action: "run_cycle" };
   let result = await api("/api/joker-self-evolve", {
     method: "POST",
     body: payload,
-    timeout: 180000,
+    timeout: MAX_CALL_TIMEOUT_MS,
+    signal,
   });
   if (result.status === 409 && result.data.requiresApproval) {
     let confirm = String(args.confirmToken || "").trim();
@@ -339,7 +463,8 @@ async function toolSelfEvolve(args) {
       method: "POST",
       body: { ...payload, confirmToken: confirm },
       headers: { "x-joker-confirm": confirm },
-      timeout: 180000,
+      timeout: MAX_CALL_TIMEOUT_MS,
+      signal,
     });
   }
   if (result.status >= 400 || result.data.ok === false) throw asError(result);
@@ -363,18 +488,397 @@ async function toolSelfEvolve(args) {
   };
 }
 
-async function callTool(name, args) {
+async function toolBuildProject(args, signal) {
+  const idea = requireText(args.idea, "idea");
+  if (idea.length > 6000) throw new Error("فكرة المشروع طويلة جداً (الحد 6000 حرف).");
+  const maxSteps = clampIntArg(args.maxSteps, DEFAULT_BUILD_STEPS, 1, MAX_BUILD_STEPS);
+  const maxFiles = clampIntArg(args.maxFiles, DEFAULT_BUILD_FILES, 1, MAX_BUILD_FILES);
+  const confirmToken = String(args.confirmToken || "").trim();
+
+  const summary = [];
+  const errors = [];
+  const errorCounts = new Map();
+  let stepsUsed = 0;
+  let slug = "";
+  let projectName = "";
+  let plan = null;
+  let files = [];
+  const savedFiles = [];
+  let testReport = null;
+  let writeFailure = null;
+  let repairAttempted = false;
+  let abortedByRepeat = false;
+  let verifiedOk = false;
+
+  const noteIssue = (phase, error) => {
+    const message = String(error?.message || error || "").replace(/\s+/g, " ").trim();
+    const signature = message;
+    const count = (errorCounts.get(signature) || 0) + 1;
+    errorCounts.set(signature, count);
+    const repeated = count >= 2;
+    errors.push({ phase, message: message.slice(0, 300), repeated });
+    if (repeated) abortedByRepeat = true;
+    return repeated;
+  };
+
+  const beginStep = (name) => {
+    if (stepsUsed >= maxSteps) return false;
+    stepsUsed += 1;
+    summary.push(`المرحلة ${stepsUsed}/${maxSteps}: ${name}`);
+    return true;
+  };
+
+  const recordSaved = (filePath, bytes, syntaxOk) => {
+    const existing = savedFiles.find((item) => item.path === filePath);
+    if (existing) {
+      existing.bytes = bytes;
+      existing.syntaxOk = syntaxOk;
+    } else {
+      savedFiles.push({ path: filePath, bytes, syntaxOk });
+    }
+  };
+
+  // Phase 1: plan
+  if (!beginStep("خطة الملفات")) {
+    return { text: "❌ لم يبدأ البناء: سقف الخطوات maxSteps غير كافٍ.", isError: true };
+  }
+  try {
+    const planRes = await api("/api/joker-executor", {
+      method: "POST",
+      body: { action: "plan_project_files", idea, slug: args.slug, projectName: args.projectName, maxFiles },
+      signal,
+    });
+    if (planRes.status >= 400 || planRes.data.ok === false) throw asError(planRes);
+    const data = planRes.data;
+    slug = String(data.slug || "").trim();
+    projectName = String(data.projectName || slug).trim();
+    plan = data.plan && typeof data.plan === "object"
+      ? data.plan
+      : { slug, projectName, files: data.files || [], summaryAr: data.summaryAr || "" };
+    files = (Array.isArray(data.files) ? data.files : []).slice(0, maxFiles);
+    if (!slug) throw new Error("السيرفر لم يرجع slug صالح للمشروع.");
+    if (!files.length) throw new Error("خطة المشروع رجعت بدون ملفات.");
+    summary.push(`المشروع: ${projectName} (${slug}) — ${files.length} ملف (سقف ${maxFiles})`);
+    if (data.summaryAr) summary.push("الخطة: " + String(data.summaryAr).trim());
+    summary.push("الملفات المخططة: " + files.map((file) => file.path).join("، "));
+    const traces = Array.isArray(data.traces) ? data.traces : [];
+    if (traces.length) {
+      summary.push("المعادلات المحسوبة:");
+      for (const tr of traces.slice(0, 6)) {
+        summary.push(`  - ${tr.name || tr.kind}: ${tr.formula || ""} → ${tr.result || ""}`);
+      }
+    }
+  } catch (error) {
+    if (error?.code === "ABORTED") throw error;
+    noteIssue("plan", error);
+    return {
+      isError: true,
+      text: [
+        "❌ فشلت مرحلة الخطة — تم الإيقاف بدون إعادة محاولة.",
+        ...summary,
+        "الأخطاء:",
+        ...errors.map((item) => `- [${item.phase}] ${item.message}`),
+      ].join("\n"),
+    };
+  }
+
+  // Phase 2: create project + generate/save each file individually
+  if (!abortedByRepeat && beginStep("كتابة الملفات ملف بملف")) {
+    try {
+      const createRes = await api("/api/joker-executor", {
+        method: "POST",
+        body: { action: "create_project", slug, projectName },
+        signal,
+      });
+      if (createRes.status >= 400 || createRes.data.ok === false) throw asError(createRes);
+      summary.push(
+        createRes.data.created
+          ? `تم إنشاء مجلد المشروع: projects/${slug}`
+          : `مجلد المشروع موجود: projects/${slug}`
+      );
+    } catch (error) {
+      if (error?.code === "ABORTED") throw error;
+      noteIssue("create_project", error);
+      writeFailure = { phase: "create_project", error };
+    }
+
+    if (!writeFailure && !abortedByRepeat) {
+      for (const file of files) {
+        if (signal?.aborted) throw abortError("ABORTED", "تم إلغاء الطلب.");
+        if (abortedByRepeat) break;
+        let content = "";
+        try {
+          const genRes = await api("/api/joker-executor", {
+            method: "POST",
+            body: {
+              action: "generate_project_file",
+              idea,
+              slug,
+              projectName,
+              path: file.path,
+              purpose: file.purpose || "",
+              plan: { ...plan, slug, projectName, files },
+            },
+            signal,
+          });
+          if (genRes.status >= 400 || genRes.data.ok === false) throw asError(genRes);
+          content = String(genRes.data.content || "");
+          if (!content.trim()) throw new Error("محتوى فارغ للملف " + file.path);
+        } catch (error) {
+          if (error?.code === "ABORTED") throw error;
+          const repeated = noteIssue("generate_file", error);
+          writeFailure = writeFailure || { phase: "generate_file", path: file.path, error };
+          if (repeated) {
+            abortedByRepeat = true;
+            break;
+          }
+          continue;
+        }
+        try {
+          let saveRes = await api("/api/joker-executor", {
+            method: "POST",
+            body: { action: "save_project_file", slug, path: file.path, content },
+            signal,
+          });
+          if (saveRes.status === 409 && saveRes.data.requiresApproval) {
+            if (!confirmToken) {
+              throw new Error(
+                "حفظ " + file.path + " محتاج تأكيد. أعد النداء ومعاك confirmToken: " + (saveRes.data.approvalToken || "")
+              );
+            }
+            saveRes = await api("/api/joker-executor", {
+              method: "POST",
+              body: { action: "save_project_file", slug, path: file.path, content, confirmToken },
+              headers: { "x-joker-confirm": confirmToken },
+              signal,
+            });
+          }
+          if (saveRes.status >= 400 || saveRes.data.ok === false) throw asError(saveRes);
+          const saved = saveRes.data;
+          const savedPath = saved.path || file.path;
+          const syntaxOk = saved.syntaxOk !== false;
+          recordSaved(savedPath, content.length, syntaxOk);
+          summary.push(
+            `  ✓ ${savedPath} (${content.length} حرف)` + (syntaxOk ? "" : " — تحذير: صياغة JS غير سليمة")
+          );
+          if (!syntaxOk) {
+            const failure = {
+              phase: "save_file",
+              path: savedPath,
+              error: new Error("صياغة JS غير سليمة في " + savedPath),
+            };
+            const repeated = noteIssue("syntax_file", failure.error);
+            writeFailure = writeFailure || failure;
+            if (repeated) {
+              abortedByRepeat = true;
+              break;
+            }
+            continue;
+          }
+        } catch (error) {
+          if (error?.code === "ABORTED") throw error;
+          const repeated = noteIssue("save_file", error);
+          writeFailure = writeFailure || { phase: "save_file", path: file.path, error };
+          if (repeated) {
+            abortedByRepeat = true;
+            break;
+          }
+          continue;
+        }
+      }
+    }
+  }
+
+  // Phase 3: verify
+  if (!abortedByRepeat && !writeFailure && beginStep("فحص وتحقق")) {
+    try {
+      const testRes = await api("/api/joker-executor", {
+        method: "POST",
+        body: { action: "test_project", slug },
+        signal,
+      });
+      if (testRes.status >= 400 || testRes.data.ok === false) throw asError(testRes);
+      testReport = testRes.data.testReport || { ok: testRes.data.testOk !== false, logs: [] };
+      verifiedOk = testRes.data.testOk !== false && testReport.ok !== false;
+      summary.push(
+        `الفحص: ${verifiedOk ? "PASS" : "FAIL"} (${testReport.passedCount ?? 0} ناجح، ${testReport.failedCount ?? 0} فاشل) — ${testReport.runner || "runner"}`
+      );
+      if (!verifiedOk) {
+        noteIssue(
+          "verify",
+          new Error(
+            "فشل فحص المشروع: " +
+              (testReport.summaryAr || (testReport.logs || []).slice(-2).join(" | ") || "unknown")
+          )
+        );
+      }
+    } catch (error) {
+      if (error?.code === "ABORTED") throw error;
+      noteIssue("verify", error);
+      writeFailure = writeFailure || { phase: "verify", error };
+    }
+  }
+
+  // Phase 4: single repair phase (includes verification after repair)
+  if (!abortedByRepeat && !verifiedOk && beginStep("إصلاح واحد")) {
+    repairAttempted = true;
+    let repairPath = "";
+    if (writeFailure?.path) repairPath = writeFailure.path;
+    else if (files.length) {
+      const verifyLogs = (testReport?.logs || []).slice(-12).join("\n");
+      const testMention = files.find((file) => /^tests\//i.test(file.path) && verifyLogs.includes(file.path));
+      const mentioned = testMention || files.find((file) => verifyLogs.includes(file.path));
+      const candidate =
+        mentioned ||
+        files.find((file) => /\.(m?js)$/i.test(file.path) && !/tests\//i.test(file.path)) ||
+        files.find((file) => file.path !== "index.html") ||
+        files[0];
+      repairPath = candidate ? candidate.path : "";
+    }
+    if (!repairPath) {
+      noteIssue("repair", new Error("لا يوجد ملف محدد للإصلاح"));
+    } else {
+      try {
+        const errorContext = [
+          ...errors.map((item) => `[${item.phase}] ${item.message}`),
+          ...(testReport?.logs || []).slice(-8),
+        ]
+          .filter(Boolean)
+          .join("\n")
+          .slice(0, 1200);
+        const genRes = await api("/api/joker-executor", {
+          method: "POST",
+          body: {
+            action: "generate_project_file",
+            idea,
+            slug,
+            projectName,
+            path: repairPath,
+            purpose:
+              (files.find((file) => file.path === repairPath)?.purpose || "إصلاح الملف بعد فشل الفحص"),
+            plan: { ...plan, slug, projectName, files },
+            errorContext,
+          },
+          signal,
+        });
+        if (genRes.status >= 400 || genRes.data.ok === false) throw asError(genRes);
+        const content = String(genRes.data.content || "");
+        if (!content.trim()) throw new Error("محتوى إصلاح فارغ لـ " + repairPath);
+        let saveRes = await api("/api/joker-executor", {
+          method: "POST",
+          body: { action: "save_project_file", slug, path: repairPath, content },
+          signal,
+        });
+        if (saveRes.status === 409 && saveRes.data.requiresApproval) {
+          if (!confirmToken) {
+            throw new Error(
+              "حفظ الإصلاح محتاج تأكيد. أعد النداء ومعاك confirmToken: " + (saveRes.data.approvalToken || "")
+            );
+          }
+          saveRes = await api("/api/joker-executor", {
+            method: "POST",
+            body: { action: "save_project_file", slug, path: repairPath, content, confirmToken },
+            headers: { "x-joker-confirm": confirmToken },
+            signal,
+          });
+        }
+        if (saveRes.status >= 400 || saveRes.data.ok === false) throw asError(saveRes);
+        const repairSyntaxOk = saveRes.data.syntaxOk !== false;
+        recordSaved(repairPath, content.length, repairSyntaxOk);
+        summary.push(`  ↔ إصلاح: تم تحديث ${repairPath} (${content.length} حرف)`);
+        if (!repairSyntaxOk) {
+          noteIssue("syntax_file", new Error("صياغة JS غير سليمة في " + repairPath));
+        }
+        const retestRes = await api("/api/joker-executor", {
+          method: "POST",
+          body: { action: "test_project", slug },
+          signal,
+        });
+        if (retestRes.status >= 400 || retestRes.data.ok === false) throw asError(retestRes);
+        testReport = retestRes.data.testReport || { ok: retestRes.data.testOk !== false, logs: [] };
+        verifiedOk = retestRes.data.testOk !== false && testReport.ok !== false;
+        summary.push(
+          `الفحص بعد الإصلاح: ${verifiedOk ? "PASS" : "FAIL"} (${testReport.passedCount ?? 0} ناجح، ${testReport.failedCount ?? 0} فاشل)`
+        );
+        if (verifiedOk) {
+          writeFailure = null;
+        } else {
+          noteIssue(
+            "verify_after_repair",
+            new Error(
+              "فشل الفحص بعد الإصلاح: " +
+                (testReport.summaryAr || (testReport.logs || []).slice(-2).join(" | ") || "unknown")
+            )
+          );
+        }
+      } catch (error) {
+        if (error?.code === "ABORTED") throw error;
+        noteIssue("repair", error);
+        writeFailure = writeFailure || { phase: "repair", error };
+      }
+    }
+  }
+
+  const missingFiles = files.filter(
+    (file) => !savedFiles.some((item) => item.path === file.path && item.syntaxOk !== false)
+  );
+  if (missingFiles.length) {
+    const missingMessage = "ملفات مخططة لم تُحفظ: " + missingFiles.map((file) => file.path).join("، ");
+    if (!errors.some((item) => item.message === missingMessage)) {
+      errors.push({ phase: "verify", message: missingMessage, repeated: false });
+    }
+  }
+  const ok = verifiedOk && !writeFailure && missingFiles.length === 0;
+  const lines = [
+    ok ? "✅ تم بناء المشروع والتحقق منه بنجاح." : "❌ لم يكتمل بناء المشروع بالكامل.",
+    `المشروع: ${projectName || slug || "?"} (${slug || "?"})`,
+    `الخطوات: ${stepsUsed}/${maxSteps} · الملفات المحفوظة: ${savedFiles.length}/${files.length || 0} (سقف ${maxFiles})`,
+    ...summary,
+  ];
+  if (savedFiles.length) {
+    lines.push(
+      "الملفات المحفوظة: " +
+        savedFiles
+          .map((file) => `${file.path}${file.syntaxOk === false ? " (JS غير سليم)" : ""}`)
+          .join("، ")
+    );
+  }
+  if (testReport) {
+    lines.push(
+      `نتيجة الفحص النهائية: ${verifiedOk ? "PASS" : "FAIL"} · ${testReport.runner || ""} · ناجح ${testReport.passedCount ?? 0} / فاشل ${testReport.failedCount ?? 0}`
+    );
+  }
+  if (abortedByRepeat) lines.push("توقف فوري: تكرار نفس الخطأ أكثر من مرة.");
+  if (repairAttempted) lines.push("تم استهلاك مرحلة الإصلاح الواحدة.");
+  if (!verifiedOk && !abortedByRepeat && stepsUsed >= maxSteps) {
+    lines.push("تم الوصول إلى سقف maxSteps قبل التحقق الكامل.");
+  }
+  if (errors.length) {
+    lines.push(ok ? "أخطاء اتعالجت خلال البناء:" : "الأخطاء:");
+    for (const item of errors) {
+      lines.push(`- [${item.phase}] ${item.message}${item.repeated ? " (متكرر)" : ""}`);
+    }
+  }
+  if (ok) lines.push(`المعاينة: /projects/${slug}/index.html`);
+  return { text: lines.join("\n"), isError: !ok };
+}
+
+async function callTool(name, args, signal) {
   const input = args && typeof args === "object" ? args : {};
   let output;
-  if (name === "joker_chat") output = await toolChat(input);
-  else if (name === "joker_equations") output = await toolEquations(input);
-  else if (name === "joker_projects") output = await toolProjects();
-  else if (name === "joker_read_file") output = await toolReadFile(input);
-  else if (name === "joker_save_file") output = await toolSaveFile(input);
-  else if (name === "joker_status") output = await toolStatus();
-  else if (name === "joker_self_evolve") output = await toolSelfEvolve(input);
+  if (name === "joker_chat") output = await toolChat(input, signal);
+  else if (name === "joker_build_project") output = await toolBuildProject(input, signal);
+  else if (name === "joker_equations") output = await toolEquations(input, signal);
+  else if (name === "joker_projects") output = await toolProjects(signal);
+  else if (name === "joker_read_file") output = await toolReadFile(input, signal);
+  else if (name === "joker_save_file") output = await toolSaveFile(input, signal);
+  else if (name === "joker_status") output = await toolStatus(signal);
+  else if (name === "joker_self_evolve") output = await toolSelfEvolve(input, signal);
   else throw new Error("أداة غير معروفة: " + name);
-  return { content: [{ type: "text", text: output.text }] };
+  if (output && output.isError) {
+    return { content: [{ type: "text", text: output.text }], isError: true };
+  }
+  return { content: [{ type: "text", text: output ? output.text : "" }] };
 }
 
 function send(message) {
@@ -389,13 +893,41 @@ function sendError(id, code, message) {
   send({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
+const inflight = new Map();
+const cancelledIds = new Set();
+
+function abortAllInflight() {
+  for (const [id, controller] of inflight) {
+    cancelledIds.add(id);
+    try {
+      controller.abort();
+    } catch (_) {}
+  }
+  inflight.clear();
+}
+
 async function handleMessage(message) {
   const method = message.method;
   const id = message.id;
   const isNotification = id === undefined || id === null;
 
-  if (method === "notifications/initialized" || method === "notifications/cancelled") return;
+  if (method === "notifications/initialized") return;
+  if (method === "notifications/cancelled") {
+    const requestId = message.params?.requestId;
+    if (requestId != null) {
+      const controller = inflight.get(requestId);
+      if (controller) {
+        cancelledIds.add(requestId);
+        try {
+          controller.abort();
+        } catch (_) {}
+        debug("cancelled", requestId);
+      }
+    }
+    return;
+  }
   if (method === "exit") {
+    abortAllInflight();
     process.exit(0);
   }
 
@@ -431,24 +963,31 @@ async function handleMessage(message) {
     if (method === "tools/call") {
       const params = message.params || {};
       const name = String(params.name || "");
+      const controller = new AbortController();
+      inflight.set(id, controller);
       try {
-        const result = await callTool(name, params.arguments);
-        sendResult(id, result);
+        const result = await callTool(name, params.arguments, controller.signal);
+        if (!cancelledIds.has(id)) sendResult(id, result);
       } catch (error) {
-        sendResult(id, {
-          content: [
-            {
-              type: "text",
-              text:
-                "⚠️ " +
-                (error && error.message ? error.message : String(error)) +
-                "\nاتأكد إن سيرفر مستر جوكر شغال على " +
-                BASE +
-                " (node dev-server.mjs).",
-            },
-          ],
-          isError: true,
-        });
+        if (!cancelledIds.has(id)) {
+          sendResult(id, {
+            content: [
+              {
+                type: "text",
+                text:
+                  "⚠️ " +
+                  (error && error.message ? error.message : String(error)) +
+                  "\nاتأكد إن سيرفر مستر جوكر شغال على " +
+                  BASE +
+                  " (node dev-server.mjs).",
+              },
+            ],
+            isError: true,
+          });
+        }
+      } finally {
+        inflight.delete(id);
+        cancelledIds.delete(id);
       }
       return;
     }
@@ -460,7 +999,6 @@ async function handleMessage(message) {
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-let chain = Promise.resolve();
 
 rl.on("line", (line) => {
   const trimmed = String(line || "").trim();
@@ -472,15 +1010,20 @@ rl.on("line", (line) => {
     debug("invalid JSON line");
     return;
   }
-  chain = chain.then(() => handleMessage(message)).catch((error) => {
-    debug("chain error", error && error.stack ? error.stack : error);
+  handleMessage(message).catch((error) => {
+    debug("handler error", error && error.stack ? error.stack : error);
   });
 });
 
 rl.on("close", () => {
-  chain.finally(() => process.exit(0));
+  abortAllInflight();
+  process.exit(0);
 });
 
 process.on("uncaughtException", (error) => {
   debug("uncaught", error && error.stack ? error.stack : error);
+});
+
+process.on("unhandledRejection", (error) => {
+  debug("unhandledRejection", error && error.stack ? error.stack : error);
 });

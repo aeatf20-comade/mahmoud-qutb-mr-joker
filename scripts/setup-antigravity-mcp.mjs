@@ -26,9 +26,10 @@ export const mrJokerServer = {
   args: [serverScript],
   cwd: repo,
   env: { JOKER_SERVER_URL: serverUrl },
-  timeoutSeconds: 240,
+  timeoutSeconds: 180,
   tools: {
     joker_chat: { eager: true },
+    joker_build_project: { eager: true },
     joker_equations: { eager: true },
     joker_projects: { eager: true },
     joker_read_file: { eager: true },
