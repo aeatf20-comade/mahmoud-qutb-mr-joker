@@ -608,7 +608,7 @@ export default async function handler(req, res) {
     }
     // 🧬 أمر التطوير الذاتي الصريح من المستخدم: على الجهاز المحلي (loopback) الأمر نفسه هو الموافقة الصريحة، فبينفّذ الدورة فوراً ويرجّع النتيجة الحقيقية
     if (message && !hasAudio && /(طوّر نفسك|طور نفسك|شغّل دورة|شغل دورة|طوّر قدراتك|طور قدراتك|ابدأ التطوير|ابدا التطوير|self[\s_-]?evolve)/i.test(message)) {
-      if (!isLoopbackLocalRequest(req)) {
+      if (!isVerifiedAdmin || !isLoopbackLocalRequest(req)) {
         return res.status(200).json({
           ok: true,
           tier: "free",
@@ -676,6 +676,7 @@ export default async function handler(req, res) {
 
     // 📊 تقرير صحة المنظومة العام فقط (لا يعترض طلبات فحص أو إصلاح مشروع محدد أو كتابة/اختبار كود)
     if (
+      isVerifiedAdmin &&
       message &&
       !hasAudio &&
       !process.env.VERCEL &&
@@ -722,6 +723,7 @@ export default async function handler(req, res) {
 
     // 🔊 تصدير حقيقي لملف صوت مستر جوكر على سطح المكتب عند الطلب (منع أي مسارات وهمية)
     if (
+      isVerifiedAdmin &&
       message &&
       !hasAudio &&
       !process.env.VERCEL &&
@@ -783,12 +785,13 @@ export default async function handler(req, res) {
     // ⚡ محرك التنفيذ الذاتي الفوري (حفظ المعادلات/البرومبتات، تعديل اللاندينج والأسعار، سطح المكتب، وبناء المشاريع مع لقطة التصميم)
     if (message && !hasAudio && !process.env.VERCEL) {
       const ownerNow =
-        screenContext?.page === "crm" ||
-        screenContext?.page === "command-center" ||
-        screenContext?.page === "vscode" ||
-        Boolean(screenContext?.filePath || screenContext?.activeFile || screenContext?.isOwner) ||
-        Boolean(req.headers?.["x-joker-token"]) ||
-        isLoopbackLocalRequest(req);
+        isVerifiedAdmin &&
+        (screenContext?.page === "crm" ||
+          screenContext?.page === "command-center" ||
+          screenContext?.page === "vscode" ||
+          Boolean(screenContext?.filePath || screenContext?.activeFile || screenContext?.isOwner) ||
+          Boolean(req.headers?.["x-joker-token"]) ||
+          isLoopbackLocalRequest(req));
       const autoAct = await tryExecuteAutonomousAction({ req, message, rootDir: ROOT_DIR, isOwner: ownerNow });
       if (autoAct) {
         return res.status(200).json({

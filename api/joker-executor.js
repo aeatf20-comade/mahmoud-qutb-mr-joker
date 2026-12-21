@@ -641,12 +641,67 @@ function parseModelJson(text) {
   throw new Error('رد الموديل مش JSON صالح');
 }
 
-async function callBuildLLM({ systemPrompt, userPrompt, jsonMode = false, timeoutMs = 13000, maxOutputTokens = 4096, temperature = 0.2, signal } = {}) {
-  const deadline = Date.now() + timeoutMs;
+function groqApiKeys() {
+  const names = ['GROQ_API_KEY', 'GROQ_API_KEY_2', 'GROQ_API_KEY_3'];
+  const keys = [];
+  for (const name of names) {
+    const raw = String(process.env[name] || '').trim();
+    if (!raw || raw === '[SENSITIVE]') continue;
+    for (const part of raw.split(',')) {
+      const key = part.trim();
+      if (key && key !== '[SENSITIVE]' && !keys.includes(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function isQuotaPressureError(status, message) {
+  return (
+    status === 429 ||
+    status === 503 ||
+    /quota|rate[\s_-]*limit|too many requests|resource[\s_-]*exhausted|high demand|overloaded|service unavailable|(?:^|\D)(?:429|503)(?:\D|$)/i.test(
+      String(message || '')
+    )
+  );
+}
+
+function buildProviderError(provider, model, status, message) {
+  const code = Number(status) || 0;
+  const err = new Error(
+    `${provider}${model ? `:${model}` : ''}${code ? ` HTTP ${code}` : ''} — ${String(message || 'فشل غير معروف').slice(0, 180)}`
+  );
+  err.provider = provider;
+  err.model = model || '';
+  err.status = code;
+  err.quota = isQuotaPressureError(code, message);
+  return err;
+}
+
+function abortError() {
+  return Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+}
+
+async function sleepWithAbort(ms, signal) {
+  if (!(ms > 0)) return;
+  if (signal?.aborted) throw abortError();
+  await new Promise((resolve, reject) => {
+    let timer;
+    const onAbort = () => { clearTimeout(timer); reject(abortError()); };
+    timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function callBuildLLM({ systemPrompt, userPrompt, jsonMode = false, timeoutMs = 19000, maxOutputTokens = 4096, temperature = 0.2, signal } = {}) {
+  const budgetMs = Math.max(1000, Number(timeoutMs) || 19000);
+  const deadline = Date.now() + budgetMs;
   const errors = [];
   const makeSignal = (budgetMs) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.max(500, budgetMs));
+    const timer = setTimeout(() => controller.abort(), Math.max(250, budgetMs));
     const onParent = () => controller.abort();
     if (signal) {
       if (signal.aborted) controller.abort();
@@ -658,21 +713,46 @@ async function callBuildLLM({ systemPrompt, userPrompt, jsonMode = false, timeou
     };
     return { signal: controller.signal, cleanup, controller };
   };
-  if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+  if (signal?.aborted) throw abortError();
 
-  const keys = geminiApiKeys();
-  if (keys.length) {
+  const runConcurrentAttempts = async (attempts, runAttempt, capMs) => {
+    const remaining = Math.max(250, deadline - Date.now());
+    const perAttempt = Math.max(250, Math.min(remaining, capMs));
+    const controllers = [];
+    try {
+      return await Promise.any(
+        attempts.map(async (attempt) => {
+          const { signal: attemptSignal, cleanup, controller } = makeSignal(perAttempt);
+          controllers.push(controller);
+          try {
+            if (signal?.aborted) throw abortError();
+            return await runAttempt(attempt, attemptSignal);
+          } catch (e) {
+            if (signal?.aborted || e?.code === 'ABORTED') throw abortError();
+            throw e;
+          } finally {
+            cleanup();
+          }
+        })
+      );
+    } finally {
+      for (const controller of controllers) {
+        try { controller.abort(); } catch (_) {}
+      }
+    }
+  };
+
+  const geminiKeys = geminiApiKeys();
+  let geminiQuotaHit = false;
+  if (geminiKeys.length) {
     const geminiBaseUrl = String(process.env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com').trim().replace(/\/+$/, '');
     const models = GEMINI_MODELS.slice(0, 2);
     const attempts = [];
-    for (const key of keys.slice(0, 2)) for (const model of models) attempts.push({ key, model });
-    const remaining = Math.max(1000, deadline - Date.now());
-    const attemptControllers = [];
-    const attempt = async ({ key, model }) => {
-      const { signal: attemptSignal, cleanup, controller } = makeSignal(Math.min(remaining, 7000));
-      attemptControllers.push(controller);
+    for (const key of geminiKeys.slice(0, 2)) for (const model of models) attempts.push({ key, model });
+    const runGeminiAttempt = async ({ key, model }, attemptSignal) => {
+      let res;
       try {
-        const res = await fetch(`${geminiBaseUrl}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+        res = await fetch(`${geminiBaseUrl}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -681,72 +761,139 @@ async function callBuildLLM({ systemPrompt, userPrompt, jsonMode = false, timeou
           }),
           signal: attemptSignal,
         });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data) throw new Error(String(data?.error?.message || `Gemini HTTP ${res.status}`).slice(0, 180));
-        const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || '').join('').trim();
-        if (!text) throw new Error('رد فارغ من الموديل');
-        return { text, model };
-      } finally {
-        cleanup();
+      } catch (e) {
+        if (signal?.aborted) throw abortError();
+        throw buildProviderError('gemini', model, e?.status || 0, e?.name === 'AbortError' ? 'timeout' : (e?.message || String(e)));
       }
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        const msg = String(data?.error?.message || `Gemini HTTP ${res.status}`);
+        throw buildProviderError('gemini', model, res.status, msg);
+      }
+      const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || '').join('').trim();
+      if (!text) throw buildProviderError('gemini', model, res.status, 'رد فارغ من الموديل');
+      return { text, model, provider: 'gemini' };
     };
     try {
-      const winner = await Promise.any(attempts.map(attempt));
-      for (const controller of attemptControllers) {
-        try { controller.abort(); } catch (_) {}
-      }
-      return winner;
+      return await runConcurrentAttempts(attempts, runGeminiAttempt, 7000);
     } catch (agg) {
-      for (const e of agg?.errors || [agg]) errors.push(String(e?.message || e).slice(0, 160));
-      if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
+      if (signal?.aborted) throw abortError();
+      const providerErrors = agg?.errors || [agg];
+      geminiQuotaHit = providerErrors.some((e) => e?.quota);
+      for (const e of providerErrors) errors.push(String(e?.message || e).slice(0, 180));
     }
   }
 
-  if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
-  const remainingLocal = deadline - Date.now();
-  if (remainingLocal > 1500 && await isLocalDeepSeekReady(700)) {
-    if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
-    try {
-      const localPromise = callLocalDeepSeekChat({
-        systemPrompt,
-        userPrompt,
-        jsonMode,
+  if (signal?.aborted) throw abortError();
+  const groqKeys = groqApiKeys();
+  if (groqKeys.length && deadline - Date.now() > 1200) {
+    if (geminiQuotaHit) {
+      const backoffMs = Math.min(400, Math.max(0, deadline - Date.now() - 1200));
+      await sleepWithAbort(backoffMs, signal);
+    }
+    if (signal?.aborted) throw abortError();
+    const groqBaseUrl = String(process.env.GROQ_API_BASE_URL || 'https://api.groq.com/openai/v1').trim().replace(/\/+$/, '');
+    const groqModels = Array.from(
+      new Set(
+        [String(process.env.GROQ_MODEL || '').trim(), 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'].filter(Boolean)
+      )
+    ).slice(0, 2);
+    const groqAttempts = [];
+    for (const key of groqKeys.slice(0, 2)) for (const model of groqModels) groqAttempts.push({ key, model });
+    const runGroqAttempt = async ({ key, model }, attemptSignal) => {
+      const requestBody = {
+        model,
         temperature,
-        timeoutMs: Math.min(remainingLocal, 6000),
-      });
-      const localResult = await new Promise((resolve, reject) => {
-        let settled = false;
-        const onAbort = () => {
-          if (settled) return;
-          settled = true;
-          reject(Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' }));
-        };
-        const finish = (fn, value) => {
-          if (settled) return;
-          settled = true;
-          if (signal) signal.removeEventListener('abort', onAbort);
-          fn(value);
-        };
-        if (signal) {
-          if (signal.aborted) return onAbort();
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-        localPromise.then((val) => finish(resolve, val), (err) => finish(reject, err));
-      });
-      const { text } = localResult || {};
-      if (text && text.trim()) return { text: text.trim(), model: 'local-deepseek' };
-      errors.push('ollama: رد فارغ');
-    } catch (e) {
-      if (signal?.aborted || e?.code === 'ABORTED') throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
-      errors.push('ollama:' + String(e?.message || e).slice(0, 140));
+        max_tokens: Math.max(256, Math.min(Number(maxOutputTokens) || 4096, 8192)),
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      };
+      if (jsonMode) requestBody.response_format = { type: 'json_object' };
+      let res;
+      try {
+        res = await fetch(`${groqBaseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify(requestBody),
+          signal: attemptSignal,
+        });
+      } catch (e) {
+        if (signal?.aborted) throw abortError();
+        throw buildProviderError('groq', model, e?.status || 0, e?.name === 'AbortError' ? 'timeout' : (e?.message || String(e)));
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        const msg = String(data?.error?.message || data?.error || `Groq HTTP ${res.status}`);
+        throw buildProviderError('groq', model, res.status, msg);
+      }
+      const text = String(data?.choices?.[0]?.message?.content || '').trim();
+      if (!text) throw buildProviderError('groq', model, res.status, 'رد فارغ من الموديل');
+      return { text, model, provider: 'groq' };
+    };
+    try {
+      return await runConcurrentAttempts(groqAttempts, runGroqAttempt, 8000);
+    } catch (agg) {
+      if (signal?.aborted) throw abortError();
+      for (const e of agg?.errors || [agg]) errors.push(String(e?.message || e).slice(0, 180));
     }
   }
-  if (signal?.aborted) throw Object.assign(new Error('تم إلغاء الطلب.'), { code: 'ABORTED' });
-  throw new Error('تعذّر توليد خطة/ملف من محركات الذكاء الاصطناعي: ' + (errors.slice(0, 3).join(' | ') || 'لا يوجد محرك متاح'));
+
+  if (signal?.aborted) throw abortError();
+  if (deadline - Date.now() > 1500 && await isLocalDeepSeekReady(Math.min(700, Math.max(100, deadline - Date.now() - 1200)))) {
+    if (signal?.aborted) throw abortError();
+    const localBudget = deadline - Date.now();
+    if (localBudget > 800) {
+      try {
+        const localPromise = callLocalDeepSeekChat({
+          systemPrompt,
+          userPrompt,
+          jsonMode,
+          temperature,
+          timeoutMs: Math.min(localBudget, 6000),
+        });
+        const localResult = await new Promise((resolve, reject) => {
+          let settled = false;
+          const onAbort = () => {
+            if (settled) return;
+            settled = true;
+            reject(abortError());
+          };
+          const finish = (fn, value) => {
+            if (settled) return;
+            settled = true;
+            if (signal) signal.removeEventListener('abort', onAbort);
+            fn(value);
+          };
+          if (signal) {
+            if (signal.aborted) return onAbort();
+            signal.addEventListener('abort', onAbort, { once: true });
+          }
+          localPromise.then((val) => finish(resolve, val), (err) => finish(reject, err));
+        });
+        const { text } = localResult || {};
+        if (text && text.trim()) return { text: text.trim(), model: 'local-deepseek', provider: 'local-deepseek' };
+        errors.push('ollama: رد فارغ');
+      } catch (e) {
+        if (signal?.aborted || e?.code === 'ABORTED') throw abortError();
+        errors.push('ollama:' + String(e?.message || e).slice(0, 140));
+      }
+    }
+  }
+  if (signal?.aborted) throw abortError();
+  throw new Error('تعذّر توليد خطة/ملف من محركات الذكاء الاصطناعي: ' + (errors.slice(0, 4).join(' | ') || 'لا يوجد محرك متاح'));
 }
 
 function createProject(body) {
-  const slug = normalizeProjectSlug(body.slug);
+  const rawSlug = String(body.slug ?? '');
+  if (rawSlug.includes('\0') || rawSlug.includes('..') || /[\\/]/.test(rawSlug)) {
+    throw Object.assign(new Error('slug غير صالح — ممنوع استخدام مسارات أو .. داخل اسم المشروع'), { status: 400 });
+  }
+  const slug = normalizeProjectSlug(rawSlug);
   if (!slug) throw Object.assign(new Error('slug غير صالح — استخدم حروف إنجليزية وأرقام و - _ فقط'), { status: 400 });
   if (slug === 'main-website' || slug === 'movie-night') throw Object.assign(new Error('اسم المشروع محجوز: ' + slug), { status: 400 });
   const projectsRoot = path.resolve(ROOT, 'projects');
@@ -790,7 +937,7 @@ async function planProjectFiles(body, signal) {
   let planData = null;
   let model = '';
   try {
-    const llm = await callBuildLLM({ systemPrompt, userPrompt, jsonMode: true, timeoutMs: 13000, maxOutputTokens: 1400, temperature: 0.2, signal });
+    const llm = await callBuildLLM({ systemPrompt, userPrompt, jsonMode: true, timeoutMs: 19000, maxOutputTokens: 1400, temperature: 0.2, signal });
     model = llm.model;
     planData = parseModelJson(llm.text);
   } catch (e) {
@@ -873,7 +1020,7 @@ async function generateProjectFile(body, signal) {
   ].filter(Boolean).join('\n');
 
   try {
-    const llm = await callBuildLLM({ systemPrompt, userPrompt, jsonMode: false, timeoutMs: 14000, maxOutputTokens: 4096, temperature: 0.2, signal });
+    const llm = await callBuildLLM({ systemPrompt, userPrompt, jsonMode: false, timeoutMs: 19000, maxOutputTokens: 4096, temperature: 0.2, signal });
     let content = String(llm.text || '').trim();
     content = content.replace(/^```(?:html|css|javascript|js|json|markdown|md|text)?\s*/i, '').replace(/\s*```$/i, '').trim();
     if (!content) throw new Error('رد فارغ من الموديل');

@@ -546,6 +546,7 @@ async function toolBuildProject(args, signal) {
     const planRes = await api("/api/joker-executor", {
       method: "POST",
       body: { action: "plan_project_files", idea, slug: args.slug, projectName: args.projectName, maxFiles },
+      timeout: MAX_CALL_TIMEOUT_MS,
       signal,
     });
     if (planRes.status >= 400 || planRes.data.ok === false) throw asError(planRes);
@@ -619,6 +620,7 @@ async function toolBuildProject(args, signal) {
               purpose: file.purpose || "",
               plan: { ...plan, slug, projectName, files },
             },
+            timeout: MAX_CALL_TIMEOUT_MS,
             signal,
           });
           if (genRes.status >= 400 || genRes.data.ok === false) throw asError(genRes);
@@ -759,6 +761,7 @@ async function toolBuildProject(args, signal) {
             plan: { ...plan, slug, projectName, files },
             errorContext,
           },
+          timeout: MAX_CALL_TIMEOUT_MS,
           signal,
         });
         if (genRes.status >= 400 || genRes.data.ok === false) throw asError(genRes);

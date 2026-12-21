@@ -23,6 +23,11 @@ workspaces.json
 *.log
 *.bat
 *.vbs
+*.ps1
+.agents/
+.vscode/
+opencode-vscode-sidebar/
+vscode-extension/
 .env
 .env*
 credentials.json

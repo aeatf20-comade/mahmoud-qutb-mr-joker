@@ -102,6 +102,15 @@ const MIME_TYPES = {
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB cap for external requests
 const MAX_LOCAL_BODY_BYTES = 60 * 1024 * 1024; // 60 MB cap for local loopback video/media uploads
 
+// Never expose secrets, VCS metadata, internal automation, server scripts, or backups through static routes.
+const BLOCKED_FILE_SEGMENT_RE =
+  /(^|\/)(\.[^/]+|node_modules|_archive|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|[^/]*\.key|id_rsa[^/]*|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i;
+const BLOCKED_ROOT_INTERNAL_RE =
+  /^\/(?:api|scripts|supabase|projects|generated-projects|uploads|exports|workspaces|android-app|desktop|meeting-bot|vscode-extension|opencode-vscode-sidebar|bin|_archive|\.agents|\.vscode|node_modules|\.joker)(?:\/|$)/i;
+const BLOCKED_ROOT_FILE_RE =
+  /(^|\/)(Founder_DNA\.json|evolution-log\.json|project-context\.json|projects-registry\.json|workspaces\.json|package\.json|package-lock\.json|vercel\.json|render\.yaml|Dockerfile|mcp-server\.mjs|dev-server\.mjs)(\/|$)/i;
+const BLOCKED_INTERNAL_EXT_RE = /\.(bat|cmd|ps1|psm1|vbs|vbe|sh|bash|zsh|py|rb|pl|log|bak|mjs|cjs)$/i;
+
 function readRawBody(req) {
   const limit = hasVerifiedLoopbackMarker(req) ? MAX_LOCAL_BODY_BYTES : MAX_BODY_BYTES;
   return new Promise((resolve, reject) => {
@@ -301,7 +310,7 @@ const server = http.createServer(async (req, res) => {
         const wsSlug = slashIdx === -1 ? rest : rest.slice(0, slashIdx);
         const rel = slashIdx === -1 ? "index.html" : (decodeURIComponent(rest.slice(slashIdx + 1)) || "index.html");
         const normRel = rel.replace(/\\/g, "/");
-        if (/(^|\/)(\.env[^/]*|credentials\.json|gdrive-token\.json|node_modules|\.git|[^/]*\.pem|[^/]*\.key)(\/|$)/i.test(normRel)) {
+        if (BLOCKED_FILE_SEGMENT_RE.test(normRel)) {
           res.statusCode = 404; res.end("404 Not Found"); return;
         }
         if (!isLoopbackLocalRequest(req) && !requireAdminSecret(req, enhanceResponse(res))) return;
@@ -352,6 +361,13 @@ const server = http.createServer(async (req, res) => {
     // 1.7) Project static files: /projects/<slug>/*  (served only from projects/)
     if (pathname.startsWith("/projects/")) {
       const projectsRoot = path.join(__dirname, "projects");
+      const projectRelNorm = pathname.slice("/projects/".length).replace(/\\/g, "/");
+      if (BLOCKED_FILE_SEGMENT_RE.test(projectRelNorm)) {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end(`404 Not Found: ${pathname}`);
+        return;
+      }
       let filePath = path.join(projectsRoot, pathname.slice("/projects/".length));
       // Movie Night canonical copy lives at repo-root movie-night/ — serve it under
       // /projects/movie-night/* too (single source, no duplicated folder on disk)
@@ -380,10 +396,16 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1.8) Never serve secrets / VCS / internal metadata / dependencies through the static handler (LAN + tunnel + Windows-backslash safe)
+    // 1.8) Never serve secrets / VCS / internal automation / server scripts / dependencies through the static handler
     const normPathname = pathname.replace(/\\/g, "/");
-    if (/(^|\/)(\.[^/]+|node_modules|\.git|_archive|Founder_DNA\.json|project-context\.json|credentials\.json|gdrive-token\.json|client_secret[^/]*\.json|[^/]*\.pem|[^/]*\.key|\.engineer-backups|\.self-upgrade-backups|\.evolve-backups)(\/|$)/i.test(normPathname)
-        && !normPathname.startsWith("/.well-known/")) {
+    const isWellKnown = normPathname.startsWith("/.well-known/");
+    if (
+      !isWellKnown &&
+      (BLOCKED_ROOT_INTERNAL_RE.test(normPathname) ||
+        BLOCKED_ROOT_FILE_RE.test(normPathname) ||
+        BLOCKED_FILE_SEGMENT_RE.test(normPathname) ||
+        BLOCKED_INTERNAL_EXT_RE.test(normPathname))
+    ) {
       res.statusCode = 404;
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       res.end(`404 Not Found: ${pathname}`);

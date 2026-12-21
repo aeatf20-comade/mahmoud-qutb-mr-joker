@@ -266,11 +266,23 @@ function qaScanDiskJs(projectDir, relPaths) {
   }
   return bad;
 }
+function isValidJsSyntax(code) {
+  try {
+    execFileSync(process.execPath, ['--check', '--input-type=module', '-'], {
+      input: String(code ?? ''),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 5000,
+      windowsHide: true,
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function repairJsSyntaxDeterministic(code) {
   const src = String(code ?? '');
-  const tryFix = (candidate) => {
-    try { new Function(candidate); return true; } catch (_) { return false; }
-  };
+  const tryFix = (candidate) => isValidJsSyntax(candidate);
   if (tryFix(src)) return src;
   const fixes = [];
   const openers = { '{': '}', '(': ')', '[': ']' };
