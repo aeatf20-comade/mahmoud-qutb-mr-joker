@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed } from './_guard.js';
-import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, OLLAMA_URL, OLLAMA_MODEL, isLocalDeepSeekReady, callLocalDeepSeekChat, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote, buildEquationTraces } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, summarizeFounderDna, callGeminiGenerate, geminiApiKeys, GEMINI_MODELS, OLLAMA_URL, OLLAMA_MODEL, isLocalDeepSeekReady, callLocalDeepSeekChat, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, DESIGN_ANTI_SLOP_RULES, DESIGN_SCHOOLS, resolveDesignSchool, shouldUseLiveGrounding, sanitizeArabicOutput, buildSandboxPresetHtml, nodeCheck, psQuote, buildEquationTraces } from './_shared.js';
 import { registerWorkspace, findWorkspaceBySlug, loadWorkspaces } from './_workspaces.js';
 import { loadActiveSkillsAndRules } from './joker-skills.js';
 import { ensureFullStackFiles, runProjectSmokeTests, isLightweightOnlyEdit, runLightweightFileChecks, buildDefaultApiHandlerJs, buildDefaultSmokeTestMjs, buildDefaultSupabaseSchemaSql } from './_fullstack-scaffold.js';
@@ -36,8 +36,10 @@ async function callLocalDeepSeek(systemPrompt, userPrompt) {
 
 let lastFreeLLMServingModel = null;
 let lastFreeLLMFallbacks = [];
+let lastFreeLLMGrounding = null;
 export function getLastFreeLLMServingModel() { return lastFreeLLMServingModel; }
 export function getLastFreeLLMFallbacks() { return lastFreeLLMFallbacks; }
+export function getLastFreeLLMGrounding() { return lastFreeLLMGrounding; }
 
 function classifyModelFailureReason(message) {
   const m = String(message || '');
@@ -71,11 +73,13 @@ export async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', s
     : fullSystem + '\n\n' + userPrompt;
 
   lastFreeLLMFallbacks = [];
+  lastFreeLLMGrounding = null;
   const mode = String(engineMode || 'auto').trim().toLowerCase();
   const modelPlan = getEngineerModelPlan();
   const geminiConfigured = modelPlan.provider === 'gemini' && modelPlan.configured;
   const geminiModels = geminiConfigured ? modelPlan.models : GEMINI_MODELS;
   const firstTimeoutMs = geminiConfigured ? getEngineerFirstModelTimeoutMs() : 90000;
+  const useGrounding = !imgMatch && shouldUseLiveGrounding(userPrompt);
   const tryGemini = async () => {
     if (!geminiApiKeys().length) throw new Error('مفتاح GEMINI_API_KEY غير مضبوط');
     const generationConfig = { responseMimeType: 'application/json', temperature: 0.35, maxOutputTokens: 65536 };
@@ -83,13 +87,20 @@ export async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', s
       const model = geminiModels[i];
       const timeoutMs = i === 0 ? firstTimeoutMs : 90000;
       try {
-        const { data, model: served } = await callGeminiGenerate(promptInput, {
+        const { data, model: served, grounding, grounded, toolUsed } = await callGeminiGenerate(promptInput, {
           models: [model],
           generationConfig,
           timeoutMs,
+          googleSearch: useGrounding,
         });
         const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
         lastFreeLLMServingModel = 'gemini:' + served;
+        lastFreeLLMGrounding = {
+          sources: grounding?.sources || [],
+          queries: grounding?.queries || [],
+          groundingUsed: Boolean(grounded),
+          toolUsed: Boolean(toolUsed),
+        };
         return safeParseJsonPlan(text);
       } catch (e) {
         lastFreeLLMFallbacks.push({ model: 'gemini:' + model, reason: classifyModelFailureReason(e?.message || String(e)) });
@@ -102,6 +113,7 @@ export async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', s
     if (!(await isLocalDeepSeekReady())) throw new Error(`DeepSeek المحلي (${OLLAMA_MODEL}) غير جاهز حالياً`);
     const out = await callLocalDeepSeek(fullSystem, userPrompt);
     lastFreeLLMServingModel = 'local-deepseek:' + OLLAMA_MODEL;
+    lastFreeLLMGrounding = null;
     return out;
   };
 
@@ -120,10 +132,10 @@ export async function callFreeLLM(systemPrompt, userPrompt, imageDataUrl = '', s
 // ============ Self-Healing QA + Surgical Edit helpers ============
 function qaHeroSvg(slug) {
   const safe = String(slug || 'project').replace(/[<>&"]/g, ' ');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B0D12"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs><rect width="1200" height="675" fill="url(#g)"/><circle cx="600" cy="300" r="110" fill="none" stroke="#F8FAFC" stroke-width="10"/><text x="600" y="330" text-anchor="middle" font-family="Tahoma,sans-serif" font-size="54" font-weight="800" fill="#F8FAFC">${safe}</text><text x="600" y="480" text-anchor="middle" font-family="Tahoma,sans-serif" font-size="30" fill="#F8FAFC">Mahmoud Qutb Systems</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7F3EC"/><stop offset="1" stop-color="#E7DFD2"/></linearGradient></defs><rect width="1200" height="675" fill="url(#g)"/><rect x="70" y="70" width="1060" height="535" fill="none" stroke="#1F1D1A" stroke-width="3"/><circle cx="600" cy="292" r="92" fill="#B65A3C"/><path d="M600 225v134M535 292h130" stroke="#F7F3EC" stroke-width="10" stroke-linecap="round"/><text x="600" y="465" text-anchor="middle" font-family="Cairo,Tahoma,sans-serif" font-size="46" font-weight="800" fill="#1F1D1A">${safe}</text><text x="600" y="525" text-anchor="middle" font-family="Tahoma,sans-serif" font-size="24" fill="#2E4A3C">Mahmoud Qutb Systems</text></svg>`;
 }
 function qaAutogenIndex(slug) {
-  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${slug}</title><link rel="stylesheet" href="style.css"></head><body><main style="font-family:Tahoma,sans-serif;text-align:center;padding:48px 20px"><h1>${slug}</h1><p>مشروع مولّد تلقائياً وتم فحصه ذاتياً.</p><img src="assets/icon-${slug}.svg" alt="${slug}" style="max-width:320px;width:100%"></main><script src="app.js"></script></body></html>`;
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${slug}</title><link rel="stylesheet" href="style.css"></head><body style="margin:0;background:#F7F3EC;color:#1F1D1A"><main style="font-family:'IBM Plex Sans Arabic',Cairo,Tahoma,sans-serif;max-width:860px;margin:auto;padding:64px 24px;display:grid;gap:22px"><h1 style="font-family:Cairo,Tahoma,sans-serif;font-size:42px;line-height:1.25;margin:0">${slug}</h1><p style="line-height:1.9;margin:0;color:#4a453d">مشروع مولّد تلقائياً وتم فحصه ذاتياً — جاهز للتطوير بمحتوى وهوية مخصصة.</p><img src="assets/icon-${slug}.svg" alt="${slug}" style="max-width:420px;width:100%;border:2px solid #1F1D1A"><a href="#start" style="width:max-content;background:#1F1D1A;color:#F7F3EC;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:700">ابدأ الآن</a></main><script src="app.js"></script></body></html>`;
 }
 function qaHealFilesMap(filesMap, slug, existingKeys) {
   const healed = []; const issues = [];
@@ -729,13 +741,16 @@ ${CROSS_PROJECT_RULE}
 4) قاعدة البيانات: supabase/schema.sql بأفضل ممارسات Postgres (id bigint generated always as identity primary key، وفهارس create index، وتفعيل enable row level security مع سياسات تستخدم (select auth.uid())).
 5) التفكير الهندسي والمعادلات: قبل كتابة الكود حلل اتجاه البرومبت بدقة عالية وأرجع مصفوفة "equations" تحتوي المعادلات الهندسية أو الحسابية أو المعمارية الفعلية التي بُني عليها المشروع لتظهر للمستخدم لحظياً.
 ${summarizeFounderDna()}
+${DESIGN_ANTI_SLOP_RULES}
+ملاحظة موارد الواجهة: يُسمح فقط بروابط Google Fonts العربية عبر <link> واحدة؛ ممنوع أي مكتبة JS خارجية أو صور من الإنترنت. اختر المدرسة الفنية ومستوى الألوان حسب مجال المشروع (تحريري فاتح فخم / SaaS Bento عصري / جريء عالي التباين) ولا تفرض ألواناً داكنة أو قالب 3 كروت متساوية افتراضياً.
 أرجع JSON فقط: {"slug":"kebab-case","projectName":"...","domain":"crm|edtech|ecommerce|landing|saas|custom","description":"...","reasoningSummaryAr":"ملخص خطوات التفكير: PRD ← المعمارية ← البناء والفحص (سطران كحد أقصى)","equations":["Equation 1 = ...","Equation 2 = ..."],"proposalMarkdown":"عرض احترافي بالعربية باسم محمود قطب","files":{"docs/PRD.md":"...","docs/ARCHITECTURE.md":"...","docs/TASKS.md":"...","index.html":"...","style.css":"...","app.js":"...","api/handler.js":"...","supabase/schema.sql":"...","assets/screen-1.svg":"SVG محلي 1200x700"}}`;
 
   const plan = await llmRunner(systemPrompt, prompt, body.imageDataUrl, body.skillContent, body.aiEngine || body.engineMode || 'auto');
   const planModel = getLastFreeLLMServingModel();
   const planFallbacks = getLastFreeLLMFallbacks();
+  const planGrounding = getLastFreeLLMGrounding() || { sources: [], queries: [], groundingUsed: false, toolUsed: false };
   const planModelMode = body.aiEngine || body.engineMode || 'auto';
-  try { emit({ event: 'model_serving', model: planModel, mode: planModelMode, fallbacks: planFallbacks }); } catch (_) {}
+  try { emit({ event: 'model_serving', model: planModel, mode: planModelMode, fallbacks: planFallbacks, groundingUsed: Boolean(planGrounding.groundingUsed), sources: planGrounding.sources || [] }); } catch (_) {}
   let slug = slugify(plan.slug || plan.projectName || body.projectName || 'new-project');
   if (!body.targetSelf && !body.workspacePath) {
     const collision = resolveBuildSlugCollision({ slug, body, root: ROOT });
@@ -945,6 +960,9 @@ ${summarizeFounderDna()}
       model: planModel,
       modelMode: planModelMode,
       modelFallbacks: planFallbacks,
+      groundingSources: planGrounding.sources || [],
+      groundingQueries: planGrounding.queries || [],
+      groundingUsed: Boolean(planGrounding.groundingUsed),
       previewUrl,
       url: previewUrl,
       downloadUrl,
@@ -1010,31 +1028,34 @@ export default async function handler(req, res) {
     // Sandbox preset contract (command-center + boardroom): instant self-contained
     // HTML, no LLM wait, no CDN. iterate_ui falls back to a local rebuild on LLM failure.
 function build5DPresetHtml(presetKey, briefRaw) {
+  const school = resolveDesignSchool(presetKey);
   const palettes = {
-    cyber_navy: { bg: '#070b14', accent: '#22d3ee', accent2: '#818cf8', text: '#f8fafc' },
-    luxury_gold: { bg: '#16110a', accent: '#f59e0b', accent2: '#fbbf24', text: '#fef3c7' },
-    emerald_saas: { bg: '#041f1c', accent: '#34d399', accent2: '#22d3ee', text: '#ecfdf5' },
+    editorial_luxury: { bg: '#F7F3EC', card: 'rgba(255,255,255,.72)', accent: '#B65A3C', accent2: '#2E4A3C', text: '#1F1D1A', border: 'rgba(31,29,26,.16)', font: "'IBM Plex Sans Arabic','Cairo',sans-serif", day: '#F7F3EC', night: '#EFE8DC', neon: '#E9E1D4' },
+    saas_bento: { bg: '#0B0D10', card: 'rgba(255,255,255,.07)', accent: '#FF5A1F', accent2: '#1F4BFF', text: '#F3F4F6', border: 'rgba(255,255,255,.14)', font: "'IBM Plex Sans Arabic','Tajawal',sans-serif", day: '#F3F4F6', night: '#0B0D10', neon: '#121B3A' },
+    bold_creative: { bg: '#101010', card: 'rgba(242,237,227,.08)', accent: '#E8FF47', accent2: '#FF3B30', text: '#F2EDE3', border: 'rgba(242,237,227,.22)', font: "'Cairo','Tajawal',sans-serif", day: '#F2EDE3', night: '#101010', neon: '#1A0A0A' },
   };
-  const p = palettes[presetKey] || palettes.cyber_navy;
+  const p = palettes[school.preset] || palettes.saas_bento;
   const brief = String(briefRaw || 'منصة 5D تفاعلية').replace(/[<>&"]/g, ' ').trim().slice(0, 80);
-  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brief} — 5D</title>
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;overflow-x:hidden;font-family:Tahoma,'Segoe UI',sans-serif;background:${p.bg};color:${p.text};transition:background .4s}
-canvas#c3d{position:fixed;inset:0;width:100%;height:100%;z-index:0}
-.hud{position:relative;z-index:2;max-width:960px;margin:0 auto;padding:24px;display:grid;gap:16px}
-.glass{background:rgba(15,23,42,.55);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:18px}
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brief} — ${school.name}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;overflow-x:hidden;font-family:${p.font};background:${p.bg};color:${p.text};transition:background .4s}
+canvas#c3d{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.85}
+.hud{position:relative;z-index:2;max-width:1000px;margin:0 auto;padding:24px;display:grid;gap:16px}
+.glass{background:${p.card};backdrop-filter:blur(16px);border:1px solid ${p.border};border-radius:18px;padding:18px}
 .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.btn{padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:${p.text};cursor:pointer;font-family:inherit;font-size:12px;font-weight:700}
-.btn.active{background:${p.accent};color:#050811;border-color:transparent}
+.btn{padding:7px 14px;border-radius:999px;border:1px solid ${p.border};background:transparent;color:${p.text};cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;transition:.2s}
+.btn:hover{transform:translateY(-1px)}.btn.active{background:${p.accent};color:#FFFFFF;border-color:transparent}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.kpi{font-size:24px;font-weight:900;color:${p.accent}}</style></head>
+.kpi{font-size:26px;font-weight:900;color:${p.accent}}
+@media(max-width:640px){.hud{padding:14px}.kpi{font-size:22px}}</style></head>
 <body><canvas id="c3d"></canvas>
 <main class="hud">
 <header class="glass" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-<div><span style="font-size:11px;color:${p.accent};font-weight:800">🌌 5D SPATIAL ENGINE</span><h1 style="margin:4px 0 0;font-size:22px">${brief}</h1></div>
+<div><span style="font-size:11px;color:${p.accent};font-weight:800">${school.nameAr} · 5D SPATIAL</span><h1 style="margin:4px 0 0;font-size:22px;font-weight:800">${brief}</h1></div>
 <div class="controls">
-<button class="btn active" onclick="setMode('neon',this)">⚡ نيون</button>
-<button class="btn" onclick="setMode('day',this)">☀️ نهاري</button>
-<button class="btn" onclick="setMode('night',this)">🌙 ليلي</button>
+<button class="btn active" onclick="setMode('neon',this)">نيون</button>
+<button class="btn" onclick="setMode('day',this)">نهاري</button>
+<button class="btn" onclick="setMode('night',this)">ليلي</button>
 <label style="font-size:11px">زاوية الكاميرا <input id="camRng" type="range" min="1" max="10" value="4" oninput="camSpeed=this.value*0.003"></label>
 </div></header>
 <section class="grid">
@@ -1055,39 +1076,69 @@ for(let i=0;i<proj.length;i++){for(let j=i+1;j<proj.length;j++){const dx=proj[i]
 ctx.fillStyle=col;proj.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();});
 requestAnimationFrame(loop);}loop();
 function setMode(m,b){document.querySelectorAll('.btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');
-if(m==='day'){document.body.style.background='#0f172a';col='#38bdf8';document.getElementById('m3').textContent='+410%';}
-else if(m==='night'){document.body.style.background='#030712';col='#a78bfa';document.getElementById('m3').textContent='+290%';}
-else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElementById('m3').textContent='+340%';}}
+if(m==='day'){document.body.style.background='${p.day}';col='${p.accent2}';document.getElementById('m3').textContent='+410%';}
+else if(m==='night'){document.body.style.background='${p.night}';col='${p.accent}';document.getElementById('m3').textContent='+290%';}
+else{document.body.style.background='${p.neon}';col='${p.accent}';document.getElementById('m3').textContent='+340%';}}
 </script></body></html>`;
 }
 
     if (body.action === 'designs' || body.action === 'generate_designs') {
       const brief = String(body.brief || body.prompt || 'منصة حديثة').trim();
       const is5D = body.mode === '5d' || body.is5D === true || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
-      const specs = [
-        { preset: 'cyber_navy', name: 'تصميم داكن عصري', style: 'تخطيط Editorial داكن (#090D16 مع ذهبي/سيان #22D3EE)، قائمة تفاعلية وحجز فوري، خطوط جريئة وتباين عالٍ.' },
-        { preset: 'luxury_gold', name: 'تصميم نهاري فاخر', style: 'تخطيط Split-Hero فاتح دافئ (#FFFDF7 مع عنبر/ذهبي #B45309)، بطاقات مصنّفة بتبويبات وسلة طلبات تفاعلية.' },
-        { preset: 'emerald_saas', name: 'تصميم زمردي شبابي', style: 'تخطيط Grid/Bento حديث (#042422 مع زمردي #34D399)، فلاتر بحث سريعة وحاسبة طلب/توصيل لحظية.' },
-      ];
+      const useGrounding = shouldUseLiveGrounding(brief);
+      const specs = DESIGN_SCHOOLS;
       const spatialNote = is5D ? 'أضف مشهد Canvas 3D تفاعلي مع الماوس وشريط تحكم إضاءة (نهاري/ليلي/نيون) وGlassmorphism.' : '';
-      const results = await Promise.all(specs.map(async (sp) => {
+      const results = await Promise.all(specs.map(async (sp, idx) => {
         let previewHtml = '';
+        let grounding = { sources: [], queries: [], groundingUsed: false };
         if (geminiApiKeys().length) {
           try {
-            const { data } = await callGeminiGenerate(
-              `${EGYPTIAN_ARABIC_LOCK}\nأنت مصمم ومطور واجهات ويب محترف. أنشئ صفحة HTML كاملة ومستقلة (CSS و JS مدمجين بالكامل داخل الصفحة بدون أي روابط خارجية أو صور من الإنترنت وبدون TODO) مخصصة 100% للمجال التالي: "${brief}".\nالمطلوب لهذا الاتجاه (${sp.name}): ${sp.style}\n${spatialNote}\nاجعل المحتوى والأقسام والأسعار والأزرار متناسبة تماماً مع "${brief}" وتعمل بتفاعل JS حقيقي. أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
-              { generationConfig: { responseMimeType: 'application/json', temperature: 0.65, maxOutputTokens: 16384 }, timeoutMs: 45000 },
+            const ai = await callGeminiGenerate(
+              `${EGYPTIAN_ARABIC_LOCK}\nأنت مصمم ومطور واجهات ويب محترف (Art Director + Front-End Engineer). أنشئ صفحة HTML كاملة ومستقلة (CSS و JS مدمجين بالكامل داخل الصفحة) مخصصة 100% للمجال التالي: "${brief}".\n\nالمدرسة الفنية رقم ${idx + 1} (${sp.name} — ${sp.nameAr}): ${sp.style}\n\n${DESIGN_ANTI_SLOP_RULES}\n\nقيود إضافية: يُسمح فقط بروابط Google Fonts العربية عبر <link> واحدة؛ ممنوع أي مكتبة JS خارجية أو صور من الإنترنت أو iframe أو TODO أو أزرار وهمية. هذه المدرسة يجب أن تختلف جذرياً في التكوين والهيكل والخطوط واللوحة اللونية عن المدارس الأخريين (ليست نفس الصفحة بألوان مختلفة). ${spatialNote}\nاجعل المحتوى والأقسام والأسعار والأزرار متناسبة تماماً مع "${brief}" وتعمل بتفاعل JS حقيقي. أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
+              { generationConfig: { responseMimeType: 'application/json', temperature: 0.7, maxOutputTokens: 16384 }, timeoutMs: 50000, googleSearch: useGrounding },
             );
-            const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+            const parsed = safeParseJsonPlan(ai?.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
             if (parsed && typeof parsed.previewHtml === 'string' && parsed.previewHtml.includes('<html')) {
               previewHtml = String(parsed.previewHtml);
             }
+            grounding = {
+              sources: ai?.grounding?.sources || [],
+              queries: ai?.grounding?.queries || [],
+              groundingUsed: Boolean(ai?.grounded),
+            };
           } catch (_) {}
         }
-        if (!previewHtml) previewHtml = is5D ? build5DPresetHtml(sp.preset, brief) : buildSandboxPresetHtml(sp.preset, brief);
-        return { preset: sp.preset, name: sp.name, previewHtml };
+        if (!previewHtml) {
+          previewHtml = is5D ? build5DPresetHtml(sp.preset, brief) : buildSandboxPresetHtml(sp.preset, brief);
+          grounding = { sources: [], queries: [], groundingUsed: false };
+        }
+        return {
+          preset: sp.preset,
+          name: sp.name,
+          nameAr: sp.nameAr,
+          previewHtml,
+          sources: grounding.sources || [],
+          webSearchQueries: grounding.queries || [],
+          groundingUsed: Boolean(grounding.groundingUsed),
+        };
       }));
-      return res.status(200).json({ ok: true, success: true, action: 'designs', brief, designs: results });
+      const allSources = [];
+      const seenSrc = new Set();
+      const allQueries = [];
+      for (const r of results) {
+        for (const s of r.sources || []) {
+          const k = String(s.url || '').replace(/#.*$/, '').replace(/\/+$/, '').toLowerCase();
+          if (!k || seenSrc.has(k)) continue;
+          seenSrc.add(k); allSources.push(s);
+        }
+        for (const q of r.webSearchQueries || []) if (q && !allQueries.includes(q)) allQueries.push(q);
+      }
+      return res.status(200).json({
+        ok: true, success: true, action: 'designs', brief, designs: results,
+        sources: allSources.slice(0, 10),
+        webSearchQueries: allQueries.slice(0, 6),
+        groundingUsed: results.some((r) => r.groundingUsed),
+      });
     }
 
     if (body.action === 'save_adopted_design') {
@@ -1153,51 +1204,64 @@ else{document.body.style.background='${p.bg}';col='${p.accent}';document.getElem
     }
 
     if (body.action === 'generate_preset') {
-      const preset = String(body.themePreset || body.preset || 'cyber_navy');
+      const requestedPreset = String(body.themePreset || body.preset || 'editorial_luxury');
+      const school = resolveDesignSchool(requestedPreset);
+      const preset = school.preset;
       const brief = String(body.brief || body.brand || body.industry || 'منصة ذكية حديثة');
       const is5D = body.mode === '5d' || body.is5D === true || /(5d|3d|خماسي|ثلاثي الأبعاد)/i.test(brief);
-      const presetSpecs = {
-        cyber_navy: 'تصميم داكن احترافي بأسلوب Dark Tech/SaaS (خلفية #090D16، أساسي #22D3EE، ثانوي #818CF8، بطاقات زجاجية وحدود رفيعة).',
-        luxury_gold: 'تصميم فاتح فاخر راقٍ (خلفية #FFFDF7، أساسي #B45309، ثانوي #D97706، تباين عالٍ وخطوط أنيقة).',
-        emerald_saas: 'تصميم عصري نظيف بدرجات الزمرد (خلفية #042422، أساسي #34D399، ثانوي #22D3EE، مساحات مريحة وتفاصيل دقيقة).',
-      };
+      const useGrounding = shouldUseLiveGrounding(brief);
       const spatialRule = is5D
         ? 'يجب أن يكون التصميم 5D تفاعلياً حقيقياً: أضف مشهد Canvas 3D تفاعلي يدور ويتفاعل مع الماوس، مع شريط تحكم زمني/إضاءة (نهاري / ليلي / نيون) وزاوية كاميرا وبيانات حية تتغير لحظياً، وبطاقات Glassmorphism احترافية.'
         : 'أضف تفاعلاً حقيقياً يعمل بـ JS (مثل فلترة/تبويبات/حاسبة أو معاينة تفاعلية مرتبطة بالمجال).';
       let previewHtml = '';
+      let grounding = { sources: [], queries: [], groundingUsed: false };
       if (geminiApiKeys().length) {
         try {
-          const { data } = await callGeminiGenerate(
-            `${EGYPTIAN_ARABIC_LOCK}\nأنت مهندس واجهات ومصمم منتجات رقمية محترف. صمّم واجهة HTML كاملة مستقلة (CSS و JS مدمجين بالكامل في الملف، بدون أي روابط خارجية أو صور من الإنترنت، وبدون أزرار وهمية أو SVG كرتوني بدائي) مخصصة 100% للموضوع التالي: "${brief}".\nالاتجاه البصري المطلوب (${preset}): ${presetSpecs[preset] || presetSpecs.cyber_navy}\n${spatialRule} أرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
-            { generationConfig: { responseMimeType: 'application/json', temperature: 0.55, maxOutputTokens: 16384 }, timeoutMs: 45000 },
+          const ai = await callGeminiGenerate(
+            `${EGYPTIAN_ARABIC_LOCK}\nأنت مهندس واجهات ومصمم منتجات رقمية محترف. صمّم واجهة HTML كاملة مستقلة (CSS و JS مدمجين بالكامل في الملف، وبدون أزرار وهمية أو SVG كرتوني بدائي) مخصصة 100% للموضوع التالي: "${brief}".\nالاتجاه البصري المطلوب (${school.name} — ${school.nameAr}): ${school.style}\n\n${DESIGN_ANTI_SLOP_RULES}\n\nيُسمح فقط بروابط Google Fonts العربية عبر <link> واحدة؛ ممنوع أي مكتبة JS خارجية أو صور من الإنترنت. ${spatialRule}\nأرجع JSON فقط: {"previewHtml":"<!DOCTYPE html>..."}`,
+            { generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 16384 }, timeoutMs: 50000, googleSearch: useGrounding },
           );
-          const parsed = safeParseJsonPlan(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+          const parsed = safeParseJsonPlan(ai?.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
           if (parsed && typeof parsed.previewHtml === 'string' && parsed.previewHtml.includes('<html')) {
             previewHtml = String(parsed.previewHtml);
           }
+          grounding = { sources: ai?.grounding?.sources || [], queries: ai?.grounding?.queries || [], groundingUsed: Boolean(ai?.grounded) };
         } catch (_) {}
       }
-      if (!previewHtml) previewHtml = is5D ? build5DPresetHtml(preset, brief) : buildSandboxPresetHtml(preset, brief);
-      return res.status(200).json({ ok: true, success: true, action: 'generate_preset', mode: is5D ? '5d' : 'standard', title: preset, previewHtml, summaryAr: `تم توليد تصميم ${is5D ? '5D تفاعلي ' : ''}حقيقي مخصص لـ «${brief}» باتجاه ${preset}.` });
+      if (!previewHtml) {
+        previewHtml = is5D ? build5DPresetHtml(preset, brief) : buildSandboxPresetHtml(preset, brief);
+        grounding = { sources: [], queries: [], groundingUsed: false };
+      }
+      return res.status(200).json({
+        ok: true, success: true, action: 'generate_preset', mode: is5D ? '5d' : 'standard', title: preset,
+        schoolName: school.name, schoolNameAr: school.nameAr, previewHtml,
+        sources: grounding.sources || [], webSearchQueries: grounding.queries || [], groundingUsed: Boolean(grounding.groundingUsed),
+        summaryAr: `تم توليد تصميم ${is5D ? '5D تفاعلي ' : ''}حقيقي مخصص لـ «${brief}» باتجاه ${school.nameAr}.`,
+      });
     }
     if (body.action === 'iterate_ui') {
       const instruction = String(body.instruction || body.prompt || '').trim();
       const currentHtml = String(body.currentHtml || '');
       if (!instruction && !currentHtml) return res.status(400).json({ ok: false, error: 'اكتب التعديل المطلوب على الواجهة' });
+      const useGrounding = shouldUseLiveGrounding(instruction);
       try {
-        const { data } = await callGeminiGenerate(
-          `${EGYPTIAN_ARABIC_LOCK}\nأنت محرر واجهات. أعد كتابة مستند HTML التالي كاملاً مع تطبيق التعديل المطلوب، CSS وJS مدمجين بالكامل داخل الملف بدون أي روابط خارجية، وكل النصوص بالعربية المصرية. أرجع JSON فقط: {"previewHtml":"...","summaryAr":"..."}\n\nالتعديل: ${instruction}\n\nHTML الحالي:\n${currentHtml.slice(0, 60000)}`,
-          { generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }, timeoutMs: 60000 },
+        const ai = await callGeminiGenerate(
+          `${EGYPTIAN_ARABIC_LOCK}\nأنت محرر واجهات خبير. أعد كتابة مستند HTML التالي كاملاً مع تطبيق التعديل المطلوب، CSS وJS مدمجين بالكامل داخل الملف، وكل النصوص بالعربية المصرية.\n${DESIGN_ANTI_SLOP_RULES}\nيُسمح فقط بروابط Google Fonts عبر <link>؛ ممنوع مكتبات JS خارجية أو صور خارجية. حافظ على المدرسة الفنية الحالية وطوّرها ولا ترجع لقالب 3 كروت تقليدي.\nأرجع JSON فقط: {"previewHtml":"...","summaryAr":"..."}\n\nالتعديل: ${instruction}\n\nHTML الحالي:\n${currentHtml.slice(0, 60000)}`,
+          { generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }, timeoutMs: 60000, googleSearch: useGrounding },
         );
-        const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
+        const text = String(ai?.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}').replace(/^```(?:json)?\s*|\s*```$/g, '');
         const parsed = JSON.parse(text || '{}');
         if (parsed.previewHtml) {
-          return res.status(200).json({ ok: true, success: true, action: 'iterate_ui', previewHtml: String(parsed.previewHtml), summaryAr: sanitizeArabicOutput(String(parsed.summaryAr || 'تم تحديث الواجهة الحية بنجاح!')) });
+          return res.status(200).json({
+            ok: true, success: true, action: 'iterate_ui', previewHtml: String(parsed.previewHtml),
+            summaryAr: sanitizeArabicOutput(String(parsed.summaryAr || 'تم تحديث الواجهة الحية بنجاح!')),
+            sources: ai?.grounding?.sources || [], webSearchQueries: ai?.grounding?.queries || [], groundingUsed: Boolean(ai?.grounded),
+          });
         }
         throw new Error('Empty previewHtml from model');
       } catch (_) {
-        const fallbackHtml = currentHtml || buildSandboxPresetHtml('cyber_navy', instruction || 'منصة محمود قطب');
-        return res.status(200).json({ ok: true, success: true, action: 'iterate_ui', previewHtml: fallbackHtml, summaryAr: 'تم تطبيق التعديل محلياً فوراً على المعاينة الحية.', localFallback: true });
+        const fallbackHtml = currentHtml || buildSandboxPresetHtml('editorial_luxury', instruction || 'منصة محمود قطب');
+        return res.status(200).json({ ok: true, success: true, action: 'iterate_ui', previewHtml: fallbackHtml, summaryAr: 'تم تطبيق التعديل محلياً فوراً على المعاينة الحية.', localFallback: true, sources: [], webSearchQueries: [], groundingUsed: false });
       }
     }
 

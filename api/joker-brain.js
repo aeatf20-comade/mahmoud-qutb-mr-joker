@@ -11,7 +11,7 @@ import os from "node:os";
 import { execSync, execFileSync } from "node:child_process";
 let selfEvolveInFlight = null;
 import { applyStrictCors, requireAdminSecret, isLoopbackLocalRequest, isConfiguredAdminSecret, verifyLocalSessionToken, verifyLanSessionToken, isPrivateLanRequest } from "./_guard.js";
-import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace } from "./_shared.js";
+import { ROOT_DIR, geminiApiKeys, isLocalDeepSeekReady, callLocalDeepSeekChat, OLLAMA_MODEL, EGYPTIAN_ARABIC_LOCK, FULLSTACK_EXECUTION_RULE, REASONING_LAYER_RULE, CROSS_PROJECT_RULE, sanitizeArabicOutput, solveEquationIntent, summarizeFounderDna, calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace, shouldUseLiveGrounding, extractGroundingMetadata, isGroundingUnsupportedError } from "./_shared.js";
 export { calcPertTime, calcProjectPricing, calcProjectEVM, buildEquationTraces, recalculateEquationTrace };
 import { tryExecuteAutonomousAction } from "./_joker-actions.js";
 import { shouldUseAutonomousEngineerLoop, runAutonomousEngineerLoop, DEFAULT_MAX_ITERATIONS } from "./_joker-agent-loop.js";
@@ -782,6 +782,14 @@ export default async function handler(req, res) {
       }
     }
 
+    // Live Web Grounding requests (project ideas / market research / design trends / recent web info)
+    // must reach Gemini's google_search tool instead of being captured by the coding agent loop.
+    const groundingLeads = isVerifiedAdmin && !hasAudio && !hasImage && Boolean(message) && shouldUseLiveGrounding(message);
+    const hasBuildOrEditImperative =
+      /(?:^|\s)(?:ابني|ابن[يِ]|اعمل|صم[ّ]?م|صمملي|أنشئ|انشئ|برمج|نف[ّ]?ذ|عد[ّ]?ل|عدل|صل[ّ]?ح|أصلح|اصلح|أضف|اضف|احذف|اربط|ارفع|شغ[ّ]?ل|اختبر)(?:\s|$)/i.test(message || "") &&
+      /(?:مشروع|تطبيق|موقع|منصة|نظام|داشبورد|متجر|صفحة|لاندينج|واجهة|شاشة|ملف|كود|حاسبة|landing|app|project|website)/i.test(message || "");
+    const groundingInfoRequest = groundingLeads && !hasBuildOrEditImperative;
+
     // ⚡ محرك التنفيذ الذاتي الفوري (حفظ المعادلات/البرومبتات، تعديل اللاندينج والأسعار، سطح المكتب، وبناء المشاريع مع لقطة التصميم)
     if (message && !hasAudio && !process.env.VERCEL) {
       const ownerNow =
@@ -810,7 +818,7 @@ export default async function handler(req, res) {
 
       // 🛠️ حلقة المهندس البرمجي الحقيقية (Autonomous Software Engineer Loop):
       // كتابة كود حقيقي ← تشغيل اختبارات Node فعلية على كل معادلة ودالة ← قراءة الأخطاء وإصلاح الكود تلقائياً ← التحقق النهائي
-      if (ownerNow && screenContext?.skipAutonomousLoop !== true && shouldUseAutonomousEngineerLoop(message, screenContext)) {
+      if (ownerNow && screenContext?.skipAutonomousLoop !== true && !groundingInfoRequest && shouldUseAutonomousEngineerLoop(message, screenContext)) {
         try {
           const engResult = await runAutonomousEngineerLoop({
             message,
@@ -969,6 +977,13 @@ export default async function handler(req, res) {
       }
     }
 
+    // Live Web Grounding via Gemini's official google_search tool (verified admin, text-only,
+    // only when the request is about fresh web info: ideas, market research, design trends...).
+    const useGrounding = groundingLeads;
+    const groundingHint = useGrounding
+      ? "\n\n[البحث الحي مفعّل الآن عبر أداة google_search الرسمية: استخدم نتائج الويب الحديثة إن وُجدت لدعم أفكار المشاريع/أبحاث السوق/اتجاهات التصميم/المعلومات الحديثة، واذكر الحقائق المحدّثة بأمانة دون اختلاق مصادر.]"
+      : "";
+
     const userParts = hasAudio
       ? [
           { inlineData: { mimeType, data: audioBase64 } },
@@ -979,7 +994,7 @@ export default async function handler(req, res) {
       : [
           ...(hasImage ? [{ inlineData: { mimeType: imageMime, data: imageBase64 } }] : []),
           {
-            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(enrichedScreenContext)}${liveWebBlock}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
+            text: `${audienceHint}\nبيانات الشاشة الحية الآن (التزم بهذه الأرقام الحقيقية فقط ولا تؤلف أي مشروع أو عميل غير موجود، ولا تخترع ملفات أو رغي إنشائي): ${JSON.stringify(enrichedScreenContext)}${liveWebBlock}${groundingHint}\n${hasImage ? "المستخدم أرفق صورة حقيقية: حلل محتوى الصورة بدقة. إذا طلب بناء/تعديل واجهة مطابقة للصورة استخرج الألوان والتخطيط والعناصر وضعها في action.prompt مع build_project أو edit_project، وإذا كانت لقطة خطأ اشرح السبب بدقة واقترح الإصلاح." : ""}\nرسالة المتحدث الآن: ${message || "حلل الصورة المرفقة واشرح ما فيها بإيجاز."}`,
           },
         ];
 
@@ -1019,30 +1034,54 @@ export default async function handler(req, res) {
         const rulesTxt = (sr.rules || []).map(r => r.content).join("\n\n");
         const invoked = body.skillContent ? "\n\n## المهارة المستدعاة الآن:\n" + String(body.skillContent).slice(0, 6000) : "";
         const skillsExtraTxt = (rulesTxt ? "\n\n## قواعد .joker/rules:\n" + rulesTxt : "") + invoked;
-        const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() + skillsExtraTxt }] },
-              contents,
-              generationConfig: genConfig,
-            }),
-            signal: controller.signal,
-          }
-        );
-        clearTimeout(timer);
-        if (!geminiRes.ok) {
+        const geminiBaseUrl = String(process.env.GEMINI_API_BASE_URL || "https://generativelanguage.googleapis.com").trim().replace(/\/+$/, "");
+        const sysText = SYSTEM_INSTRUCTION + customRulesBlock + "\n\n" + evolutionContextText() + skillsExtraTxt;
+        const callOnce = async (withTool) => {
+          const payload = {
+            systemInstruction: { parts: [{ text: sysText }] },
+            contents,
+            generationConfig: genConfig,
+          };
+          if (withTool) payload.tools = [{ google_search: {} }];
+          const r = await fetch(
+            `${geminiBaseUrl}/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+              signal: controller.signal,
+            }
+          );
+          if (r.ok) return r;
           let errSnippet = "";
-          try { errSnippet = (await geminiRes.text()).slice(0, 140); } catch (_) {}
-          const err = new Error(`${modelName}:HTTP_${geminiRes.status}:${errSnippet}`);
-          err.status = geminiRes.status;
+          try { errSnippet = (await r.text()).slice(0, 300); } catch (_) {}
+          const err = new Error(`${modelName}:HTTP_${r.status}:${errSnippet.slice(0, 140)}`);
+          err.status = r.status;
           err.model = modelName;
+          err.raw = errSnippet;
           throw err;
+        };
+        let geminiRes = null;
+        let groundingAttempted = useGrounding;
+        try {
+          geminiRes = await callOnce(useGrounding);
+        } catch (toolErr) {
+          if (useGrounding && isGroundingUnsupportedError(toolErr?.status, `${toolErr?.message || ""} ${toolErr?.raw || ""}`)) {
+            // Model/endpoint doesn't support google_search — clean fallback without tool.
+            groundingAttempted = false;
+            geminiRes = await callOnce(false);
+          } else {
+            throw toolErr;
+          }
         }
-
+        clearTimeout(timer);
         const gJson = await geminiRes.json();
+        const groundingMeta = groundingAttempted ? extractGroundingMetadata(gJson) : { sources: [], queries: [] };
+        const groundingFields = {
+          sources: groundingMeta.sources,
+          webSearchQueries: groundingMeta.queries,
+          groundingUsed: groundingMeta.sources.length > 0 || groundingMeta.queries.length > 0,
+        };
         const parts = gJson?.candidates?.[0]?.content?.parts || [];
         const textPart = parts.find((p) => typeof p.text === "string" && !p.thought) || parts[0];
         const rawText = String(textPart?.text || "").trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
@@ -1092,7 +1131,7 @@ export default async function handler(req, res) {
 
         // لو كان تسجيل صوتي صامت بدون كلام
         if (isSilent) {
-          return { mode: modelName, silent: true, unclear: false, heard: "", reply: "", details: "", action: { type: "none", target: "" } };
+          return { mode: modelName, silent: true, unclear: false, heard: "", reply: "", details: "", action: { type: "none", target: "" }, ...groundingFields };
         }
         // لو الصوت غير واضح: ممنوع التأليف!
         if (isUnclear) {
@@ -1104,6 +1143,7 @@ export default async function handler(req, res) {
             reply: "مسمعتكش كويس، قول تاني",
             details: "",
             action: { type: "none", target: "" },
+            ...groundingFields,
           };
         }
         if (!cleanReply) throw new Error("Empty reply");
@@ -1130,6 +1170,7 @@ export default async function handler(req, res) {
           details,
           equations,
           action,
+          ...groundingFields,
         };
       } catch (e) {
         clearTimeout(timer);
@@ -1175,7 +1216,8 @@ export default async function handler(req, res) {
       let lastGroqErr = null;
       for (const groqModel of Array.from(new Set(groqCandidates))) {
         try {
-          const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          const groqBaseUrl = String(process.env.GROQ_API_BASE_URL || "https://api.groq.com/openai").trim().replace(/\/+$/, "");
+          const groqRes = await fetch(`${groqBaseUrl}/v1/chat/completions`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -1228,6 +1270,9 @@ export default async function handler(req, res) {
             details: sanitizeArabicOutput(String(parsed?.details || "")),
             equations,
             action: parsed?.action && typeof parsed.action === "object" ? parsed.action : { type: "none", target: "" },
+            sources: [],
+            webSearchQueries: [],
+            groundingUsed: false,
           };
         } catch (err) {
           lastGroqErr = err;
@@ -1237,7 +1282,7 @@ export default async function handler(req, res) {
       return null;
     };
 
-    if ((aiEngine === "groq" || (!isHeavyCodeOrEngineering && aiEngine !== "gemini-free" && aiEngine !== "local-deepseek")) && !hasAudio && !hasImage) {
+    if (!useGrounding && (aiEngine === "groq" || (!isHeavyCodeOrEngineering && aiEngine !== "gemini-free" && aiEngine !== "local-deepseek")) && !hasAudio && !hasImage) {
       try {
         const groqWin = await tryGroqFastBrain();
         if (groqWin) return res.status(200).json({ ok: true, tier: "free-groq", ...groqWin });
@@ -1272,6 +1317,9 @@ export default async function handler(req, res) {
         reply,
         details: sanitizeArabicOutput(String(parsed?.details || "")),
         action: parsed?.action || { type: "none", target: "" },
+        sources: [],
+        webSearchQueries: [],
+        groundingUsed: false,
       };
     };
 

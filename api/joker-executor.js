@@ -14,10 +14,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
-import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed, requireApprovalToken } from './_guard.js';
+import { execFileSync, spawn } from 'node:child_process';
+import { verifyJokerRequest, resolveSafePath, isWorkspacePathAllowed, requireApprovalToken, getAllowedWorkspaceRoots, isLoopbackLocalRequest, isConfiguredAdminSecret, verifyLocalSessionToken } from './_guard.js';
 import { enforcePolicy, RISK_LEVELS } from './core/policy-engine.js';
-import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput, geminiApiKeys, GEMINI_MODELS, isLocalDeepSeekReady, callLocalDeepSeekChat } from './_shared.js';
+import { ROOT_DIR as ROOT, slugify, nodeCheck, psQuote, loadFounderDna, getDesktopDir, sanitizeArabicOutput, geminiApiKeys, GEMINI_MODELS, isLocalDeepSeekReady, callLocalDeepSeekChat, DESIGN_ANTI_SLOP_RULES } from './_shared.js';
 import engineerHandler from './joker-engineer.js';
 import { buildEquationTraces, recalculateEquationTrace } from './_shared.js';
 export { buildEquationTraces, recalculateEquationTrace };
@@ -354,6 +354,9 @@ async function runCustomTask(req, body) {
     designUrls: captured.designUrls || [],
     filesCreated: captured.filesCreated || [],
     qa: captured.qa || null,
+    groundingSources: captured.groundingSources || [],
+    groundingQueries: captured.groundingQueries || [],
+    groundingUsed: Boolean(captured.groundingUsed),
     reasoningSummaryAr: captured.reasoningSummaryAr || '',
     message: captured.message || '',
   };
@@ -931,6 +934,8 @@ async function planProjectFiles(body, signal) {
     '{"summaryAr":"جملة عربية قصيرة","equations":["معادلة نصية إن وجدت"],"files":[{"path":"index.html","purpose":"..."},{"path":"style.css","purpose":"..."},{"path":"app.js","purpose":"..."},{"path":"tests/smoke.test.mjs","purpose":"..."}]}',
     `القيود: مسارات نسبية بحروف إنجليزية فقط بدون ..، عدد الملفات ≤ ${maxFiles}، يجب أن تشمل index.html و tests/smoke.test.mjs، وأنواع مسموحة: html css js mjs json md svg.`,
     'اجعل المشروع ويب بسيط يعمل فوراً: واجهة عربية RTL، منطق حقيقي في app.js، واختبار smoke فعلي في tests/smoke.test.mjs يطبع أسطر PASS | ... ويخرج بكود 0.',
+    DESIGN_ANTI_SLOP_RULES,
+    'اختر مدرسة فنية واضحة تناسب مجال المشروع (تحريري فاتح فخم / SaaS Bento عصري / جريء عالي التباين) ولا تفرض ألوان Navy/Cyan/Purple أو قالب 3 كروت متساوية.',
   ].join('\n');
   const userPrompt = `فكرة المشروع: ${idea}\nاسم المشروع: ${projectName}\nslug: ${slug}\nأقصى عدد ملفات: ${maxFiles}`;
 
@@ -1003,7 +1008,8 @@ async function generateProjectFile(body, signal) {
   const systemPrompt = [
     'أنت مهندس برمجيات خبير. اكتب المحتوى الكامل لملف واحد فقط داخل مشروع الويب المطلوب.',
     'أعد محتوى الملف الخام فقط بدون أي شرح قبله أو بعده وبدون markdown fences.',
-    'استخدم كوداً حقيقياً يعمل فوراً بدون مكتبات خارجية أو CDN، وواجهة عربية RTL إن كان الملف HTML.',
+    'استخدم كوداً حقيقياً يعمل فوراً بدون مكتبات JS خارجية أو CDN؛ يُسمح فقط برابط Google Fonts عربية واحد عبر <link>، وواجهة عربية RTL إن كان الملف HTML.',
+    relPath === 'tests/smoke.test.mjs' ? '' : DESIGN_ANTI_SLOP_RULES,
     relPath === 'tests/smoke.test.mjs'
       ? 'هذا الملف اختبار Node مستقل ومتين: استخدم node:fs و node:path و node:assert/strict (و child_process عند الحاجة)، بدون DOM أو متصفح. اختبر فقط: وجود كل ملفات الخطة، ووجود dir="rtl" في index.html، وسلامة صياغة ملفات .js/.mjs عبر node --check. لا تفحص وجود كلمة TODO، ولا تفترض أسماء مفاتيح أو نصوصاً داخل ملف محدد، ولا تفحص ملف الاختبار نفسه. اطبع "PASS | ..." لكل فحص ناجح واخرج بكود 0.'
       : '',
@@ -1123,6 +1129,210 @@ function gitDeploy(body) {
   steps.push('Git: pushed to origin/main');
   const head = run(['rev-parse', 'HEAD']).trim();
   return { steps, head, pushOutput: String(pushOut).split('\n').filter(Boolean).slice(-3).join(' | ') };
+}
+
+// ---------------------------------------------------------------- safe local desktop actions
+// Allowlisted, loopback-only, verified-admin actions. Never uses shell:true and
+// never accepts raw paths/commands from the client — only validated project slugs.
+function isVerifiedLocalAdmin(req) {
+  try {
+    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) return false;
+    if (!isLoopbackLocalRequest(req)) return false;
+    const headers = req?.headers || {};
+    const provided = String(
+      headers['x-joker-secret'] || headers['x-joker-token'] || headers['x-joker-session']
+      || String(headers.authorization || '').replace(/^Bearer\s+/i, '')
+      || ''
+    ).trim();
+    if (!provided) return Boolean(process.env.LOCAL_DEV_SERVER === '1');
+    if (provided.startsWith('jks_')) return verifyLocalSessionToken(provided);
+    return isConfiguredAdminSecret(provided);
+  } catch (_) { return false; }
+}
+
+function safeRealPath(p) {
+  try { return fs.realpathSync(p); } catch (_) { return null; }
+}
+
+function getAllowedRealRoots() {
+  const roots = [path.resolve(ROOT)];
+  try { for (const r of getAllowedWorkspaceRoots()) roots.push(path.resolve(r)); } catch (_) {}
+  const out = [];
+  for (const r of roots) {
+    const real = safeRealPath(r) || r;
+    const low = real.toLowerCase();
+    if (!out.some((x) => x.toLowerCase() === low)) out.push(real);
+  }
+  return out;
+}
+
+function isInsideAllowedRealRoots(realDir) {
+  if (!realDir) return false;
+  const low = realDir.toLowerCase();
+  return getAllowedRealRoots().some((root) => {
+    const rl = root.toLowerCase();
+    return low === rl || low.startsWith(rl + path.sep);
+  });
+}
+
+function resolveLocalProjectTarget(body = {}) {
+  const raw = String(body.slug || body.activeSlug || body.projectSlug || '').trim();
+  if (!raw) throw Object.assign(new Error('اختر مشروعاً أولاً (slug مطلوب)'), { status: 400 });
+  if (raw.length > 120 || raw.includes('..') || /[\\/\0]/.test(raw) || !/^[a-z0-9][a-z0-9-_]*$/i.test(raw)) {
+    throw Object.assign(new Error('اسم مشروع غير صالح أو محاولة Path Traversal مرفوضة'), { status: 403 });
+  }
+  const dir = resolveSlugDir(raw);
+  if (!dir) throw Object.assign(new Error('المشروع غير موجود داخل المسارات المعتمدة: ' + raw), { status: 404 });
+  const real = safeRealPath(dir);
+  if (!real) throw Object.assign(new Error('مجلد المشروع غير متاح: ' + raw), { status: 404 });
+  let st = null;
+  try { st = fs.statSync(real); } catch (_) {}
+  if (!st || !st.isDirectory()) throw Object.assign(new Error('مجلد المشروع غير صالح: ' + raw), { status: 404 });
+  if (!isInsideAllowedRealRoots(real)) throw Object.assign(new Error('مسار المشروع خارج مسارات Workspaces المعتمدة'), { status: 403 });
+  let previewUrl = `/projects/${raw}/index.html`;
+  if (raw === 'main-website') previewUrl = '/index.html';
+  else if (raw === 'movie-night') previewUrl = '/movie-night/index.html';
+  else {
+    try {
+      const ws = loadWorkspaces().find((w) => w.slug === raw && isWorkspacePathAllowed(w.path));
+      if (ws) previewUrl = `/external/${raw}/index.html`;
+    } catch (_) {}
+  }
+  return { slug: raw, dir: real, previewUrl, hasIndex: fs.existsSync(path.join(real, 'index.html')) };
+}
+
+function findVSCodeExecutable() {
+  const env = process.env;
+  const candidates = [
+    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe') : '',
+    env.ProgramFiles ? path.join(env.ProgramFiles, 'Microsoft VS Code', 'Code.exe') : '',
+    env['ProgramFiles(x86)'] ? path.join(env['ProgramFiles(x86)'], 'Microsoft VS Code', 'Code.exe') : '',
+    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code Insiders', 'Code - Insiders.exe') : '',
+    env.ProgramFiles ? path.join(env.ProgramFiles, 'Microsoft VS Code Insiders', 'Code - Insiders.exe') : '',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    try { if (fs.existsSync(c) && fs.statSync(c).isFile()) return c; } catch (_) {}
+  }
+  return '';
+}
+
+function spawnDetached(command, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command, args, { detached: true, stdio: 'ignore', shell: false, windowsHide: false, ...opts });
+    } catch (e) { return reject(e); }
+    let settled = false;
+    child.once('error', (e) => { if (!settled) { settled = true; reject(e); } });
+    child.once('spawn', () => { if (!settled) { settled = true; try { child.unref(); } catch (_) {} resolve(); } });
+  });
+}
+
+function localActionError(message, status = 500) {
+  return Object.assign(new Error(message), { status });
+}
+
+async function openInVSCode(target) {
+  const exe = findVSCodeExecutable();
+  if (!exe) throw localActionError('لم يتم العثور على VS Code مثبتاً على هذا الجهاز', 404);
+  await spawnDetached(exe, [target.dir], { windowsHide: false });
+  return { ok: true, action: 'open_in_vscode', slug: target.slug, path: target.dir, executable: path.basename(exe), steps: [`VS Code: تم فتح مجلد ${target.slug} في ${path.basename(exe)}`], message: `تم فتح مشروع ${target.slug} في VS Code.` };
+}
+
+async function openInExplorer(target) {
+  if (process.platform === 'win32') {
+    await spawnDetached('explorer.exe', [target.dir], { windowsHide: false });
+  } else if (process.platform === 'darwin') {
+    await spawnDetached('open', [target.dir]);
+  } else {
+    await spawnDetached('xdg-open', [target.dir]);
+  }
+  return { ok: true, action: 'open_in_explorer', slug: target.slug, path: target.dir, steps: [`Explorer: تم فتح مجلد ${target.slug}`], message: `تم فتح مجلد مشروع ${target.slug} في مستكشف الملفات.` };
+}
+
+async function openInBrowser(target, req) {
+  if (!fs.existsSync(path.join(target.dir, 'index.html'))) {
+    throw localActionError('لا يوجد ملف index.html في هذا المشروع لفتح معاينته', 404);
+  }
+  if (!/^\/[a-z0-9-_./]*$/i.test(target.previewUrl) || target.previewUrl.includes('..')) {
+    throw localActionError('رابط معاينة غير صالح', 400);
+  }
+  let port = Number(process.env.PORT || 0);
+  if (!Number.isFinite(port) || port <= 0) {
+    const addr = req?.socket?.localPort;
+    port = Number(addr) || 3000;
+  }
+  const url = `http://127.0.0.1:${port}${target.previewUrl}`;
+  if (process.platform === 'win32') {
+    await spawnDetached('rundll32.exe', ['url.dll,FileProtocolHandler', url], { windowsHide: true });
+  } else if (process.platform === 'darwin') {
+    await spawnDetached('open', [url]);
+  } else {
+    await spawnDetached('xdg-open', [url]);
+  }
+  return { ok: true, action: 'open_in_browser', slug: target.slug, url, previewUrl: target.previewUrl, steps: [`Browser: تم فتح ${url}`], message: `تم فتح معاينة ${target.slug} في المتصفح الافتراضي.` };
+}
+
+const LOCAL_DESKTOP_SKIP = new Set(['node_modules', '.git', '.vercel', 'exports', '_archive', '.engineer-backups', '.evolve-backups', '.self-upgrade-backups', '.joker', 'bin', 'dist', 'build', '.next', '.vscode', 'android-app', 'supabase']);
+
+function listDesktopProjects(req) {
+  const roots = getAllowedRealRoots();
+  const projects = [];
+  const seen = new Set();
+  const addProject = (slug, name, dir, root, previewUrl) => {
+    const real = safeRealPath(dir);
+    if (!real || seen.has(real.toLowerCase())) return;
+    let st = null;
+    try { st = fs.statSync(real); } catch (_) {}
+    if (!st || !st.isDirectory()) return;
+    if (!isInsideAllowedRealRoots(real)) return;
+    seen.add(real.toLowerCase());
+    projects.push({
+      slug: String(slug || path.basename(real)),
+      name: String(name || slug || path.basename(real)),
+      path: real,
+      root,
+      hasIndex: fs.existsSync(path.join(real, 'index.html')),
+      previewUrl: previewUrl || `/projects/${encodeURIComponent(path.basename(real))}/index.html`,
+      source: 'workspace',
+    });
+  };
+  // Registered workspaces (only those inside approved workspace roots)
+  try {
+    for (const w of loadWorkspaces()) {
+      const abs = path.resolve(String(w.path || ''));
+      if (!isWorkspacePathAllowed(abs)) continue;
+      addProject(w.slug, w.name, abs, path.dirname(abs), `/external/${encodeURIComponent(w.slug)}/index.html`);
+    }
+  } catch (_) {}
+  // Direct project folders inside each approved workspace root
+  for (const root of roots) {
+    if (root.toLowerCase() === path.resolve(ROOT).toLowerCase()) continue; // don't list repo internals as projects
+    let entries = [];
+    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (_) { continue; }
+    const rootLabel = path.basename(root);
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      if (e.name.startsWith('.') || LOCAL_DESKTOP_SKIP.has(e.name.toLowerCase())) continue;
+      const full = path.join(root, e.name);
+      const isProjectsRoot = root.toLowerCase() === path.resolve(ROOT, 'projects').toLowerCase();
+      addProject(e.name, e.name, full, rootLabel, isProjectsRoot ? `/projects/${encodeURIComponent(e.name)}/index.html` : `/generated-projects/${encodeURIComponent(e.name)}/index.html`);
+      if (projects.length >= 120) break;
+    }
+    if (projects.length >= 120) break;
+  }
+  projects.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  return {
+    ok: true,
+    action: 'list_desktop_projects',
+    count: projects.length,
+    allowedRoots: roots,
+    projects: projects.slice(0, 80),
+    steps: [`Desktop Projects: ${projects.length} مشروع متاح داخل ${roots.length} مسار معتمد`],
+    message: projects.length
+      ? `لقيت ${projects.length} مشروع متاح داخل مسارات Workspaces المعتمدة.`
+      : 'مفيش مشاريع متاحة حالياً داخل مسارات Workspaces المعتمدة.',
+  };
 }
 
 // ---------------------------------------------------------------- handler
@@ -1256,8 +1466,28 @@ export default async function handler(req, res) {
         data = gitDeploy(body);
         break;
       }
+      case 'open_in_vscode': {
+        if (!isVerifiedLocalAdmin(req)) return res.status(403).json({ ok: false, error: 'هذا الإجراء متاح للمدير الموثق من داخل الجهاز (loopback) فقط.' });
+        data = await openInVSCode(resolveLocalProjectTarget(body));
+        break;
+      }
+      case 'open_in_explorer': {
+        if (!isVerifiedLocalAdmin(req)) return res.status(403).json({ ok: false, error: 'هذا الإجراء متاح للمدير الموثق من داخل الجهاز (loopback) فقط.' });
+        data = await openInExplorer(resolveLocalProjectTarget(body));
+        break;
+      }
+      case 'open_in_browser': {
+        if (!isVerifiedLocalAdmin(req)) return res.status(403).json({ ok: false, error: 'هذا الإجراء متاح للمدير الموثق من داخل الجهاز (loopback) فقط.' });
+        data = await openInBrowser(resolveLocalProjectTarget(body), req);
+        break;
+      }
+      case 'list_desktop_projects': {
+        if (!isVerifiedLocalAdmin(req)) return res.status(403).json({ ok: false, error: 'هذا الإجراء متاح للمدير الموثق من داخل الجهاز (loopback) فقط.' });
+        data = listDesktopProjects(req);
+        break;
+      }
       default:
-        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'create_project', 'plan_project_files', 'generate_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy', 'equation_trace', 'recalc_equation'] });
+        return res.status(400).json({ ok: false, error: `Unknown action: ${action}`, supported: ['organize_crm', 'organize_mrspeak', 'export_desktop', 'run_custom_task', 'list_projects', 'list_project_files', 'read_project_file', 'create_project', 'plan_project_files', 'generate_project_file', 'save_project_file', 'test_project', 'scaffold_fullstack', 'git_commit', 'status', 'git_deploy', 'equation_trace', 'recalc_equation', 'open_in_vscode', 'open_in_explorer', 'open_in_browser', 'list_desktop_projects'] });
     }
     const equation_traces = (action === 'run_custom_task' || action === 'scaffold_fullstack' || action === 'test_project')
       ? buildEquationTraces(body.prompt || action, { slug: body.slug })

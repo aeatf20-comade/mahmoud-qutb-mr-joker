@@ -697,6 +697,11 @@
           <button type="button" id="ccFullStackScaffoldBtn" onclick="scaffoldActiveFullStack()" title="استكمال وثائق PRD + Backend API + Supabase RLS + اختبارات للمشروع النشط" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#93c5fd] hover:text-white hover:border-[#3b82f6]/50 transition">🏗️ Full-Stack</button>
           <button type="button" id="ccRunTestsBtn" onclick="runActiveProjectTests()" title="تشغيل اختبارات الصياغة والـ API والـ RLS (Smoke Tests)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-emerald-300 hover:text-white hover:border-emerald-500/50 transition">🧪 اختبار</button>
           <button type="button" id="ccGitCommitBtn" onclick="openGitCommitBar()" title="حفظ نقطة تقدم في Git (Commit / Push)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-amber-300 hover:text-white hover:border-amber-500/50 transition">📦 Git</button>
+          <span class="w-px h-4 bg-[#262930] mx-0.5" aria-hidden="true"></span>
+          <button type="button" id="ccOpenVscodeBtn" onclick="runLocalDesktopAction('open_in_vscode')" title="فتح مجلد المشروع النشط في VS Code (محلي وآمن)" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-sky-300 hover:text-white hover:border-sky-500/50 transition">🧩 VS Code</button>
+          <button type="button" id="ccOpenExplorerBtn" onclick="runLocalDesktopAction('open_in_explorer')" title="فتح مجلد المشروع في Windows Explorer" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-amber-200 hover:text-white hover:border-amber-500/50 transition">📁 Explorer</button>
+          <button type="button" id="ccOpenBrowserBtn" onclick="runLocalDesktopAction('open_in_browser')" title="فتح معاينة المشروع في المتصفح الافتراضي" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-emerald-300 hover:text-white hover:border-emerald-500/50 transition">🔗 المتصفح</button>
+          <button type="button" id="ccListDesktopProjectsBtn" onclick="runLocalDesktopAction('list_desktop_projects')" title="عرض المشاريع المتاحة داخل مسارات Workspaces المعتمدة فقط" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-violet-300 hover:text-white hover:border-violet-500/50 transition">🗂️ مشاريع الديسكتوب</button>
           <button type="button" onclick="copyProjectCode()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition">نسخ الكود</button>
           <button type="button" onclick="saveProjectCode()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition">حفظ</button>
           <button type="button" onclick="exportActiveProjectZip()" class="px-2.5 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#cbd5e1] hover:text-white hover:border-[#3b82f6]/50 transition">تصدير ZIP</button>
@@ -1183,6 +1188,7 @@
     }
 
     function refreshLivePreview(previewUrl, title, slug) {
+      window.__ccDesignPreviewActive = false;
       document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       const box = document.getElementById("ccUnifiedLiveBox");
@@ -1265,7 +1271,7 @@
       }
     }
 
-    function addChatBubble(kind, text, imageDataUrl) {
+    function addChatBubble(kind, text, imageDataUrl, meta) {
       const stream = document.getElementById("ccChatStream");
       if (!stream) return;
       const b = document.createElement("div");
@@ -1281,6 +1287,54 @@
         const span = document.createElement("div");
         span.textContent = text;
         b.appendChild(span);
+      }
+      const rawSources = Array.isArray(meta && meta.sources) ? meta.sources : [];
+      const rawQueries = Array.isArray(meta && meta.queries) ? meta.queries : [];
+      const safeSources = rawSources
+        .map((s) => (typeof s === "string" ? { title: s, url: s } : s || {}))
+        .filter((s) => /^https?:\/\//i.test(String(s.url || "")))
+        .slice(0, 8);
+      const safeQueries = rawQueries.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 5);
+      if (safeSources.length || safeQueries.length || (meta && meta.groundingUsed)) {
+        const box = document.createElement("div");
+        box.className = "mt-2 rounded-xl border border-[#263041] bg-[#0f172a]/70 p-2.5 text-[11px] leading-5";
+        const head = document.createElement("div");
+        head.className = "flex items-center gap-1.5 font-bold text-emerald-300 mb-1.5";
+        head.textContent = "🌐 مصادر البحث الحي" + (safeSources.length ? ` (${safeSources.length})` : "");
+        box.appendChild(head);
+        if (safeQueries.length) {
+          const qs = document.createElement("div");
+          qs.className = "flex flex-wrap gap-1 mb-1.5";
+          safeQueries.forEach((q) => {
+            const chip = document.createElement("span");
+            chip.className = "px-2 py-0.5 rounded-full border border-[#263041] bg-[#16181d] text-[#94a3b8]";
+            chip.textContent = "🔎 " + q;
+            qs.appendChild(chip);
+          });
+          box.appendChild(qs);
+        }
+        if (safeSources.length) {
+          const list = document.createElement("div");
+          list.className = "flex flex-col gap-1";
+          safeSources.forEach((s) => {
+            const a = document.createElement("a");
+            a.href = String(s.url);
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.className = "flex items-start gap-1.5 text-sky-300 hover:text-sky-200 hover:underline break-all";
+            let host = "";
+            try { host = new URL(String(s.url)).hostname.replace(/^www\./, ""); } catch (_) {}
+            a.textContent = "↗ " + (String(s.title || host || s.url).slice(0, 110)) + (host ? ` — ${host}` : "");
+            list.appendChild(a);
+          });
+          box.appendChild(list);
+        } else if (meta && meta.groundingUsed) {
+          const note = document.createElement("div");
+          note.className = "text-[#94a3b8]";
+          note.textContent = "تم استخدام البحث الحي لتحديث المعلومات، ولم تُرجع الأداة روابط قابلة للعرض.";
+          box.appendChild(note);
+        }
+        b.appendChild(box);
       }
       stream.appendChild(b);
       while (stream.children.length > 120) stream.removeChild(stream.firstChild);
@@ -1407,6 +1461,8 @@
     window.__ccUnifiedGeneratedDesigns = {};
 
     function openPlatformInPreview(url, title, fromBridge) {
+      if (fromBridge && window.__ccDesignPreviewActive) return;
+      window.__ccDesignPreviewActive = false;
       document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
@@ -1607,24 +1663,35 @@
 
     window.__ccDesignList = [];
     window.__ccActiveDesignIdx = 0;
+    window.__ccDesignPreviewActive = false;
 
     function selectDesignPreview(idx) {
       const item = window.__ccDesignList[idx];
       if (!item || !item.previewHtml) return;
+      window.__ccDesignPreviewActive = true;
       window.__ccActiveDesignIdx = idx;
-      const bcD = document.getElementById("ccBreadcrumbPath");
-      if (bcD) bcD.textContent = `designs > design-${idx + 1}`;
+      // Always force the live tab + navigator away from the old project before injecting the chosen design.
+      showUnifiedMode("live");
+      const bar = document.getElementById("ccDesignSwitcherBar");
+      if (bar) bar.classList.remove("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       if (fr) {
+        try { fr.src = "about:blank"; } catch (_) {}
         fr.removeAttribute("src");
-        fr.srcdoc = item.previewHtml;
+        fr.setAttribute("srcdoc", String(item.previewHtml));
+        try { fr.contentWindow && fr.contentWindow.scrollTo(0, 0); } catch (_) {}
       }
+      const bcD = document.getElementById("ccBreadcrumbPath");
+      if (bcD) bcD.textContent = `designs > ${idx + 1}. ${item.nameAr || item.name || item.preset}`;
       const lt = document.getElementById("ccUnifiedLiveTitle");
-      if (lt) lt.textContent = `👁️ ${window.__ccLastDesignTopic || "تصميم"} — تصميم ${idx + 1} (${item.name || item.preset})`;
-      document.querySelectorAll("[data-design-btn]").forEach((b) => {
+      if (lt) lt.textContent = `👁️ ${window.__ccLastDesignTopic || "تصميم"} — ${idx + 1}. ${item.nameAr || item.name || item.preset}`;
+      document.querySelectorAll("[data-design-btn]").forEach((b, i) => {
         const active = Number(b.getAttribute("data-design-btn")) === idx;
+        const listItem = window.__ccDesignList[i];
+        if (listItem) b.textContent = `${i + 1}. ${listItem.nameAr || listItem.name || listItem.preset}`;
         b.style.borderColor = active ? "#3b82f6" : "#262930";
         b.style.background = active ? "rgba(59,130,246,0.18)" : "#16181d";
+        b.setAttribute("aria-pressed", active ? "true" : "false");
       });
     }
 
@@ -1657,7 +1724,10 @@
       execLog((use5D ? "🌌 جاري توليد 3 تصميمات 5D تفاعلية لـ «" : "🎨 جاري توليد 3 مواقع حقيقية مختلفة بـ Gemini لـ «") + brief + "»…");
       window.__ccUnifiedGeneratedDesigns = {};
       window.__ccDesignList = [];
+      window.__ccDesignPreviewActive = false;
       showUnifiedMode("live");
+      let designGrounding = { sources: [], queries: [], groundingUsed: false };
+      let designErr = "";
       try {
         const r = await fetch("/api/joker-engineer", {
           method: "POST",
@@ -1672,17 +1742,33 @@
               window.__ccUnifiedGeneratedDesigns[item.preset] = item.previewHtml;
             }
           });
+          designGrounding = {
+            sources: Array.isArray(d.sources) ? d.sources : [],
+            queries: Array.isArray(d.webSearchQueries) ? d.webSearchQueries : [],
+            groundingUsed: Boolean(d.groundingUsed),
+          };
+        } else {
+          designErr = (d && (d.error || d.message)) || "تعذر توليد النماذج الثلاثة";
         }
-      } catch (_) {}
+      } catch (e) {
+        designErr = e && e.message ? e.message : "خطأ في الاتصال";
+      }
 
       const bar = document.getElementById("ccDesignSwitcherBar");
       if (window.__ccDesignList.length) {
         if (bar) bar.classList.remove("hidden");
         selectDesignPreview(0);
+        const schools = window.__ccDesignList.map((x, i) => `${i + 1}. ${x.nameAr || x.name || x.preset}`).join(" • ");
+        const msg = `تم توليد 3 مدارس تصميم مختلفة جذرياً لـ «${brief}»:\n${schools}\nبدّل بينهم فوراً من الشريط أعلى المعاينة (تتغير المعاينة مباشرة) واضغط اعتماد لبناء المشروع.`;
+        addChatBubble("assistant", msg, null, designGrounding);
+        if (window.__ccAutoSpeak) speakEgyptianReply(`تم توليد 3 تصميمات مختلفة جذرياً لـ ${brief} — بدّل بينهم واضغط اعتماد.`);
+        execLog("✔ تم توليد 3 نماذج تصميم مختلفة جذرياً وفتحها في المعاينة.");
+      } else {
+        if (bar) bar.classList.add("hidden");
+        const msg = `✖ فشل توليد نماذج التصميم: ${designErr || "رد غير متوقع من الخادم"}`;
+        addChatBubble("error", msg);
+        execLog(msg);
       }
-      const msg = `تم توليد 3 تصميمات ${use5D ? "5D تفاعلية " : "حقيقية مختلفة "}لـ «${brief}» — بدّل بينهم من الأعلى واضغط اعتماد لبناء المشروع.`;
-      addChatBubble("assistant", msg);
-      if (window.__ccAutoSpeak) speakEgyptianReply(msg);
     }
 
     function adoptActiveDesignPreview() {
@@ -1715,17 +1801,25 @@
           execLog("✖ " + (d.error || "فشل حفظ التصميم"));
           return;
         }
+        window.__ccDesignPreviewActive = false;
         const bar = document.getElementById("ccDesignSwitcherBar");
         if (bar) bar.classList.add("hidden");
         await loadExecutorProjects();
         if (d.slug) setUnifiedProject(d.slug, true);
         document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
-      const fr = document.getElementById("ccUnifiedFrame");
+        const fr = document.getElementById("ccUnifiedFrame");
         if (fr && d.previewUrl) {
           fr.removeAttribute("srcdoc");
-          fr.src = d.previewUrl + "?t=" + Date.now();
+          fr.src = "about:blank";
+          setTimeout(() => { fr.src = d.previewUrl + "?t=" + Date.now(); }, 0);
         }
         showUnifiedMode("live");
+        if (!d.previewUrl) {
+          const bad = "✖ تم حفظ المشروع لكن لا توجد معاينة متاحة له.";
+          addChatBubble("error", bad);
+          execLog(bad);
+          return;
+        }
         const msg = d.summaryAr || `تم اعتماد وحفظ التصميم في projects/${d.slug}/index.html وفتحه في المعاينة الحية.`;
         addChatBubble("assistant", "✅ " + msg);
         if (window.__ccAutoSpeak) speakEgyptianReply(msg);
@@ -2004,8 +2098,10 @@
     }
 
     function setUnifiedProject(slug, keepMode, fromBridge) {
+      if (fromBridge && window.__ccDesignPreviewActive) return false;
       const proj = (window.__ccProjectsList || []).find((p) => p.slug === slug);
       if (!proj) return false;
+      window.__ccDesignPreviewActive = false;
       unifiedActiveSlug = slug;
       window.__ccActiveSlug = slug;
 
@@ -2091,9 +2187,9 @@
           }
         }
 
-        if (d.activeSlug && !unifiedActiveSlug) {
+        if (!window.__ccDesignPreviewActive && d.activeSlug && !unifiedActiveSlug) {
           setUnifiedProject(d.activeSlug, true);
-        } else if ((d.projects || []).length && !unifiedActiveSlug) {
+        } else if (!window.__ccDesignPreviewActive && (d.projects || []).length && !unifiedActiveSlug) {
           setUnifiedProject(d.projects[0].slug, true);
         }
       } catch (_) {}
@@ -2126,6 +2222,86 @@
         const pn = norm(p.slug + " " + (p.name || ""));
         return words.some((w) => pn.includes(w));
       }) || null;
+    }
+
+    // --- Safe local desktop actions (loopback + verified admin only; allowlisted slugs) ---
+    function resolveLocalDesktopSlug(text) {
+      const mentioned = text ? findExistingProject(text) : null;
+      if (mentioned && mentioned.slug) return mentioned.slug;
+      const sel = document.getElementById("ccUnifiedProjectSelect");
+      const selVal = sel && sel.value && sel.value !== "__new_project__" ? sel.value : "";
+      return unifiedActiveSlug || selVal || "";
+    }
+
+    async function runLocalDesktopAction(action, explicitSlug, opts = {}) {
+      const allowed = ["open_in_vscode", "open_in_explorer", "open_in_browser", "list_desktop_projects"];
+      if (!allowed.includes(action)) {
+        execLog("✖ إجراء محلي غير مسموح: " + action);
+        return { ok: false, error: "action_not_allowed" };
+      }
+      const slug = action === "list_desktop_projects"
+        ? ""
+        : String(explicitSlug || resolveLocalDesktopSlug("") || "").trim();
+      if (action !== "list_desktop_projects" && !slug) {
+        const m = "⚠️ اختر مشروعاً من القائمة أولاً أو اذكر اسمه، وبعدها اطلب فتحه في VS Code / Explorer / المتصفح.";
+        addChatBubble("assistant", m);
+        if (opts.fromVoice || window.__ccAutoSpeak) speakEgyptianReply(m);
+        return { ok: false, error: "missing_slug" };
+      }
+      try {
+        const payload = action === "list_desktop_projects"
+          ? { action, aiEngine: getSelectedAiEngine() }
+          : { action, slug, aiEngine: getSelectedAiEngine() };
+        const res = await executorPost(payload);
+        const d = res.data || {};
+        if (res.status >= 400 || d.ok === false) {
+          execLog("✖ تعذر تنفيذ الإجراء المحلي (" + action + "): " + (d.error || ("HTTP " + res.status)));
+          if (opts.fromVoice || window.__ccAutoSpeak) speakEgyptianReply("تعذر تنفيذ الإجراء المحلي.");
+          return { ok: false, error: d.error || ("HTTP " + res.status), status: res.status };
+        }
+        const items = Array.isArray(d.projects) ? d.projects : [];
+        let msg = d.message || `تم تنفيذ ${action}.`;
+        if (action === "list_desktop_projects") {
+          const rootsTxt = Array.isArray(d.allowedRoots) ? d.allowedRoots.join("، ") : "";
+          const lines = items.slice(0, 25).map((it, i) => `${i + 1}. ${it.name || it.slug} (${it.slug}) — ${it.path || ""}${it.hasIndex ? " ✅ معاينة" : " ⚠️ بدون index.html"}`);
+          msg = `🗂️ ${msg}`
+            + (rootsTxt ? `\n📁 المسارات المعتمدة: ${rootsTxt}` : "")
+            + (lines.length ? "\n" + lines.join("\n") : "")
+            + (items.length > 25 ? `\n… و${items.length - 25} مشروعاً آخر` : "");
+        } else if (d.url) {
+          msg += `\n🔗 ${d.url}`;
+        }
+        addChatBubble("assistant", "✅ " + msg);
+        if (opts.fromVoice || window.__ccAutoSpeak) {
+          speakEgyptianReply(action === "list_desktop_projects"
+            ? `لقيت ${d.count != null ? d.count : items.length} مشروع متاح على الديسكتوب.`
+            : (d.message || msg));
+        }
+        return d;
+      } catch (e) {
+        const err = e && e.message ? e.message : "خطأ غير معروف";
+        execLog("✖ فشل الإجراء المحلي (" + action + "): " + err);
+        if (opts.fromVoice || window.__ccAutoSpeak) speakEgyptianReply("فشل تنفيذ الإجراء المحلي.");
+        return { ok: false, error: err };
+      }
+    }
+    window.runLocalDesktopAction = runLocalDesktopAction;
+
+    function detectLocalDesktopCommand(text) {
+      const raw = String(text || "").trim();
+      if (!raw) return null;
+      const explicit = raw.match(/\b(open_in_vscode|open_in_explorer|open_in_browser|list_desktop_projects)\b/i);
+      if (explicit) return { action: explicit[1].toLowerCase() };
+      if (/(?:تصميمات|صمملي|صمم\s*لي|اعمل\s*تصميم|3\s*تصميم|نماذج\s*تصميم|5d|3d)/i.test(raw)) return null;
+      if (/(?:اعرض|وريني|عرض|هات|شوف|قائمة|فحص|اعمل)\s*(?:لي\s*)?[^"\n]{0,30}(?:مشاريع\s*(?:ال)?(?:ديسكتوب|سطح\s*المكتب|اللاب|الجهاز)|desktop\s*projects?|المشاريع\s*(?:ال)?(?:متاحة|المعتمدة)|workspaces?\s*المعتمدة)/i.test(raw)) {
+        return { action: "list_desktop_projects" };
+      }
+      const openVerb = /(?:افتح|فتح|\bopen\b|وريني|اعرض|شغل|شغّل)/i.test(raw);
+      if (!openVerb) return null;
+      if (/(?:vs\s*code|vscode|فيجوال\s*ستوديو|فيس\s*كود)/i.test(raw)) return { action: "open_in_vscode" };
+      if (/(?:اكسبلورر|إكسبلورر|\bexplorer\b|مستكشف\s*(?:ال)?ملفات|فولدر\s*(?:ال)?مشروع)/i.test(raw)) return { action: "open_in_explorer" };
+      if (/(?:المتصفح|متصفح|\bbrowser\b|تاب\s*خارجي)/i.test(raw)) return { action: "open_in_browser" };
+      return null;
     }
 
     function addProactiveSuggestions(items) {
@@ -2972,7 +3148,11 @@
         || (d.qa && d.qa.ok === false ? "تم التنفيذ مع ملاحظات QA" : "تم التنفيذ وتحديث المعاينة الحية");
       const modelLine = d.model ? `\n🧠 الموديل الفعلي: ${d.model}${d.modelMode ? ` (الوضع: ${d.modelMode})` : ""}${Array.isArray(d.modelFallbacks) && d.modelFallbacks.length ? ` (فالباك من: ${d.modelFallbacks.map((f) => `${f.model} (${f.reason})`).join("، ")})` : ""}` : "";
       tl.setVerifyDone(true, verifyText + modelLine);
-      addChatBubble("assistant", "✅ " + verifyText + modelLine + (d.previewUrl ? `\n🔗 المعاينة: ${d.previewUrl}` : ""));
+      addChatBubble("assistant", "✅ " + verifyText + modelLine + (d.previewUrl ? `\n🔗 المعاينة: ${d.previewUrl}` : ""), null, {
+        sources: d.groundingSources || [],
+        queries: d.groundingQueries || [],
+        groundingUsed: Boolean(d.groundingUsed),
+      });
       renderAcceptanceChecklist(d);
       if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(verifyText);
       return d;
@@ -3415,6 +3595,14 @@
         return;
       }
 
+      // 0C. Safe local desktop actions (VS Code / Explorer / Browser / authorized workspace projects)
+      const localDesktopCmd = detectLocalDesktopCommand(p);
+      if (localDesktopCmd && !attachedImage) {
+        const localSlug = localDesktopCmd.action === "list_desktop_projects" ? "" : resolveLocalDesktopSlug(p);
+        await runLocalDesktopAction(localDesktopCmd.action, localSlug, { fromVoice });
+        return;
+      }
+
       // 1. Self-Upgrade & Rollback (Phase 0B: anchored explicit commands + interactive server-side approval modal)
       if (/^(تراجع عن آخر تعديل|rollback)$/i.test(p.trim())) {
         execLog("🛡️ طلب Rollback يتطلب موافقة السيرفر الصريحة…");
@@ -3714,7 +3902,11 @@
         const detailsTxt = String(d.details || "").trim();
         const eqTxt = Array.isArray(d.equations) && d.equations.length ? ("\n📐 " + d.equations.join("\n📐 ")) : "";
         const fullBubbleText = reply + (detailsTxt ? "\n\n" + detailsTxt : "") + eqTxt;
-        addChatBubble("assistant", fullBubbleText);
+        addChatBubble("assistant", fullBubbleText, null, {
+          sources: d.sources || d.groundingSources || (d.grounding && d.grounding.sources) || [],
+          queries: d.webSearchQueries || d.groundingQueries || (d.grounding && d.grounding.queries) || [],
+          groundingUsed: Boolean(d.groundingUsed || (d.grounding && d.grounding.used)),
+        });
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply(reply);
 
         const actType = d.action && d.action.type;
@@ -4185,9 +4377,9 @@
       window.addEventListener("joker:pow-updated", (e) => {
         const d = (e && e.detail) || {};
         const url = d.previewUrl || d.url || (d.slug ? "/projects/" + d.slug + "/index.html" : "");
-        if (url) {
+        if (url && !window.__ccDesignPreviewActive) {
           document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
-      const fr = document.getElementById("ccUnifiedFrame");
+          const fr = document.getElementById("ccUnifiedFrame");
           if (fr) { fr.removeAttribute("srcdoc"); fr.src = url; }
           showUnifiedMode("live");
         }
@@ -4206,9 +4398,10 @@
         window.JokerBridge.onEvent((msg) => {
           if (!msg || msg._originTabId === window.JokerBridge.tabId) return;
           if (msg.type === "set_project" && msg.payload && msg.payload.slug) {
-            if (msg.payload.slug !== unifiedActiveSlug) {
-              setUnifiedProject(msg.payload.slug, true, true);
-              execLog("🔄 تمت مزامنة المشروع النشط من صفحة أخرى: " + msg.payload.slug);
+            if (msg.payload.slug !== unifiedActiveSlug && !window.__ccDesignPreviewActive) {
+              if (setUnifiedProject(msg.payload.slug, true, true)) {
+                execLog("🔄 تمت مزامنة المشروع النشط من صفحة أخرى: " + msg.payload.slug);
+              }
             }
           } else if (msg.type === "navigate" && msg.payload && msg.payload.route) {
             openPlatformInPreview(msg.payload.route, msg.payload.title || msg.payload.route, true);
