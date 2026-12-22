@@ -787,6 +787,7 @@
           <button type="button" id="ccTabLive" class="ide-tab active" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
           <button type="button" id="ccTabCalc" class="ide-tab" onclick="showUnifiedMode('calc')">🧮 معادلات</button>
           <button type="button" id="ccTabSkills" class="ide-tab" onclick="showUnifiedMode('skills')">🧠 المهارات</button>
+          <button type="button" id="ccTabAutomation" class="ide-tab" onclick="showUnifiedMode('automation')">🤖 أوتوميشن</button>
           <button type="button" id="ccTabCode" class="ide-tab" onclick="showUnifiedMode('code')">💻 الكود</button>
           <button type="button" onclick="toggleIdeFileMenu()" title="فتح ملف آخر من المشروع" class="ide-tab px-3 text-[#94a3b8]">+</button>
         </div>
@@ -1043,6 +1044,87 @@
             </div>
           </div>
         </details>
+      </div>
+
+      <!-- Mode 5: 24/7 Autonomous Automation Server Hub -->
+      <div id="ccModeAutomation" class="flex-1 min-h-0 flex-col overflow-y-auto p-3.5 space-y-3 bg-[#111317]" style="display:none">
+        <div class="rounded-xl border border-cyan-500/40 bg-[#16181d] p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-cyan-300">🤖 سيرفر أوتوميشن مستر جوكر الذاتي (24/7 Automation Engine)</span>
+              <span id="ccAutoSchedulerBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">نشط 24/7</span>
+            </div>
+            <p class="text-[11px] text-[#94a3b8] mt-1">مجدول مهام خلفية + بوابة Webhooks لـ n8n وواتساب والـ CRM + تسعير وعروض فنية تلقائية + فحص وإصلاح ذاتي وقاطع حماية (Circuit Breaker).</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="document.getElementById('ccNewAutoForm')?.classList.toggle('hidden')" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-semibold transition">➕ أوتوميشن جديد</button>
+            <button type="button" id="ccAutoSchedulerToggleBtn" onclick="toggleAutomationSchedulerUi()" class="px-3 py-1.5 rounded-lg bg-[#111317] hover:bg-[#1c1f26] border border-[#262930] text-[#cbd5e1] text-xs transition">⏯️ المجدول الخلفي</button>
+            <button type="button" onclick="loadAutomationHub()" class="px-2.5 py-1.5 rounded-lg bg-[#111317] hover:bg-[#1c1f26] border border-[#262930] text-[#94a3b8] text-xs transition">🔄 تحديث</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-center">
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">القواعد المفعّلة</div><strong id="ccAutoStatEnabled" class="text-sm text-cyan-300">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">إجمالي التشغيلات</div><strong id="ccAutoStatTotalRuns" class="text-sm text-[#e2e8f0]">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">تشغيلات ناجحة</div><strong id="ccAutoStatOkRuns" class="text-sm text-emerald-400">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">حالة الحارس</div><strong id="ccAutoStatBreaker" class="text-xs text-amber-300">حماية 5 محاولات</strong></div>
+        </div>
+
+        <div id="ccNewAutoForm" class="hidden rounded-xl border border-[#3b82f6]/50 bg-[#16181d] p-3.5 space-y-2.5">
+          <div class="text-xs font-bold text-[#93c5fd]">➕ إنشاء قاعدة أوتوميشن مخصصة</div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-2.5 text-xs">
+            <label class="text-[#94a3b8]">اسم القاعدة
+              <input id="ccNewAutoName" type="text" placeholder="مثال: فحص جودة المشاريع كل ساعة" class="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-[#111317] border border-[#262930] text-[#e2e8f0]" />
+            </label>
+            <label class="text-[#94a3b8]">نوع التشغيل (Trigger)
+              <select id="ccNewAutoTrigger" class="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-[#111317] border border-[#262930] text-[#e2e8f0]">
+                <option value="interval">⏱️ مجدول تلقائي (كل X دقيقة)</option>
+                <option value="webhook">🔗 رابط Webhook خارجي (n8n / WhatsApp / CRM)</option>
+                <option value="manual">👆 تشغيل فوري عند الطلب</option>
+              </select>
+            </label>
+            <label class="text-[#94a3b8]">التكرار بالدقائق (للمجدول)
+              <input id="ccNewAutoMinutes" type="number" min="1" max="10080" value="30" class="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-[#111317] border border-[#262930] text-[#e2e8f0]" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 text-xs">
+            <label class="text-[#94a3b8]">الخطوة الأولى في خط الأنابيب
+              <select id="ccNewAutoStep1" class="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-[#111317] border border-[#262930] text-[#e2e8f0]">
+                <option value="health_probe">🛡️ فحص استجابة السيرفر والوحدات الأساسية</option>
+                <option value="active_project_smoke">🧪 اختبار دخان شامل على المشروع النشط</option>
+                <option value="calculate_quote">💰 حساب تسعير PERT والربح الصافي آلياً</option>
+                <option value="code_health_audit">🧬 فحص صياغة الكود وحساب Code Health Score</option>
+                <option value="workspace_digest">📊 إصدار التقرير التنفيذي اليومي ومؤشرات EVM</option>
+              </select>
+            </label>
+            <label class="text-[#94a3b8]">خطوة ثانية متسلسلة (اختياري)
+              <select id="ccNewAutoStep2" class="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-[#111317] border border-[#262930] text-[#e2e8f0]">
+                <option value="">— بدون خطوة ثانية —</option>
+                <option value="generate_proposal">📄 توليد وحفظ عرض فني ومالي (PROPOSAL.md)</option>
+                <option value="active_project_smoke">🧪 تشغيل اختبارات المشروع النشط</option>
+                <option value="cloud_backup">☁️ مزامنة النسخة الاحتياطية وتجهيز ZIP</option>
+                <option value="workspace_digest">📊 تحديث ملخص الأداء اليومي</option>
+              </select>
+            </label>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onclick="document.getElementById('ccNewAutoForm')?.classList.add('hidden')" class="px-3 py-1.5 rounded-lg border border-[#262930] text-xs text-[#94a3b8]">إلغاء</button>
+            <button type="button" onclick="createCustomAutomationFromUi()" class="px-3.5 py-1.5 rounded-lg bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-bold">✅ حفظ وتفعيل الأوتوميشن</button>
+          </div>
+        </div>
+
+        <div id="ccAutomationFeedback" class="hidden rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200"></div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div class="rounded-xl border border-[#262930] bg-[#16181d] p-3 space-y-2">
+            <div class="text-xs font-bold text-[#e2e8f0]">⚡ خطوط الأوتوميشن الجاهزة والمخصصة</div>
+            <div id="ccAutomationList" class="space-y-2 text-xs"></div>
+          </div>
+          <div class="rounded-xl border border-[#262930] bg-[#16181d] p-3 space-y-2">
+            <div class="text-xs font-bold text-amber-300">📜 سجل التنفيذ الحي (Run History & Audit)</div>
+            <div id="ccAutomationRunsList" class="space-y-2 text-xs max-h-[460px] overflow-y-auto"></div>
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -1641,7 +1723,7 @@
     function showUnifiedMode(mode) {
       const normalized = mode === "designs" ? "live" : mode;
       window.__ccUnifiedMode = normalized;
-      const modes = { code: "ccModeCode", live: "ccModeLive", calc: "ccModeCalc", skills: "ccModeSkills" };
+      const modes = { code: "ccModeCode", live: "ccModeLive", calc: "ccModeCalc", skills: "ccModeSkills", automation: "ccModeAutomation" };
       Object.keys(modes).forEach((k) => {
         const el = document.getElementById(modes[k]);
         if (el) el.style.display = k === normalized ? (k === "calc" ? "block" : "flex") : "none";
@@ -1649,10 +1731,12 @@
       const tabLive = document.getElementById("ccTabLive");
       const tabCalc = document.getElementById("ccTabCalc");
       const tabSkills = document.getElementById("ccTabSkills");
+      const tabAuto = document.getElementById("ccTabAutomation");
       const tabCode = document.getElementById("ccTabCode");
       if (tabLive) tabLive.classList.toggle("active", normalized === "live");
       if (tabCalc) tabCalc.classList.toggle("active", normalized === "calc");
       if (tabSkills) tabSkills.classList.toggle("active", normalized === "skills");
+      if (tabAuto) tabAuto.classList.toggle("active", normalized === "automation");
       if (tabCode) tabCode.classList.toggle("active", normalized === "code");
 
       if (normalized !== "code") {
@@ -1660,13 +1744,197 @@
         const bc = document.getElementById("ccBreadcrumbPath");
         if (bc) {
           const slug = unifiedActiveSlug || "workspace";
-          bc.textContent = normalized === "live" ? `${slug} > live-preview` : normalized === "skills" ? `.joker > skills & rules` : `${slug} > equations`;
+          bc.textContent = normalized === "live" ? `${slug} > live-preview` : normalized === "skills" ? `.joker > skills & rules` : normalized === "automation" ? `.joker > 24/7 automation-server` : `${slug} > equations`;
         }
         if (normalized === "skills") loadSkillsRegistry();
+        if (normalized === "automation") loadAutomationHub();
       } else {
         renderIdeTabs(__ccCurrentCodePath);
         updateBreadcrumb(__ccCurrentCodePath);
       }
+    }
+
+    // --- 24/7 Automation Server Hub Controller ---
+    window.__ccAutomationState = { schedulerRunning: false, automations: [], recentRuns: [] };
+
+    function showAutoFeedback(msg, isErr) {
+      const box = document.getElementById("ccAutomationFeedback");
+      if (!box) return;
+      box.textContent = msg;
+      box.className = isErr
+        ? "rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+        : "rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200";
+      box.classList.remove("hidden");
+    }
+
+    function escAutoHtml(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadAutomationHub() {
+      try {
+        const headers = await getAuthHeaders();
+        const r = await fetch("/api/joker-automation?action=status", { headers, cache: "no-store" });
+        const d = await r.json();
+        if (!d || !d.ok) return;
+        window.__ccAutomationState = d;
+        const badge = document.getElementById("ccAutoSchedulerBadge");
+        if (badge) {
+          badge.textContent = d.schedulerRunning ? "نشط 24/7 ✅" : "متوقف مؤقتاً ⏸️";
+          badge.className = d.schedulerRunning
+            ? "px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+            : "px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40";
+        }
+        const st = d.stats || {};
+        const elEn = document.getElementById("ccAutoStatEnabled");
+        const elTot = document.getElementById("ccAutoStatTotalRuns");
+        const elOk = document.getElementById("ccAutoStatOkRuns");
+        if (elEn) elEn.textContent = `${st.enabledAutomations ?? 0} / ${st.totalAutomations ?? 0}`;
+        if (elTot) elTot.textContent = String(st.totalRecordedRuns ?? 0);
+        if (elOk) elOk.textContent = String(st.successfulRuns ?? 0);
+
+        const listBox = document.getElementById("ccAutomationList");
+        if (listBox) {
+          const rules = Array.isArray(d.automations) ? d.automations : [];
+          listBox.innerHTML = rules
+            .map((a) => {
+              const trigLabel =
+                a.trigger === "interval"
+                  ? `⏱️ كل ${a.intervalMinutes} دقيقة`
+                  : a.trigger === "webhook"
+                  ? `🔗 Webhook: ${escAutoHtml(a.hookKey)}`
+                  : "👆 تشغيل يدوي";
+              const isCustom = String(a.id || "").startsWith("auto_custom_");
+              return `
+                <div class="rounded-lg border border-[#262930] bg-[#111317] p-2.5 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <strong class="text-[#e2e8f0] text-xs">${escAutoHtml(a.name)}</strong>
+                    <span class="px-2 py-0.5 rounded text-[10px] ${a.enabled ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700/40 text-slate-400"}">${a.enabled ? "مفعّل ON" : "متوقف OFF"}</span>
+                  </div>
+                  <p class="text-[11px] text-[#94a3b8]">${escAutoHtml(a.descriptionAr || "")}</p>
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-[#64748b]">
+                    <span>${trigLabel} · تشغيلات: ${a.totalRuns || 0}</span>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" onclick="runAutomationRuleNow('${escAutoHtml(a.id)}')" class="px-2 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-semibold">▶️ نفّذ الآن</button>
+                      <button type="button" onclick="toggleAutomationRule('${escAutoHtml(a.id)}', ${!a.enabled})" class="px-2 py-1 rounded bg-[#16181d] hover:bg-[#1c1f26] border border-[#262930] text-[#cbd5e1]">${a.enabled ? "⏸️ إيقاف" : "⚡ تفعيل"}</button>
+                      <button type="button" onclick="copyAutomationWebhookUrl('${escAutoHtml(a.hookKey || a.id)}')" class="px-2 py-1 rounded bg-[#16181d] hover:bg-[#1c1f26] border border-[#262930] text-amber-200">🔗 Webhook</button>
+                      ${isCustom ? `<button type="button" onclick="deleteCustomAutomationRule('${escAutoHtml(a.id)}')" class="px-2 py-1 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300">✕</button>` : ""}
+                    </div>
+                  </div>
+                </div>`;
+            })
+            .join("");
+        }
+
+        const runsBox = document.getElementById("ccAutomationRunsList");
+        if (runsBox) {
+          const runs = Array.isArray(d.recentRuns) ? d.recentRuns : [];
+          runsBox.innerHTML = runs.length
+            ? runs
+                .map(
+                  (rn) => `
+                <div class="rounded-lg border ${rn.ok ? "border-emerald-500/30" : "border-rose-500/40"} bg-[#111317] p-2.5 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold ${rn.ok ? "text-emerald-300" : "text-rose-300"}">${rn.ok ? "✅" : "❌"} ${escAutoHtml(rn.automationName)}</span>
+                    <span class="text-[10px] text-[#64748b] mono" dir="ltr">${rn.durationMs || 0}ms · ${escAutoHtml(rn.triggerSource || "")}</span>
+                  </div>
+                  <div class="text-[11px] text-[#cbd5e1]">${escAutoHtml(rn.summaryAr || "")}</div>
+                </div>`
+                )
+                .join("")
+            : `<div class="text-[#64748b] text-[11px] p-2">لا توجد تشغيلات مسجلة بعد — اضغط «▶️ نفّذ الآن» على أي قاعدة لتجربتها حياً.</div>`;
+        }
+      } catch (_) {}
+    }
+
+    async function runAutomationRuleNow(id) {
+      showAutoFeedback("⏳ جاري تشغيل خط الأوتوميشن وبث الخطوات والمعادلات حياً…", false);
+      try {
+        const headers = await getAuthHeaders();
+        const r = await fetch("/api/joker-automation", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action: "run", id }),
+        });
+        const d = await r.json();
+        const summary = d?.run?.summaryAr || d?.error || "اكتمل التنفيذ";
+        showAutoFeedback((d?.ok ? "✅ " : "❌ ") + summary, !d?.ok);
+        addChatBubble("assistant", `🤖 أوتوميشن (${d?.run?.automationName || id}): ${summary}`);
+        await loadAutomationHub();
+      } catch (e) {
+        showAutoFeedback("❌ تعذر تشغيل الأوتوميشن: " + (e?.message || e), true);
+      }
+    }
+
+    async function toggleAutomationRule(id, enabled) {
+      const headers = await getAuthHeaders();
+      await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "toggle", id, enabled }),
+      });
+      await loadAutomationHub();
+    }
+
+    async function toggleAutomationSchedulerUi() {
+      const next = !(window.__ccAutomationState && window.__ccAutomationState.schedulerRunning);
+      const headers = await getAuthHeaders();
+      await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "scheduler_control", enable: next }),
+      });
+      showAutoFeedback(next ? "✅ تم تشغيل المجدول الخلفي 24/7" : "⏸️ تم إيقاف المجدول الخلفي مؤقتاً", false);
+      await loadAutomationHub();
+    }
+
+    async function createCustomAutomationFromUi() {
+      const name = (document.getElementById("ccNewAutoName")?.value || "").trim();
+      const trigger = document.getElementById("ccNewAutoTrigger")?.value || "interval";
+      const intervalMinutes = Number(document.getElementById("ccNewAutoMinutes")?.value || 30);
+      const s1 = document.getElementById("ccNewAutoStep1")?.value || "health_probe";
+      const s2 = document.getElementById("ccNewAutoStep2")?.value || "";
+      if (!name) {
+        showAutoFeedback("⚠️ اكتب اسم قاعدة الأوتوميشن أولاً.", true);
+        return;
+      }
+      const steps = [{ type: s1, labelAr: s1 }];
+      if (s2) steps.push({ type: s2, labelAr: s2 });
+      const headers = await getAuthHeaders();
+      const r = await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "create", name, trigger, intervalMinutes, steps }),
+      });
+      const d = await r.json();
+      if (!d?.ok) {
+        showAutoFeedback("❌ " + (d?.error || "فشل الإنشاء"), true);
+        return;
+      }
+      document.getElementById("ccNewAutoForm")?.classList.add("hidden");
+      if (document.getElementById("ccNewAutoName")) document.getElementById("ccNewAutoName").value = "";
+      showAutoFeedback(`✅ تم إنشاء وتفعيل الأوتوميشن: ${d.automation.name}`, false);
+      await loadAutomationHub();
+    }
+
+    async function deleteCustomAutomationRule(id) {
+      const headers = await getAuthHeaders();
+      await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "delete", id }),
+      });
+      await loadAutomationHub();
+    }
+
+    async function copyAutomationWebhookUrl(hookKey) {
+      const url = `${location.origin}/api/joker-automation?action=webhook&hook=${encodeURIComponent(hookKey)}`;
+      try { await navigator.clipboard.writeText(url); } catch (_) {}
+      showAutoFeedback(`🔗 تم نسخ رابط الـ Webhook الجاهز لـ n8n / الموبايل: ${url}`, false);
     }
 
     // --- Skills & Rules Registry (.joker/) ---
@@ -3835,6 +4103,25 @@
       if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,30}(غرفة الاجتماع|الاجتماع|meeting)/i.test(p)) {
         openPlatformInPreview("/meeting?joker=1", "غرفة الاجتماع");
         if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("فتحت لك غرفة الاجتماع قدامك.");
+        return;
+      }
+      if (/(افتح|اعرض|وريني|شوف)[^"\n]{0,35}(أوتوميشن|اوتوميشن|الأوتوميشن|الاوتوميشن|automation)/i.test(p)) {
+        showUnifiedMode("automation");
+        addChatBubble("assistant", "🤖 فتحت لك لوحة سيرفر الأوتوميشن الذاتي 24/7 لمستر جوكر.");
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("فتحت لك لوحة سيرفر الأوتوميشن قدامك دلوقتي.");
+        return;
+      }
+      if (/(شغّل|شغل|نفّذ|نفذ)[^"\n]{0,35}(أوتوميشن|اوتوميشن|فحص الصحة الذاتي)/i.test(p)) {
+        showUnifiedMode("automation");
+        const targetAuto = /تسعير|عميل|عرض/.test(p)
+          ? "auto_lead_quote"
+          : /كود|ديون/.test(p)
+          ? "auto_code_health"
+          : /تقرير|يومي/.test(p)
+          ? "auto_daily_digest"
+          : "auto_self_healing";
+        await runAutomationRuleNow(targetAuto);
+        if (fromVoice || window.__ccAutoSpeak) speakEgyptianReply("شغّلت لك خط الأوتوميشن المطلوب ونتيجته قدامك.");
         return;
       }
 

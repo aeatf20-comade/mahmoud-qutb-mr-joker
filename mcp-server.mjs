@@ -287,6 +287,32 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   },
+  {
+    name: "joker_automations",
+    description:
+      "تحكّم في سيرفر الأوتوميشن 24/7 لمستر جوكر: عرض القواعد وسجل التشغيل (status)، تشغيل قاعدة أوتوميشن فوراً (run)، تفعيل/إيقاف قاعدة (toggle)، أو إنشاء أوتوميشن جديد مجدول أو بـ Webhook (create).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["status", "run", "toggle", "create"],
+          description: "الإجراء المطلوب: status | run | toggle | create",
+        },
+        id: { type: "string", description: "معرّف الأوتوميشن أو الـ hookKey (عند run أو toggle)." },
+        enabled: { type: "boolean", description: "تفعيل أو إيقاف عند toggle." },
+        name: { type: "string", description: "اسم الأوتوميشن الجديد عند create." },
+        trigger: { type: "string", enum: ["interval", "webhook", "manual"], description: "نوع المشغّل عند create." },
+        intervalMinutes: { type: "number", description: "الدقائق بين كل تشغيل تلقائي عند trigger=interval." },
+        stepType: {
+          type: "string",
+          description: "نوع الخطوة عند create مثل health_probe أو active_project_smoke أو calculate_quote أو code_health_audit أو workspace_digest.",
+        },
+        payload: { type: "object", description: "بيانات إضافية لتشغيل الأوتوميشن (مثل hours, clientName, projectTitle, prompt)." },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ];
 
 async function toolChat(args, signal) {
@@ -866,6 +892,70 @@ async function toolBuildProject(args, signal) {
   return { text: lines.join("\n"), isError: !ok };
 }
 
+async function toolAutomations(input, signal) {
+  const act = String(input.action || "status").trim();
+  if (act === "status") {
+    const res = await api("/api/joker-automation?action=status", { method: "GET", signal });
+    if (res.status >= 400 || res.data?.ok === false) throw asError(res);
+    const d = res.data;
+    const lines = [
+      `🤖 سيرفر أوتوميشن مستر جوكر: ${d.schedulerRunning ? "نشط 24/7 ✅" : "متوقف مؤقتاً"}`,
+      `القواعد المفعّلة: ${d.stats?.enabledAutomations ?? 0}/${d.stats?.totalAutomations ?? 0} · التشغيلات المسجّلة: ${d.stats?.successfulRuns ?? 0}/${d.stats?.totalRecordedRuns ?? 0} ناجحة`,
+      "",
+      "القواعد المتاحة:",
+      ...(d.automations || []).map(
+        (a) =>
+          `• [${a.enabled ? "ON" : "OFF"}] ${a.name} (id: ${a.id} · trigger: ${
+            a.trigger === "interval" ? `كل ${a.intervalMinutes} د` : a.trigger === "webhook" ? `webhook:${a.hookKey}` : "manual"
+          })`
+      ),
+    ];
+    return { text: lines.join("\n") };
+  }
+  if (act === "run") {
+    const res = await api("/api/joker-automation", {
+      method: "POST",
+      body: { action: "run", id: input.id, payload: input.payload || {} },
+      timeout: MAX_CALL_TIMEOUT_MS,
+      signal,
+    });
+    const run = res.data?.run;
+    if (!run) throw asError(res);
+    return {
+      text: `${run.ok ? "✅" : "❌"} ${run.automationName} (${run.durationMs}ms)\n${run.summaryAr}`,
+      isError: !run.ok,
+    };
+  }
+  if (act === "toggle") {
+    const res = await api("/api/joker-automation", {
+      method: "POST",
+      body: { action: "toggle", id: input.id, enabled: input.enabled },
+      signal,
+    });
+    if (res.status >= 400 || res.data?.ok === false) throw asError(res);
+    const a = res.data.automation;
+    return { text: `تم ضبط (${a.name}) إلى: ${a.enabled ? "مفعّل ON ✅" : "متوقف OFF ⏸️"}` };
+  }
+  if (act === "create") {
+    const stepType = String(input.stepType || "health_probe").trim();
+    const res = await api("/api/joker-automation", {
+      method: "POST",
+      body: {
+        action: "create",
+        name: input.name || "أوتوميشن مخصص",
+        trigger: input.trigger || "interval",
+        intervalMinutes: input.intervalMinutes || 60,
+        steps: [{ type: stepType, labelAr: `تنفيذ ${stepType}` }],
+      },
+      signal,
+    });
+    if (res.status >= 400 || res.data?.ok === false) throw asError(res);
+    const a = res.data.automation;
+    return { text: `✅ تم إنشاء الأوتوميشن (${a.name}) بمعرّف ${a.id} وWebhook: /api/joker-automation?action=webhook&hook=${a.hookKey}` };
+  }
+  throw new Error("إجراء غير معروف في joker_automations: " + act);
+}
+
 async function callTool(name, args, signal) {
   const input = args && typeof args === "object" ? args : {};
   let output;
@@ -877,6 +967,7 @@ async function callTool(name, args, signal) {
   else if (name === "joker_save_file") output = await toolSaveFile(input, signal);
   else if (name === "joker_status") output = await toolStatus(signal);
   else if (name === "joker_self_evolve") output = await toolSelfEvolve(input, signal);
+  else if (name === "joker_automations") output = await toolAutomations(input, signal);
   else throw new Error("أداة غير معروفة: " + name);
   if (output && output.isError) {
     return { content: [{ type: "text", text: output.text }], isError: true };

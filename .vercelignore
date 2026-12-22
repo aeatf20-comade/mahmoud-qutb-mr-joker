@@ -51,4 +51,5 @@ api/joker-hub.js
 api/joker-whatsapp-intake.js
 api/joker-stream.js
 api/joker-core.js
+api/joker-automation.js
 api/core/

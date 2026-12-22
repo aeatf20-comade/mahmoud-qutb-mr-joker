@@ -548,4 +548,7 @@ server.listen(PORT, "0.0.0.0", async () => {
   import("./api/joker-remote.js")
     .then((mod) => { if (typeof mod.startRemoteCommandListener === "function") mod.startRemoteCommandListener(); })
     .catch((e) => console.warn("[Remote Listener]", e?.message || e));
+  import("./api/joker-automation.js")
+    .then((mod) => { if (typeof mod.startAutomationScheduler === "function") mod.startAutomationScheduler(); })
+    .catch((e) => console.warn("[Automation Engine]", e?.message || e));
 });
