@@ -66,7 +66,7 @@ await run("gate: no false positive on hyphenated compound like landing-page or u
 
 await run("command-center wiring: two-button target choice bubble, no old rejection text", () => {
   const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
-  assert.ok(cc.includes('src="/cc-edit-target-guard.js"'), "guard script not wired into command-center");
+  assert.ok(/src="\/cc-edit-target-guard\.js(?:\?[^"]*)?"/.test(cc), "guard script not wired into command-center");
   assert.ok(cc.includes("decideEditTargetGate"), "verifyTargetProjectBeforeEdit must use CcEditTargetGuard");
   assert.ok(cc.includes("renderTargetChoiceBubble") && cc.includes('data-target-choice'), "choice bubble renderer missing");
   assert.ok(cc.includes("ccTargetChoiceMentionedBtn") && cc.includes("ccTargetChoiceActiveBtn"), "choice buttons missing");

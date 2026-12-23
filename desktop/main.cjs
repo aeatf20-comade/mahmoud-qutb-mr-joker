@@ -8,7 +8,7 @@ const { spawn } = require("node:child_process");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("use-fake-ui-for-media-stream");
 
-const CLOUD_ORIGIN = "https://mahmoud-qutb-systems.vercel.app";
+const CLOUD_ORIGIN = "https://mahmoud-qutb.vercel.app";
 const LOCAL_ORIGIN = "http://127.0.0.1:3000";
 
 let mainWindow = null;

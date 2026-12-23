@@ -24,6 +24,7 @@ evolution-log.json
 !.env.example
 *.log
 desktop/node_modules/
+.mr-joker-chrome-profile/node_modules/
 desktop/dist/
 bin/
 credentials.json

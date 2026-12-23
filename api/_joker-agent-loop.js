@@ -565,7 +565,7 @@ export function executeAgentTool(toolName, args = {}, ctx) {
     }
 
     // Check for mock/placeholder code with exact file:line + matched text.
-    // "Todo Pro" is a normal title, not a TODO marker.
+    // "Todo Pro" is a normal title, not a تعليقات-نائبة marker.
     const placeholderFiles = [];
     for (const e of fs.readdirSync(projFull, { withFileTypes: true })) {
       if (e.isFile() && /\.(?:html|js|mjs|css)$/i.test(e.name)) {
@@ -617,13 +617,80 @@ function parseAgentTurn(rawText) {
   return null;
 }
 
-// ---- LLM Caller for Agent Loop (Gemini Free Tier -> Local DeepSeek fallback, with working-provider cache) ----
-async function callEngineerLLM(systemPrompt, conversationPrompt, llmState = {}) {
+function groqApiKeys() {
+  const keys = [];
+  for (const name of ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3"]) {
+    const raw = String(process.env[name] || "").trim();
+    if (!raw || raw === "[SENSITIVE]") continue;
+    for (const key of raw.split(",")) {
+      const clean = key.trim();
+      if (clean && clean !== "[SENSITIVE]" && !keys.includes(clean)) keys.push(clean);
+    }
+  }
+  return keys;
+}
+
+async function callGroqFast(systemPrompt, conversationPrompt, timeoutMs = 12000) {
+  const keys = groqApiKeys();
+  if (!keys.length) throw new Error("GROQ_API_KEY غير مضبوط");
+  const baseUrl = String(process.env.GROQ_API_BASE_URL || "https://api.groq.com/openai/v1")
+    .trim()
+    .replace(/\/+$/, "");
+  const model = String(process.env.GROQ_MODEL || "openai/gpt-oss-20b").trim();
+  let lastError = "";
+  for (const key of keys) {
+    try {
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model,
+          temperature: 0.15,
+          max_tokens: 16384,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: conversationPrompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(String(data?.error?.message || data?.error || `Groq HTTP ${res.status}`));
+      const text = String(data?.choices?.[0]?.message?.content || "").trim();
+      if (text) return { text, model: `groq:${model}` };
+    } catch (e) {
+      lastError = String(e?.message || e);
+    }
+  }
+  throw new Error(lastError || "Groq fast routing failed");
+}
+
+function isDeepArchitectureTask(text) {
+  return /(إعادة\s*هيكلة|معمارية|architecture|refactor|rebuild|system\s*design|إعادة\s*بناء\s*النظام)/i.test(
+    String(text || "")
+  );
+}
+
+// ---- LLM Caller for Agent Loop (Groq fast edits -> Gemini deep -> Local DeepSeek fallback) ----
+export async function callEngineerLLM(systemPrompt, conversationPrompt, llmState = {}) {
   const errors = [];
   const plan = getEngineerModelPlan();
   const timeoutMs = getEngineerTimeoutMs();
   const useLocalOnly = plan.provider === "local";
-  // 1) Try Gemini Free Tier unless it already failed with quota/network in this loop
+  const fastDirectEdit = !isDeepArchitectureTask(conversationPrompt);
+
+  // 1) Direct edits prefer Groq for the lowest latency. Architecture/refactor stays on Gemini.
+  if (!useLocalOnly && fastDirectEdit && groqApiKeys().length > 0) {
+    try {
+      const out = await callGroqFast(systemPrompt, conversationPrompt, Math.min(12000, timeoutMs));
+      if (out.text) return out;
+    } catch (e) {
+      errors.push(`groq:${String(e?.message || e).slice(0, 140)}`);
+    }
+  }
+
+  // 2) Try Gemini Free Tier unless it already failed with quota/network in this loop
   if (!useLocalOnly && !llmState.skipGemini && geminiApiKeys().length > 0) {
     try {
       const preferredModels = llmState.workingGeminiModel
@@ -655,7 +722,7 @@ async function callEngineerLLM(systemPrompt, conversationPrompt, llmState = {}) 
     }
   }
 
-  // 2) Fallback to Local DeepSeek (Ollama)
+  // 3) Fallback to Local DeepSeek (Ollama)
   if (await isLocalDeepSeekReady(1500)) {
     try {
       const { text } = await callLocalDeepSeekChat({

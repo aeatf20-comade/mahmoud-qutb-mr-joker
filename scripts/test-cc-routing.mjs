@@ -148,7 +148,7 @@ test("non-build phrasings: 5 cases do not trigger build intent", () => {
 
 test("command-center.html wires the classifier and the explicit announcements", () => {
   const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
-  assert(cc.includes('src="/cc-intent.js"'), "cc-intent.js script tag missing");
+  assert(/src="\/cc-intent\.js(?:\?[^"]*)?"/.test(cc), "cc-intent.js script tag missing");
   assert(cc.includes("classifyCommandIntent(p)"), "build intent classifier not consulted in the submit router");
   assert(cc.includes("build-needs-name") && cc.includes("ما اسم المشروع"), "ask-for-name flow missing");
   assert(cc.includes("ambiguous-edit") && cc.includes("تعديل داخل مشروع قائم"), "edit-inside-existing clarify flow missing");

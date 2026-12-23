@@ -111,6 +111,7 @@ check("command-center.html invariants (Audio Lock, Paste, Switcher, Full-Stack/T
   assert(cc.includes("ccFullStackScaffoldBtn"), "Missing Full-Stack scaffold button");
   assert(cc.includes("ccRunTestsBtn"), "Missing automated test runner button");
   assert(cc.includes("ccGitCommitBar"), "Missing Electron-safe inline Git commit bar");
+  assert(!cc.includes('fixed inset-0 z-[9999]'), "Pop-up modal overlay is forbidden in the unified screen");
 });
 
 // 7. Full-Stack Web Builder & Smoke Test Runner E2E Check
@@ -148,7 +149,7 @@ async function checkAsync(name, fn) {
 await checkAsync("Joker Hub API (GET ?action=state & POST events) + Bridge Wiring", async () => {
   for (const htmlFile of ["index.html", "command-center.html", "crm.html", "meeting.html"]) {
     const html = fs.readFileSync(path.join(ROOT, htmlFile), "utf8");
-    assert(html.includes('<script src="/joker-bridge.js"></script>'), `Missing /joker-bridge.js in ${htmlFile}`);
+    assert(/<script src="\/joker-bridge\.js(?:\?[^"]*)?"><\/script>/.test(html), `Missing /joker-bridge.js in ${htmlFile}`);
   }
   const devSrv = fs.readFileSync(path.join(ROOT, "dev-server.mjs"), "utf8");
   assert(devSrv.includes('"joker-hub"'), "Missing joker-hub registration in dev-server.mjs");
@@ -1221,7 +1222,7 @@ check("command-center intent routing: build intent classifier + explicit path an
   const cc = fs.readFileSync(path.join(ROOT, "command-center.html"), "utf8");
   const ci = fs.readFileSync(path.join(ROOT, "cc-intent.js"), "utf8");
   assert(ci.includes("classifyCommandIntent") && ci.includes("build-needs-name") && ci.includes("ambiguous-edit"), "cc-intent.js classifier missing");
-  assert(cc.includes('src="/cc-intent.js"'), "classifier script not wired into command-center");
+  assert(/src="\/cc-intent\.js(?:\?[^"]*)?"/.test(cc), "classifier script not wired into command-center");
   assert(cc.includes("classifyCommandIntent(p)"), "submit router does not consult the classifier");
   assert(cc.includes("ما اسم المشروع"), "ask-for-name flow missing");
   assert(cc.includes("ambiguous-edit") && cc.includes("تعديل داخل مشروع قائم"), "edit-inside-existing clarify flow missing");

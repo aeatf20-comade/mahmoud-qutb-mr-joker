@@ -6,6 +6,7 @@ import {
   getLastFreeLLMServingModel,
   getLastFreeLLMFallbacks,
 } from "../api/joker-engineer.js";
+import { callEngineerLLM } from "../api/_joker-agent-loop.js";
 import { configuredModelAttempted } from "./e2e/e2e-asserts.mjs";
 
 const OK_PLAN_JSON = '{"slug":"ok-proj","projectName":"ok-proj","files":{"index.html":"<h1>ok</h1>"}}';
@@ -64,10 +65,12 @@ async function test(name, fn) {
   }
 }
 
-for (const k of ["ENGINEER_MODEL", "JOKER_ENGINEER_MODEL", "ENGINEER_MODEL_TIMEOUT_MS", "GEMINI_API_KEY"]) saveEnv(k);
+for (const k of ["ENGINEER_MODEL", "JOKER_ENGINEER_MODEL", "ENGINEER_MODEL_TIMEOUT_MS", "GEMINI_API_KEY", "GROQ_API_KEY", "GROQ_MODEL"]) saveEnv(k);
 
 try {
   process.env.GEMINI_API_KEY = "test-key-not-real";
+  process.env.GROQ_API_KEY = "test-groq-key-not-real";
+  process.env.GROQ_MODEL = "test-groq-fast";
 
   await test("(a) ENGINEER_MODEL set -> first request targets the configured model", async () => {
     delete process.env.JOKER_ENGINEER_MODEL;
@@ -159,6 +162,38 @@ try {
       "missing model line must FAIL");
     assert.equal(configuredModelAttempted("الموديل الفعلي: gemini:gemini-3.8-flash (فالباك من: gemini:gemini-3.6-flash (timeout)) · وصف طلبك يذكر gemini-3.5-flash-lite", CFG, LBL), false,
       "configured name outside the fallback segment must not count");
+  });
+
+  await test("(f) direct edit routing prefers Groq then falls back to Gemini", async () => {
+    const mock = installFetch((url) => {
+      if (String(url).includes("api.groq.com")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ choices: [{ message: { content: '{"ok":true}' } }] }),
+        };
+      }
+      return okResponse();
+    });
+    try {
+      const out = await callEngineerLLM("sys", "عدل زر الحفظ في landing.html");
+      assert.equal(out.model, "groq:test-groq-fast");
+      assert.equal(mock.calls[0].url.includes("api.groq.com"), true);
+    } finally { mock.restore(); }
+  });
+
+  await test("(g) architecture task routes to Gemini, not Groq", async () => {
+    delete process.env.ENGINEER_MODEL;
+    delete process.env.JOKER_ENGINEER_MODEL;
+    const mock = installFetch((url) => {
+      if (String(url).includes("api.groq.com")) throw new Error("Groq must not be used for architecture");
+      return okResponse();
+    });
+    try {
+      const out = await callEngineerLLM("sys", "إعادة هيكلة معمارية كاملة للنظام");
+      assert.equal(out.model, "gemini-3.6-flash");
+      assert.equal(mock.calls[0].url.includes("generativelanguage.googleapis.com"), true);
+    } finally { mock.restore(); }
   });
 } finally {
   restoreEnv();

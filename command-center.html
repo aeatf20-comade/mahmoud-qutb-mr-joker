@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Mr. Joker — Antigravity Command Center</title>
-  <link rel="icon" type="image/x-icon" href="assets/mr_joker_logo.ico" />
-  <link rel="apple-touch-icon" href="assets/mr_joker_icon_512.png" />
-  <script src="config.js"></script>
+  <link rel="icon" type="image/x-icon" href="assets/mr_joker_logo.ico?v=2.0" />
+  <link rel="apple-touch-icon" href="assets/mr_joker_icon_512.png?v=2.0" />
+  <script src="config.js?v=2.0"></script>
   <script>
     // Electron-Safe Global Override for window.prompt & window.confirm + Vercel -> Hugging Face Backend Router
     (function () {
@@ -242,7 +242,7 @@
       inset: 0;
       z-index: 5;
       pointer-events: none;
-      background: url('assets/mq-logo.svg') center center / min(44vmin, 400px) no-repeat;
+      background: url('assets/mq-logo.svg?v=2.0') center center / min(44vmin, 400px) no-repeat;
       opacity: 0.07;
       mix-blend-mode: screen;
     }
@@ -782,6 +782,12 @@
       <!-- Top IDE Tabs Bar -->
       <div class="flex items-center bg-[#16181d] border-b border-[#262930] shrink-0">
         <div id="ccIdeTabs" class="flex items-center flex-1 min-w-0 overflow-x-auto overflow-hidden"></div>
+        <div id="ccEnterpriseRelease" class="mx-2 flex items-center gap-1.5 shrink-0 text-[10px]">
+          <span class="px-2 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 text-cyan-200 font-bold">Mr. Joker v2.0 Enterprise</span>
+          <span id="ccTopHeartbeat" class="px-2 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-300">● Heartbeat —</span>
+          <span id="ccTopQueue" class="px-2 py-1 rounded-md border border-[#262930] bg-[#111317] text-[#94a3b8]">Queue 0</span>
+          <span id="ccTopDlq" class="px-2 py-1 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-300">DLQ 0</span>
+        </div>
         <div id="ccLiveTicker" class="hidden mx-2 px-2 py-0.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-200 truncate max-w-[240px] cursor-pointer shrink" onclick="showUnifiedMode('calc')" title="افتح البث الحي"></div>
         <div class="flex items-center shrink-0 border-s border-[#262930]">
           <button type="button" id="ccTabLive" class="ide-tab active" onclick="showUnifiedMode('live')">👁️ معاينة حية</button>
@@ -1163,7 +1169,7 @@
   </div>
 
   <!-- 🛡️ Phase 0B: Server-Side Security Approval Modal -->
-  <div id="ccApprovalModal" class="hidden fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="ccApprovalTitle">
+  <div id="ccApprovalModal" class="hidden" role="region" aria-labelledby="ccApprovalTitle">
     <div class="w-full max-w-md rounded-2xl border border-amber-500/50 bg-[#0d1117] shadow-2xl p-5 text-right" dir="rtl">
       <div class="flex items-center gap-2 text-amber-300 font-bold text-sm mb-2">
         <span>🛡️</span>
@@ -1183,7 +1189,7 @@
   </div>
 
   <!-- 🔑 Cloud Server & Admin Token Modal (WebView / Electron / Mobile Safe — replaces window.prompt) -->
-  <div id="ccCloudAuthModal" class="hidden fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="ccCloudAuthTitle">
+  <div id="ccCloudAuthModal" class="hidden" role="region" aria-labelledby="ccCloudAuthTitle">
     <div class="w-full max-w-md rounded-2xl border border-[#3b82f6]/50 bg-[#0d1117] shadow-2xl p-5 text-right space-y-3.5" dir="rtl">
       <div class="flex items-center gap-2 text-amber-300 font-bold text-sm">
         <span>🔑</span>
@@ -1205,11 +1211,11 @@
   </div>
 
   <!-- Egyptian Voice Engine & Voiceprint (background only, UI overlays hidden) -->
-  <script src="/joker-bridge.js"></script>
-  <script src="/cc-intent.js"></script>
-  <script src="/cc-edit-target-guard.js"></script>
-  <script defer src="js/joker-voiceprint.js?v=20261207_v51_secured"></script>
-  <script defer src="mr-joker-live.js?v=20261209_v57_antigravity"></script>
+  <script src="/joker-bridge.js?v=2.0"></script>
+  <script src="/cc-intent.js?v=2.0"></script>
+  <script src="/cc-edit-target-guard.js?v=2.0"></script>
+  <script defer src="js/joker-voiceprint.js?v=2.0"></script>
+  <script defer src="mr-joker-live.js?v=2.0"></script>
 
   <script>
     const SB_URL = "https://cdtmqkaxjoslteoodoou.supabase.co";
@@ -1898,6 +1904,19 @@
         if (heartbeat) heartbeat.textContent = d.schedulerHeartbeatAt ? new Date(d.schedulerHeartbeatAt).toLocaleTimeString("ar-EG") : "لا توجد نبضة";
         if (queue) queue.textContent = `${d.queueDepth ?? 0} / ${d.schedulerActiveCount ?? 0}`;
         if (dlq) dlq.textContent = `${d.dlqCount ?? 0} عنصر`;
+        const topHeartbeat = document.getElementById("ccTopHeartbeat");
+        const topQueue = document.getElementById("ccTopQueue");
+        const topDlq = document.getElementById("ccTopDlq");
+        if (topHeartbeat) {
+          topHeartbeat.textContent = d.schedulerHeartbeatAt
+            ? `● ${new Date(d.schedulerHeartbeatAt).toLocaleTimeString("ar-EG")}`
+            : "● Heartbeat —";
+          topHeartbeat.className = d.schedulerHeartbeatAt
+            ? "px-2 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+            : "px-2 py-1 rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-300";
+        }
+        if (topQueue) topQueue.textContent = `Queue ${d.queueDepth ?? 0}`;
+        if (topDlq) topDlq.textContent = `DLQ ${d.dlqCount ?? 0}`;
         const successRate = document.getElementById("ccAutoSuccessRate");
         const avgLatency = document.getElementById("ccAutoAvgLatency");
         const circuitStates = document.getElementById("ccAutoCircuitStates");
@@ -2031,8 +2050,9 @@
       } catch (e) {
         showAutoFeedback("❌ تعذر تشغيل الأوتوميشن: " + (e?.message || e), true);
       }
+    }
 
-      async function dryRunAutomationRule(id) {
+    async function dryRunAutomationRule(id) {
         showAutoFeedback("🧪 جاري تشغيل محاكاة آمنة بلا كتابة أو Webhooks خارجية…", false);
         try {
           const headers = await getAuthHeaders();
@@ -2047,9 +2067,9 @@
         } catch (e) {
           showAutoFeedback("❌ تعذر تشغيل التجربة الآمنة: " + (e?.message || e), true);
         }
-      }
+    }
 
-      async function resetAutomationCircuit(id) {
+    async function resetAutomationCircuit(id) {
         const headers = await getAuthHeaders();
         const r = await fetch("/api/joker-automation", {
           method: "POST",
@@ -2059,7 +2079,6 @@
         const d = await r.json();
         showAutoFeedback(d?.ok ? "✅ تم إعادة ضبط Circuit Breaker إلى CLOSED" : "❌ " + (d?.error || "فشل إعادة الضبط"), !d?.ok);
         await loadAutomationHub();
-      }
     }
 
     async function toggleAutomationRule(id, enabled) {
