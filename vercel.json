@@ -26,7 +26,7 @@
   "crons": [
     {
       "path": "/api/joker-automation?action=tick",
-      "schedule": "* * * * *"
+      "schedule": "0 0 * * *"
     }
   ]
 }
