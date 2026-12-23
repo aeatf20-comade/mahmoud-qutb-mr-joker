@@ -8,10 +8,13 @@ import automationHandler, {
   loadAutomations,
   saveAutomations,
 } from "../api/joker-automation.js";
+import crypto from "node:crypto";
 
 process.env.LOCAL_DEV_SERVER = "1";
 delete process.env.VERCEL;
 process.env.JOKER_WEBHOOK_SECRET = "test_webhook_secret_2026_joker";
+process.env.JOKER_WEBHOOK_SECRET_CURRENT = "test_webhook_current_2026";
+process.env.JOKER_WEBHOOK_SECRET_PREVIOUS = "test_webhook_previous_2026";
 
 const autoFile = path.join(ROOT_DIR, ".joker", "automations.json");
 const runsFile = path.join(ROOT_DIR, ".joker", "automation-runs.json");
@@ -90,6 +93,61 @@ try {
   fs.unlinkSync(savedProposalPath);
   console.log("PASS | Authenticated webhook lead-quote computes 40,000 EGP & generates real PROPOSAL.md");
 
+  // 4B. HMAC key rotation + replay protection
+  const hmacBody = {
+    clientName: "عميل HMAC",
+    projectTitle: "اختبار توقيع",
+    hours: 40,
+    hourlyRate: 300,
+    toolsCost: 1000,
+    targetMargin: 35,
+  };
+  const hmacTimestamp = String(Math.floor(Date.now() / 1000));
+  const hmacEventId = "hmac_test_event_2026";
+  const hmacPayload = `${hmacTimestamp}.${JSON.stringify(hmacBody)}`;
+  const hmacSignature = crypto.createHmac("sha256", "test_webhook_previous_2026").update(hmacPayload).digest("hex");
+  const hmacHook = await callAuto({
+    method: "POST",
+    url: "/api/joker-automation?action=webhook&hook=lead-quote",
+    remoteAddress: "203.0.113.50",
+    headers: {
+      "x-joker-signature": `sha256=${hmacSignature}`,
+      "x-joker-timestamp": hmacTimestamp,
+      "x-joker-event-id": hmacEventId,
+    },
+    body: hmacBody,
+  });
+  assert.equal(hmacHook.statusCode, 200, "Previous-key HMAC webhook failed");
+  const hmacProp = hmacHook.payload.run.steps.find((s) => s.type === "generate_proposal");
+  if (hmacProp?.data?.fileName) {
+    fs.unlinkSync(path.join(ROOT_DIR, ".joker", "proposals", hmacProp.data.fileName));
+  }
+  const replayTimestamp = String(Number(hmacTimestamp) + 1);
+  const replaySignature = crypto.createHmac("sha256", "test_webhook_previous_2026")
+    .update(`${replayTimestamp}.${JSON.stringify(hmacBody)}`)
+    .digest("hex");
+  const replayHook = await callAuto({
+    method: "POST",
+    url: "/api/joker-automation?action=webhook&hook=lead-quote",
+    remoteAddress: "203.0.113.50",
+    headers: {
+      "x-joker-signature": `sha256=${replaySignature}`,
+      "x-joker-timestamp": replayTimestamp,
+      "x-joker-event-id": hmacEventId,
+    },
+    body: hmacBody,
+  });
+  assert.equal(replayHook.statusCode, 401, "Replay HMAC request must be rejected");
+  console.log("PASS | HMAC previous-key rotation + replay protection verified");
+
+  // 4C. Health/Metrics endpoint exposes scheduler heartbeat and counters
+  const health = await callAuto({ method: "GET", url: "/api/joker-automation?action=health" });
+  assert.equal(health.statusCode, 200);
+  assert.ok(health.payload.metrics);
+  assert.ok("schedulerHeartbeatAt" in health.payload);
+  assert.ok("queueDepth" in health.payload);
+  console.log("PASS | Scheduler health + metrics endpoint exposes live counters");
+
   // 5. Create custom automation + SSRF block check on internal outbound_webhook + schedule tick + delete
   const created = await callAuto({
     method: "POST",
@@ -126,7 +184,7 @@ try {
     ...a,
     enabled: a.id === validId,
   }));
-  saveAutomations(all);
+  await saveAutomations(all);
   const triggered = await tickScheduledAutomations(Date.now());
   assert.ok(triggered.some((t) => t.id === validId && t.ok === true), "Expected tickScheduledAutomations to execute due rule");
   console.log("PASS | Background scheduler tick detects and executes due interval automation");

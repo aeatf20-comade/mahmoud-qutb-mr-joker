@@ -8,6 +8,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
+import net from "node:net";
+import https from "node:https";
 import { verifyJokerRequest, getConfiguredAdminSecret } from "./_guard.js";
 import {
   ROOT_DIR,
@@ -23,16 +26,36 @@ import { publishLiveEvent } from "./joker-hub.js";
 const JOKER_DIR = path.join(ROOT_DIR, ".joker");
 const AUTOMATIONS_FILE = path.join(JOKER_DIR, "automations.json");
 const RUNS_FILE = path.join(JOKER_DIR, "automation-runs.json");
+const DLQ_FILE = path.join(JOKER_DIR, "automation-dlq.json");
 const PROPOSALS_DIR = path.join(JOKER_DIR, "proposals");
 const DIGEST_FILE = path.join(JOKER_DIR, "daily-digest.md");
 
 const MAX_RUN_HISTORY = 80;
 const CIRCUIT_BREAKER_LIMIT = 5;
 const TICK_INTERVAL_MS = 30 * 1000;
+const DEFAULT_STEP_TIMEOUT_MS = 120 * 1000;
+const MAX_STEP_TIMEOUT_MS = 10 * 60 * 1000;
+const SCHEDULER_CONCURRENCY = Math.max(1, Math.min(5, Number(process.env.JOKER_AUTOMATION_CONCURRENCY || 2)));
+const STUCK_JOB_TIMEOUT_MS = Math.max(30 * 1000, Number(process.env.JOKER_AUTOMATION_STUCK_MS || 5 * 60 * 1000));
+const WEBHOOK_REPLAY_WINDOW_MS = 5 * 60 * 1000;
 
 const runningIds = globalThis.__jokerAutomationRunning || (globalThis.__jokerAutomationRunning = new Set());
 let schedulerTimer = globalThis.__jokerAutomationTimer || null;
 let schedulerStartedAt = globalThis.__jokerAutomationStartedAt || null;
+let schedulerHeartbeatAt = globalThis.__jokerAutomationHeartbeatAt || null;
+const writeQueues = globalThis.__jokerAutomationWriteQueues || (globalThis.__jokerAutomationWriteQueues = new Map());
+const schedulerQueue = globalThis.__jokerAutomationSchedulerQueue || (globalThis.__jokerAutomationSchedulerQueue = []);
+const schedulerActiveJobs = globalThis.__jokerAutomationSchedulerActiveJobs || (globalThis.__jokerAutomationSchedulerActiveJobs = new Map());
+const webhookReplayCache = globalThis.__jokerWebhookReplayCache || (globalThis.__jokerWebhookReplayCache = new Map());
+let schedulerActiveCount = globalThis.__jokerAutomationSchedulerActiveCount || 0;
+const automationMetrics = globalThis.__jokerAutomationMetrics || (globalThis.__jokerAutomationMetrics = {
+  totalRuns: 0,
+  successfulRuns: 0,
+  failedRuns: 0,
+  retries: 0,
+  asyncDispatches: 0,
+  dlqEntries: 0,
+});
 
 export const DEFAULT_AUTOMATIONS = [
   {
@@ -145,9 +168,32 @@ export function loadAutomations() {
   return list;
 }
 
-export function saveAutomations(list) {
+function atomicWriteJson(filePath, value) {
   ensureJokerDir();
-  fs.writeFileSync(AUTOMATIONS_FILE, JSON.stringify(list, null, 2), "utf8");
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(value, null, 2), "utf8");
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch (_) {}
+    throw error;
+  }
+}
+
+function queueAtomicWrite(filePath, producer) {
+  const previous = writeQueues.get(filePath) || Promise.resolve();
+  const next = previous.catch(() => {}).then(() => producer()).then((value) => atomicWriteJson(filePath, value));
+  writeQueues.set(filePath, next);
+  next.finally(() => {
+    if (writeQueues.get(filePath) === next) writeQueues.delete(filePath);
+  }).catch(() => {});
+  return next;
+}
+
+export async function saveAutomations(list) {
+  await queueAtomicWrite(AUTOMATIONS_FILE, () => list);
 }
 
 export function loadRunHistory() {
@@ -161,12 +207,40 @@ export function loadRunHistory() {
   }
 }
 
-function appendRunRecord(record) {
-  const history = loadRunHistory();
-  history.unshift(record);
-  if (history.length > MAX_RUN_HISTORY) history.length = MAX_RUN_HISTORY;
-  ensureJokerDir();
-  fs.writeFileSync(RUNS_FILE, JSON.stringify(history, null, 2), "utf8");
+async function appendRunRecord(record) {
+  await queueAtomicWrite(RUNS_FILE, () => {
+    const history = loadRunHistory();
+    history.unshift(record);
+    if (history.length > MAX_RUN_HISTORY) history.length = MAX_RUN_HISTORY;
+    return history;
+  });
+}
+
+async function appendDlqRecord(record) {
+  await queueAtomicWrite(DLQ_FILE, () => {
+    let history = [];
+    if (fs.existsSync(DLQ_FILE)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(DLQ_FILE, "utf8"));
+        if (Array.isArray(parsed)) history = parsed;
+      } catch (_) {}
+    }
+
+    history.unshift(record);
+    if (history.length > MAX_RUN_HISTORY) history.length = MAX_RUN_HISTORY;
+    return history;
+  });
+  automationMetrics.dlqEntries++;
+}
+
+function loadDlq() {
+  if (!fs.existsSync(DLQ_FILE)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(DLQ_FILE, "utf8"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
 }
 
 function timingSafeMatch(a, b) {
@@ -179,20 +253,115 @@ function timingSafeMatch(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+function getWebhookKeys() {
+  const current =
+    String(process.env.JOKER_WEBHOOK_SECRET_CURRENT || process.env.JOKER_WEBHOOK_SECRET || "").trim();
+  const previous = String(process.env.JOKER_WEBHOOK_SECRET_PREVIOUS || "").trim();
+  const legacy = String(process.env.JOKER_WEBHOOK_SECRET || "").trim();
+  const admin = getConfiguredAdminSecret();
+  return Array.from(new Set([current, previous, legacy, admin].filter(Boolean)));
+}
+
+function getCanonicalWebhookBody(req, body) {
+  if (typeof req.body === "string") return req.body;
+  return JSON.stringify(body || {});
+}
+
+function verifyWebhookSignature(req, body) {
+  const signature = String(req.headers?.["x-joker-signature"] || "").trim();
+  const timestamp = String(req.headers?.["x-joker-timestamp"] || "").trim();
+  const eventId = String(req.headers?.["x-joker-event-id"] || req.headers?.["x-joker-nonce"] || body?.eventId || body?.nonce || "").trim();
+  if (!signature || !timestamp || !eventId) return { ok: false, reason: "missing_hmac_headers" };
+
+  const timestampMs = Number(timestamp) * 1000;
+  if (!Number.isFinite(timestampMs) || Math.abs(Date.now() - timestampMs) > WEBHOOK_REPLAY_WINDOW_MS) {
+    return { ok: false, reason: "timestamp_outside_window" };
+  }
+
+  const signatureHex = signature.replace(/^sha256=/i, "").toLowerCase();
+  const payload = `${timestamp}.${getCanonicalWebhookBody(req, body)}`;
+  const valid = getWebhookKeys().some((key) => {
+    const expected = crypto.createHmac("sha256", key).update(payload, "utf8").digest("hex");
+    return timingSafeMatch(signatureHex, expected);
+  });
+  if (!valid) return { ok: false, reason: "invalid_signature" };
+
+  const now = Date.now();
+  for (const [key, expiresAt] of webhookReplayCache) {
+    if (expiresAt <= now) webhookReplayCache.delete(key);
+  }
+  const replayKey = eventId;
+  if (webhookReplayCache.has(replayKey)) return { ok: false, reason: "replay_detected" };
+  webhookReplayCache.set(replayKey, now + WEBHOOK_REPLAY_WINDOW_MS);
+  return { ok: true, eventId };
+}
+
+function verifyWebhookIngress(req, body) {
+  const hasHmacHeaders =
+    Boolean(req.headers?.["x-joker-signature"]) ||
+    Boolean(req.headers?.["x-joker-timestamp"]) ||
+    Boolean(req.headers?.["x-joker-event-id"]) ||
+    Boolean(req.headers?.["x-joker-nonce"]);
+  if (hasHmacHeaders) return verifyWebhookSignature(req, body);
+  if (!verifyWebhookSecretOnly(req)) return { ok: false, reason: "unauthorized" };
+  return { ok: true, legacy: true };
+}
+
 function verifyWebhookSecretOnly(req) {
   const provided =
     req.headers?.["x-joker-webhook-secret"] ||
     req.headers?.["x-joker-token"] ||
     req.headers?.["x-joker-secret"] ||
     "";
-  const webhookSecret = String(process.env.JOKER_WEBHOOK_SECRET || "").trim();
-  const adminSecret = getConfiguredAdminSecret();
-  if (webhookSecret && timingSafeMatch(provided, webhookSecret)) return true;
-  if (adminSecret && timingSafeMatch(provided, adminSecret)) return true;
-  return false;
+  return getWebhookKeys().some((key) => timingSafeMatch(provided, key));
 }
 
-function isSafeOutboundWebhookUrl(rawUrl) {
+function isPrivateOrInternalIp(address) {
+  const normalized = String(address || "").trim().toLowerCase();
+  const ipVersion = net.isIP(normalized);
+  if (!ipVersion) return true;
+  if (ipVersion === 4) {
+    const octets = normalized.split(".").map(Number);
+    return (
+      octets[0] === 0 ||
+      octets[0] === 10 ||
+      octets[0] === 127 ||
+      octets[0] === 169 && octets[1] === 254 ||
+      octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31 ||
+      octets[0] === 192 && octets[1] === 168 ||
+      octets[0] >= 224
+    );
+  }
+  return (
+    normalized === "::" ||
+    normalized === "::1" ||
+    normalized.startsWith("fc") ||
+    normalized.startsWith("fd") ||
+    normalized.startsWith("fe8") ||
+    normalized.startsWith("fe9") ||
+    normalized.startsWith("fea") ||
+    normalized.startsWith("feb") ||
+    normalized.startsWith("::ffff:127.") ||
+    normalized.startsWith("::ffff:10.") ||
+    normalized.startsWith("::ffff:192.168.") ||
+    normalized.startsWith("::ffff:169.254.") ||
+    normalized.startsWith("::ffff:172.")
+  );
+}
+
+async function resolveSafeOutboundAddress(hostname) {
+  const directIpVersion = net.isIP(hostname);
+  if (directIpVersion) {
+    return isPrivateOrInternalIp(hostname) ? null : hostname;
+  }
+  const resolved = await dns.lookup(hostname, { all: true, verbatim: true });
+  if (!resolved.length) return null;
+  const safe = resolved.filter((entry) => !isPrivateOrInternalIp(entry.address));
+  if (!safe.length) return null;
+  return safe[0].address;
+}
+
+async function isSafeOutboundWebhookUrl(rawUrl) {
   try {
     const u = new URL(String(rawUrl || ""));
     if (u.protocol !== "https:") return false;
@@ -212,10 +381,114 @@ function isSafeOutboundWebhookUrl(rawUrl) {
     ) {
       return false;
     }
-    return true;
+    const resolvedAddress = await resolveSafeOutboundAddress(host);
+    return Boolean(resolvedAddress);
   } catch (_) {
     return false;
   }
+}
+
+async function fetchPinnedHttps(rawUrl, options = {}) {
+  const u = new URL(rawUrl);
+  const pinnedAddress = await resolveSafeOutboundAddress(u.hostname);
+  if (!pinnedAddress) throw new Error("SSRF blocked: no safe public DNS address");
+  const method = String(options.method || "GET").toUpperCase();
+  const body = options.body;
+  const headers = { ...(options.headers || {}) };
+  headers.Host = u.host;
+  if (body !== undefined && headers["Content-Length"] === undefined) {
+    headers["Content-Length"] = Buffer.byteLength(String(body));
+  }
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        protocol: "https:",
+        hostname: u.hostname,
+        port: u.port || 443,
+        path: `${u.pathname}${u.search}`,
+        method,
+        headers,
+        servername: u.hostname,
+        lookup: (_hostname, _opts, callback) => {
+          callback(null, pinnedAddress, net.isIP(pinnedAddress));
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const buffer = Buffer.concat(chunks);
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode || 0,
+            text: () => buffer.toString("utf8"),
+            json: () => JSON.parse(buffer.toString("utf8")),
+          });
+        });
+      }
+    );
+    if (options.signal) {
+      const abort = () => req.destroy(new Error("Outbound request aborted"));
+      options.signal.addEventListener("abort", abort, { once: true });
+      req.on("close", () => options.signal.removeEventListener("abort", abort));
+    }
+    req.on("error", reject);
+    req.setTimeout(Number(options.timeoutMs || 10000), () => req.destroy(new Error("Outbound request timeout")));
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+function getOutboundWebhookSecret() {
+  return String(
+    process.env.JOKER_OUTBOUND_WEBHOOK_SECRET ||
+      process.env.JOKER_WEBHOOK_SECRET_CURRENT ||
+      process.env.JOKER_WEBHOOK_SECRET ||
+      ""
+  ).trim();
+}
+
+function signOutboundWebhook(payload, timestamp, eventId) {
+  const key = getOutboundWebhookSecret();
+  if (!key) return {};
+  const signature = crypto.createHmac("sha256", key).update(`${timestamp}.${payload}`, "utf8").digest("hex");
+  return {
+    "x-joker-signature": `sha256=${signature}`,
+    "x-joker-timestamp": String(timestamp),
+    "x-joker-event-id": eventId,
+  };
+}
+
+async function deliverOutboundWebhook(targetUrl, payload, { maxAttempts = 3, signal } = {}) {
+  const eventId = `evt_${crypto.randomBytes(8).toString("hex")}`;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const body = JSON.stringify(payload);
+  const headers = {
+    "Content-Type": "application/json",
+    "User-Agent": "MrJokerAutomation/1.0",
+    ...signOutboundWebhook(body, timestamp, eventId),
+  };
+  let lastError = null;
+  const attempts = Math.min(5, Math.max(1, Number(maxAttempts || 3)));
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const response = await fetchPinnedHttps(targetUrl, {
+        method: "POST",
+        headers,
+        body,
+        signal,
+        timeoutMs: 10000,
+      });
+      if (response.ok) return { ok: true, status: response.status, attempts: attempt + 1, eventId };
+      lastError = new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts - 1) {
+      await sleep(250 * 2 ** attempt);
+    }
+  }
+  throw lastError || new Error("Outbound webhook delivery failed");
 }
 
 function getActiveProjectSlug() {
@@ -241,7 +514,7 @@ function getActiveProjectSlug() {
   return "";
 }
 
-async function executeSingleStep(step, contextPayload = {}, sharedBag = {}) {
+async function executeSingleStep(step, contextPayload = {}, sharedBag = {}, signal = undefined) {
   const type = String(step?.type || "").trim();
 
   if (type === "health_probe") {
@@ -461,19 +734,47 @@ async function executeSingleStep(step, contextPayload = {}, sharedBag = {}) {
 
   if (type === "outbound_webhook") {
     const targetUrl = String(step?.url || contextPayload?.webhookUrl || "").trim();
-    if (!isSafeOutboundWebhookUrl(targetUrl)) {
+    if (!(await isSafeOutboundWebhookUrl(targetUrl))) {
       return { ok: false, summaryAr: "تم رفض رابط Webhook الخارجي (يجب أن يكون HTTPS عام وليس عنوان شبكة داخلية SSRF)" };
     }
-    const r = await fetch(targetUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "MrJokerAutomation/1.0" },
-      body: JSON.stringify({ source: "mr-joker-automation", at: new Date().toISOString(), payload: contextPayload, bag: sharedBag }),
-      signal: AbortSignal.timeout(10000),
-    });
+    const deliveryPayload = {
+      source: "mr-joker-automation",
+      at: new Date().toISOString(),
+      payload: contextPayload,
+      bag: sharedBag,
+    };
+    const deliveryOptions = {
+      maxAttempts: Math.min(5, Math.max(1, Number(step?.retryAttempts || 3))),
+      signal,
+    };
+    if (step?.asyncDispatch === true) {
+      automationMetrics.asyncDispatches++;
+      void deliverOutboundWebhook(targetUrl, deliveryPayload, deliveryOptions)
+        .then((out) =>
+          publishLiveEvent(
+            "live_step",
+            { phase: "async_webhook_done", targetUrl, status: out.status, attempts: out.attempts, eventId: out.eventId },
+            { source: "joker-automation" }
+          )
+        )
+        .catch((error) =>
+          publishLiveEvent(
+            "live_alert",
+            { severity: "error", targetUrl, title: "فشل Dispatch غير متزامن", detail: error?.message || String(error) },
+            { source: "joker-automation" }
+          )
+        );
+      return {
+        ok: true,
+        summaryAr: "تم قبول الطلب للإرسال غير المتزامن وسيتم تتبع النتيجة حياً",
+        data: { async: true, targetUrl },
+      };
+    }
+    const delivery = await deliverOutboundWebhook(targetUrl, deliveryPayload, deliveryOptions);
     return {
-      ok: r.ok,
-      summaryAr: r.ok ? `تم إرسال الإشعار الخارجي بنجاح (HTTP ${r.status})` : `فشل إرسال Webhook الخارجي (HTTP ${r.status})`,
-      data: { status: r.status },
+      ok: true,
+      summaryAr: `تم إرسال الإشعار الخارجي بنجاح (HTTP ${delivery.status} · ${delivery.attempts} محاولة)`,
+      data: { status: delivery.status, attempts: delivery.attempts, eventId: delivery.eventId },
     };
   }
 
@@ -481,6 +782,30 @@ async function executeSingleStep(step, contextPayload = {}, sharedBag = {}) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function executeStepWithTimeout(step, payload, sharedBag) {
+  const timeoutMs = Math.min(
+    MAX_STEP_TIMEOUT_MS,
+    Math.max(1000, Number(step?.timeoutMs || process.env.JOKER_AUTOMATION_STEP_TIMEOUT_MS || DEFAULT_STEP_TIMEOUT_MS))
+  );
+  const controller = new AbortController();
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(Object.assign(new Error(`Step timeout after ${timeoutMs}ms`), { code: "STEP_TIMEOUT" }));
+    }, timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+  });
+  try {
+    return await Promise.race([
+      executeSingleStep(step, payload, sharedBag, controller.signal),
+      timeoutPromise,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function runAutomationById(id, { triggerSource = "manual", payload = {} } = {}) {
   const list = loadAutomations();
@@ -496,12 +821,13 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
   runningIds.add(rule.id);
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
+  const runId = `run_${crypto.randomBytes(8).toString("hex")}`;
   const maxRetries = Math.min(3, Math.max(0, Number(rule.maxRetries || 0)));
 
   try {
     publishLiveEvent(
       "live_step",
-      { phase: "automation_start", title: `🤖 بدء أوتوميشن: ${rule.name}`, detail: `المصدر: ${triggerSource}` },
+      { phase: "automation_start", runId, title: `🤖 بدء أوتوميشن: ${rule.name}`, detail: `المصدر: ${triggerSource}` },
       { source: "joker-automation" }
     );
   } catch (_) {}
@@ -521,7 +847,7 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
         const stepStart = Date.now();
         let res;
         try {
-          res = await executeSingleStep(step, payload, sharedBag);
+          res = await executeStepWithTimeout(step, payload, sharedBag);
         } catch (err) {
           res = { ok: false, summaryAr: `استثناء في (${step?.type}): ${err?.message || err}` };
         }
@@ -541,6 +867,7 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
 
       if (overallOk) break;
       if (attempt < maxRetries) {
+        automationMetrics.retries++;
         await sleep(350 * (attempt + 1));
       }
     }
@@ -565,11 +892,11 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
       }
     }
     if (targetIdx !== -1) freshList[targetIdx] = updatedRule;
-    saveAutomations(freshList);
+    await saveAutomations(freshList);
 
     const summaryAr = stepResults.map((s) => s.summaryAr).filter(Boolean).join(" · ") || (overallOk ? "اكتمل بنجاح" : "فشل التنفيذ");
     const runRecord = {
-      runId: `run_${crypto.randomBytes(8).toString("hex")}`,
+      runId,
       automationId: rule.id,
       automationName: rule.name,
       triggerSource,
@@ -581,7 +908,10 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
       circuitTripped: Boolean(updatedRule.circuitOpen),
       steps: stepResults,
     };
-    appendRunRecord(runRecord);
+    await appendRunRecord(runRecord);
+    automationMetrics.totalRuns++;
+    if (overallOk) automationMetrics.successfulRuns++;
+    else automationMetrics.failedRuns++;
 
     try {
       publishLiveEvent(
@@ -590,10 +920,27 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
           phase: overallOk ? "automation_done" : "automation_failed",
           title: `${overallOk ? "✅" : "❌"} ${rule.name}`,
           detail: `${summaryAr} (${durationMs}ms)`,
+          runId,
         },
         { source: "joker-automation" }
       );
     } catch (_) {}
+
+    if (!overallOk) {
+      try {
+        publishLiveEvent(
+          "live_alert",
+          {
+            severity: "error",
+            runId,
+            automationId: rule.id,
+            title: `فشل أوتوميشن: ${rule.name}`,
+            detail: summaryAr,
+          },
+          { source: "joker-automation" }
+        );
+      } catch (_) {}
+    }
 
     return {
       status: overallOk ? 200 : 422,
@@ -610,7 +957,7 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
 
 export async function tickScheduledAutomations(nowMs = Date.now()) {
   const list = loadAutomations();
-  const triggered = [];
+  const jobs = [];
   for (const rule of list) {
     if (!rule.enabled || rule.circuitOpen || rule.trigger !== "interval") continue;
     const mins = Number(rule.intervalMinutes || 0);
@@ -618,21 +965,87 @@ export async function tickScheduledAutomations(nowMs = Date.now()) {
     const lastMs = rule.lastRunAt ? Date.parse(rule.lastRunAt) : 0;
     const due = !lastMs || nowMs - lastMs >= mins * 60 * 1000;
     if (due && !runningIds.has(rule.id)) {
-      const out = await runAutomationById(rule.id, { triggerSource: "schedule" });
-      triggered.push({ id: rule.id, ok: out.payload?.ok });
+      jobs.push(
+        enqueueSchedulerJob(rule.id, () =>
+          runAutomationById(rule.id, { triggerSource: "schedule" })
+        )
+      );
     }
   }
-  return triggered;
+  schedulerHeartbeatAt = new Date().toISOString();
+  globalThis.__jokerAutomationHeartbeatAt = schedulerHeartbeatAt;
+  const results = await Promise.all(jobs);
+  return results.map((out) => ({ id: out.id, ok: out.payload?.ok }));
+}
+
+function enqueueSchedulerJob(id, jobFn) {
+  return new Promise((resolve, reject) => {
+    schedulerQueue.push({ id, jobFn, resolve, reject, queuedAt: Date.now() });
+    processSchedulerQueue();
+  });
+}
+
+function processSchedulerQueue() {
+  while (schedulerActiveCount < SCHEDULER_CONCURRENCY && schedulerQueue.length) {
+    const job = schedulerQueue.shift();
+    schedulerActiveCount++;
+    globalThis.__jokerAutomationSchedulerActiveCount = schedulerActiveCount;
+    const active = {
+      id: job.id,
+      startedAt: Date.now(),
+      timeout: null,
+    };
+    schedulerActiveJobs.set(job.id, active);
+    active.timeout = setTimeout(async () => {
+      if (!schedulerActiveJobs.has(job.id)) return;
+      try {
+        await appendDlqRecord({
+          runId: `dlq_${crypto.randomBytes(8).toString("hex")}`,
+          automationId: job.id,
+          reason: "stuck_job_timeout",
+          queuedAt: new Date(job.queuedAt).toISOString(),
+          stuckAt: new Date().toISOString(),
+          timeoutMs: STUCK_JOB_TIMEOUT_MS,
+        });
+      } catch (error) {
+        console.warn("[Mr. Joker DLQ]", error?.message || error);
+      }
+      schedulerActiveJobs.delete(job.id);
+      schedulerActiveCount--;
+      globalThis.__jokerAutomationSchedulerActiveCount = schedulerActiveCount;
+      job.resolve({ id: job.id, payload: { ok: false, error: "Stuck scheduler job moved to DLQ" } });
+      processSchedulerQueue();
+    }, STUCK_JOB_TIMEOUT_MS);
+    if (typeof active.timeout.unref === "function") active.timeout.unref();
+
+    Promise.resolve()
+      .then(job.jobFn)
+      .then((out) => job.resolve({ id: job.id, payload: out.payload }))
+      .catch((error) => job.reject(error))
+      .finally(() => {
+        if (schedulerActiveJobs.get(job.id) === active) {
+          clearTimeout(active.timeout);
+          schedulerActiveJobs.delete(job.id);
+          schedulerActiveCount--;
+          globalThis.__jokerAutomationSchedulerActiveCount = schedulerActiveCount;
+          processSchedulerQueue();
+        }
+      });
+  }
 }
 
 export function startAutomationScheduler() {
   if (schedulerTimer) return { running: true, startedAt: schedulerStartedAt };
   schedulerStartedAt = new Date().toISOString();
   globalThis.__jokerAutomationStartedAt = schedulerStartedAt;
+  schedulerHeartbeatAt = schedulerStartedAt;
+  globalThis.__jokerAutomationHeartbeatAt = schedulerHeartbeatAt;
   loadAutomations();
   schedulerTimer = setInterval(() => {
     tickScheduledAutomations().catch((e) => {
       console.warn("[Mr. Joker Automation Tick]", e?.message || e);
+      stopAutomationScheduler();
+      startAutomationScheduler();
     });
   }, TICK_INTERVAL_MS);
   if (typeof schedulerTimer.unref === "function") schedulerTimer.unref();
@@ -647,18 +1060,36 @@ export function stopAutomationScheduler() {
     schedulerTimer = null;
     globalThis.__jokerAutomationTimer = null;
   }
+  schedulerHeartbeatAt = null;
+  globalThis.__jokerAutomationHeartbeatAt = null;
   return { running: false };
 }
 
 export function getAutomationServerStatus() {
   const automations = loadAutomations();
   const runs = loadRunHistory();
+  const dlq = loadDlq();
   const enabledCount = automations.filter((a) => a.enabled).length;
   const okRuns = runs.filter((r) => r.ok).length;
   return {
     ok: true,
     schedulerRunning: Boolean(schedulerTimer),
     schedulerStartedAt,
+    schedulerHeartbeatAt,
+    schedulerHealth: schedulerTimer && schedulerHeartbeatAt ? "healthy" : "stopped",
+    schedulerConcurrency: SCHEDULER_CONCURRENCY,
+    schedulerActiveCount,
+    stuckJobTimeoutMs: STUCK_JOB_TIMEOUT_MS,
+    queueDepth: schedulerQueue.length,
+    dlqCount: dlq.length,
+    metrics: {
+      ...automationMetrics,
+      totalRuns: Math.max(automationMetrics.totalRuns, runs.length),
+      successfulRuns: Math.max(automationMetrics.successfulRuns, okRuns),
+      failedRuns: Math.max(automationMetrics.failedRuns, runs.length - okRuns),
+      dlqEntries: Math.max(automationMetrics.dlqEntries, dlq.length),
+    },
+    dlqEntries: dlq.slice(0, 20),
     tickIntervalSeconds: TICK_INTERVAL_MS / 1000,
     circuitBreakerLimit: CIRCUIT_BREAKER_LIMIT,
     activeRunningIds: Array.from(runningIds),
@@ -707,9 +1138,10 @@ export default async function handler(req, res) {
 
   // Webhook ingress supports either dedicated webhook secret OR standard Joker auth
   if (action === "webhook") {
-    if (!verifyWebhookSecretOnly(req)) {
+    const ingress = verifyWebhookIngress(req, body);
+    if (!ingress.ok) {
       if (String(process.env.JOKER_WEBHOOK_SECRET || "").trim() && !getConfiguredAdminSecret()) {
-        return res.status(401).json({ ok: false, error: "Unauthorized webhook request" });
+        return res.status(401).json({ ok: false, error: "Unauthorized webhook request", reason: ingress.reason });
       }
       if (!verifyJokerRequest(req, res)) return;
     }
@@ -738,6 +1170,9 @@ export default async function handler(req, res) {
     if (action === "runs") {
       return res.status(200).json({ ok: true, runs: loadRunHistory().slice(0, 40) });
     }
+    if (action === "health" || action === "metrics") {
+      return res.status(200).json(getAutomationServerStatus());
+    }
     return res.status(200).json(getAutomationServerStatus());
   }
 
@@ -752,6 +1187,64 @@ export default async function handler(req, res) {
     return res.status(out.status).json(out.payload);
   }
 
+  if (action === "retry" || action === "retry_run") {
+    const id = String(body.id || body.automationId || body.hookKey || "").trim();
+    if (!id) return res.status(400).json({ ok: false, error: "حدد معرف قاعدة الأوتوميشن لإعادة المحاولة" });
+    const out = await runAutomationById(id, { triggerSource: "retry", payload: body.payload || {} });
+    return res.status(out.status).json(out.payload);
+  }
+
+  if (action === "replay_dlq") {
+    const runId = String(body.runId || "").trim();
+    const entry = loadDlq().find((item) => !runId || item.runId === runId);
+    if (!entry) return res.status(404).json({ ok: false, error: "عنصر DLQ غير موجود" });
+    const out = await runAutomationById(entry.automationId, {
+      triggerSource: "dlq_replay",
+      payload: entry.payload || {},
+    });
+    return res.status(out.status).json({ ...out.payload, replayedDlqRunId: entry.runId });
+  }
+
+  if (action === "dispatch") {
+    const targetUrl = String(body.url || body.webhookUrl || "").trim();
+    if (!(await isSafeOutboundWebhookUrl(targetUrl))) {
+      return res.status(400).json({ ok: false, error: "عنوان Webhook غير آمن أو غير عام" });
+    }
+    const deliveryPayload = {
+      source: "mr-joker-automation",
+      at: new Date().toISOString(),
+      payload: body.payload || {},
+    };
+    const options = {
+      maxAttempts: Math.min(5, Math.max(1, Number(body.retryAttempts || 3))),
+    };
+    if (body.async !== false) {
+      automationMetrics.asyncDispatches++;
+      void deliverOutboundWebhook(targetUrl, deliveryPayload, options)
+        .then((out) =>
+          publishLiveEvent(
+            "live_step",
+            { phase: "async_dispatch_done", targetUrl, status: out.status, attempts: out.attempts, eventId: out.eventId },
+            { source: "joker-automation" }
+          )
+        )
+        .catch((error) =>
+          publishLiveEvent(
+            "live_alert",
+            { severity: "error", targetUrl, title: "فشل Dispatch الخارجي", detail: error?.message || String(error) },
+            { source: "joker-automation" }
+          )
+        );
+      return res.status(202).json({ ok: true, accepted: true, async: true, targetUrl });
+    }
+    try {
+      const out = await deliverOutboundWebhook(targetUrl, deliveryPayload, options);
+      return res.status(200).json({ ok: true, ...out });
+    } catch (error) {
+      return res.status(502).json({ ok: false, error: error?.message || "Outbound delivery failed" });
+    }
+  }
+
   if (action === "toggle") {
     const id = String(body.id || "").trim();
     const list = loadAutomations();
@@ -762,7 +1255,7 @@ export default async function handler(req, res) {
       rule.circuitOpen = false;
       rule.consecutiveFailures = 0;
     }
-    saveAutomations(list);
+    await saveAutomations(list);
     return res.status(200).json({ ok: true, automation: rule });
   }
 
@@ -780,6 +1273,9 @@ export default async function handler(req, res) {
         ...(s.slug ? { slug: String(s.slug) } : {}),
         ...(s.prompt ? { prompt: String(s.prompt) } : {}),
         ...(s.url ? { url: String(s.url) } : {}),
+        ...(s.asyncDispatch === true ? { asyncDispatch: true } : {}),
+        ...(Number.isFinite(Number(s.timeoutMs)) ? { timeoutMs: Math.min(MAX_STEP_TIMEOUT_MS, Math.max(1000, Number(s.timeoutMs))) } : {}),
+        ...(Number.isFinite(Number(s.retryAttempts)) ? { retryAttempts: Math.min(5, Math.max(1, Number(s.retryAttempts))) } : {}),
       }));
     if (!steps.length) {
       return res.status(400).json({ ok: false, error: "اختر خطوة تنفيذية صالحة واحدة على الأقل للأوتوميشن" });
@@ -804,7 +1300,7 @@ export default async function handler(req, res) {
     };
     const list = loadAutomations();
     list.unshift(newRule);
-    saveAutomations(list);
+    await saveAutomations(list);
     return res.status(201).json({ ok: true, automation: newRule });
   }
 
@@ -818,7 +1314,7 @@ export default async function handler(req, res) {
     if (filtered.length === list.length) {
       return res.status(404).json({ ok: false, error: `الأوتوميشن غير موجود: ${id}` });
     }
-    saveAutomations(filtered);
+    await saveAutomations(filtered);
     return res.status(200).json({ ok: true, deletedId: id });
   }
 

@@ -15,6 +15,7 @@ const SUPPORTED_EVENTS = new Set([
   'sync',
   'live_equation',
   'live_step',
+  'live_alert',
 ]);
 
 function defaultState() {
@@ -56,7 +57,7 @@ function broadcast(event) {
 }
 
 export function publishLiveEvent(type, payload = {}, meta = {}) {
-  if (type !== 'live_equation' && type !== 'live_step') return null;
+  if (!['live_equation', 'live_step', 'live_alert'].includes(type)) return null;
   const event = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     type,
@@ -109,7 +110,7 @@ export default async function handler(req, res) {
     const currentState = readState();
     res.write(`data: ${JSON.stringify({ type: 'init', state: currentState })}\n\n`);
     const replay = (Array.isArray(currentState.events) ? currentState.events : [])
-      .filter((ev) => ev && (ev.type === 'live_equation' || ev.type === 'live_step'))
+      .filter((ev) => ev && ['live_equation', 'live_step', 'live_alert'].includes(ev.type))
       .slice(0, 20)
       .reverse();
     for (const ev of replay) {

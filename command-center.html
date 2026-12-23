@@ -1069,6 +1069,12 @@
           <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">تشغيلات ناجحة</div><strong id="ccAutoStatOkRuns" class="text-sm text-emerald-400">—</strong></div>
           <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">حالة الحارس</div><strong id="ccAutoStatBreaker" class="text-xs text-amber-300">حماية 5 محاولات</strong></div>
         </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-center">
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">صحة المجدول</div><strong id="ccAutoHealth" class="text-xs text-slate-300">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">آخر نبضة (Heartbeat)</div><strong id="ccAutoHeartbeat" class="text-xs text-cyan-300" dir="ltr">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">قائمة الانتظار / النشط</div><strong id="ccAutoQueue" class="text-xs text-[#e2e8f0]">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">DLQ / إعادة المحاولة</div><strong id="ccAutoDlq" class="text-xs text-rose-300">—</strong></div>
+        </div>
 
         <div id="ccNewAutoForm" class="hidden rounded-xl border border-[#3b82f6]/50 bg-[#16181d] p-3.5 space-y-2.5">
           <div class="text-xs font-bold text-[#93c5fd]">➕ إنشاء قاعدة أوتوميشن مخصصة</div>
@@ -1121,9 +1127,26 @@
             <div id="ccAutomationList" class="space-y-2 text-xs"></div>
           </div>
           <div class="rounded-xl border border-[#262930] bg-[#16181d] p-3 space-y-2">
-            <div class="text-xs font-bold text-amber-300">📜 سجل التنفيذ الحي (Run History & Audit)</div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold text-amber-300">📜 سجل التنفيذ الحي (Run History & Audit)</div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <select id="ccAutoRunFilter" onchange="renderAutomationRuns()" class="px-2 py-1 rounded-lg bg-[#111317] border border-[#262930] text-[10px] text-[#cbd5e1]">
+                  <option value="all">الكل</option>
+                  <option value="success">الناجحة فقط</option>
+                  <option value="failed">الفاشلة فقط</option>
+                </select>
+                <input id="ccAutoRunSearch" type="search" oninput="renderAutomationRuns()" placeholder="بحث في السجل…" class="w-32 px-2 py-1 rounded-lg bg-[#111317] border border-[#262930] text-[10px] text-[#e2e8f0]" />
+              </div>
+            </div>
             <div id="ccAutomationRunsList" class="space-y-2 text-xs max-h-[460px] overflow-y-auto"></div>
           </div>
+        </div>
+        <div class="rounded-xl border border-rose-500/30 bg-[#16181d] p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-rose-300">☠️ قائمة المهام الفاشلة (Dead-Letter Queue)</div>
+            <button type="button" onclick="replayAllDlq()" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-[10px] text-rose-200">🔄 إعادة تشغيل كل عناصر DLQ</button>
+          </div>
+          <div id="ccAutomationDlqList" class="space-y-2 text-xs max-h-[220px] overflow-y-auto"></div>
         </div>
       </div>
     </main>
@@ -1747,7 +1770,14 @@
           bc.textContent = normalized === "live" ? `${slug} > live-preview` : normalized === "skills" ? `.joker > skills & rules` : normalized === "automation" ? `.joker > 24/7 automation-server` : `${slug} > equations`;
         }
         if (normalized === "skills") loadSkillsRegistry();
-        if (normalized === "automation") loadAutomationHub();
+        if (normalized === "automation") {
+          loadAutomationHub();
+          if (window.__ccAutomationRefreshTimer) clearInterval(window.__ccAutomationRefreshTimer);
+          window.__ccAutomationRefreshTimer = setInterval(loadAutomationHub, 15000);
+        } else if (window.__ccAutomationRefreshTimer) {
+          clearInterval(window.__ccAutomationRefreshTimer);
+          window.__ccAutomationRefreshTimer = null;
+        }
       } else {
         renderIdeTabs(__ccCurrentCodePath);
         updateBreadcrumb(__ccCurrentCodePath);
@@ -1775,6 +1805,38 @@
         .replace(/"/g, "&quot;");
     }
 
+    function renderAutomationRuns() {
+      const runsBox = document.getElementById("ccAutomationRunsList");
+      if (!runsBox) return;
+      const filter = document.getElementById("ccAutoRunFilter")?.value || "all";
+      const query = (document.getElementById("ccAutoRunSearch")?.value || "").trim().toLowerCase();
+      const runs = Array.isArray(window.__ccAutomationState?.recentRuns)
+        ? window.__ccAutomationState.recentRuns.filter((rn) => {
+            if (filter === "success" && !rn.ok) return false;
+            if (filter === "failed" && rn.ok) return false;
+            return !query || `${rn.automationName || ""} ${rn.summaryAr || ""} ${rn.runId || ""}`.toLowerCase().includes(query);
+          })
+        : [];
+      runsBox.innerHTML = runs.length
+        ? runs
+            .map(
+              (rn) => `
+            <div class="rounded-lg border ${rn.ok ? "border-emerald-500/30" : "border-rose-500/40"} bg-[#111317] p-2.5 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold ${rn.ok ? "text-emerald-300" : "text-rose-300"}">${rn.ok ? "✅" : "❌"} ${escAutoHtml(rn.automationName)}</span>
+                <span class="text-[10px] text-[#64748b] mono" dir="ltr">${rn.durationMs || 0}ms · ${escAutoHtml(rn.triggerSource || "")}</span>
+              </div>
+              <div class="text-[11px] text-[#cbd5e1]">${escAutoHtml(rn.summaryAr || "")}</div>
+              <div class="flex items-center justify-between gap-2 text-[10px] text-[#64748b]" dir="ltr">
+                <span>${escAutoHtml(rn.runId || "")}</span>
+                ${!rn.ok ? `<button type="button" onclick="retryAutomationRun('${escAutoHtml(rn.automationId || "")}') " class="px-2 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200">↻ Retry</button>` : ""}
+              </div>
+            </div>`
+            )
+            .join("")
+        : `<div class="text-[#64748b] text-[11px] p-2">لا توجد تشغيلات مطابقة للفلتر الحالي.</div>`;
+    }
+
     async function loadAutomationHub() {
       try {
         const headers = await getAuthHeaders();
@@ -1796,6 +1858,17 @@
         if (elEn) elEn.textContent = `${st.enabledAutomations ?? 0} / ${st.totalAutomations ?? 0}`;
         if (elTot) elTot.textContent = String(st.totalRecordedRuns ?? 0);
         if (elOk) elOk.textContent = String(st.successfulRuns ?? 0);
+        const health = document.getElementById("ccAutoHealth");
+        const heartbeat = document.getElementById("ccAutoHeartbeat");
+        const queue = document.getElementById("ccAutoQueue");
+        const dlq = document.getElementById("ccAutoDlq");
+        if (health) {
+          health.textContent = d.schedulerHealth === "healthy" ? "سليم ✅" : "متوقف / غير متاح";
+          health.className = d.schedulerHealth === "healthy" ? "text-xs text-emerald-300" : "text-xs text-rose-300";
+        }
+        if (heartbeat) heartbeat.textContent = d.schedulerHeartbeatAt ? new Date(d.schedulerHeartbeatAt).toLocaleTimeString("ar-EG") : "لا توجد نبضة";
+        if (queue) queue.textContent = `${d.queueDepth ?? 0} / ${d.schedulerActiveCount ?? 0}`;
+        if (dlq) dlq.textContent = `${d.dlqCount ?? 0} عنصر`;
 
         const listBox = document.getElementById("ccAutomationList");
         if (listBox) {
@@ -1830,25 +1903,65 @@
             .join("");
         }
 
-        const runsBox = document.getElementById("ccAutomationRunsList");
-        if (runsBox) {
-          const runs = Array.isArray(d.recentRuns) ? d.recentRuns : [];
-          runsBox.innerHTML = runs.length
-            ? runs
-                .map(
-                  (rn) => `
-                <div class="rounded-lg border ${rn.ok ? "border-emerald-500/30" : "border-rose-500/40"} bg-[#111317] p-2.5 space-y-1">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="font-semibold ${rn.ok ? "text-emerald-300" : "text-rose-300"}">${rn.ok ? "✅" : "❌"} ${escAutoHtml(rn.automationName)}</span>
-                    <span class="text-[10px] text-[#64748b] mono" dir="ltr">${rn.durationMs || 0}ms · ${escAutoHtml(rn.triggerSource || "")}</span>
-                  </div>
-                  <div class="text-[11px] text-[#cbd5e1]">${escAutoHtml(rn.summaryAr || "")}</div>
-                </div>`
-                )
-                .join("")
-            : `<div class="text-[#64748b] text-[11px] p-2">لا توجد تشغيلات مسجلة بعد — اضغط «▶️ نفّذ الآن» على أي قاعدة لتجربتها حياً.</div>`;
-        }
+        renderAutomationRuns();
+        renderAutomationDlq(d.dlqEntries || []);
       } catch (_) {}
+    }
+
+    function renderAutomationDlq(entries) {
+      const box = document.getElementById("ccAutomationDlqList");
+      if (!box) return;
+      box.innerHTML = entries.length
+        ? entries
+            .map(
+              (entry) => `
+            <div class="rounded-lg border border-rose-500/30 bg-[#111317] p-2.5 flex items-center justify-between gap-2">
+              <div>
+                <div class="text-rose-200 font-semibold">${escAutoHtml(entry.automationId || "غير معروف")}</div>
+                <div class="text-[10px] text-[#64748b]">${escAutoHtml(entry.reason || "dead-letter")} · ${escAutoHtml(entry.runId || "")}</div>
+              </div>
+              <button type="button" onclick="replayDlqRun('${escAutoHtml(entry.runId || "")}')" class="px-2 py-1 rounded bg-rose-500/15 border border-rose-500/40 text-rose-200">↻ Replay</button>
+            </div>`
+            )
+            .join("")
+        : `<div class="text-[#64748b] text-[11px] p-2">لا توجد مهام في DLQ حالياً.</div>`;
+    }
+
+    async function retryAutomationRun(id) {
+      if (!id) return;
+      showAutoFeedback("⏳ جاري إعادة محاولة الأوتوميشن…", false);
+      const headers = await getAuthHeaders();
+      const r = await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "retry", id }),
+      });
+      const d = await r.json();
+      showAutoFeedback(d?.ok ? "✅ تمت إعادة المحاولة بنجاح" : "❌ " + (d?.error || "فشلت إعادة المحاولة"), !d?.ok);
+      await loadAutomationHub();
+    }
+
+    async function replayDlqRun(runId) {
+      const headers = await getAuthHeaders();
+      const r = await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "replay_dlq", runId }),
+      });
+      const d = await r.json();
+      showAutoFeedback(d?.ok ? "✅ تمت إعادة تشغيل عنصر DLQ" : "❌ " + (d?.error || "فشلت إعادة تشغيل DLQ"), !d?.ok);
+      await loadAutomationHub();
+    }
+
+    async function replayAllDlq() {
+      const entries = Array.isArray(window.__ccAutomationState?.dlqEntries) ? window.__ccAutomationState.dlqEntries : [];
+      if (!entries.length) {
+        showAutoFeedback("لا توجد عناصر DLQ لإعادة تشغيلها.", false);
+        return;
+      }
+      for (const entry of entries) {
+        await replayDlqRun(entry.runId);
+      }
     }
 
     async function runAutomationRuleNow(id) {

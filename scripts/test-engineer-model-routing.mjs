@@ -10,7 +10,18 @@ import { configuredModelAttempted } from "./e2e/e2e-asserts.mjs";
 
 const OK_PLAN_JSON = '{"slug":"ok-proj","projectName":"ok-proj","files":{"index.html":"<h1>ok</h1>"}}';
 const OK_BODY = { candidates: [{ content: { parts: [{ text: OK_PLAN_JSON }] } }] };
-const okResponse = () => ({ ok: true, json: async () => OK_BODY });
+const okResponse = () => ({
+  ok: true,
+  status: 200,
+  text: async () => JSON.stringify(OK_BODY),
+  json: async () => OK_BODY,
+});
+
+const OLLAMA_MODELS_RESPONSE = {
+  ok: true,
+  status: 200,
+  json: async () => ({ models: [{ name: "deepseek-r1:7b" }] }),
+};
 
 function modelFromUrl(url) {
   const m = String(url).match(/\/models\/([^:/]+):/);
@@ -22,6 +33,7 @@ function installFetch(handler) {
   const original = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
     calls.push({ url: String(url), opts });
+    if (String(url).includes("/api/tags")) return OLLAMA_MODELS_RESPONSE;
     return handler(String(url), opts, calls.length);
   };
   return {
