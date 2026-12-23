@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyJokerRequest } from "../../../api/_guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_FILE = path.join(__dirname, "..", "data", "records.json");
@@ -28,10 +29,7 @@ function writeLocalRecords(records) {
 }
 
 export default async function handler(req, res) {
- res.setHeader("Access-Control-Allow-Origin", "*");
- res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
- res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
- if (req.method === "OPTIONS") return res.status(204).end();
+ if (!verifyJokerRequest(req, res)) return;
 
  const sbUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
  const sbKey = String(process.env.SUPABASE_ANON_KEY || "");

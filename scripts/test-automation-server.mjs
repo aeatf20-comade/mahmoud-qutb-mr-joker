@@ -164,17 +164,12 @@ try {
   assert.equal(replayHook.statusCode, 401, "Replay HMAC request must be rejected");
   console.log("PASS | HMAC previous-key rotation + replay protection verified");
 
-  // 4C. Health/Metrics endpoint exposes scheduler heartbeat and counters
+  // 4C. Public health is liveness-only; detailed metrics require auth
   const health = await callAuto({ method: "GET", url: "/api/joker-automation?action=health" });
   assert.equal(health.statusCode, 200);
-  assert.ok(health.payload.metrics);
-  assert.ok("schedulerHeartbeatAt" in health.payload);
-  assert.ok("queueDepth" in health.payload);
-  assert.ok("circuitBreakers" in health.payload);
-  assert.ok("storage" in health.payload);
-  assert.equal(health.payload.automations, undefined);
-  assert.equal(health.payload.storage.dir, undefined);
-  console.log("PASS | Scheduler health + metrics endpoint exposes live counters");
+  assert.deepEqual(Object.keys(health.payload).sort(), ["alive", "ok", "service"]);
+  assert.equal(health.payload.alive, true);
+  console.log("PASS | Public scheduler health exposes liveness only");
 
   const metrics = await callAuto({ method: "GET", url: "/api/joker-automation?action=metrics" });
   assert.equal(metrics.statusCode, 200);
@@ -182,6 +177,14 @@ try {
   assert.ok("avgLatencyMs" in metrics.payload.metrics);
   assert.ok(Array.isArray(metrics.payload.topFailingRules));
   console.log("PASS | Metrics endpoint exposes success ratio, latency, and top failures");
+
+  const unauthorizedMetrics = await callAuto({
+    method: "GET",
+    url: "/api/joker-automation?action=metrics",
+    remoteAddress: "203.0.113.50",
+  });
+  assert.equal(unauthorizedMetrics.statusCode, 503);
+  console.log("PASS | External metrics request requires authentication");
 
   process.env.VERCEL = "1";
   const unauthorizedTick = await callAuto({

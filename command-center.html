@@ -648,7 +648,7 @@
     <!-- COLUMN 1: Thin Sidebar (250px) -->
     <aside id="ccSidebar">
       <div class="px-3 py-2.5 border-b border-[#262930] flex items-center gap-2.5">
-        <img src="assets/logo.png" alt="Mr. Joker" class="w-7 h-7 rounded-lg border border-[#262930] object-cover shrink-0" onerror="this.style.display='none'" />
+        <img src="assets/logo.png?v=2.0" alt="Mr. Joker" class="w-7 h-7 rounded-lg border border-[#262930] object-cover shrink-0" onerror="this.style.display='none'" />
         <div class="min-w-0 flex-1">
           <div class="text-xs font-semibold text-[#e2e8f0] truncate">مستر جوكر — Mr. Joker</div>
           <div class="text-[10px] text-[#64748b] truncate">Mahmoud Qutb IDE</div>
@@ -665,7 +665,7 @@
 
       <div id="ccJokerDock" class="p-2.5 border-b border-[#262930] shrink-0 collapsed">
         <button type="button" id="ccJokerDockToggle" onclick="toggleJokerDock()" aria-expanded="false" title="فتح/طي مساعد مستر جوكر داخل الشريط الجانبي بدون تغطية المعاينة">
-          <img src="assets/mr_joker_avatar.jpg" alt="مستر جوكر" onerror="this.style.display='none'" />
+          <img src="assets/mr_joker_avatar.jpg?v=2.0" alt="مستر جوكر" onerror="this.style.display='none'" />
           <span class="flex-1 min-w-0 truncate">اسأل مستر جوكر عن مشروعك</span>
           <span id="ccJokerDockChevron" aria-hidden="true">▾</span>
         </button>
@@ -862,7 +862,7 @@
         <div class="flex-1 min-h-0 flex overflow-hidden bg-[#0d0f13]">
           <div class="flex-1 min-w-0 overflow-auto flex justify-center">
             <div id="ccUnifiedLiveBox" style="width:100%" class="h-full transition-all">
-              <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview"></iframe>
+              <iframe id="ccUnifiedFrame" class="w-full h-full border-0 bg-white" src="about:blank" title="Live preview" sandbox=""></iframe>
             </div>
           </div>
           <aside id="ccLiveCodePane" class="hidden w-full border-s border-[#262930] bg-[#111317] flex flex-col min-h-0 overflow-hidden">
@@ -1417,6 +1417,22 @@
 
     function refreshLivePreview(previewUrl, title, slug) {
       window.__ccDesignPreviewActive = false;
+
+      function sanitizePreviewHtml(raw) {
+        const input = String(raw || "");
+        const doc = new DOMParser().parseFromString(input, "text/html");
+        doc.querySelectorAll("script,iframe,object,embed,base,meta,link,form").forEach((el) => el.remove());
+        doc.querySelectorAll("*").forEach((el) => {
+          Array.from(el.attributes).forEach((attr) => {
+            const name = attr.name.toLowerCase();
+            const value = String(attr.value || "").trim().toLowerCase();
+            if (name.startsWith("on") || ((name === "href" || name === "src" || name === "action") && (/^(?:javascript|data|vbscript):/.test(value) || value.startsWith("&#")))) {
+              el.removeAttribute(attr.name);
+            }
+          });
+        });
+        return "<!doctype html>" + doc.documentElement.outerHTML;
+      }
       document.getElementById("ccDesignSwitcherBar")?.classList.add("hidden");
       const fr = document.getElementById("ccUnifiedFrame");
       const box = document.getElementById("ccUnifiedLiveBox");
@@ -2317,7 +2333,7 @@
       if (fr) {
         try { fr.src = "about:blank"; } catch (_) {}
         fr.removeAttribute("src");
-        fr.setAttribute("srcdoc", String(item.previewHtml));
+        fr.setAttribute("srcdoc", sanitizePreviewHtml(item.previewHtml));
         try { fr.contentWindow && fr.contentWindow.scrollTo(0, 0); } catch (_) {}
       }
       const bcD = document.getElementById("ccBreadcrumbPath");

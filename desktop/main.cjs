@@ -191,10 +191,13 @@ let devServerProcess = null;
 
 function startDevServer() {
   return new Promise((resolve) => {
-    const serverPath = path.join(__dirname, "..", "dev-server.mjs");
+    const packagedRoot = process.resourcesPath && app.isPackaged
+      ? process.resourcesPath
+      : path.join(__dirname, "..");
+    const serverPath = path.join(packagedRoot, "dev-server.mjs");
     console.log("[Mr. Joker Desktop] Starting local dev server:", serverPath);
     devServerProcess = spawn(process.execPath, [serverPath], {
-      cwd: path.join(__dirname, ".."),
+      cwd: packagedRoot,
       stdio: ["ignore", "pipe", "pipe"],
       // Electron's binary must run as plain Node for the child dev server.
       env: { ...process.env, LOCAL_DEV_SERVER: "1", ELECTRON_RUN_AS_NODE: "1" },

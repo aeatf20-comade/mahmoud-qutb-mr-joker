@@ -101,6 +101,9 @@ const MIME_TYPES = {
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB cap for external requests
 const MAX_LOCAL_BODY_BYTES = 60 * 1024 * 1024; // 60 MB cap for local loopback video/media uploads
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX = 120;
+const rateBuckets = new Map();
 
 // Never expose secrets, VCS metadata, internal automation, server scripts, or backups through static routes.
 const BLOCKED_FILE_SEGMENT_RE =
@@ -149,9 +152,28 @@ function enhanceResponse(res) {
     } else {
       res.end(String(payload ?? ""));
     }
+
     return res;
   };
   return res;
+}
+
+function applySecurityHeaders(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "no-referrer");
+}
+
+function isRateLimited(req) {
+  const ip = String(req?.socket?.remoteAddress || "unknown").trim();
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > RATE_LIMIT_MAX;
 }
 
 async function proxyToProduction(req, res, rawBody) {
@@ -179,6 +201,7 @@ async function proxyToProduction(req, res, rawBody) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    applySecurityHeaders(res);
     // Full local autonomy: strip any spoofed marker, then stamp genuine loopback
     // requests so socket-less internal API calls (executor -> engineer) inherit it.
     delete req.headers["x-joker-local"];
@@ -188,6 +211,10 @@ const server = http.createServer(async (req, res) => {
 
     // 1) Serverless API routes: /api/<name> (strict allowlist prevents path traversal / RCE)
     if (pathname.startsWith("/api/")) {
+      if (isRateLimited(req)) {
+        enhanceResponse(res).status(429).json({ ok: false, error: "Rate limit exceeded" });
+        return;
+      }
       const cors = applyStrictCors(req, enhanceResponse(res), "GET, POST, PUT, PATCH, DELETE, OPTIONS");
       if (cors.handled) return;
 
@@ -438,7 +465,7 @@ const server = http.createServer(async (req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     res.setHeader("Content-Type", MIME_TYPES[ext] || "application/octet-stream");
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", pathname === "/command-center.html" ? "no-store" : "no-cache");
     fs.createReadStream(filePath).pipe(res);
   } catch (err) {
     console.error("[dev-server] Error:", err);

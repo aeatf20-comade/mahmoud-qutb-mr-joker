@@ -67,28 +67,20 @@ function extractMetaAndStructure(html, url) {
   };
 }
 
-import { applyStrictCors, requireAdminSecret, assertSafeExternalUrl } from "./_guard.js";
+import { applyStrictCors, requireAdminSecret, safePinnedFetch } from "./_guard.js";
 
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
 async function safeFetchHtmlFollowingRedirects(initialUrl, timeoutMs = 9000, maxRedirects = 4) {
-  let currentUrl = await assertSafeExternalUrl(initialUrl);
+  let currentUrl = initialUrl;
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const res = await fetch(currentUrl, {
-      headers: {
-        "User-Agent": BROWSER_UA,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
-      },
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await safePinnedFetch(currentUrl, { timeoutMs, maxBytes: 512 * 1024 });
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const loc = res.headers.get("location");
       if (!loc) break;
       const resolved = new URL(loc, currentUrl).toString();
-      currentUrl = await assertSafeExternalUrl(resolved);
+      currentUrl = resolved;
       continue;
     }
     const html = (await res.text()).slice(0, 512 * 1024);

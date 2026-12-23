@@ -12,6 +12,8 @@ import path from "node:path";
 import os from "node:os";
 import dns from "node:dns/promises";
 import net from "node:net";
+import http from "node:http";
+import https from "node:https";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:3000",
@@ -374,7 +376,13 @@ export function isWorkspacePathAllowed(targetPath) {
 function isPrivateOrReservedIp(ip) {
   const v = String(ip || "").trim().toLowerCase();
   if (!v) return true;
-  if (v === "::1" || v === "::" || v.startsWith("fe80:") || v.startsWith("fc") || v.startsWith("fd")) return true;
+  if (v === "::1" || v === "::") return true;
+  if (net.isIPv6(v)) {
+    const first = parseInt(v.split(":")[0], 16) || 0;
+    if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7
+    if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10
+    if (v.startsWith("2001:db8:")) return true;
+  }
   const v4 = v.startsWith("::ffff:") ? v.slice(7) : v;
   if (net.isIPv4(v4)) {
     const parts = v4.split(".").map(Number);
@@ -390,7 +398,7 @@ function isPrivateOrReservedIp(ip) {
   return !net.isIPv6(v);
 }
 
-export async function assertSafeExternalUrl(rawUrl) {
+async function resolveSafeExternalUrl(rawUrl) {
   let u;
   try {
     u = new URL(String(rawUrl || "").trim());
@@ -406,7 +414,7 @@ export async function assertSafeExternalUrl(rawUrl) {
   }
   if (net.isIP(host)) {
     if (isPrivateOrReservedIp(host)) throw new Error("Private/reserved IP is blocked");
-    return u.toString();
+    return { url: u.toString(), address: host, hostname: host };
   }
   const records = await dns.lookup(host, { all: true });
   if (!records || !records.length) throw new Error("Hostname resolution failed");
@@ -415,7 +423,59 @@ export async function assertSafeExternalUrl(rawUrl) {
       throw new Error(`Resolved to blocked private/reserved IP (${rec.address})`);
     }
   }
-  return u.toString();
+  const publicRecord = records.find((rec) => !isPrivateOrReservedIp(rec.address));
+  if (!publicRecord) throw new Error("No public address available");
+  return { url: u.toString(), address: publicRecord.address, hostname: host };
+}
+
+export async function assertSafeExternalUrl(rawUrl) {
+  return (await resolveSafeExternalUrl(rawUrl)).url;
+}
+
+export async function safePinnedFetch(rawUrl, { timeoutMs = 9000, maxBytes = 512 * 1024 } = {}) {
+  const target = await resolveSafeExternalUrl(rawUrl);
+  const u = new URL(target.url);
+  const transport = u.protocol === "https:" ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = transport.request({
+      protocol: u.protocol,
+      hostname: target.address,
+      port: u.port || undefined,
+      method: "GET",
+      path: `${u.pathname}${u.search}`,
+      headers: {
+        Host: u.host,
+        "User-Agent": "MrJokerSecureFetch/2.0",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      servername: u.protocol === "https:" ? target.hostname : undefined,
+      rejectUnauthorized: true,
+      agent: false,
+    }, (res) => {
+      const chunks = [];
+      let bytes = 0;
+      res.on("data", (chunk) => {
+        bytes += chunk.length;
+        if (bytes > maxBytes) {
+          res.destroy();
+          reject(Object.assign(new Error("Response Too Large"), { statusCode: 413 }));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on("end", () => {
+        resolve({
+          status: res.statusCode || 0,
+          headers: new Headers(Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(", ") : String(v ?? "")]))),
+          text: () => Promise.resolve(Buffer.concat(chunks).toString("utf8")),
+        });
+      });
+      res.on("error", reject);
+    });
+    req.setTimeout(timeoutMs, () => req.destroy(Object.assign(new Error("Upstream timeout"), { statusCode: 504 })));
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 // ============================================================================

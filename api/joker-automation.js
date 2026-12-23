@@ -1515,25 +1515,10 @@ export function getAutomationMetrics() {
 }
 
 export function getAutomationPublicHealth() {
-  const status = getAutomationServerStatus();
   return {
     ok: true,
-    schedulerRunning: status.schedulerRunning,
-    schedulerStartedAt: status.schedulerStartedAt,
-    schedulerHeartbeatAt: status.schedulerHeartbeatAt,
-    schedulerHealth: status.schedulerHealth,
-    schedulerConcurrency: status.schedulerConcurrency,
-    schedulerActiveCount: status.schedulerActiveCount,
-    stuckJobTimeoutMs: status.stuckJobTimeoutMs,
-    queueDepth: status.queueDepth,
-    queueLimit: status.queueLimit,
-    dlqCount: status.dlqCount,
-    storage: { mode: status.storage.mode },
-    circuitBreakers: status.circuitBreakers,
-    metrics: status.metrics,
-    tickIntervalSeconds: status.tickIntervalSeconds,
-    circuitBreakerLimit: status.circuitBreakerLimit,
-    stats: status.stats,
+    service: "mr-joker-automation",
+    alive: true,
   };
 }
 
@@ -1654,6 +1639,7 @@ export default async function handler(req, res) {
 
   if (req.method === "GET" && (action === "health" || action === "metrics")) {
     if (action === "metrics") {
+      if (!verifyJokerRequest(req, res)) return;
       return res.status(200).json(getAutomationMetrics());
     }
     return res.status(200).json(getAutomationPublicHealth());

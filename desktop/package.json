@@ -27,6 +27,16 @@
       "offline.html",
       "icon.png"
     ],
+    "extraResources": [
+      {
+        "from": "../dev-server.mjs",
+        "to": "dev-server.mjs"
+      },
+      {
+        "from": "../api",
+        "to": "api"
+      }
+    ],
     "win": {
       "target": [
         {
