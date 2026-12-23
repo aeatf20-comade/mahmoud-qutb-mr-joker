@@ -171,6 +171,8 @@ try {
   assert.ok("queueDepth" in health.payload);
   assert.ok("circuitBreakers" in health.payload);
   assert.ok("storage" in health.payload);
+  assert.equal(health.payload.automations, undefined);
+  assert.equal(health.payload.storage.dir, undefined);
   console.log("PASS | Scheduler health + metrics endpoint exposes live counters");
 
   const metrics = await callAuto({ method: "GET", url: "/api/joker-automation?action=metrics" });
