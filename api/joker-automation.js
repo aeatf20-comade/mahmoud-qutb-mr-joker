@@ -1585,10 +1585,12 @@ function normalizeAdapterPayload(adapter, body) {
 export default async function handler(req, res) {
   let queryAction = "";
   let queryHook = "";
+  let queryDetail = "";
   try {
     const u = new URL(req.url || "", "http://localhost");
     queryAction = String((req.query && req.query.action) || u.searchParams.get("action") || "").trim();
     queryHook = String((req.query && req.query.hook) || u.searchParams.get("hook") || "").trim();
+    queryDetail = String((req.query && req.query.detail) || u.searchParams.get("detail") || "").trim();
   } catch (_) {}
 
   const body =
@@ -1639,8 +1641,11 @@ export default async function handler(req, res) {
 
   if (req.method === "GET" && (action === "health" || action === "metrics")) {
     if (action === "metrics") {
-      if (!verifyJokerRequest(req, res)) return;
-      return res.status(200).json(getAutomationMetrics());
+      if (queryDetail === "1") {
+        if (!verifyJokerRequest(req, res)) return;
+        return res.status(200).json(getAutomationMetrics());
+      }
+      return res.status(200).json(getAutomationPublicHealth());
     }
     return res.status(200).json(getAutomationPublicHealth());
   }

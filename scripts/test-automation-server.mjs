@@ -171,7 +171,11 @@ try {
   assert.equal(health.payload.alive, true);
   console.log("PASS | Public scheduler health exposes liveness only");
 
-  const metrics = await callAuto({ method: "GET", url: "/api/joker-automation?action=metrics" });
+  const publicMetrics = await callAuto({ method: "GET", url: "/api/joker-automation?action=metrics" });
+  assert.equal(publicMetrics.statusCode, 200);
+  assert.deepEqual(Object.keys(publicMetrics.payload).sort(), ["alive", "ok", "service"]);
+
+  const metrics = await callAuto({ method: "GET", url: "/api/joker-automation?action=metrics&detail=1" });
   assert.equal(metrics.statusCode, 200);
   assert.ok("successRate" in metrics.payload.metrics);
   assert.ok("avgLatencyMs" in metrics.payload.metrics);
@@ -180,7 +184,7 @@ try {
 
   const unauthorizedMetrics = await callAuto({
     method: "GET",
-    url: "/api/joker-automation?action=metrics",
+    url: "/api/joker-automation?action=metrics&detail=1",
     remoteAddress: "203.0.113.50",
   });
   assert.equal(unauthorizedMetrics.statusCode, 503);
