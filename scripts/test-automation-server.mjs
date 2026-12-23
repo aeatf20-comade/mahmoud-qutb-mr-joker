@@ -396,6 +396,12 @@ try {
   assert.ok(bulkReplay.payload.replayed >= 1);
   console.log("PASS | Bulk DLQ replay executes queued failures");
 
+  const clearDlq = await callAuto({ method: "POST", body: { action: "clear_dlq" } });
+  assert.equal(clearDlq.statusCode, 200);
+  assert.equal(clearDlq.payload.cleared, true);
+  assert.equal(getAutomationServerStatus().dlqCount, 0);
+  console.log("PASS | DLQ clear action removes temporary verification data");
+
   const rateCreate = await callAuto({
     method: "POST",
     body: {

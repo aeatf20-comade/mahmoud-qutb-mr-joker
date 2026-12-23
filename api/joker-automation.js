@@ -1733,6 +1733,12 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, replayed: results.length, results });
   }
 
+  if (action === "clear_dlq") {
+    await queueAtomicWrite(DLQ_FILE, () => []);
+    automationMetrics.dlqEntries = 0;
+    return res.status(200).json({ ok: true, cleared: true });
+  }
+
   if (action === "pause" || action === "resume") {
       const id = String(body.id || "").trim();
       const list = loadAutomations();
