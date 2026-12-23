@@ -22,5 +22,11 @@
     "api/joker-brain.js": { "maxDuration": 30 },
     "api/joker-voice.js": { "maxDuration": 30 },
     "api/joker-stt.js": { "maxDuration": 30 }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/joker-automation?action=tick",
+      "schedule": "* * * * *"
+    }
+  ]
 }

@@ -32,6 +32,7 @@ let JOKER_DIR = process.env.JOKER_STORAGE_DIR
 let AUTOMATIONS_FILE = path.join(JOKER_DIR, "automations.json");
 let RUNS_FILE = path.join(JOKER_DIR, "automation-runs.json");
 let DLQ_FILE = path.join(JOKER_DIR, "automation-dlq.json");
+let HEARTBEAT_FILE = path.join(JOKER_DIR, "automation-heartbeat.json");
 let PROPOSALS_DIR = path.join(JOKER_DIR, "proposals");
 let DIGEST_FILE = path.join(JOKER_DIR, "daily-digest.md");
 let storageMode = "local";
@@ -147,6 +148,7 @@ function setStorageDir(nextDir, mode) {
   AUTOMATIONS_FILE = path.join(JOKER_DIR, "automations.json");
   RUNS_FILE = path.join(JOKER_DIR, "automation-runs.json");
   DLQ_FILE = path.join(JOKER_DIR, "automation-dlq.json");
+  HEARTBEAT_FILE = path.join(JOKER_DIR, "automation-heartbeat.json");
   PROPOSALS_DIR = path.join(JOKER_DIR, "proposals");
   DIGEST_FILE = path.join(JOKER_DIR, "daily-digest.md");
   storageMode = mode;
@@ -251,6 +253,19 @@ function queueAtomicWrite(filePath, producer) {
     if (writeQueues.get(filePath) === next) writeQueues.delete(filePath);
   }).catch(() => {});
   return next;
+}
+
+function readHeartbeat() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(HEARTBEAT_FILE, "utf8"));
+    return String(parsed?.at || "");
+  } catch (_) {
+    return "";
+  }
+}
+
+async function persistHeartbeat(at) {
+  await queueAtomicWrite(HEARTBEAT_FILE, () => ({ at }));
 }
 
 export async function saveAutomations(list) {
@@ -1328,6 +1343,7 @@ export async function tickScheduledAutomations(nowMs = Date.now()) {
   }
   schedulerHeartbeatAt = new Date().toISOString();
   globalThis.__jokerAutomationHeartbeatAt = schedulerHeartbeatAt;
+  await persistHeartbeat(schedulerHeartbeatAt);
   const results = await Promise.all(jobs);
   return results.map((out) => ({ id: out.id, ok: out.payload?.ok }));
 }
@@ -1398,6 +1414,7 @@ export function startAutomationScheduler() {
   globalThis.__jokerAutomationStartedAt = schedulerStartedAt;
   schedulerHeartbeatAt = schedulerStartedAt;
   globalThis.__jokerAutomationHeartbeatAt = schedulerHeartbeatAt;
+  void persistHeartbeat(schedulerHeartbeatAt);
   loadAutomations();
   schedulerTimer = setInterval(() => {
     tickScheduledAutomations().catch((e) => {
@@ -1441,12 +1458,13 @@ export function getAutomationServerStatus() {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
     .map(([automationId, failures]) => ({ automationId, failures }));
+  const heartbeatAt = schedulerHeartbeatAt || readHeartbeat();
   return {
     ok: true,
     schedulerRunning: Boolean(schedulerTimer),
     schedulerStartedAt,
-    schedulerHeartbeatAt,
-    schedulerHealth: schedulerTimer && schedulerHeartbeatAt ? "healthy" : "stopped",
+    schedulerHeartbeatAt: heartbeatAt,
+    schedulerHealth: schedulerTimer && heartbeatAt ? "healthy" : "stopped",
     schedulerConcurrency: SCHEDULER_CONCURRENCY,
     schedulerActiveCount,
     stuckJobTimeoutMs: STUCK_JOB_TIMEOUT_MS,
@@ -1596,6 +1614,18 @@ export default async function handler(req, res) {
       : {};
 
   const action = String(body.action || queryAction || (req.method === "GET" ? "status" : "")).trim();
+
+  if (req.method === "GET" && action === "tick") {
+    if (req.headers?.["x-vercel-cron"] !== "1" || !process.env.VERCEL) {
+      return res.status(403).json({ ok: false, error: "Vercel Cron authorization required" });
+    }
+    const results = await tickScheduledAutomations();
+    return res.status(200).json({
+      ok: true,
+      schedulerHeartbeatAt,
+      results,
+    });
+  }
 
   // Webhook ingress supports either dedicated webhook secret OR standard Joker auth
   if (action === "webhook") {

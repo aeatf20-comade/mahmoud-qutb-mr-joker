@@ -183,6 +183,22 @@ try {
   assert.ok(Array.isArray(metrics.payload.topFailingRules));
   console.log("PASS | Metrics endpoint exposes success ratio, latency, and top failures");
 
+  process.env.VERCEL = "1";
+  const unauthorizedTick = await callAuto({
+    method: "GET",
+    url: "/api/joker-automation?action=tick",
+  });
+  assert.equal(unauthorizedTick.statusCode, 403);
+  const cronTick = await callAuto({
+    method: "GET",
+    url: "/api/joker-automation?action=tick",
+    headers: { "x-vercel-cron": "1" },
+  });
+  assert.equal(cronTick.statusCode, 200);
+  assert.ok(cronTick.payload.schedulerHeartbeatAt);
+  delete process.env.VERCEL;
+  console.log("PASS | Vercel Cron tick requires its header and persists a live heartbeat");
+
   const parallelBase = loadAutomations();
   await Promise.all([
     saveAutomations(parallelBase),
