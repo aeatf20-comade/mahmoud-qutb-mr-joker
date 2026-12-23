@@ -24,6 +24,7 @@ const {
   saveAutomations,
   sanitizeForLogs,
   getAutomationServerStatus,
+  resolveSafeOutboundAddress,
 } = automationModule;
 
 const storageDir = getAutomationServerStatus().storage.dir;
@@ -396,6 +397,40 @@ try {
   assert.equal(rateSecond.statusCode, 429);
   console.log("PASS | Per-rule rate limit rejects excess executions");
 
+  const concurrencyCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار التوازي",
+      trigger: "manual",
+      maxConcurrency: 2,
+      steps: [{ type: "health_probe" }],
+    },
+  });
+  const concurrencyId = concurrencyCreate.payload.automation.id;
+  const concurrentRuns = await Promise.all([
+    callAuto({ method: "POST", body: { action: "run", id: concurrencyId } }),
+    callAuto({ method: "POST", body: { action: "run", id: concurrencyId } }),
+  ]);
+  assert.ok(concurrentRuns.every((item) => item.statusCode === 200));
+  console.log("PASS | Per-rule concurrency allows configured parallel runs");
+
+  const retryCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار Retry",
+      trigger: "manual",
+      maxRetries: 1,
+      steps: [{ type: "outbound_webhook", url: "http://127.0.0.1:3000/internal" }],
+    },
+  });
+  const retryId = retryCreate.payload.automation.id;
+  const retryRun = await callAuto({ method: "POST", body: { action: "run", id: retryId } });
+  assert.equal(retryRun.statusCode, 422);
+  assert.equal(retryRun.payload.run.attemptsUsed, 2);
+  console.log("PASS | Retry uses bounded exponential attempts");
+
   const now = new Date();
   const scheduleText = `daily@${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
   const scheduleCreate = await callAuto({
@@ -436,6 +471,11 @@ try {
   assert.equal(ssrfRun.payload?.ok, false);
   console.log("PASS | Outbound webhook SSRF guard blocks internal/loopback URLs");
 
+  assert.equal(await resolveSafeOutboundAddress("localhost"), null);
+  assert.equal(await resolveSafeOutboundAddress("::1"), null);
+  assert.equal(await resolveSafeOutboundAddress("169.254.169.254"), null);
+  console.log("PASS | DNS/IPv6/link-local SSRF resolution blocks private addresses");
+
   // Test scheduler tick due detection on a fast valid custom rule
   const createdValid = await callAuto({
     method: "POST",
@@ -466,6 +506,8 @@ try {
   const delBranch = await callAuto({ method: "POST", body: { action: "delete", id: branchId } });
   const delCircuit = await callAuto({ method: "POST", body: { action: "delete", id: circuitId } });
   const delRate = await callAuto({ method: "POST", body: { action: "delete", id: rateId } });
+  const delConcurrency = await callAuto({ method: "POST", body: { action: "delete", id: concurrencyId } });
+  const delRetry = await callAuto({ method: "POST", body: { action: "delete", id: retryId } });
   const delSchedule = await callAuto({ method: "POST", body: { action: "delete", id: scheduleId } });
   assert.equal(del1.statusCode, 200);
   assert.equal(del2.statusCode, 200);
@@ -475,6 +517,8 @@ try {
   assert.equal(delBranch.statusCode, 200);
   assert.equal(delCircuit.statusCode, 200);
   assert.equal(delRate.statusCode, 200);
+  assert.equal(delConcurrency.statusCode, 200);
+  assert.equal(delRetry.statusCode, 200);
   assert.equal(delSchedule.statusCode, 200);
   console.log("PASS | Custom automation lifecycle (create -> tick -> delete) verified");
 } finally {

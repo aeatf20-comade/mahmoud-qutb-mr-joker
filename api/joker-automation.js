@@ -412,7 +412,7 @@ function isPrivateOrInternalIp(address) {
   );
 }
 
-async function resolveSafeOutboundAddress(hostname) {
+export async function resolveSafeOutboundAddress(hostname) {
   const directIpVersion = net.isIP(hostname);
   if (directIpVersion) {
     return isPrivateOrInternalIp(hostname) ? null : hostname;
@@ -1147,7 +1147,8 @@ export async function runAutomationById(id, {
     }
   }
 
-  if (runningIds.has(rule.id)) {
+  const configuredConcurrency = Math.max(1, Number(rule.maxConcurrency || 1));
+  if (runningIds.has(rule.id) && configuredConcurrency <= 1) {
     return { status: 409, payload: { ok: false, error: `الأوتوميشن (${rule.name}) قيد التشغيل حالياً بالفعل.` } };
   }
 
@@ -1301,8 +1302,8 @@ export async function runAutomationById(id, {
       },
     };
   } finally {
-    runningIds.delete(rule.id);
     markRuleActive(rule.id, false);
+    if ((ruleActiveCounts.get(rule.id) || 0) <= 0) runningIds.delete(rule.id);
   }
 }
 
