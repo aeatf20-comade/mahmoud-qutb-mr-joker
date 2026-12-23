@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT_DIR } from "../api/_shared.js";
-import automationHandler, {
-  tickScheduledAutomations,
-  stopAutomationScheduler,
-  loadAutomations,
-  saveAutomations,
-} from "../api/joker-automation.js";
 import crypto from "node:crypto";
 
 process.env.LOCAL_DEV_SERVER = "1";
@@ -16,10 +10,29 @@ process.env.JOKER_WEBHOOK_SECRET = "test_webhook_secret_2026_joker";
 process.env.JOKER_WEBHOOK_SECRET_CURRENT = "test_webhook_current_2026";
 process.env.JOKER_WEBHOOK_SECRET_PREVIOUS = "test_webhook_previous_2026";
 
-const autoFile = path.join(ROOT_DIR, ".joker", "automations.json");
-const runsFile = path.join(ROOT_DIR, ".joker", "automation-runs.json");
+const storageBlocker = path.join(ROOT_DIR, ".joker", "test-storage-blocker");
+fs.mkdirSync(path.dirname(storageBlocker), { recursive: true });
+fs.writeFileSync(storageBlocker, "not-a-directory", "utf8");
+process.env.JOKER_STORAGE_DIR = storageBlocker;
+
+const automationModule = await import("../api/joker-automation.js");
+const {
+  default: automationHandler,
+  tickScheduledAutomations,
+  stopAutomationScheduler,
+  loadAutomations,
+  saveAutomations,
+  sanitizeForLogs,
+  getAutomationServerStatus,
+} = automationModule;
+
+const storageDir = getAutomationServerStatus().storage.dir;
+const autoFile = path.join(storageDir, "automations.json");
+const runsFile = path.join(storageDir, "automation-runs.json");
+const dlqFile = path.join(storageDir, "automation-dlq.json");
 const prevAuto = fs.existsSync(autoFile) ? fs.readFileSync(autoFile, "utf8") : null;
 const prevRuns = fs.existsSync(runsFile) ? fs.readFileSync(runsFile, "utf8") : null;
+const prevDlq = fs.existsSync(dlqFile) ? fs.readFileSync(dlqFile, "utf8") : null;
 
 function callAuto({ method = "GET", url = "/api/joker-automation", body = undefined, remoteAddress = "127.0.0.1", headers = {} } = {}) {
   let statusCode = 200;
@@ -47,7 +60,17 @@ try {
   assert.equal(st.statusCode, 200);
   assert.equal(st.payload?.ok, true);
   assert.ok(st.payload.automations.length >= 5, "Expected >= 5 built-in automations");
+  assert.equal(st.payload.storage.mode, "tmp", "Unwritable storage should fall back to /tmp");
   console.log("PASS | Automation server status loads >= 5 built-in pipelines");
+
+  const sanitized = sanitizeForLogs({
+    authorization: "Bearer top-secret-token",
+    nested: { apiKey: "fake-api-key-value", message: "Authorization: secret-value" },
+  });
+  assert.equal(sanitized.authorization, "[REDACTED]");
+  assert.equal(sanitized.nested.apiKey, "[REDACTED]");
+  assert.match(sanitized.nested.message, /\[REDACTED\]/);
+  console.log("PASS | Secret sanitizer redacts authorization, API key, token, and secret values");
 
   // 2. Run self-healing pipeline manually (health_probe + active_project_smoke)
   const heal = await callAuto({
@@ -88,7 +111,7 @@ try {
   assert.equal(authHook.payload?.ok, true);
   const propStep = authHook.payload.run.steps.find((s) => s.type === "generate_proposal");
   assert.equal(propStep?.data?.suggestedPrice, 40000);
-  const savedProposalPath = path.join(ROOT_DIR, ".joker", "proposals", propStep.data.fileName);
+  const savedProposalPath = path.join(storageDir, "proposals", propStep.data.fileName);
   assert.ok(fs.existsSync(savedProposalPath), "Proposal markdown file must exist on disk");
   fs.unlinkSync(savedProposalPath);
   console.log("PASS | Authenticated webhook lead-quote computes 40,000 EGP & generates real PROPOSAL.md");
@@ -120,7 +143,7 @@ try {
   assert.equal(hmacHook.statusCode, 200, "Previous-key HMAC webhook failed");
   const hmacProp = hmacHook.payload.run.steps.find((s) => s.type === "generate_proposal");
   if (hmacProp?.data?.fileName) {
-    fs.unlinkSync(path.join(ROOT_DIR, ".joker", "proposals", hmacProp.data.fileName));
+    fs.unlinkSync(path.join(storageDir, "proposals", hmacProp.data.fileName));
   }
   const replayTimestamp = String(Number(hmacTimestamp) + 1);
   const replaySignature = crypto.createHmac("sha256", "test_webhook_previous_2026")
@@ -146,7 +169,251 @@ try {
   assert.ok(health.payload.metrics);
   assert.ok("schedulerHeartbeatAt" in health.payload);
   assert.ok("queueDepth" in health.payload);
+  assert.ok("circuitBreakers" in health.payload);
+  assert.ok("storage" in health.payload);
   console.log("PASS | Scheduler health + metrics endpoint exposes live counters");
+
+  const metrics = await callAuto({ method: "GET", url: "/api/joker-automation?action=metrics" });
+  assert.equal(metrics.statusCode, 200);
+  assert.ok("successRate" in metrics.payload.metrics);
+  assert.ok("avgLatencyMs" in metrics.payload.metrics);
+  assert.ok(Array.isArray(metrics.payload.topFailingRules));
+  console.log("PASS | Metrics endpoint exposes success ratio, latency, and top failures");
+
+  const parallelBase = loadAutomations();
+  await Promise.all([
+    saveAutomations(parallelBase),
+    saveAutomations(parallelBase.map((a) => ({ ...a, descriptionAr: a.descriptionAr }))),
+  ]);
+  assert.ok(Array.isArray(loadAutomations()));
+  console.log("PASS | Concurrent automation writes remain valid and serialized");
+
+  const smartCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار تدفق ذكي",
+      trigger: "manual",
+      steps: [
+        { id: "quote", type: "calculate_quote", labelAr: "حساب التسعير" },
+        {
+          id: "proposal",
+          type: "generate_proposal",
+          labelAr: "توليد العرض",
+          condition: "{{steps.quote.output.pricing.suggestedPrice}} >= 40000",
+          clientName: "{{trigger.payload.clientName}}",
+          projectTitle: "{{trigger.payload.projectTitle}}",
+        },
+      ],
+    },
+  });
+  assert.equal(smartCreate.statusCode, 201);
+  const smartId = smartCreate.payload.automation.id;
+  const smartPayload = {
+    clientName: "عميل التدفق الذكي",
+    projectTitle: "مشروع اختبار ديناميكي",
+    hours: 100,
+    hourlyRate: 200,
+    toolsCost: 6000,
+    targetMargin: 35,
+  };
+  const smartRun = await callAuto({
+    method: "POST",
+    body: {
+      action: "run",
+      id: smartId,
+      payload: smartPayload,
+      idempotencyKey: "smart-flow-key",
+      deduplicationWindowMs: 60000,
+    },
+  });
+  assert.equal(smartRun.statusCode, 200);
+  assert.equal(smartRun.payload.run.steps.length, 2);
+  assert.equal(smartRun.payload.run.steps[1].data.projectTitle, "مشروع اختبار ديناميكي");
+  const smartProposal = smartRun.payload.run.steps[1].data.fileName;
+  fs.unlinkSync(path.join(storageDir, "proposals", smartProposal));
+  const deduped = await callAuto({
+    method: "POST",
+    body: {
+      action: "run",
+      id: smartId,
+      payload: smartPayload,
+      idempotencyKey: "smart-flow-key",
+      deduplicationWindowMs: 60000,
+    },
+  });
+  assert.equal(deduped.payload.deduplicated, true);
+  console.log("PASS | Smart workflow dynamic variables, conditions, and idempotency verified");
+
+  const skippedRun = await callAuto({
+    method: "POST",
+    body: {
+      action: "run",
+      id: smartId,
+      payload: { ...smartPayload, hours: 4, hourlyRate: 50, toolsCost: 0 },
+    },
+  });
+  assert.equal(skippedRun.statusCode, 200);
+  assert.equal(skippedRun.payload.run.steps[1].skipped, true);
+  console.log("PASS | False condition skips the alternate step");
+
+  const beforeDryRuns = getAutomationServerStatus().stats.totalRecordedRuns;
+  const dry = await callAuto({
+    method: "POST",
+    body: { action: "dry_run", id: smartId, payload: smartPayload },
+  });
+  assert.equal(dry.statusCode, 200);
+  assert.equal(dry.payload.run.dryRun, true);
+  assert.equal(dry.payload.run.steps[1].data.dryRun, true);
+  assert.equal(fs.existsSync(path.join(storageDir, "proposals", dry.payload.run.steps[1].data.fileName || "__missing__")), false);
+  assert.equal(getAutomationServerStatus().stats.totalRecordedRuns, beforeDryRuns);
+  console.log("PASS | Dry-run simulates workflow without real writes");
+
+  const pause = await callAuto({ method: "POST", body: { action: "pause", id: smartId } });
+  assert.equal(pause.statusCode, 200);
+  const pausedRun = await callAuto({ method: "POST", body: { action: "run", id: smartId } });
+  assert.equal(pausedRun.statusCode, 403);
+  const resume = await callAuto({ method: "POST", body: { action: "resume", id: smartId } });
+  assert.equal(resume.statusCode, 200);
+  console.log("PASS | Pause/Resume control blocks and restores execution");
+
+  const fallbackCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار fallback",
+      trigger: "manual",
+      steps: [{
+        id: "bad",
+        type: "outbound_webhook",
+        url: "http://127.0.0.1:3000/internal",
+        onError: "fallback",
+        fallback: { id: "health", type: "health_probe", labelAr: "فحص بديل" },
+      }],
+    },
+  });
+  assert.equal(fallbackCreate.statusCode, 201);
+  const fallbackId = fallbackCreate.payload.automation.id;
+  const fallbackRun = await callAuto({ method: "POST", body: { action: "run", id: fallbackId } });
+  assert.equal(fallbackRun.statusCode, 200);
+  assert.equal(fallbackRun.payload.run.steps.length, 2);
+  assert.equal(fallbackRun.payload.run.steps[1].ok, true);
+  console.log("PASS | onError=fallback executes alternate branch after failure");
+
+  const continueCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار continue",
+      trigger: "manual",
+      steps: [
+        { type: "outbound_webhook", url: "http://127.0.0.1:3000/internal", onError: "continue" },
+        { type: "health_probe" },
+      ],
+    },
+  });
+  const continueId = continueCreate.payload.automation.id;
+  const continueRun = await callAuto({ method: "POST", body: { action: "run", id: continueId } });
+  assert.equal(continueRun.statusCode, 200);
+  assert.equal(continueRun.payload.run.steps.length, 2);
+  console.log("PASS | onError=continue preserves workflow execution");
+
+  const branchCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار if-else",
+      trigger: "manual",
+      steps: [{
+        ifElse: {
+          condition: "{{trigger.payload.useHealthyBranch}}",
+          then: { type: "health_probe" },
+          else: { type: "outbound_webhook", url: "http://127.0.0.1:3000/internal" },
+        },
+      }],
+    },
+  });
+  const branchId = branchCreate.payload.automation.id;
+  const branchRun = await callAuto({
+    method: "POST",
+    body: { action: "run", id: branchId, payload: { useHealthyBranch: true } },
+  });
+  assert.equal(branchRun.statusCode, 200);
+  console.log("PASS | if-else branch selection uses trigger payload");
+
+  const circuitCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار Circuit Breaker",
+      trigger: "manual",
+      maxRetries: 0,
+      steps: [{ type: "outbound_webhook", url: "http://127.0.0.1:3000/internal" }],
+    },
+  });
+  assert.equal(circuitCreate.statusCode, 201);
+  const circuitId = circuitCreate.payload.automation.id;
+  for (let i = 0; i < 5; i++) {
+    const fail = await callAuto({ method: "POST", body: { action: "run", id: circuitId } });
+    assert.equal(fail.statusCode, 422);
+  }
+  const openRun = await callAuto({ method: "POST", body: { action: "run", id: circuitId } });
+  assert.equal(openRun.statusCode, 423);
+  assert.equal(openRun.payload.circuitState, "OPEN");
+
+  const circuitList = loadAutomations();
+  const circuitRule = circuitList.find((a) => a.id === circuitId);
+  circuitRule.circuitOpenUntil = Date.now() - 1;
+  circuitRule.steps = [{ type: "health_probe", labelAr: "فحص التعافي" }];
+  await saveAutomations(circuitList);
+  const recovered = await callAuto({ method: "POST", body: { action: "run", id: circuitId } });
+  assert.equal(recovered.statusCode, 200);
+  const recoveredRule = loadAutomations().find((a) => a.id === circuitId);
+  assert.equal(recoveredRule.circuitState, "CLOSED");
+  console.log("PASS | Circuit Breaker CLOSED -> OPEN -> HALF_OPEN -> CLOSED verified");
+
+  const bulkReplay = await callAuto({ method: "POST", body: { action: "bulk_replay_dlq" } });
+  assert.equal(bulkReplay.statusCode, 200);
+  assert.ok(bulkReplay.payload.replayed >= 1);
+  console.log("PASS | Bulk DLQ replay executes queued failures");
+
+  const rateCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار Rate Limit",
+      trigger: "manual",
+      rateLimitPerMinute: 1,
+      steps: [{ type: "health_probe" }],
+    },
+  });
+  const rateId = rateCreate.payload.automation.id;
+  const rateFirst = await callAuto({ method: "POST", body: { action: "run", id: rateId } });
+  const rateSecond = await callAuto({ method: "POST", body: { action: "run", id: rateId } });
+  assert.equal(rateFirst.statusCode, 200);
+  assert.equal(rateSecond.statusCode, 429);
+  console.log("PASS | Per-rule rate limit rejects excess executions");
+
+  const now = new Date();
+  const scheduleText = `daily@${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const scheduleCreate = await callAuto({
+    method: "POST",
+    body: {
+      action: "create",
+      name: "اختبار جدولة يومية",
+      trigger: "interval",
+      intervalMinutes: 1,
+      schedule: scheduleText,
+      steps: [{ type: "health_probe" }],
+    },
+  });
+  assert.equal(scheduleCreate.statusCode, 201);
+  const scheduleId = scheduleCreate.payload.automation.id;
+  const scheduleList = loadAutomations().map((a) => ({ ...a, enabled: a.id === scheduleId }));
+  await saveAutomations(scheduleList);
+  const scheduled = await tickScheduledAutomations(Date.now());
+  assert.ok(scheduled.some((item) => item.id === scheduleId && item.ok === true));
+  console.log("PASS | Cron-like daily schedule executes at exact hour/minute");
 
   // 5. Create custom automation + SSRF block check on internal outbound_webhook + schedule tick + delete
   const created = await callAuto({
@@ -191,8 +458,22 @@ try {
 
   const del1 = await callAuto({ method: "POST", body: { action: "delete", id: customId } });
   const del2 = await callAuto({ method: "POST", body: { action: "delete", id: validId } });
+  const delSmart = await callAuto({ method: "POST", body: { action: "delete", id: smartId } });
+  const delFallback = await callAuto({ method: "POST", body: { action: "delete", id: fallbackId } });
+  const delContinue = await callAuto({ method: "POST", body: { action: "delete", id: continueId } });
+  const delBranch = await callAuto({ method: "POST", body: { action: "delete", id: branchId } });
+  const delCircuit = await callAuto({ method: "POST", body: { action: "delete", id: circuitId } });
+  const delRate = await callAuto({ method: "POST", body: { action: "delete", id: rateId } });
+  const delSchedule = await callAuto({ method: "POST", body: { action: "delete", id: scheduleId } });
   assert.equal(del1.statusCode, 200);
   assert.equal(del2.statusCode, 200);
+  assert.equal(delSmart.statusCode, 200);
+  assert.equal(delFallback.statusCode, 200);
+  assert.equal(delContinue.statusCode, 200);
+  assert.equal(delBranch.statusCode, 200);
+  assert.equal(delCircuit.statusCode, 200);
+  assert.equal(delRate.statusCode, 200);
+  assert.equal(delSchedule.statusCode, 200);
   console.log("PASS | Custom automation lifecycle (create -> tick -> delete) verified");
 } finally {
   stopAutomationScheduler();
@@ -200,4 +481,8 @@ try {
   else if (fs.existsSync(autoFile)) fs.unlinkSync(autoFile);
   if (prevRuns !== null) fs.writeFileSync(runsFile, prevRuns, "utf8");
   else if (fs.existsSync(runsFile)) fs.unlinkSync(runsFile);
+  if (prevDlq !== null) fs.writeFileSync(dlqFile, prevDlq, "utf8");
+  else if (fs.existsSync(dlqFile)) fs.unlinkSync(dlqFile);
+  if (fs.existsSync(storageBlocker)) fs.unlinkSync(storageBlocker);
+  delete process.env.JOKER_STORAGE_DIR;
 }

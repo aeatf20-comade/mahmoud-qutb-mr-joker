@@ -7,6 +7,7 @@
 // ============================================================================
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -23,12 +24,17 @@ import {
 import { runProjectSmokeTests } from "./_fullstack-scaffold.js";
 import { publishLiveEvent } from "./joker-hub.js";
 
-const JOKER_DIR = path.join(ROOT_DIR, ".joker");
-const AUTOMATIONS_FILE = path.join(JOKER_DIR, "automations.json");
-const RUNS_FILE = path.join(JOKER_DIR, "automation-runs.json");
-const DLQ_FILE = path.join(JOKER_DIR, "automation-dlq.json");
-const PROPOSALS_DIR = path.join(JOKER_DIR, "proposals");
-const DIGEST_FILE = path.join(JOKER_DIR, "daily-digest.md");
+const PRIMARY_JOKER_DIR = path.join(ROOT_DIR, ".joker");
+const FALLBACK_JOKER_DIR = path.join(os.tmpdir(), "mr-joker-automation");
+let JOKER_DIR = process.env.JOKER_STORAGE_DIR
+  ? path.resolve(process.env.JOKER_STORAGE_DIR)
+  : PRIMARY_JOKER_DIR;
+let AUTOMATIONS_FILE = path.join(JOKER_DIR, "automations.json");
+let RUNS_FILE = path.join(JOKER_DIR, "automation-runs.json");
+let DLQ_FILE = path.join(JOKER_DIR, "automation-dlq.json");
+let PROPOSALS_DIR = path.join(JOKER_DIR, "proposals");
+let DIGEST_FILE = path.join(JOKER_DIR, "daily-digest.md");
+let storageMode = "local";
 
 const MAX_RUN_HISTORY = 80;
 const CIRCUIT_BREAKER_LIMIT = 5;
@@ -38,6 +44,9 @@ const MAX_STEP_TIMEOUT_MS = 10 * 60 * 1000;
 const SCHEDULER_CONCURRENCY = Math.max(1, Math.min(5, Number(process.env.JOKER_AUTOMATION_CONCURRENCY || 2)));
 const STUCK_JOB_TIMEOUT_MS = Math.max(30 * 1000, Number(process.env.JOKER_AUTOMATION_STUCK_MS || 5 * 60 * 1000));
 const WEBHOOK_REPLAY_WINDOW_MS = 5 * 60 * 1000;
+const CIRCUIT_COOLDOWN_MS = Math.max(30 * 1000, Number(process.env.JOKER_AUTOMATION_CIRCUIT_COOLDOWN_MS || 5 * 60 * 1000));
+const MAX_QUEUE_DEPTH = Math.max(25, Number(process.env.JOKER_AUTOMATION_QUEUE_MAX || 250));
+const RETRY_BASE_MS = Math.max(50, Number(process.env.JOKER_AUTOMATION_RETRY_BASE_MS || 250));
 
 const runningIds = globalThis.__jokerAutomationRunning || (globalThis.__jokerAutomationRunning = new Set());
 let schedulerTimer = globalThis.__jokerAutomationTimer || null;
@@ -47,6 +56,9 @@ const writeQueues = globalThis.__jokerAutomationWriteQueues || (globalThis.__jok
 const schedulerQueue = globalThis.__jokerAutomationSchedulerQueue || (globalThis.__jokerAutomationSchedulerQueue = []);
 const schedulerActiveJobs = globalThis.__jokerAutomationSchedulerActiveJobs || (globalThis.__jokerAutomationSchedulerActiveJobs = new Map());
 const webhookReplayCache = globalThis.__jokerWebhookReplayCache || (globalThis.__jokerWebhookReplayCache = new Map());
+const deduplicationCache = globalThis.__jokerAutomationDeduplication || (globalThis.__jokerAutomationDeduplication = new Map());
+const ruleActiveCounts = globalThis.__jokerAutomationRuleActiveCounts || (globalThis.__jokerAutomationRuleActiveCounts = new Map());
+const ruleRunWindows = globalThis.__jokerAutomationRuleRunWindows || (globalThis.__jokerAutomationRuleRunWindows = new Map());
 let schedulerActiveCount = globalThis.__jokerAutomationSchedulerActiveCount || 0;
 const automationMetrics = globalThis.__jokerAutomationMetrics || (globalThis.__jokerAutomationMetrics = {
   totalRuns: 0,
@@ -55,6 +67,8 @@ const automationMetrics = globalThis.__jokerAutomationMetrics || (globalThis.__j
   retries: 0,
   asyncDispatches: 0,
   dlqEntries: 0,
+  latencyTotalMs: 0,
+  latencySamples: 0,
 });
 
 export const DEFAULT_AUTOMATIONS = [
@@ -128,8 +142,55 @@ export const DEFAULT_AUTOMATIONS = [
   },
 ];
 
+function setStorageDir(nextDir, mode) {
+  JOKER_DIR = nextDir;
+  AUTOMATIONS_FILE = path.join(JOKER_DIR, "automations.json");
+  RUNS_FILE = path.join(JOKER_DIR, "automation-runs.json");
+  DLQ_FILE = path.join(JOKER_DIR, "automation-dlq.json");
+  PROPOSALS_DIR = path.join(JOKER_DIR, "proposals");
+  DIGEST_FILE = path.join(JOKER_DIR, "daily-digest.md");
+  storageMode = mode;
+}
+
 function ensureJokerDir() {
-  fs.mkdirSync(JOKER_DIR, { recursive: true });
+  try {
+    fs.mkdirSync(JOKER_DIR, { recursive: true });
+    fs.accessSync(JOKER_DIR, fs.constants.W_OK);
+    return JOKER_DIR;
+  } catch (error) {
+    if (JOKER_DIR !== FALLBACK_JOKER_DIR) {
+      setStorageDir(FALLBACK_JOKER_DIR, "tmp");
+      fs.mkdirSync(JOKER_DIR, { recursive: true });
+      fs.accessSync(JOKER_DIR, fs.constants.W_OK);
+      return JOKER_DIR;
+    }
+    throw error;
+  }
+}
+
+function redactValue(value) {
+  if (typeof value !== "string") return value;
+  return value
+    .replace(/\b(Bearer)\s+[A-Za-z0-9._-]+/gi, "$1 [REDACTED]")
+    .replace(/\b(Authorization|API[_-]?Key|Secret|Token)\b\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]")
+    .replace(/\b(sk-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]+|AIza[0-9A-Za-z_-]{20,})\b/g, "[REDACTED]");
+}
+
+export function sanitizeForLogs(value, seen = new WeakSet()) {
+  if (typeof value === "string") return redactValue(value);
+  if (!value || typeof value !== "object") return value;
+  if (seen.has(value)) return "[Circular]";
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => sanitizeForLogs(item, seen));
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (/authorization|bearer|api[_-]?key|secret|token|password|credential/i.test(key)) {
+      out[key] = "[REDACTED]";
+    } else {
+      out[key] = sanitizeForLogs(item, seen);
+    }
+  }
+  return out;
 }
 
 export function loadAutomations() {
@@ -208,15 +269,17 @@ export function loadRunHistory() {
 }
 
 async function appendRunRecord(record) {
+  const safeRecord = sanitizeForLogs(record);
   await queueAtomicWrite(RUNS_FILE, () => {
     const history = loadRunHistory();
-    history.unshift(record);
+    history.unshift(safeRecord);
     if (history.length > MAX_RUN_HISTORY) history.length = MAX_RUN_HISTORY;
     return history;
   });
 }
 
 async function appendDlqRecord(record) {
+  const safeRecord = sanitizeForLogs(record);
   await queueAtomicWrite(DLQ_FILE, () => {
     let history = [];
     if (fs.existsSync(DLQ_FILE)) {
@@ -226,7 +289,7 @@ async function appendDlqRecord(record) {
       } catch (_) {}
     }
 
-    history.unshift(record);
+    history.unshift(safeRecord);
     if (history.length > MAX_RUN_HISTORY) history.length = MAX_RUN_HISTORY;
     return history;
   });
@@ -516,6 +579,19 @@ function getActiveProjectSlug() {
 
 async function executeSingleStep(step, contextPayload = {}, sharedBag = {}, signal = undefined) {
   const type = String(step?.type || "").trim();
+
+  if (contextPayload?.__dryRun) {
+    const readOnlyTypes = new Set(["health_probe", "active_project_smoke", "project_smoke", "calculate_quote", "code_health_audit"]);
+    if (readOnlyTypes.has(type)) {
+      const result = await executeSingleStep(step, { ...contextPayload, __dryRun: false }, sharedBag, signal);
+      return { ...result, data: { ...(result?.data || {}), dryRun: true } };
+    }
+    return {
+      ok: true,
+      summaryAr: `محاكاة آمنة للخطوة (${type}) — لم تُنفّذ أي كتابة أو طلب خارجي`,
+      data: { dryRun: true, type, simulated: true },
+    };
+  }
 
   if (type === "health_probe") {
     const checks = [];
@@ -807,18 +883,276 @@ async function executeStepWithTimeout(step, payload, sharedBag) {
   }
 }
 
-export async function runAutomationById(id, { triggerSource = "manual", payload = {} } = {}) {
+function getPathValue(source, dottedPath) {
+  let cursor = source;
+  for (const segment of String(dottedPath || "").split(".").filter(Boolean)) {
+    if (cursor == null) return undefined;
+    cursor = cursor[segment];
+  }
+  return cursor;
+}
+
+function resolveDynamicValue(value, context) {
+  if (typeof value === "string") {
+    const whole = value.match(/^{{\s*([^{}]+)\s*}}$/);
+    if (whole) return getPathValue(context, whole[1]);
+    return value.replace(/{{\s*([^{}]+)\s*}}/g, (_match, pathExpr) => {
+      const resolved = getPathValue(context, pathExpr);
+      return resolved == null ? "" : typeof resolved === "object" ? JSON.stringify(resolved) : String(resolved);
+    });
+  }
+  if (Array.isArray(value)) return value.map((item) => resolveDynamicValue(item, context));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) out[key] = resolveDynamicValue(item, context);
+    return out;
+  }
+  return value;
+}
+
+function evaluateCondition(condition, context) {
+  if (condition == null || condition === "") return true;
+  if (typeof condition === "boolean") return condition;
+  if (typeof condition === "number") return condition !== 0;
+  if (typeof condition === "object") {
+    if (Array.isArray(condition.all)) return condition.all.every((item) => evaluateCondition(item, context));
+    if (Array.isArray(condition.any)) return condition.any.some((item) => evaluateCondition(item, context));
+    const left = resolveDynamicValue(condition.left ?? condition.value, context);
+    const right = resolveDynamicValue(condition.right ?? condition.equals, context);
+    if ("equals" in condition) return left === right;
+    if ("notEquals" in condition) return left !== right;
+    if ("exists" in condition) return condition.exists ? left !== undefined : left === undefined;
+    if ("truthy" in condition) return Boolean(left);
+    return Boolean(left);
+  }
+  const resolved = resolveDynamicValue(condition, context);
+  if (typeof resolved !== "string") return Boolean(resolved);
+  const comparison = resolved.match(/^(.+?)\s*(===|!==|>=|<=|>|<)\s*(.+)$/);
+  if (comparison) {
+    const left = resolveDynamicValue(comparison[1].trim(), context);
+    const right = resolveDynamicValue(comparison[3].trim(), context);
+    if (comparison[2] === "===") return left === right;
+    if (comparison[2] === "!==") return left !== right;
+    if (comparison[2] === ">=") return Number(left) >= Number(right);
+    if (comparison[2] === "<=") return Number(left) <= Number(right);
+    if (comparison[2] === ">") return Number(left) > Number(right);
+    if (comparison[2] === "<") return Number(left) < Number(right);
+  }
+  return Boolean(resolved && !/^false$|^0$|^none$|^null$/i.test(resolved));
+}
+
+function getStepOutput(step, index, result) {
+  const id = String(step?.id || step?.stepId || `step_${index + 1}`);
+  return {
+    id,
+    ok: Boolean(result?.ok),
+    output: result?.data ?? result?.output ?? null,
+    data: result?.data ?? result?.output ?? null,
+    summaryAr: result?.summaryAr || "",
+  };
+}
+
+function getCircuitState(rule) {
+  if (rule?.circuitState === "OPEN" || rule?.circuitState === "HALF_OPEN") return rule.circuitState;
+  if (rule?.circuitOpen) return "OPEN";
+  return "CLOSED";
+}
+
+function getRetryDelay(attempt) {
+  const jitter = Math.floor(Math.random() * RETRY_BASE_MS);
+  return RETRY_BASE_MS * 2 ** attempt + jitter;
+}
+
+function isCronLikeDue(rule, nowMs) {
+  const schedule = rule?.schedule;
+  if (!schedule) return false;
+  const now = new Date(nowMs);
+  let hour;
+  let minute;
+  let days = null;
+  if (typeof schedule === "string") {
+    const daily = schedule.match(/^daily(?:@|:)(\d{1,2}):(\d{2})$/i);
+    const cron = schedule.match(/^cron\s*[:=]\s*(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+([\d,\-]+)$/i);
+    if (daily) {
+      hour = Number(daily[1]);
+      minute = Number(daily[2]);
+    } else if (cron) {
+      minute = Number(cron[1]);
+      hour = Number(cron[2]);
+      days = String(cron[3]).split(",").map(Number);
+    } else {
+      return false;
+    }
+  } else {
+    hour = Number(schedule.hour);
+    minute = Number(schedule.minute ?? 0);
+    if (Array.isArray(schedule.days)) days = schedule.days.map(Number);
+  }
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) return false;
+  if (days && !days.includes(now.getDay())) return false;
+  if (now.getHours() !== hour || now.getMinutes() !== minute) return false;
+  const lastMs = rule.lastRunAt ? Date.parse(rule.lastRunAt) : 0;
+  return !lastMs || nowMs - lastMs >= 60 * 1000;
+}
+
+function checkRuleRateLimit(rule, nowMs = Date.now()) {
+  const concurrency = Math.max(1, Number(rule?.maxConcurrency || 1));
+  if ((ruleActiveCounts.get(rule.id) || 0) >= concurrency) {
+    return { ok: false, status: 409, error: `القاعدة (${rule.name}) وصلت حد التوازي (${concurrency}).` };
+  }
+  const cap = Math.max(0, Number(rule?.rateLimitPerMinute || 0));
+  if (cap > 0) {
+    const window = ruleRunWindows.get(rule.id) || [];
+    const fresh = window.filter((timestamp) => nowMs - timestamp < 60 * 1000);
+    if (fresh.length >= cap) {
+      return { ok: false, status: 429, error: `تم تجاوز حد التشغيل للقاعدة (${rule.name}) (${cap}/دقيقة).` };
+    }
+    fresh.push(nowMs);
+    ruleRunWindows.set(rule.id, fresh);
+  }
+  return { ok: true };
+}
+
+function markRuleActive(ruleId, active) {
+  ruleActiveCounts.set(ruleId, Math.max(0, (ruleActiveCounts.get(ruleId) || 0) + (active ? 1 : -1)));
+}
+
+async function executeWorkflowSteps(steps, payload, sharedBag, context, stepResults, runContext) {
+  let overallOk = true;
+  for (let index = 0; index < (steps || []).length; index++) {
+    const rawStep = steps[index];
+    const step = resolveDynamicValue(rawStep, context);
+    const stepId = String(step?.id || step?.stepId || `step_${index + 1}`);
+    const stepStart = Date.now();
+
+    if (step?.ifElse && typeof step.ifElse === "object") {
+      const branch = evaluateCondition(step.ifElse.condition, context)
+        ? step.ifElse.then
+        : step.ifElse.else;
+      const branchOk = await executeWorkflowSteps(
+        Array.isArray(branch) ? branch : branch ? [branch] : [],
+        payload,
+        sharedBag,
+        context,
+        stepResults,
+        runContext
+      );
+      if (!branchOk) overallOk = false;
+      continue;
+    }
+
+    if (!evaluateCondition(step?.condition, context)) {
+      stepResults.push({
+        id: stepId,
+        type: step?.type || "condition",
+        labelAr: step?.labelAr || step?.type || "",
+        ok: true,
+        skipped: true,
+        durationMs: Date.now() - stepStart,
+        summaryAr: "تم تخطي الخطوة بسبب شرط غير محقق",
+        data: null,
+      });
+      continue;
+    }
+
+    let res;
+    try {
+      res = await executeStepWithTimeout(step, { ...payload, __dryRun: Boolean(runContext.dryRun) }, sharedBag);
+    } catch (err) {
+      res = { ok: false, summaryAr: `استثناء في (${step?.type}): ${err?.message || err}` };
+    }
+    const output = getStepOutput(step, index, res);
+    sharedBag.steps = sharedBag.steps || {};
+    sharedBag.steps[stepId] = output;
+    context.steps = sharedBag.steps;
+    stepResults.push({
+      id: stepId,
+      type: step?.type || "unknown",
+      labelAr: step?.labelAr || step?.type || "",
+      ok: Boolean(res?.ok),
+      durationMs: Date.now() - stepStart,
+      summaryAr: res?.summaryAr || "",
+      data: res?.data || null,
+      output: res?.data || res?.output || null,
+    });
+
+    if (res?.ok) continue;
+    const onError = String(step?.onError || "abort").toLowerCase();
+    if (onError === "continue") {
+      continue;
+    }
+    if (onError === "fallback") {
+      const fallback = step?.fallback || step?.fallbackSteps || [];
+      const fallbackSteps = Array.isArray(fallback) ? fallback : [fallback];
+      const fallbackOk = await executeWorkflowSteps(
+        fallbackSteps,
+        payload,
+        sharedBag,
+        context,
+        stepResults,
+        runContext
+      );
+      if (!fallbackOk) overallOk = false;
+      continue;
+    }
+    overallOk = false;
+    break;
+  }
+  return overallOk;
+}
+
+export async function runAutomationById(id, {
+  triggerSource = "manual",
+  payload = {},
+  dryRun = false,
+  idempotencyKey = "",
+  deduplicationWindowMs = 0,
+} = {}) {
   const list = loadAutomations();
   const idx = list.findIndex((a) => a.id === id || (a.hookKey && a.hookKey === id));
   if (idx === -1) {
     return { status: 404, payload: { ok: false, error: `قاعدة الأوتوميشن غير موجودة: ${id}` } };
   }
   const rule = list[idx];
+  if (rule.paused === true || rule.enabled === false) {
+    return { status: 403, payload: { ok: false, error: `الأوتوميشن (${rule.name}) متوقف حالياً.` } };
+  }
+  const nowMs = Date.now();
+  const circuitState = getCircuitState(rule);
+  if (circuitState === "OPEN") {
+    const openUntil = Number(rule.circuitOpenUntil || 0);
+    if (!openUntil || nowMs < openUntil) {
+      return { status: 423, payload: { ok: false, error: `قاطع الحماية مفتوح للقاعدة (${rule.name}).`, circuitState: "OPEN" } };
+    }
+    rule.circuitState = "HALF_OPEN";
+    rule.circuitHalfOpenAt = new Date(nowMs).toISOString();
+    await saveAutomations(list);
+  }
+
+  const rateCheck = checkRuleRateLimit(rule, nowMs);
+  if (!rateCheck.ok) return { status: rateCheck.status, payload: { ok: false, error: rateCheck.error } };
+
+  const key = String(idempotencyKey || payload?.idempotencyKey || rule.idempotencyKey || "").trim();
+  const dedupeMs = Math.max(
+    0,
+    Number(deduplicationWindowMs || payload?.deduplicationWindowMs || rule.deduplicationWindowMs || 0)
+  );
+  if (key && dedupeMs > 0) {
+    const cached = deduplicationCache.get(`${rule.id}:${key}`);
+    if (cached && nowMs - cached.at < dedupeMs) {
+      return {
+        status: 200,
+        payload: { ok: true, deduplicated: true, run: cached.run, automation: rule },
+      };
+    }
+  }
+
   if (runningIds.has(rule.id)) {
     return { status: 409, payload: { ok: false, error: `الأوتوميشن (${rule.name}) قيد التشغيل حالياً بالفعل.` } };
   }
 
   runningIds.add(rule.id);
+  markRuleActive(rule.id, true);
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
   const runId = `run_${crypto.randomBytes(8).toString("hex")}`;
@@ -833,7 +1167,7 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
   } catch (_) {}
 
   const stepResults = [];
-  const sharedBag = {};
+  const sharedBag = { steps: {} };
   let overallOk = true;
   let attemptsUsed = 0;
 
@@ -843,56 +1177,51 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
       stepResults.length = 0;
       overallOk = true;
 
-      for (const step of rule.steps || []) {
-        const stepStart = Date.now();
-        let res;
-        try {
-          res = await executeStepWithTimeout(step, payload, sharedBag);
-        } catch (err) {
-          res = { ok: false, summaryAr: `استثناء في (${step?.type}): ${err?.message || err}` };
-        }
-        stepResults.push({
-          type: step?.type || "unknown",
-          labelAr: step?.labelAr || step?.type || "",
-          ok: Boolean(res?.ok),
-          durationMs: Date.now() - stepStart,
-          summaryAr: res?.summaryAr || "",
-          data: res?.data || null,
-        });
-        if (!res?.ok) {
-          overallOk = false;
-          break;
-        }
-      }
+      const context = { trigger: { payload }, steps: sharedBag.steps };
+      overallOk = await executeWorkflowSteps(
+        rule.steps || [],
+        payload,
+        sharedBag,
+        context,
+        stepResults,
+        { dryRun: Boolean(dryRun) }
+      );
 
       if (overallOk) break;
       if (attempt < maxRetries) {
-        automationMetrics.retries++;
-        await sleep(350 * (attempt + 1));
+        if (!dryRun) automationMetrics.retries++;
+        await sleep(getRetryDelay(attempt));
       }
     }
 
     const durationMs = Date.now() - startedMs;
-    const freshList = loadAutomations();
-    const targetIdx = freshList.findIndex((a) => a.id === rule.id);
-    const updatedRule = targetIdx !== -1 ? freshList[targetIdx] : rule;
+    let updatedRule = { ...rule };
+    if (!dryRun) {
+      const freshList = loadAutomations();
+      const targetIdx = freshList.findIndex((a) => a.id === rule.id);
+      updatedRule = targetIdx !== -1 ? freshList[targetIdx] : rule;
 
-    updatedRule.lastRunAt = startedAt;
-    updatedRule.lastDurationMs = durationMs;
-    updatedRule.lastStatus = overallOk ? "success" : "failed";
-    updatedRule.totalRuns = Number(updatedRule.totalRuns || 0) + 1;
-    if (overallOk) {
-      updatedRule.consecutiveFailures = 0;
-      updatedRule.circuitOpen = false;
-    } else {
-      updatedRule.consecutiveFailures = Number(updatedRule.consecutiveFailures || 0) + 1;
-      if (updatedRule.consecutiveFailures >= CIRCUIT_BREAKER_LIMIT) {
-        updatedRule.circuitOpen = true;
-        updatedRule.enabled = false;
+      updatedRule.lastRunAt = startedAt;
+      updatedRule.lastDurationMs = durationMs;
+      updatedRule.lastStatus = overallOk ? "success" : "failed";
+      updatedRule.totalRuns = Number(updatedRule.totalRuns || 0) + 1;
+      if (overallOk) {
+        updatedRule.consecutiveFailures = 0;
+        updatedRule.circuitOpen = false;
+        updatedRule.circuitState = "CLOSED";
+        updatedRule.circuitOpenUntil = null;
+      } else {
+        updatedRule.consecutiveFailures = Number(updatedRule.consecutiveFailures || 0) + 1;
+        if (updatedRule.consecutiveFailures >= CIRCUIT_BREAKER_LIMIT) {
+          updatedRule.circuitOpen = true;
+          updatedRule.circuitState = "OPEN";
+          updatedRule.circuitOpenedAt = startedAt;
+          updatedRule.circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+        }
       }
+      if (targetIdx !== -1) freshList[targetIdx] = updatedRule;
+      await saveAutomations(freshList);
     }
-    if (targetIdx !== -1) freshList[targetIdx] = updatedRule;
-    await saveAutomations(freshList);
 
     const summaryAr = stepResults.map((s) => s.summaryAr).filter(Boolean).join(" · ") || (overallOk ? "اكتمل بنجاح" : "فشل التنفيذ");
     const runRecord = {
@@ -906,12 +1235,33 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
       durationMs,
       summaryAr,
       circuitTripped: Boolean(updatedRule.circuitOpen),
+      dryRun: Boolean(dryRun),
       steps: stepResults,
     };
-    await appendRunRecord(runRecord);
-    automationMetrics.totalRuns++;
-    if (overallOk) automationMetrics.successfulRuns++;
-    else automationMetrics.failedRuns++;
+    if (!dryRun) await appendRunRecord(runRecord);
+    if (!dryRun && !overallOk) {
+      await appendDlqRecord({
+        runId,
+        automationId: rule.id,
+        automationName: rule.name,
+        reason: "automation_failed",
+        failedAt: new Date().toISOString(),
+        summaryAr,
+        payload: sanitizeForLogs(payload),
+      });
+    }
+    if (!dryRun) {
+      automationMetrics.totalRuns++;
+      if (overallOk) automationMetrics.successfulRuns++;
+      else automationMetrics.failedRuns++;
+      automationMetrics.latencyTotalMs += durationMs;
+      automationMetrics.latencySamples++;
+    }
+
+    const sanitizedRun = sanitizeForLogs(runRecord);
+    if (!dryRun && key && dedupeMs > 0) {
+      deduplicationCache.set(`${rule.id}:${key}`, { at: Date.now(), run: sanitizedRun });
+    }
 
     try {
       publishLiveEvent(
@@ -919,7 +1269,7 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
         {
           phase: overallOk ? "automation_done" : "automation_failed",
           title: `${overallOk ? "✅" : "❌"} ${rule.name}`,
-          detail: `${summaryAr} (${durationMs}ms)`,
+          detail: sanitizeForLogs(`${summaryAr} (${durationMs}ms)`),
           runId,
         },
         { source: "joker-automation" }
@@ -935,7 +1285,7 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
             runId,
             automationId: rule.id,
             title: `فشل أوتوميشن: ${rule.name}`,
-            detail: summaryAr,
+            detail: sanitizeForLogs(summaryAr),
           },
           { source: "joker-automation" }
         );
@@ -946,12 +1296,13 @@ export async function runAutomationById(id, { triggerSource = "manual", payload 
       status: overallOk ? 200 : 422,
       payload: {
         ok: overallOk,
-        run: runRecord,
-        automation: updatedRule,
+        run: sanitizedRun,
+        automation: sanitizeForLogs(updatedRule),
       },
     };
   } finally {
     runningIds.delete(rule.id);
+    markRuleActive(rule.id, false);
   }
 }
 
@@ -959,11 +1310,13 @@ export async function tickScheduledAutomations(nowMs = Date.now()) {
   const list = loadAutomations();
   const jobs = [];
   for (const rule of list) {
-    if (!rule.enabled || rule.circuitOpen || rule.trigger !== "interval") continue;
+    if (!rule.enabled || rule.paused || rule.circuitOpen || rule.trigger !== "interval") continue;
     const mins = Number(rule.intervalMinutes || 0);
-    if (!Number.isFinite(mins) || mins < 1) continue;
-    const lastMs = rule.lastRunAt ? Date.parse(rule.lastRunAt) : 0;
-    const due = !lastMs || nowMs - lastMs >= mins * 60 * 1000;
+    const intervalDue =
+      Number.isFinite(mins) &&
+      mins >= 1 &&
+      (!rule.lastRunAt || nowMs - Date.parse(rule.lastRunAt) >= mins * 60 * 1000);
+    const due = rule.schedule ? isCronLikeDue(rule, nowMs) : intervalDue;
     if (due && !runningIds.has(rule.id)) {
       jobs.push(
         enqueueSchedulerJob(rule.id, () =>
@@ -980,6 +1333,10 @@ export async function tickScheduledAutomations(nowMs = Date.now()) {
 
 function enqueueSchedulerJob(id, jobFn) {
   return new Promise((resolve, reject) => {
+    if (schedulerQueue.length >= MAX_QUEUE_DEPTH) {
+      reject(Object.assign(new Error(`Automation queue limit reached (${MAX_QUEUE_DEPTH})`), { code: "QUEUE_LIMIT" }));
+      return;
+    }
     schedulerQueue.push({ id, jobFn, resolve, reject, queuedAt: Date.now() });
     processSchedulerQueue();
   });
@@ -1008,7 +1365,7 @@ function processSchedulerQueue() {
           timeoutMs: STUCK_JOB_TIMEOUT_MS,
         });
       } catch (error) {
-        console.warn("[Mr. Joker DLQ]", error?.message || error);
+        console.warn("[Mr. Joker DLQ]", sanitizeForLogs(error?.message || error));
       }
       schedulerActiveJobs.delete(job.id);
       schedulerActiveCount--;
@@ -1043,7 +1400,7 @@ export function startAutomationScheduler() {
   loadAutomations();
   schedulerTimer = setInterval(() => {
     tickScheduledAutomations().catch((e) => {
-      console.warn("[Mr. Joker Automation Tick]", e?.message || e);
+      console.warn("[Mr. Joker Automation Tick]", sanitizeForLogs(e?.message || e));
       stopAutomationScheduler();
       startAutomationScheduler();
     });
@@ -1071,6 +1428,18 @@ export function getAutomationServerStatus() {
   const dlq = loadDlq();
   const enabledCount = automations.filter((a) => a.enabled).length;
   const okRuns = runs.filter((r) => r.ok).length;
+  const failedRuns = runs.length - okRuns;
+  const avgLatencyMs = automationMetrics.latencySamples
+    ? Math.round(automationMetrics.latencyTotalMs / automationMetrics.latencySamples)
+    : 0;
+  const failureCounts = new Map();
+  for (const run of runs.filter((r) => !r.ok)) {
+    failureCounts.set(run.automationId, (failureCounts.get(run.automationId) || 0) + 1);
+  }
+  const topFailingRules = Array.from(failureCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([automationId, failures]) => ({ automationId, failures }));
   return {
     ok: true,
     schedulerRunning: Boolean(schedulerTimer),
@@ -1081,13 +1450,24 @@ export function getAutomationServerStatus() {
     schedulerActiveCount,
     stuckJobTimeoutMs: STUCK_JOB_TIMEOUT_MS,
     queueDepth: schedulerQueue.length,
+    queueLimit: MAX_QUEUE_DEPTH,
     dlqCount: dlq.length,
+    storage: { mode: storageMode, dir: JOKER_DIR },
+    circuitBreakers: automations.map((a) => ({
+      automationId: a.id,
+      state: getCircuitState(a),
+      openUntil: a.circuitOpenUntil || null,
+      consecutiveFailures: Number(a.consecutiveFailures || 0),
+    })),
     metrics: {
       ...automationMetrics,
       totalRuns: Math.max(automationMetrics.totalRuns, runs.length),
       successfulRuns: Math.max(automationMetrics.successfulRuns, okRuns),
       failedRuns: Math.max(automationMetrics.failedRuns, runs.length - okRuns),
       dlqEntries: Math.max(automationMetrics.dlqEntries, dlq.length),
+      successRate: runs.length ? Number(((okRuns / runs.length) * 100).toFixed(2)) : 100,
+      avgLatencyMs,
+      topFailingRules,
     },
     dlqEntries: dlq.slice(0, 20),
     tickIntervalSeconds: TICK_INTERVAL_MS / 1000,
@@ -1098,10 +1478,20 @@ export function getAutomationServerStatus() {
       enabledAutomations: enabledCount,
       totalRecordedRuns: runs.length,
       successfulRuns: okRuns,
-      failedRuns: runs.length - okRuns,
+      failedRuns,
     },
     automations,
     recentRuns: runs.slice(0, 20),
+  };
+}
+
+export function getAutomationMetrics() {
+  const status = getAutomationServerStatus();
+  return {
+    ok: true,
+    metrics: status.metrics,
+    stats: status.stats,
+    topFailingRules: status.metrics.topFailingRules,
   };
 }
 
@@ -1117,6 +1507,53 @@ const VALID_STEP_TYPES = new Set([
   "workspace_digest",
   "outbound_webhook",
 ]);
+
+function resolveAdapterTarget(adapter, body) {
+  const normalized = String(adapter || "").trim().toLowerCase();
+  const explicit = String(body.url || body.webhookUrl || body.targetUrl || "").trim();
+  if (explicit) return explicit;
+  if (normalized === "telegram") {
+    const token = String(process.env.TELEGRAM_BOT_TOKEN || process.env.JOKER_TELEGRAM_BOT_TOKEN || "").trim();
+    return token ? `https://api.telegram.org/bot${token}/sendMessage` : "";
+  }
+  if (normalized === "whatsapp") {
+    return String(process.env.JOKER_WHATSAPP_WEBHOOK_URL || process.env.WHATSAPP_WEBHOOK_URL || "").trim();
+  }
+  if (normalized === "supabase") {
+    return String(process.env.JOKER_SUPABASE_WEBHOOK_URL || "").trim();
+  }
+  if (normalized === "crm") {
+    return String(process.env.JOKER_CRM_WEBHOOK_URL || "").trim();
+  }
+  if (normalized === "google_drive") {
+    return String(process.env.JOKER_GOOGLE_DRIVE_WEBHOOK_URL || "").trim();
+  }
+  return "";
+}
+
+function normalizeAdapterPayload(adapter, body) {
+  const normalized = String(adapter || "").trim().toLowerCase();
+  const payload = body.payload || {};
+  if (normalized === "telegram") {
+    return {
+      chat_id: body.chatId || process.env.TELEGRAM_CHAT_ID || "",
+      text: body.text || payload.text || payload.message || "إشعار من مستر جوكر",
+    };
+  }
+  if (normalized === "whatsapp") {
+    return {
+      to: body.to || body.phone || payload.to || "",
+      text: body.text || payload.text || payload.message || "إشعار من مستر جوكر",
+      payload,
+    };
+  }
+  return {
+    adapter: normalized || "webhook",
+    source: "mr-joker-automation",
+    at: new Date().toISOString(),
+    payload,
+  };
+}
 
 export default async function handler(req, res) {
   let queryAction = "";
@@ -1170,8 +1607,11 @@ export default async function handler(req, res) {
     if (action === "runs") {
       return res.status(200).json({ ok: true, runs: loadRunHistory().slice(0, 40) });
     }
-    if (action === "health" || action === "metrics") {
+    if (action === "health") {
       return res.status(200).json(getAutomationServerStatus());
+    }
+    if (action === "metrics") {
+      return res.status(200).json(getAutomationMetrics());
     }
     return res.status(200).json(getAutomationServerStatus());
   }
@@ -1183,7 +1623,26 @@ export default async function handler(req, res) {
   if (action === "run") {
     const id = String(body.id || body.hookKey || "").trim();
     if (!id) return res.status(400).json({ ok: false, error: "حدد معرف الأوتوميشن المطلوب تشغيله (id)" });
-    const out = await runAutomationById(id, { triggerSource: "manual", payload: body.payload || {} });
+    const out = await runAutomationById(id, {
+      triggerSource: "manual",
+      payload: body.payload || {},
+      dryRun: body.dryRun === true,
+      idempotencyKey: body.idempotencyKey,
+      deduplicationWindowMs: body.deduplicationWindowMs,
+    });
+    return res.status(out.status).json(out.payload);
+  }
+
+  if (action === "dry_run" || action === "simulate") {
+    const id = String(body.id || body.hookKey || "").trim();
+    if (!id) return res.status(400).json({ ok: false, error: "حدد معرف القاعدة للتجربة الآمنة" });
+    const out = await runAutomationById(id, {
+      triggerSource: "dry_run",
+      payload: body.payload || {},
+      dryRun: true,
+      idempotencyKey: body.idempotencyKey,
+      deduplicationWindowMs: body.deduplicationWindowMs,
+    });
     return res.status(out.status).json(out.payload);
   }
 
@@ -1205,16 +1664,61 @@ export default async function handler(req, res) {
     return res.status(out.status).json({ ...out.payload, replayedDlqRunId: entry.runId });
   }
 
+  if (action === "bulk_replay_dlq") {
+    const entries = loadDlq();
+    if (!entries.length) return res.status(200).json({ ok: true, replayed: 0, results: [] });
+    const results = [];
+    for (const entry of entries) {
+      const out = await runAutomationById(entry.automationId, {
+        triggerSource: "bulk_dlq_replay",
+        payload: entry.payload || {},
+      });
+      results.push({ runId: entry.runId, status: out.status, ok: out.payload?.ok === true });
+    }
+    return res.status(200).json({ ok: true, replayed: results.length, results });
+  }
+
+  if (action === "pause" || action === "resume") {
+      const id = String(body.id || "").trim();
+      const list = loadAutomations();
+      const rule = list.find((a) => a.id === id);
+      if (!rule) return res.status(404).json({ ok: false, error: `الأوتوميشن غير موجود: ${id}` });
+      rule.paused = action === "pause";
+      rule.enabled = action === "resume" ? true : rule.enabled;
+      await saveAutomations(list);
+      publishLiveEvent(
+        "live_step",
+        { phase: action === "pause" ? "automation_paused" : "automation_resumed", automationId: id },
+        { source: "joker-automation" }
+      );
+      return res.status(200).json({ ok: true, automation: sanitizeForLogs(rule) });
+  }
+
+  if (action === "reset_circuit") {
+      const id = String(body.id || "").trim();
+      const list = loadAutomations();
+      const rule = list.find((a) => a.id === id);
+      if (!rule) return res.status(404).json({ ok: false, error: `الأوتوميشن غير موجود: ${id}` });
+      rule.circuitState = "CLOSED";
+      rule.circuitOpen = false;
+      rule.circuitOpenUntil = null;
+      rule.consecutiveFailures = 0;
+      await saveAutomations(list);
+      publishLiveEvent(
+        "live_step",
+        { phase: "circuit_reset", automationId: id, state: "CLOSED" },
+        { source: "joker-automation" }
+      );
+      return res.status(200).json({ ok: true, automation: sanitizeForLogs(rule) });
+  }
+
   if (action === "dispatch") {
-    const targetUrl = String(body.url || body.webhookUrl || "").trim();
+    const adapter = String(body.adapter || body.integration || "").trim().toLowerCase();
+    const targetUrl = resolveAdapterTarget(adapter, body);
     if (!(await isSafeOutboundWebhookUrl(targetUrl))) {
       return res.status(400).json({ ok: false, error: "عنوان Webhook غير آمن أو غير عام" });
     }
-    const deliveryPayload = {
-      source: "mr-joker-automation",
-      at: new Date().toISOString(),
-      payload: body.payload || {},
-    };
+    const deliveryPayload = normalizeAdapterPayload(adapter, body);
     const options = {
       maxAttempts: Math.min(5, Math.max(1, Number(body.retryAttempts || 3))),
     };
@@ -1253,10 +1757,12 @@ export default async function handler(req, res) {
     rule.enabled = typeof body.enabled === "boolean" ? body.enabled : !rule.enabled;
     if (rule.enabled) {
       rule.circuitOpen = false;
+      rule.circuitState = "CLOSED";
+      rule.circuitOpenUntil = null;
       rule.consecutiveFailures = 0;
     }
     await saveAutomations(list);
-    return res.status(200).json({ ok: true, automation: rule });
+    return res.status(200).json({ ok: true, automation: sanitizeForLogs(rule) });
   }
 
   if (action === "create") {
@@ -1266,16 +1772,27 @@ export default async function handler(req, res) {
     const intervalMinutes = trigger === "interval" ? Math.min(10080, Math.max(1, Number(body.intervalMinutes || 60))) : 0;
     const rawSteps = Array.isArray(body.steps) ? body.steps : [];
     const steps = rawSteps
-      .filter((s) => s && VALID_STEP_TYPES.has(String(s.type || "")))
+      .filter((s) => s && (VALID_STEP_TYPES.has(String(s.type || "")) || s.ifElse))
       .map((s) => ({
-        type: String(s.type),
-        labelAr: String(s.labelAr || s.type),
+        ...(s.type ? { type: String(s.type) } : {}),
+        labelAr: String(s.labelAr || s.type || "if-else"),
         ...(s.slug ? { slug: String(s.slug) } : {}),
         ...(s.prompt ? { prompt: String(s.prompt) } : {}),
+        ...(s.clientName ? { clientName: String(s.clientName) } : {}),
+        ...(s.projectTitle ? { projectTitle: String(s.projectTitle) } : {}),
+        ...(s.hours !== undefined ? { hours: Number(s.hours) } : {}),
+        ...(s.hourlyRate !== undefined ? { hourlyRate: Number(s.hourlyRate) } : {}),
+        ...(s.toolsCost !== undefined ? { toolsCost: Number(s.toolsCost) } : {}),
+        ...(s.targetMargin !== undefined ? { targetMargin: Number(s.targetMargin) } : {}),
         ...(s.url ? { url: String(s.url) } : {}),
         ...(s.asyncDispatch === true ? { asyncDispatch: true } : {}),
         ...(Number.isFinite(Number(s.timeoutMs)) ? { timeoutMs: Math.min(MAX_STEP_TIMEOUT_MS, Math.max(1000, Number(s.timeoutMs))) } : {}),
         ...(Number.isFinite(Number(s.retryAttempts)) ? { retryAttempts: Math.min(5, Math.max(1, Number(s.retryAttempts))) } : {}),
+        ...(s.id ? { id: String(s.id) } : {}),
+        ...(s.condition !== undefined ? { condition: s.condition } : {}),
+        ...(s.onError ? { onError: String(s.onError) } : {}),
+        ...(s.fallback ? { fallback: s.fallback } : {}),
+        ...(s.ifElse ? { ifElse: s.ifElse } : {}),
       }));
     if (!steps.length) {
       return res.status(400).json({ ok: false, error: "اختر خطوة تنفيذية صالحة واحدة على الأقل للأوتوميشن" });
@@ -1297,6 +1814,17 @@ export default async function handler(req, res) {
       lastStatus: null,
       totalRuns: 0,
       steps,
+      ...(body.schedule ? { schedule: body.schedule } : {}),
+      ...(body.idempotencyKey ? { idempotencyKey: String(body.idempotencyKey) } : {}),
+      ...(Number.isFinite(Number(body.deduplicationWindowMs))
+        ? { deduplicationWindowMs: Math.max(0, Number(body.deduplicationWindowMs)) }
+        : {}),
+      ...(Number.isFinite(Number(body.maxConcurrency))
+        ? { maxConcurrency: Math.max(1, Number(body.maxConcurrency)) }
+        : {}),
+      ...(Number.isFinite(Number(body.rateLimitPerMinute))
+        ? { rateLimitPerMinute: Math.max(0, Number(body.rateLimitPerMinute)) }
+        : {}),
     };
     const list = loadAutomations();
     list.unshift(newRule);

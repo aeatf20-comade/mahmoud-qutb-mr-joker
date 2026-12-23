@@ -18,6 +18,26 @@ const SUPPORTED_EVENTS = new Set([
   'live_alert',
 ]);
 
+function sanitizeLivePayload(value, seen = new WeakSet()) {
+  if (typeof value === 'string') {
+    return value
+      .replace(/\b(Bearer)\s+[A-Za-z0-9._-]+/gi, '$1 [REDACTED]')
+      .replace(/\b(Authorization|API[_-]?Key|Secret|Token)\b\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+      .replace(/\b(sk-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]+|AIza[0-9A-Za-z_-]{20,})\b/g, '[REDACTED]');
+  }
+  if (!value || typeof value !== 'object') return value;
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => sanitizeLivePayload(item, seen));
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    out[key] = /authorization|bearer|api[_-]?key|secret|token|password|credential/i.test(key)
+      ? '[REDACTED]'
+      : sanitizeLivePayload(item, seen);
+  }
+  return out;
+}
+
 function defaultState() {
   return {
     activeProject: null,
@@ -63,7 +83,7 @@ export function publishLiveEvent(type, payload = {}, meta = {}) {
     type,
     source: String(meta.source || 'joker-executor'),
     target: String(meta.target || 'command-center'),
-    payload: payload && typeof payload === 'object' ? payload : {},
+    payload: sanitizeLivePayload(payload && typeof payload === 'object' ? payload : {}),
     at: new Date().toISOString(),
   };
   try {

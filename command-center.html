@@ -1075,6 +1075,12 @@
           <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">قائمة الانتظار / النشط</div><strong id="ccAutoQueue" class="text-xs text-[#e2e8f0]">—</strong></div>
           <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">DLQ / إعادة المحاولة</div><strong id="ccAutoDlq" class="text-xs text-rose-300">—</strong></div>
         </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-center">
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">نسبة النجاح</div><strong id="ccAutoSuccessRate" class="text-xs text-emerald-300">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">متوسط زمن التشغيل</div><strong id="ccAutoAvgLatency" class="text-xs text-cyan-300">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">Circuit Breakers</div><strong id="ccAutoCircuitStates" class="text-xs text-amber-300">—</strong></div>
+          <div class="rounded-xl bg-[#16181d] border border-[#262930] p-2.5"><div class="text-[11px] text-[#64748b]">نمط التخزين</div><strong id="ccAutoStorageMode" class="text-xs text-slate-300">—</strong></div>
+        </div>
 
         <div id="ccNewAutoForm" class="hidden rounded-xl border border-[#3b82f6]/50 bg-[#16181d] p-3.5 space-y-2.5">
           <div class="text-xs font-bold text-[#93c5fd]">➕ إنشاء قاعدة أوتوميشن مخصصة</div>
@@ -1135,6 +1141,10 @@
                   <option value="success">الناجحة فقط</option>
                   <option value="failed">الفاشلة فقط</option>
                 </select>
+                <select id="ccAutoRunRuleFilter" onchange="renderAutomationRuns()" class="px-2 py-1 rounded-lg bg-[#111317] border border-[#262930] text-[10px] text-[#cbd5e1]">
+                  <option value="all">كل القواعد</option>
+                </select>
+                <input id="ccAutoRunIdSearch" type="search" oninput="renderAutomationRuns()" placeholder="Run ID…" class="w-28 px-2 py-1 rounded-lg bg-[#111317] border border-[#262930] text-[10px] text-[#e2e8f0]" />
                 <input id="ccAutoRunSearch" type="search" oninput="renderAutomationRuns()" placeholder="بحث في السجل…" class="w-32 px-2 py-1 rounded-lg bg-[#111317] border border-[#262930] text-[10px] text-[#e2e8f0]" />
               </div>
             </div>
@@ -1809,11 +1819,15 @@
       const runsBox = document.getElementById("ccAutomationRunsList");
       if (!runsBox) return;
       const filter = document.getElementById("ccAutoRunFilter")?.value || "all";
+      const ruleFilter = document.getElementById("ccAutoRunRuleFilter")?.value || "all";
+      const runIdQuery = (document.getElementById("ccAutoRunIdSearch")?.value || "").trim().toLowerCase();
       const query = (document.getElementById("ccAutoRunSearch")?.value || "").trim().toLowerCase();
       const runs = Array.isArray(window.__ccAutomationState?.recentRuns)
         ? window.__ccAutomationState.recentRuns.filter((rn) => {
             if (filter === "success" && !rn.ok) return false;
             if (filter === "failed" && rn.ok) return false;
+            if (ruleFilter !== "all" && rn.automationId !== ruleFilter) return false;
+            if (runIdQuery && !String(rn.runId || "").toLowerCase().includes(runIdQuery)) return false;
             return !query || `${rn.automationName || ""} ${rn.summaryAr || ""} ${rn.runId || ""}`.toLowerCase().includes(query);
           })
         : [];
@@ -1827,6 +1841,21 @@
                 <span class="text-[10px] text-[#64748b] mono" dir="ltr">${rn.durationMs || 0}ms · ${escAutoHtml(rn.triggerSource || "")}</span>
               </div>
               <div class="text-[11px] text-[#cbd5e1]">${escAutoHtml(rn.summaryAr || "")}</div>
+              ${Array.isArray(rn.steps) && rn.steps.length ? `
+                <details class="rounded-lg border border-[#262930] bg-[#0d1117] p-2">
+                  <summary class="cursor-pointer text-[10px] text-cyan-300">عرض Timeline للخطوات (${rn.steps.length})</summary>
+                  <div class="mt-2 space-y-1">
+                    ${rn.steps.map((step) => `
+                      <div class="rounded border border-[#262930] p-1.5 text-[10px]">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="${step.ok ? "text-emerald-300" : "text-rose-300"}">${step.ok ? "✅" : "❌"} ${escAutoHtml(step.labelAr || step.type)}</span>
+                          <span class="text-[#64748b]" dir="ltr">${step.durationMs || 0}ms</span>
+                        </div>
+                        <div class="text-[#94a3b8]">${escAutoHtml(step.summaryAr || "")}</div>
+                        ${step.data != null ? `<div class="text-[#64748b] break-all" dir="ltr">${escAutoHtml(JSON.stringify(step.data))}</div>` : ""}
+                      </div>`).join("")}
+                  </div>
+                </details>` : ""}
               <div class="flex items-center justify-between gap-2 text-[10px] text-[#64748b]" dir="ltr">
                 <span>${escAutoHtml(rn.runId || "")}</span>
                 ${!rn.ok ? `<button type="button" onclick="retryAutomationRun('${escAutoHtml(rn.automationId || "")}') " class="px-2 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200">↻ Retry</button>` : ""}
@@ -1869,10 +1898,28 @@
         if (heartbeat) heartbeat.textContent = d.schedulerHeartbeatAt ? new Date(d.schedulerHeartbeatAt).toLocaleTimeString("ar-EG") : "لا توجد نبضة";
         if (queue) queue.textContent = `${d.queueDepth ?? 0} / ${d.schedulerActiveCount ?? 0}`;
         if (dlq) dlq.textContent = `${d.dlqCount ?? 0} عنصر`;
+        const successRate = document.getElementById("ccAutoSuccessRate");
+        const avgLatency = document.getElementById("ccAutoAvgLatency");
+        const circuitStates = document.getElementById("ccAutoCircuitStates");
+        const storageMode = document.getElementById("ccAutoStorageMode");
+        if (successRate) successRate.textContent = `${d.metrics?.successRate ?? 100}%`;
+        if (avgLatency) avgLatency.textContent = `${d.metrics?.avgLatencyMs ?? 0}ms`;
+        if (circuitStates) {
+          const open = (d.circuitBreakers || []).filter((c) => c.state === "OPEN").length;
+          const half = (d.circuitBreakers || []).filter((c) => c.state === "HALF_OPEN").length;
+          circuitStates.textContent = `${open} مفتوح · ${half} استشفاء`;
+        }
+        if (storageMode) storageMode.textContent = d.storage?.mode === "tmp" ? "Vercel /tmp" : "Local FS";
 
         const listBox = document.getElementById("ccAutomationList");
         if (listBox) {
           const rules = Array.isArray(d.automations) ? d.automations : [];
+          const ruleFilter = document.getElementById("ccAutoRunRuleFilter");
+          if (ruleFilter) {
+            const current = ruleFilter.value || "all";
+            ruleFilter.innerHTML = `<option value="all">كل القواعد</option>${rules.map((a) => `<option value="${escAutoHtml(a.id)}">${escAutoHtml(a.name)}</option>`).join("")}`;
+            ruleFilter.value = rules.some((a) => a.id === current) ? current : "all";
+          }
           listBox.innerHTML = rules
             .map((a) => {
               const trigLabel =
@@ -1893,7 +1940,9 @@
                     <span>${trigLabel} · تشغيلات: ${a.totalRuns || 0}</span>
                     <div class="flex items-center gap-1.5">
                       <button type="button" onclick="runAutomationRuleNow('${escAutoHtml(a.id)}')" class="px-2 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-semibold">▶️ نفّذ الآن</button>
+                      <button type="button" onclick="dryRunAutomationRule('${escAutoHtml(a.id)}')" class="px-2 py-1 rounded bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/40 text-violet-200">🧪 تجربة آمنة</button>
                       <button type="button" onclick="toggleAutomationRule('${escAutoHtml(a.id)}', ${!a.enabled})" class="px-2 py-1 rounded bg-[#16181d] hover:bg-[#1c1f26] border border-[#262930] text-[#cbd5e1]">${a.enabled ? "⏸️ إيقاف" : "⚡ تفعيل"}</button>
+                      ${a.circuitState === "OPEN" || a.circuitOpen ? `<button type="button" onclick="resetAutomationCircuit('${escAutoHtml(a.id)}')" class="px-2 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200">↺ Reset Circuit</button>` : ""}
                       <button type="button" onclick="copyAutomationWebhookUrl('${escAutoHtml(a.hookKey || a.id)}')" class="px-2 py-1 rounded bg-[#16181d] hover:bg-[#1c1f26] border border-[#262930] text-amber-200">🔗 Webhook</button>
                       ${isCustom ? `<button type="button" onclick="deleteCustomAutomationRule('${escAutoHtml(a.id)}')" class="px-2 py-1 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300">✕</button>` : ""}
                     </div>
@@ -1954,14 +2003,15 @@
     }
 
     async function replayAllDlq() {
-      const entries = Array.isArray(window.__ccAutomationState?.dlqEntries) ? window.__ccAutomationState.dlqEntries : [];
-      if (!entries.length) {
-        showAutoFeedback("لا توجد عناصر DLQ لإعادة تشغيلها.", false);
-        return;
-      }
-      for (const entry of entries) {
-        await replayDlqRun(entry.runId);
-      }
+      const headers = await getAuthHeaders();
+      const r = await fetch("/api/joker-automation", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "bulk_replay_dlq" }),
+      });
+      const d = await r.json();
+      showAutoFeedback(d?.ok ? `✅ تمت إعادة محاولة ${d.replayed || 0} عنصر DLQ` : "❌ " + (d?.error || "فشلت إعادة المحاولة الجماعية"), !d?.ok);
+      await loadAutomationHub();
     }
 
     async function runAutomationRuleNow(id) {
@@ -1980,6 +2030,35 @@
         await loadAutomationHub();
       } catch (e) {
         showAutoFeedback("❌ تعذر تشغيل الأوتوميشن: " + (e?.message || e), true);
+      }
+
+      async function dryRunAutomationRule(id) {
+        showAutoFeedback("🧪 جاري تشغيل محاكاة آمنة بلا كتابة أو Webhooks خارجية…", false);
+        try {
+          const headers = await getAuthHeaders();
+          const r = await fetch("/api/joker-automation", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ action: "dry_run", id }),
+          });
+          const d = await r.json();
+          showAutoFeedback((d?.ok ? "✅ " : "❌ ") + (d?.run?.summaryAr || d?.error || "اكتملت المحاكاة"), !d?.ok);
+          await loadAutomationHub();
+        } catch (e) {
+          showAutoFeedback("❌ تعذر تشغيل التجربة الآمنة: " + (e?.message || e), true);
+        }
+      }
+
+      async function resetAutomationCircuit(id) {
+        const headers = await getAuthHeaders();
+        const r = await fetch("/api/joker-automation", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action: "reset_circuit", id }),
+        });
+        const d = await r.json();
+        showAutoFeedback(d?.ok ? "✅ تم إعادة ضبط Circuit Breaker إلى CLOSED" : "❌ " + (d?.error || "فشل إعادة الضبط"), !d?.ok);
+        await loadAutomationHub();
       }
     }
 
