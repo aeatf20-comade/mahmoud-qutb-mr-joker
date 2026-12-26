@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Mr. Joker — Antigravity Command Center</title>
+  <title>Mr. Joker — Antigravity Command Center (v2.1 Live)</title>
+  <style>
+    .nav-bar-extra { display: flex; gap: 10px; padding: 5px; background: #1c1f26; border-bottom: 1px solid #262930; }
+    .nav-btn { color: #3b82f6; text-decoration: none; font-size: 12px; padding: 4px 8px; border: 1px solid #3b82f6; border-radius: 4px; }
+    .nav-btn:hover { background: #3b82f6; color: #fff; }
+  </style>
   <link rel="icon" type="image/x-icon" href="assets/mr_joker_logo.ico?v=2.0" />
   <link rel="apple-touch-icon" href="assets/mr_joker_icon_512.png?v=2.0" />
   <script src="config.js?v=2.0"></script>
@@ -629,8 +634,18 @@
       }
     }
   </style>
+  <style>
+    .nav-bar-extra { display: flex; gap: 10px; padding: 8px 15px; background: #1c1f26; border-bottom: 1px solid #262930; justify-content: center; }
+    .nav-btn { color: #3b82f6; text-decoration: none; font-size: 13px; font-weight: 500; padding: 5px 12px; border: 1px solid #3b82f6; border-radius: 6px; transition: all 0.2s; }
+    .nav-btn:hover { background: #3b82f6; color: #fff; }
+  </style>
 </head>
 <body>
+  <div class="nav-bar-extra">
+    <a href="/landing" class="nav-btn">التحكم الحي</a>
+    <a href="/crm" class="nav-btn">تقرير CRM</a>
+    <a href="/meeting" class="nav-btn">غرفة الاجتماع</a>
+  </div>
   <div id="ccAppShell">
     <!-- Mobile Top Switcher (hidden on Desktop) -->
     <div id="ccMobileBar">

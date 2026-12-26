@@ -1,0 +1,83 @@
+{
+   "protection": {
+      "macs": {
+         "account_values": {
+            "browser": {
+               "show_home_button": "2823E1FFBCACA1BB022A9A2DCB33614EA9BD4DA6D037DA7ABB61D0B45CFF6E26"
+            },
+            "extensions": {
+               "ui": {
+                  "developer_mode": "B75243A48B125A729926DAEADE085A286D14562D2885396072C80B5962B99534"
+               }
+            },
+            "homepage": "EFF1664AA6C2C20A3E2A2EE7A974E30DB91EAF8BB2AD7B9A92F544CCDB34AA36",
+            "homepage_is_newtabpage": "954B70663A93755E991C97ABBE2D9094CB311EF7BE9F063F3D57781DF0D8FFB4",
+            "session": {
+               "restore_on_startup": "B48202D8E6B63F194C1B1BD490D512ED2EE5D5AEE9FCE80095A7E49E051B51FE",
+               "startup_urls": "5C3FB41912013271418E1413016C2ABE5F45A3DF67F648F635B26328D9A591B0"
+            }
+         },
+         "browser": {
+            "show_home_button": "50F232CA1A95C80674F53DDCEE3C798E3E6B788F847B4D3501FB43886ABDE360"
+         },
+         "default_search_provider_data": {
+            "template_url_data": "9CE4244B9DD0D78BFD040E557F9478545DFEF4AA53226BB8CD36BED24A1C3C69"
+         },
+         "enterprise_signin": {
+            "policy_recovery_token": "A3EAE2A5CCFFDED9837194E72AAC37AC13895642F7082EFB49443B06870B884F"
+         },
+         "extensions": {
+            "install": {
+               "initiallist": "43ADFAD755DF5C69C4EB206098A47EA1A0F1D2C07D63206237477BDDE98E7D67",
+               "initialprovidername": "5D8A1047FE5BFC9C0B4C334B6DCD35CEA40EC2DEE2D5FC3BF2995556151B721F"
+            },
+            "ui": {
+               "developer_mode": "C4902CDC37005551E25E3050A02F896AF988FB0EBD6E44D46D74CFCAFC3A00F5"
+            }
+         },
+         "google": {
+            "services": {
+               "account_id": "E55FABC5A0D3E6A99FF0D885AD1243816D1968BA46F3B10F220A7EED10F7DF7F",
+               "last_signed_in_username": "4137DC63396F6F65A8086E0CB2964A9AED7532EB4F7BBDBD3D8165872922EE0B",
+               "last_username": "7627B38684D21ACB05B303A3EA9DAD878595ECAF42897EAB3634265AA3830B06"
+            }
+         },
+         "homepage": "AF7AE9B1E7096E21A304F74C9F1C26B0BD854CA66CADE3551CA4C521583C5B4E",
+         "homepage_is_newtabpage": "EB93ACEAB20E33F9E5F0644F7AE2EC98AB52E2BC82648BF9C9B805BD1E39DF82",
+         "media": {
+            "cdm": {
+               "origin_data": "E71573F0B2903D14448643AA9D585E336A08D6F5EF040A9FE419694C162C18A5"
+            },
+            "storage_id_salt": "181DAD8841401B18BB742C7302BED2E5EDB42BD34866D1626FD6AD94B5F19C1A"
+         },
+         "pinned_tabs": "A55CAE1B14812A60F077B1D28C34953E453820A5654BF4CB8AB925DAAE434F91",
+         "prefs": {
+            "preference_reset_time": "3ADAA68715B62B25257759BEEAA5943E6EF343BA6D2C94C2141BED5028FFEC98"
+         },
+         "profile": {
+            "content_settings": {
+               "exceptions": {
+                  "file_system_access_chooser_data": "3B2F3C8C4E4B23DD7BFBF9358E81A79CD1B9DDA8D2DEDD8978C5E003A9A5E136",
+                  "file_system_access_extended_permission": "6E9763FFE7BFEA6AB1A7CCD969C8CAE04D57F6E38BF285B8BBA7D3BB17A01892",
+                  "file_system_read_guard": "3B07D72B08EFCD157F9633E6AB15515A22191A9A5694AC894B31252CD23E65C1",
+                  "file_system_write_guard": "A18935236D615BAB0DA989235DB9480C39BA1296CF9979F3C03C3B315F539C48"
+               }
+            },
+            "default_content_setting_values": {
+               "file_system_access_extended_permission": "FDECB06A7C1813CE90AFB1891653A212D50B150E049236BE780A63F3EB81D596",
+               "file_system_read_guard": "44F0D83073F434642A1CFE3FB9CDD6C3BB7C0F10CCBCE0F861EB6D1AB082FE4D",
+               "file_system_write_guard": "8A867A259EF8E22C8DCD0CB9A38DF4DB0068E7AFDB589E101880559F2FA1EC14"
+            }
+         },
+         "safebrowsing": {
+            "incidents_sent": "08529023498D2AF25F77A791F26D7208D223391518AF110D8717258D09BE01F8"
+         },
+         "schedule_to_flush_to_disk": "196BE978FD6C623229966C4E9A5AE95FAC6A09B9872A7682BD05FE21E3EB70C9",
+         "search_provider_overrides": "832C453C6C7E0F62C753ABBC4A93F5476E5C5D5EF05D37DB78477293054AAE39",
+         "session": {
+            "restore_on_startup": "3B6054E589634AA2589FF28A4FEAE4EA5C01F9362611F926C5226F2AA809926F",
+            "startup_urls": "E0FADBC85C753CAC4B073A1AB5708E24D4D46FD2017315554E703F5EFDBB014E"
+         }
+      }
+   }
+}
