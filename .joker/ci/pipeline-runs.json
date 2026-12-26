@@ -1,0 +1,381 @@
+[
+  {
+    "runId": "ci_my1nxgos_0bfbbb",
+    "trigger": "automation:ci_pipeline",
+    "ok": false,
+    "dryRun": false,
+    "startedAt": "2026-12-24T14:34:28.156Z",
+    "durationMs": 20586,
+    "executed": 2,
+    "passed": 1,
+    "score": 50,
+    "stages": [
+      {
+        "stage": "preflight",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 2748,
+        "summaryAr": "فحص الصياغة سليم (57/57 ملف)",
+        "data": {
+          "checked": 57,
+          "failures": []
+        }
+      },
+      {
+        "stage": "unit",
+        "ok": false,
+        "skipped": false,
+        "durationMs": 17837,
+        "summaryAr": "فشلت اختبارات الوحدة (exit=1)",
+        "data": {
+          "passCount": 61,
+          "exitCode": 1,
+          "tail": "16 phrasings all extract the project name\nPASS | design intent: 3 phrasings classify as design\nPASS | export intent: 4 phrasings classify as export\nPASS | ambiguous build intent: 4 phrasings ask for a name instead of executing\nPASS | edit-inside-existing: 8 phrasings classify as ambiguous-edit (never a new build)\nPASS | في/داخل in feature text: 7 cases obey the target rule (no false ambiguous-edit)\nPASS | non-build phrasings: 5 cases do not trigger build intent\nPASS | command-center.html wires the classifier and the explicit announcements\nTOTAL: 8, FAIL: 0\n      conflict response in 4ms; landing.html sha256 unchanged; backups unchanged\nPASS | gate: after build (active=test-in), edit mentioning landing.html -> choice main-website vs test-in\nPASS | gate: prompt with no project mention -> proceed on active project (current behavior)\nPASS | gate: prompt mentioning the active project -> proceed\nPASS | gate: explicit alias (الصفحة الرئيسية) and projects/<slug> path both trigger choice\nPASS | gate: no false positive on hyphenated compound like landing-page or unrelated words\nPASS | command-center wiring: two-button target choice bubble, no old rejection text\nPASS | server: explicit conflict (landing.html vs selected probe project) without choice -> 409 and nothing executed\nPASS | server: same prompt with targetChoiceConfirmed=true -> no 409 (choice honored, edit path reached)\nPASS | server: prompt with no project mention -> current behavior (no 409, edit path on selected project)\nTOTAL: 9, FAIL: 0\nPASS | Automation server status loads >= 5 built-in pipelines\nPASS | Secret sanitizer redacts authorization, API key, token, and secret values\nPASS | Self-healing pipeline (health_probe + active_project_smoke) executes cleanly\nPASS | Unauthenticated external webhook rejected (401)\nPASS | Authenticated webhook lead-quote computes 40,000 EGP & generates real PROPOSAL.md\nPASS | HMAC previous-key rotation + replay protection verified\nPASS | Public scheduler health exposes liveness only\nPASS | Metrics endpoint exposes success ratio, latency, and top failures\n\nnode:internal/modules/run_main:111\r\n    triggerUncaughtException(\r\n    ^\r\n\r\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\r\n\r\n401 !== 503\r\n\r\n    at file:///C:/Users/Hp/OneDrive/Desktop/mahmoud-landing/scripts/test-automation-server.mjs:190:10 {\r\n  generatedMessage: true,\r\n  code: 'ERR_ASSERTION',\r\n  actual: 401,\r\n  expected: 503,\r\n  operator: 'strictEqual',\r\n  diff: 'simple'\r\n}\r\n\r\nNode.js v26.13.1"
+        }
+      }
+    ]
+  },
+  {
+    "runId": "ci_my1nx04n_b1183a",
+    "trigger": "automation:ci_pipeline",
+    "ok": false,
+    "dryRun": false,
+    "startedAt": "2026-12-24T14:34:06.695Z",
+    "durationMs": 21444,
+    "executed": 2,
+    "passed": 1,
+    "score": 50,
+    "stages": [
+      {
+        "stage": "preflight",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 2779,
+        "summaryAr": "فحص الصياغة سليم (57/57 ملف)",
+        "data": {
+          "checked": 57,
+          "failures": []
+        }
+      },
+      {
+        "stage": "unit",
+        "ok": false,
+        "skipped": false,
+        "durationMs": 18664,
+        "summaryAr": "فشلت اختبارات الوحدة (exit=1)",
+        "data": {
+          "passCount": 61,
+          "exitCode": 1,
+          "tail": "16 phrasings all extract the project name\nPASS | design intent: 3 phrasings classify as design\nPASS | export intent: 4 phrasings classify as export\nPASS | ambiguous build intent: 4 phrasings ask for a name instead of executing\nPASS | edit-inside-existing: 8 phrasings classify as ambiguous-edit (never a new build)\nPASS | في/داخل in feature text: 7 cases obey the target rule (no false ambiguous-edit)\nPASS | non-build phrasings: 5 cases do not trigger build intent\nPASS | command-center.html wires the classifier and the explicit announcements\nTOTAL: 8, FAIL: 0\n      conflict response in 4ms; landing.html sha256 unchanged; backups unchanged\nPASS | gate: after build (active=test-in), edit mentioning landing.html -> choice main-website vs test-in\nPASS | gate: prompt with no project mention -> proceed on active project (current behavior)\nPASS | gate: prompt mentioning the active project -> proceed\nPASS | gate: explicit alias (الصفحة الرئيسية) and projects/<slug> path both trigger choice\nPASS | gate: no false positive on hyphenated compound like landing-page or unrelated words\nPASS | command-center wiring: two-button target choice bubble, no old rejection text\nPASS | server: explicit conflict (landing.html vs selected probe project) without choice -> 409 and nothing executed\nPASS | server: same prompt with targetChoiceConfirmed=true -> no 409 (choice honored, edit path reached)\nPASS | server: prompt with no project mention -> current behavior (no 409, edit path on selected project)\nTOTAL: 9, FAIL: 0\nPASS | Automation server status loads >= 5 built-in pipelines\nPASS | Secret sanitizer redacts authorization, API key, token, and secret values\nPASS | Self-healing pipeline (health_probe + active_project_smoke) executes cleanly\nPASS | Unauthenticated external webhook rejected (401)\nPASS | Authenticated webhook lead-quote computes 40,000 EGP & generates real PROPOSAL.md\nPASS | HMAC previous-key rotation + replay protection verified\nPASS | Public scheduler health exposes liveness only\nPASS | Metrics endpoint exposes success ratio, latency, and top failures\n\nnode:internal/modules/run_main:111\r\n    triggerUncaughtException(\r\n    ^\r\n\r\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\r\n\r\n401 !== 503\r\n\r\n    at file:///C:/Users/Hp/OneDrive/Desktop/mahmoud-landing/scripts/test-automation-server.mjs:190:10 {\r\n  generatedMessage: true,\r\n  code: 'ERR_ASSERTION',\r\n  actual: 401,\r\n  expected: 503,\r\n  operator: 'strictEqual',\r\n  diff: 'simple'\r\n}\r\n\r\nNode.js v26.13.1"
+        }
+      }
+    ]
+  },
+  {
+    "runId": "ci_my1npudm_9db287",
+    "trigger": "cli",
+    "ok": true,
+    "dryRun": false,
+    "startedAt": "2026-12-24T14:28:32.650Z",
+    "durationMs": 62719,
+    "executed": 6,
+    "passed": 6,
+    "score": 86,
+    "stages": [
+      {
+        "stage": "preflight",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 2672,
+        "summaryAr": "فحص الصياغة سليم (57/57 ملف)",
+        "data": {
+          "checked": 57,
+          "failures": []
+        }
+      },
+      {
+        "stage": "unit",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 37891,
+        "summaryAr": "اختبارات الوحدة ناجحة (71 فحص PASS · exit=0)",
+        "data": {
+          "passCount": 71,
+          "exitCode": 0,
+          "tail": "flow without real writes\nPASS | Pause/Resume control blocks and restores execution\nPASS | onError=fallback executes alternate branch after failure\nPASS | onError=continue preserves workflow execution\nPASS | if-else branch selection uses trigger payload\nPASS | Circuit Breaker CLOSED -> OPEN -> HALF_OPEN -> CLOSED verified\nPASS | Bulk DLQ replay executes queued failures\nPASS | DLQ clear action removes temporary verification data\nPASS | Per-rule rate limit rejects excess executions\nPASS | Per-rule concurrency allows configured parallel runs\nPASS | Retry uses bounded exponential attempts\nPASS | Cron-like daily schedule executes at exact hour/minute\nPASS | Outbound webhook SSRF guard blocks internal/loopback URLs\nPASS | DNS/IPv6/link-local SSRF resolution blocks private addresses\nPASS | Background scheduler tick detects and executes due interval automation\nPASS | Custom automation lifecycle (create -> tick -> delete) verified\nPASS | Path traversal and secret file access are blocked\nPASS | SSRF private IPv4 and IPv6 literals are rejected\nPASS | Public automation health exposes liveness only\nPASS | Command-center preview is opaque-sandboxed and sanitized\nPASS | Sensitive mr-speak handler uses centralized auth/CORS\nPASS | Frontend files contain no API credentials\nSecurity hardening tests passed!\nPASS | v3 engine status exposes version, capabilities, DLQ auto-replay, CRM and CI state + 10 default rules\nPASS | build-deliver webhook validates required prompt (400) and never pollutes DLQ\nPASS | build-deliver passes validation when prompt is supplied (safe dry-run)\nPASS | DLQ auto-replay recovers valid failures and quarantines stuck jobs\nPASS | CRM lead intake normalizes Egyptian phone/email, scores tier A, deduplicates\nPASS | CRM follow-up planner schedules 4 touchpoints across 14 days\nPASS | CRM daily report writes real markdown with weighted pipeline\nPASS | Full CRM automation pipeline (intake -> PERT 40,000 -> proposal -> follow-up) works end-to-end\nPASS | AI-build QA harness verifies structure, syntax, audit, npm test and acceptance (100%)\nPASS | CI/CD dry-run simulates all stages without writes\nPASS | CI/CD real pipeline (preflight + build manifest + security) passes and persists report\nPASS | Projects self-heal automation + projects_health verify all 19 sub-projects green\nPASS | New v3 API actions (pipeline_run, crm_leads, dlq_triage) respond correctly\nPASS | Status aggregates v3 pipeline + CRM telemetry\n\n✅ Mr. Joker Automation v3: 14 verification groups passed."
+        }
+      },
+      {
+        "stage": "security",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 91,
+        "summaryAr": "فحص الأمان (SSRF / Path Traversal / الأسرار) ناجح",
+        "data": {
+          "tail": "PASS | Path traversal and secret file access are blocked\nPASS | SSRF private IPv4 and IPv6 literals are rejected\nPASS | Public automation health exposes liveness only\nPASS | Command-center preview is opaque-sandboxed and sanitized\nPASS | Sensitive mr-speak handler uses centralized auth/CORS\nPASS | Frontend files contain no API credentials\nSecurity hardening tests passed!",
+          "exitCode": 0
+        }
+      },
+      {
+        "stage": "projects",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 4865,
+        "summaryAr": "فحص وإصلاح المشاريع الفرعية: 19/19 سليم · 0 أُصلح ذاتياً",
+        "data": {
+          "total": 19,
+          "healthy": 19,
+          "repaired": 0,
+          "failed": 0,
+          "broken": []
+        }
+      },
+      {
+        "stage": "e2e",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 17196,
+        "summaryAr": "اختبار E2E الأساسي ناجح",
+        "data": {
+          "tail": "[ELECTRON] \n[ELECTRON-ERR] DevTools listening on ws://127.0.0.1:9334/devtools/browser/02d9c017-d290-4d9f-8f44-7ccd147a03fc\nCDP: ws://localhost:9334/devtools/browser/02d9c017-d290-4d9f-8f44-7ccd147a03fc\nTargets: 2\nPage: B090386A7639A3E1FCE770B92BBCDAC2 http://127.0.0.1:3000/crm?desktop_fresh=1798122558644&cloud_mode=0\nSession: 9CE137D12BC2551B2C26B3344C7C3353\nPage.enable OK\nScreenshot saved: C:/Users/Hp/AppData/Local/Temp/opencode/e2e-minimal-1798122558226/test-screenshot.png 219360 bytes\nE2E_MINIMAL_PASS",
+          "exitCode": 0
+        }
+      },
+      {
+        "stage": "build",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 3,
+        "summaryAr": "تم توليد حزمة البناء (10 ملف أساسي + بصمة SHA-256)",
+        "data": {
+          "filesCount": 10,
+          "totalBytes": 633651,
+          "manifest": ".joker/ci/build-manifest.json"
+        }
+      },
+      {
+        "stage": "deploy",
+        "ok": true,
+        "skipped": true,
+        "durationMs": 0,
+        "summaryAr": "تم تخطي النشر السحابي (الوضع الآمن — فعّل JOKER_CI_DEPLOY=1 + VERCEL_TOKEN)",
+        "data": {
+          "gated": true,
+          "reason": "JOKER_CI_DEPLOY=1 و VERCEL_TOKEN مطلوبان للنشر الفعلي"
+        }
+      }
+    ]
+  },
+  {
+    "runId": "ci_my0zeuwa_f89186",
+    "trigger": "cli",
+    "ok": true,
+    "dryRun": false,
+    "startedAt": "2026-12-24T03:08:09.322Z",
+    "durationMs": 66862,
+    "executed": 6,
+    "passed": 6,
+    "score": 86,
+    "stages": [
+      {
+        "stage": "preflight",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 2832,
+        "summaryAr": "فحص الصياغة سليم (57/57 ملف)",
+        "data": {
+          "checked": 57,
+          "failures": []
+        }
+      },
+      {
+        "stage": "unit",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 41213,
+        "summaryAr": "اختبارات الوحدة ناجحة (71 فحص PASS · exit=0)",
+        "data": {
+          "passCount": 71,
+          "exitCode": 0,
+          "tail": "flow without real writes\nPASS | Pause/Resume control blocks and restores execution\nPASS | onError=fallback executes alternate branch after failure\nPASS | onError=continue preserves workflow execution\nPASS | if-else branch selection uses trigger payload\nPASS | Circuit Breaker CLOSED -> OPEN -> HALF_OPEN -> CLOSED verified\nPASS | Bulk DLQ replay executes queued failures\nPASS | DLQ clear action removes temporary verification data\nPASS | Per-rule rate limit rejects excess executions\nPASS | Per-rule concurrency allows configured parallel runs\nPASS | Retry uses bounded exponential attempts\nPASS | Cron-like daily schedule executes at exact hour/minute\nPASS | Outbound webhook SSRF guard blocks internal/loopback URLs\nPASS | DNS/IPv6/link-local SSRF resolution blocks private addresses\nPASS | Background scheduler tick detects and executes due interval automation\nPASS | Custom automation lifecycle (create -> tick -> delete) verified\nPASS | Path traversal and secret file access are blocked\nPASS | SSRF private IPv4 and IPv6 literals are rejected\nPASS | Public automation health exposes liveness only\nPASS | Command-center preview is opaque-sandboxed and sanitized\nPASS | Sensitive mr-speak handler uses centralized auth/CORS\nPASS | Frontend files contain no API credentials\nSecurity hardening tests passed!\nPASS | v3 engine status exposes version, capabilities, DLQ auto-replay, CRM and CI state + 10 default rules\nPASS | build-deliver webhook validates required prompt (400) and never pollutes DLQ\nPASS | build-deliver passes validation when prompt is supplied (safe dry-run)\nPASS | DLQ auto-replay recovers valid failures and quarantines stuck jobs\nPASS | CRM lead intake normalizes Egyptian phone/email, scores tier A, deduplicates\nPASS | CRM follow-up planner schedules 4 touchpoints across 14 days\nPASS | CRM daily report writes real markdown with weighted pipeline\nPASS | Full CRM automation pipeline (intake -> PERT 40,000 -> proposal -> follow-up) works end-to-end\nPASS | AI-build QA harness verifies structure, syntax, audit, npm test and acceptance (100%)\nPASS | CI/CD dry-run simulates all stages without writes\nPASS | CI/CD real pipeline (preflight + build manifest + security) passes and persists report\nPASS | Projects self-heal automation + projects_health verify all 19 sub-projects green\nPASS | New v3 API actions (pipeline_run, crm_leads, dlq_triage) respond correctly\nPASS | Status aggregates v3 pipeline + CRM telemetry\n\n✅ Mr. Joker Automation v3: 14 verification groups passed."
+        }
+      },
+      {
+        "stage": "security",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 102,
+        "summaryAr": "فحص الأمان (SSRF / Path Traversal / الأسرار) ناجح",
+        "data": {
+          "tail": "PASS | Path traversal and secret file access are blocked\nPASS | SSRF private IPv4 and IPv6 literals are rejected\nPASS | Public automation health exposes liveness only\nPASS | Command-center preview is opaque-sandboxed and sanitized\nPASS | Sensitive mr-speak handler uses centralized auth/CORS\nPASS | Frontend files contain no API credentials\nSecurity hardening tests passed!",
+          "exitCode": 0
+        }
+      },
+      {
+        "stage": "projects",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 5547,
+        "summaryAr": "فحص وإصلاح المشاريع الفرعية: 19/19 سليم · 0 أُصلح ذاتياً",
+        "data": {
+          "total": 19,
+          "healthy": 19,
+          "repaired": 0,
+          "failed": 0,
+          "broken": []
+        }
+      },
+      {
+        "stage": "e2e",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 17161,
+        "summaryAr": "اختبار E2E الأساسي ناجح",
+        "data": {
+          "tail": "[ELECTRON] \n[ELECTRON-ERR] DevTools listening on ws://127.0.0.1:9334/devtools/browser/5ece6334-bf5a-48e8-8d3c-b6fd35b93afc\n[ELECTRON] [Mr. Joker Desktop] Local server not reachable, attempting to start dev-server.mjs...\n[ELECTRON] [Mr. Joker Desktop] Starting local dev server: C:\\Users\\Hp\\OneDrive\\Desktop\\mahmoud-landing\\dev-server.mjs\n[ELECTRON] [dev-server] 🃏 Mr. Joker Local Server Ready!\n   • Website: http://localhost:3000/\n   • CRM Hub: http://localhost:3000/crm\n   • Command: http://localhost:3000/command-center\n   • LAN WiFi: http://192.168.1.48:3000/command-center\n   • Mode:    Local GEMINI_API_KEY (Free Tier)\n   • Engineer models: gemini-3.6-flash > gemini-3.8-flash > gemini-3.5-flash-lite > gemini-3.1-flash-lite\n[ELECTRON] [dev-server] 🤖 [Mr. Joker 24/7 Automation Engine] Active — Scheduler + Webhooks + Self-Healing Ready\n[ELECTRON] [dev-server] 📡 [Mr. Joker Remote Listener] Active on Supabase joker_remote_commands + crm_formulas\n[ELECTRON] [Mr. Joker Desktop] Local dev server ready at http://127.0.0.1:3000\n[ELECTRON] [Mr. Joker Desktop] Local dev server started successfully\nCDP: ws://localhost:9334/devtools/browser/5ece6334-bf5a-48e8-8d3c-b6fd35b93afc\nTargets: 2\nPage: D5650F989166B9D538B736AB995DECBE http://127.0.0.1:3000/crm?desktop_fresh=1798081739915&cloud_mode=0\nSession: 61A8A2DCD0537D7890B03EE12151B25C\nPage.enable OK\nScreenshot saved: C:/Users/Hp/AppData/Local/Temp/opencode/e2e-minimal-1798081739085/test-screenshot.png 219360 bytes\nE2E_MINIMAL_PASS",
+          "exitCode": 0
+        }
+      },
+      {
+        "stage": "build",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 5,
+        "summaryAr": "تم توليد حزمة البناء (10 ملف أساسي + بصمة SHA-256)",
+        "data": {
+          "filesCount": 10,
+          "totalBytes": 633681,
+          "manifest": ".joker/ci/build-manifest.json"
+        }
+      },
+      {
+        "stage": "deploy",
+        "ok": true,
+        "skipped": true,
+        "durationMs": 0,
+        "summaryAr": "تم تخطي النشر السحابي (الوضع الآمن — فعّل JOKER_CI_DEPLOY=1 + VERCEL_TOKEN)",
+        "data": {
+          "gated": true,
+          "reason": "JOKER_CI_DEPLOY=1 و VERCEL_TOKEN مطلوبان للنشر الفعلي"
+        }
+      }
+    ]
+  },
+  {
+    "runId": "ci_my0yhmpc_fca4b2",
+    "trigger": "cli",
+    "ok": true,
+    "dryRun": false,
+    "startedAt": "2026-12-24T02:42:19.056Z",
+    "durationMs": 44758,
+    "executed": 5,
+    "passed": 5,
+    "score": 83,
+    "stages": [
+      {
+        "stage": "preflight",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 2918,
+        "summaryAr": "فحص الصياغة سليم (55/55 ملف)",
+        "data": {
+          "checked": 55,
+          "failures": []
+        }
+      },
+      {
+        "stage": "unit",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 24496,
+        "summaryAr": "اختبارات الوحدة ناجحة (71 فحص PASS · exit=0)",
+        "data": {
+          "passCount": 71,
+          "exitCode": 0,
+          "tail": "cy verified\nPASS | False condition skips the alternate step\nPASS | Dry-run simulates workflow without real writes\nPASS | Pause/Resume control blocks and restores execution\nPASS | onError=fallback executes alternate branch after failure\nPASS | onError=continue preserves workflow execution\nPASS | if-else branch selection uses trigger payload\nPASS | Circuit Breaker CLOSED -> OPEN -> HALF_OPEN -> CLOSED verified\nPASS | Bulk DLQ replay executes queued failures\nPASS | DLQ clear action removes temporary verification data\nPASS | Per-rule rate limit rejects excess executions\nPASS | Per-rule concurrency allows configured parallel runs\nPASS | Retry uses bounded exponential attempts\nPASS | Cron-like daily schedule executes at exact hour/minute\nPASS | Outbound webhook SSRF guard blocks internal/loopback URLs\nPASS | DNS/IPv6/link-local SSRF resolution blocks private addresses\nPASS | Background scheduler tick detects and executes due interval automation\nPASS | Custom automation lifecycle (create -> tick -> delete) verified\nPASS | Path traversal and secret file access are blocked\nPASS | SSRF private IPv4 and IPv6 literals are rejected\nPASS | Public automation health exposes liveness only\nPASS | Command-center preview is opaque-sandboxed and sanitized\nPASS | Sensitive mr-speak handler uses centralized auth/CORS\nPASS | Frontend files contain no API credentials\nSecurity hardening tests passed!\nPASS | v3 engine status exposes version, capabilities, DLQ auto-replay, CRM and CI state + 9 default rules\nPASS | build-deliver webhook validates required prompt (400) and never pollutes DLQ\nPASS | build-deliver passes validation when prompt is supplied (safe dry-run)\nPASS | DLQ auto-replay recovers valid failures and quarantines stuck jobs\nPASS | CRM lead intake normalizes Egyptian phone/email, scores tier A, deduplicates\nPASS | CRM follow-up planner schedules 4 touchpoints across 14 days\nPASS | CRM daily report writes real markdown with weighted pipeline\nPASS | Full CRM automation pipeline (intake -> PERT 40,000 -> proposal -> follow-up) works end-to-end\nPASS | AI-build QA harness verifies structure, syntax, audit, npm test and acceptance (100%)\nPASS | CI/CD dry-run simulates all stages without writes\nPASS | CI/CD real pipeline (preflight + build manifest + security) passes and persists report\nPASS | New v3 API actions (pipeline_run, crm_leads, dlq_triage) respond correctly\nPASS | Status aggregates v3 pipeline + CRM telemetry\n\n✅ Mr. Joker Automation v3: 13 verification groups passed."
+        }
+      },
+      {
+        "stage": "security",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 98,
+        "summaryAr": "فحص الأمان (SSRF / Path Traversal / الأسرار) ناجح",
+        "data": {
+          "tail": "PASS | Path traversal and secret file access are blocked\nPASS | SSRF private IPv4 and IPv6 literals are rejected\nPASS | Public automation health exposes liveness only\nPASS | Command-center preview is opaque-sandboxed and sanitized\nPASS | Sensitive mr-speak handler uses centralized auth/CORS\nPASS | Frontend files contain no API credentials\nSecurity hardening tests passed!",
+          "exitCode": 0
+        }
+      },
+      {
+        "stage": "e2e",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 17241,
+        "summaryAr": "اختبار E2E الأساسي ناجح",
+        "data": {
+          "tail": "[ELECTRON] \n[ELECTRON-ERR] DevTools listening on ws://127.0.0.1:9334/devtools/browser/12c2a4a0-e9c0-47ac-a7d8-6682880a54bc\nCDP: ws://localhost:9334/devtools/browser/12c2a4a0-e9c0-47ac-a7d8-6682880a54bc\nTargets: 2\nPage: 1AD9A07E652ECDD5097C363BD86CAF13 http://127.0.0.1:3000/crm?desktop_fresh=1798080167123&cloud_mode=0\nSession: 1A088CD13C2FDF04500245F4BE405D7C\nRAW RESPONSE for Page.enable : {\"id\":4,\"error\":{\"code\":-32000,\"message\":\"When using flat protocol, messages are routed to the target via the sessionId attribute.\"}}\nPage.enable OK\nRAW RESPONSE for Page.captureScreenshot : {\"id\":5,\"error\":{\"code\":-32000,\"message\":\"When using flat protocol, messages are routed to the target via the sessionId attribute.\"}}\ncaptureScreenshot result keys: []\nNo screenshot data. Full response: {\"id\":5,\"error\":{\"code\":-32000,\"message\":\"When using flat protocol, messages are routed to the target via the sessionId attribute.\"}}",
+          "exitCode": 0
+        }
+      },
+      {
+        "stage": "build",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 3,
+        "summaryAr": "تم توليد حزمة البناء (10 ملف أساسي + بصمة SHA-256)",
+        "data": {
+          "filesCount": 10,
+          "totalBytes": 630964,
+          "manifest": ".joker/ci/build-manifest.json"
+        }
+      },
+      {
+        "stage": "deploy",
+        "ok": true,
+        "skipped": true,
+        "durationMs": 0,
+        "summaryAr": "تم تخطي النشر السحابي (الوضع الآمن — فعّل JOKER_CI_DEPLOY=1 + VERCEL_TOKEN)",
+        "data": {
+          "gated": true,
+          "reason": "JOKER_CI_DEPLOY=1 و VERCEL_TOKEN مطلوبان للنشر الفعلي"
+        }
+      }
+    ]
+  },
+  {
+    "runId": "ci_my0ygsv1_41e677",
+    "trigger": "cli",
+    "ok": false,
+    "dryRun": false,
+    "startedAt": "2026-12-24T02:41:40.381Z",
+    "durationMs": 2811,
+    "executed": 2,
+    "passed": 1,
+    "score": 50,
+    "stages": [
+      {
+        "stage": "preflight",
+        "ok": true,
+        "skipped": false,
+        "durationMs": 2807,
+        "summaryAr": "فحص الصياغة سليم (55/55 ملف)",
+        "data": {
+          "checked": 55,
+          "failures": []
+        }
+      },
+      {
+        "stage": "unit",
+        "ok": false,
+        "skipped": false,
+        "durationMs": 2,
+        "summaryAr": "فشلت اختبارات الوحدة (exit=1)",
+        "data": {
+          "passCount": 0,
+          "exitCode": 1,
+          "tail": "spawnSync npm ENOENT"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,56 @@
+{
+  "builtAt": "2026-12-24T14:29:35.368Z",
+  "node": "v26.13.1",
+  "files": [
+    {
+      "file": "package.json",
+      "bytes": 1010,
+      "sha256": "bdf66b58c10c731e"
+    },
+    {
+      "file": "vercel.json",
+      "bytes": 878,
+      "sha256": "ec1fd62fab65ae87"
+    },
+    {
+      "file": "dev-server.mjs",
+      "bytes": 27736,
+      "sha256": "a548bb88610ab708"
+    },
+    {
+      "file": "command-center.html",
+      "bytes": 291414,
+      "sha256": "ccc8d616c97d8da9"
+    },
+    {
+      "file": "index.html",
+      "bytes": 80654,
+      "sha256": "17fc418e859963ed"
+    },
+    {
+      "file": "crm.html",
+      "bytes": 51325,
+      "sha256": "418fd70c42283247"
+    },
+    {
+      "file": "api/joker-automation.js",
+      "bytes": 92624,
+      "sha256": "dea22875cbbf9cd9"
+    },
+    {
+      "file": "api/_joker-agent-loop.js",
+      "bytes": 64835,
+      "sha256": "da317b609ef1944e"
+    },
+    {
+      "file": "api/_ci-pipeline.js",
+      "bytes": 11199,
+      "sha256": "10468bc36eea6379"
+    },
+    {
+      "file": "api/_crm-automation.js",
+      "bytes": 11976,
+      "sha256": "659f754eedf9e7d9"
+    }
+  ]
+}

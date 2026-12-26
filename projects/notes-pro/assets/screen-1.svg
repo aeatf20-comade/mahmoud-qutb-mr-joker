@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <rect width="1200" height="700" fill="#0B0D12"/>
+  <rect x="100" y="80" width="1000" height="540" rx="16" fill="#121722" stroke="rgba(255,255,255,0.05)"/>
+  <text x="150" y="150" fill="#22D3EE" font-size="32" font-family="sans-serif" font-weight="bold">notes-pro</text>
+  <text x="150" y="190" fill="#94A3B8" font-size="18" font-family="sans-serif">نظام إدارة الملاحظات الاحترافي من Mahmoud Qutb Systems</text>
+  <rect x="150" y="240" width="900" height="180" rx="8" fill="#0B0D12" stroke="rgba(255,255,255,0.1)"/>
+  <text x="180" y="290" fill="#22D3EE" font-size="20" font-family="sans-serif">مشروع تطوير النظام البرمجي</text>
+  <text x="180" y="330" fill="#F8FAFC" font-size="16" font-family="sans-serif">تم الانتهاء من هيكلة الواجهات الأمامية والخدمات الخلفية بنجاح تام.</text>
+  <rect x="150" y="450" width="280" height="120" rx="8" fill="#0B0D12" stroke="rgba(255,255,255,0.1)"/>
+  <text x="180" y="490" fill="#A855F7" font-size="18" font-family="sans-serif">حفظ محلي فورى</text>
+  <text x="180" y="530" fill="#94A3B8" font-size="14" font-family="sans-serif">عبر LocalStorage و API</text>
+</svg>

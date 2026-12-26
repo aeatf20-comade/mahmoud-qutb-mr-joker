@@ -50,6 +50,7 @@
       color: var(--text);
       line-height: 1.7;
       overflow-x: hidden;
+      min-height: 100dvh;
     }
     body[dir="ltr"] { font-family: 'Inter', 'Cairo', sans-serif; }
     a { color: inherit; text-decoration: none; }
@@ -1090,6 +1091,156 @@
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hydrateDynamicPricing);
     else hydrateDynamicPricing();
+  })();
+  </script>
+  <script>
+  // لوحة التحكم الحية — مستر جوكر ( additive only )
+  (function () {
+    var LIVE_PANEL_KEY = "mqLivePanelOpen";
+    var cfg = (window.SITE_CONFIG || {}).LIVE_CONFIG || {};
+    var NUM_KEYS = ["priceEGP", "priceUSD", "monthlyEGP", "monthlyUSD", "yearlyEGP", "yearlyUSD", "discountPct"];
+
+    function iS(inp) { inp.style.cssText = "width:90px;padding:4px 6px;background:rgba(5,11,22,0.85);color:var(--text,#f1f5f9);border:1px solid var(--border);border-radius:6px;font-size:0.8rem"; return inp; }
+    function lS(lbl) { lbl.style.cssText = "font-size:0.78rem;width:100px;color:var(--muted,#94a3b8)"; return lbl; }
+    function bS(div) { div.style.cssText = "border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:rgba(12,23,42,0.6)"; return div; }
+
+    function createPanel() {
+      if (document.getElementById("mqLivePanel")) return;
+      var p = document.createElement("div"); p.id = "mqLivePanel";
+      p.style.cssText = "position:fixed;left:20px;bottom:80px;width:340px;max-height:70vh;overflow:auto;z-index:10000;background:var(--bg-card,#0c172a);border:1.5px solid var(--border);border-radius:16px;padding:16px;box-shadow:var(--glow);color:var(--text,#f1f5f9);font-family:'Cairo','Inter',sans-serif;display:none;";
+      p.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong style="color:var(--cyan,#22d3ee);font-size:1rem;">⚙️ التحكم الحي</strong><button id="mqClosePanel" style="background:none;border:none;color:var(--text,#f1f5f9);font-size:1.4rem;cursor:pointer;line-height:1;">X</button></div><div style="font-size:0.8rem;color:var(--muted,#94a3b8);margin-bottom:12px;">ضبط الأسعار والألوان والمحافظة على الحفظ المباشر</div><div id="mqPriceControls"></div><div id="mqColorControls" style="margin-bottom:12px;"></div><button id="mqPublishBtn" class="btn btn-primary" style="width:100%;padding:10px;">💾 حفظ ونشر حياً</button><div id="mqStatus" style="margin-top:10px;font-size:0.85rem;min-height:18px;"></div>';
+      document.body.appendChild(p);
+      document.getElementById("mqClosePanel").onclick = function () { p.style.display = "none"; localStorage.setItem(LIVE_PANEL_KEY, "0"); };
+      document.getElementById("mqPublishBtn").onclick = publishLiveChanges;
+    }
+
+    function openPanel() {
+      createPanel();
+      var p = document.getElementById("mqLivePanel"); p.style.display = "block";
+      loadPricingControls(); loadColorControls(); localStorage.setItem(LIVE_PANEL_KEY, "1");
+    }
+
+    async function loadPricingControls() {
+      var c = document.getElementById("mqPriceControls"); if (!c) return;
+      c.innerHTML = '<div style="font-size:0.8rem;color:var(--muted,#94a3b8);margin-bottom:8px;">💰 الأسعار (من data/pricing.json)</div>';
+      try { var r = await fetch("/data/pricing.json?v=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw new Error("فشل تحميل الأسعار"); var d = await r.json();
+        var allPkgs = [].concat(d.saasPackages || [], d.customPackages || []);
+        allPkgs.forEach(function (pkg) { var div = bS(document.createElement("div")); var n = document.createElement("div"); n.textContent = pkg.id; n.style.fontWeight = "700"; n.style.color = "var(--cyan,#22d3ee)"; n.style.marginBottom = "6px"; div.appendChild(n);
+          NUM_KEYS.forEach(function (k) { if (pkg[k] !== undefined) { var ro = document.createElement("div"); ro.style.cssText = "display:flex;align-items:center;gap:6px;margin-bottom:4px;"; var ll = lS(document.createElement("span")); ll.textContent = k + ":"; var ii = iS(document.createElement("input")); ii.type = "number"; ii.value = pkg[k]; ii.dataset.pkgId = pkg.id; ii.dataset.key = k; ro.appendChild(ll); ro.appendChild(ii); div.appendChild(ro); } });
+        c.appendChild(div); });
+        if (d.bannerOffer && d.bannerOffer.enabled) { var dv = bS(document.createElement("div")); var nm = document.createElement("div"); nm.textContent = "العرض الترويجي"; nm.style.fontWeight = "700"; nm.style.color = "var(--cyan,#22d3ee)"; nm.style.marginBottom = "6px"; dv.appendChild(nm); var rw = document.createElement("div"); rw.style.cssText = "display:flex;align-items:center;gap:6px;"; var llb = lS(document.createElement("span")); llb.textContent = "خصم العرض:"; var inp = iS(document.createElement("input")); inp.type = "number"; inp.value = d.bannerOffer.discountPct || 0; inp.dataset.pkgId = "bannerOffer"; inp.dataset.key = "discountPct"; rw.appendChild(llb); rw.appendChild(inp); dv.appendChild(rw); c.appendChild(dv); }
+      } catch (e) { c.innerHTML = '<div style="color:#ef4444;font-size:0.8rem;">خطأ: ' + e.message + "</div>"; }
+    }
+
+    function loadColorControls() {
+      var c = document.getElementById("mqColorControls"); if (!c) return;
+      c.innerHTML = '<div style="font-size:0.8rem;color:var(--muted,#94a3b8);margin-bottom:8px;">🎨 الألوان (من LIVE_CONFIG)</div>';
+      var clrs = [{ name: "designPrimaryColor", label: "اللون الأساسي", def: "#22d3ee", rootVar: "--cyan" }, { name: "designSecondaryColor", label: "اللون الثانوي", def: "#3b82f6", rootVar: "--blue" }, { name: "designBackground", label: "اللون الخلفي", def: "#050b16", rootVar: "--bg" }, { name: "designTextColor", label: "لون النص", def: "#f1f5f9", rootVar: "--text" }, { name: "designCardBackground", label: "لون البطاقات", def: "#0c172a", rootVar: "--bg-card" }, { name: "designBorderColor", label: "لون الحدود", def: "rgba(34, 211, 238, 0.24)", rootVar: "--border" }];
+      clrs.forEach(function (cn) { var dv = document.createElement("div"); dv.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:6px;"; var llb = lS(document.createElement("span")); llb.textContent = cn.label + ":"; var ii = iS(document.createElement("input")); ii.type = "text"; ii.value = cfg[cn.name] || cn.def; ii.style.width = "140px"; ii.dataset.configName = cn.name; ii.dataset.rootVar = cn.rootVar; ii.addEventListener("input", function () { document.documentElement.style.setProperty(cn.rootVar, ii.value); }); dv.appendChild(llb); dv.appendChild(ii); c.appendChild(dv); });
+    }
+
+    async function publishLiveChanges() {
+      const btn = document.getElementById("mqPublishBtn");
+      const status = document.getElementById("mqStatus");
+      const originalText = btn.textContent;
+
+      try {
+        btn.disabled = true;
+        btn.textContent = "جاري الحفظ...";
+        status.textContent = "";
+
+        const pkgUpdates = {};
+        let bannerDiscountPct = null;
+
+        // Collect pricing inputs grouped by package
+        const inputs = document.querySelectorAll("#mqPriceControls input");
+        inputs.forEach(inp => {
+          const val = parseFloat(inp.value);
+          if (Number.isNaN(val)) return;
+          if (inp.dataset.pkgId === "bannerOffer") {
+            bannerDiscountPct = val;
+          } else {
+            if (!pkgUpdates[inp.dataset.pkgId]) pkgUpdates[inp.dataset.pkgId] = {};
+            pkgUpdates[inp.dataset.pkgId][inp.dataset.key] = val;
+          }
+        });
+
+        // Collect color inputs and push live
+        const colorValues = {};
+        const colorInputs = document.querySelectorAll("#mqColorControls input");
+        colorInputs.forEach(inp => {
+          if (!inp.dataset.configName) return;
+          colorValues[inp.dataset.configName] = inp.value;
+          if (inp.dataset.rootVar) document.documentElement.style.setProperty(inp.dataset.rootVar, inp.value);
+        });
+
+        // Save colors locally as fallback + immediate preview
+        try {
+          localStorage.setItem("mqLiveDesign", JSON.stringify(colorValues));
+        } catch (_) {}
+
+        // Call website.update_landing via /api/joker-core (once per package)
+        const pkgIds = Object.keys(pkgUpdates);
+        const results = [];
+        for (let i = 0; i < pkgIds.length; i++) {
+          const pkgId = pkgIds[i];
+          const params = Object.assign({ packageId: pkgId }, pkgUpdates[pkgId]);
+          if (bannerDiscountPct !== null) params.bannerDiscountPct = bannerDiscountPct;
+          const res = await fetch("/api/joker-core", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "website.update_landing",
+              params: params
+            })
+          });
+          results.push(await res.json().catch(() => ({ ok: false, error: "استجابة غير صالحة" })));
+        }
+
+        // Banner-only update when no package changed
+        if (pkgIds.length === 0 && bannerDiscountPct !== null) {
+          const res = await fetch("/api/joker-core", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "website.update_landing",
+              params: { bannerDiscountPct: bannerDiscountPct }
+            })
+          });
+          results.push(await res.json().catch(() => ({ ok: false, error: "استجابة غير صالحة" })));
+        }
+
+        const okCount = results.filter(r => r && r.ok).length;
+        if (results.length > 0 && okCount === results.length) {
+          status.style.color = "#22d3ee";
+          status.textContent = "✅ تم الحفظ والنشر الحي بنجاح (" + okCount + ")";
+          localStorage.setItem("mqLastLiveUpdate", JSON.stringify({
+            packages: pkgUpdates,
+            design: colorValues,
+            updatedAt: new Date().toISOString()
+          }));
+          loadPricingControls();
+          if (typeof hydrateDynamicPricing === "function") hydrateDynamicPricing();
+        } else if (results.length === 0) {
+          status.textContent = "لا تواجد تغييرات للحفت حثها";
+        } else {
+          status.style.color = "#ef4444";
+          status.textContent = "❌ فشل الحفظ: تحقق من السيرفر";
+        }
+      } catch (err) {
+        status.style.color = "#ef4444";
+        status.textContent = "❌ خطأ: " + err.message;
+        try {
+          localStorage.setItem("mqLastLiveUpdate", JSON.stringify({ error: err.message, updatedAt: new Date().toISOString() }));
+        } catch (_) {}
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    var tb = document.createElement("button"); tb.type = "button"; tb.textContent = "التحكم"; tb.title = "التحكم الحي في الأسعار والتصميم"; tb.style.cssText = "position:fixed;left:20px;bottom:20px;z-index:10001;width:80px;height:46px;border-radius:999px;border:1.5px solid rgba(34,211,238,.7);background:rgba(7,13,31,.88);color:#22d3ee;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5);backdrop-filter:blur(8px);"; tb.onclick = openPanel; document.body.appendChild(tb);
+    if (localStorage.getItem(LIVE_PANEL_KEY) === "1") { setTimeout(openPanel, 500); }
   })();
   </script>
   <script src="/joker-bridge.js"></script>

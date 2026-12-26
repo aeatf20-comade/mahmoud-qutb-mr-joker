@@ -46,6 +46,16 @@ await test("Command-center preview is opaque-sandboxed and sanitized", () => {
   assert.match(html, /function sanitizePreviewHtml/);
   assert.match(html, /querySelectorAll\("script,iframe,object,embed,base,meta,link,form"/);
   assert.match(html, /name\.startsWith\("on"\)/);
+  // sanitizePreviewHtml must be callable from both refreshLivePreview and selectDesignPreview
+  // (shared outer scope), never nested inside a sibling function.
+  const lines = html.split(/\r?\n/);
+  const indentOf = (fnName) => {
+    const line = lines.find((l) => new RegExp(`^\\s*function ${fnName}\\b`).test(l));
+    assert.ok(line, `Missing function ${fnName} in command-center.html`);
+    return line.match(/^\s*/)[0].length;
+  };
+  assert.equal(indentOf("sanitizePreviewHtml"), indentOf("refreshLivePreview"), "sanitizePreviewHtml must share scope with refreshLivePreview");
+  assert.equal(indentOf("sanitizePreviewHtml"), indentOf("selectDesignPreview"), "sanitizePreviewHtml must be reachable from selectDesignPreview");
 });
 
 await test("Sensitive mr-speak handler uses centralized auth/CORS", () => {

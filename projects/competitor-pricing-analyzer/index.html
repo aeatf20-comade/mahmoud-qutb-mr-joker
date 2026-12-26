@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محلل أسعار المنافسين الذكي</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>محلل أسعار المنافسين الذكي</h1>
+            <p>أداة هندسية لتحليل ومقارنة أسعار السوق وحساب متوسط التكلفة وهوامش الربح.</p>
+        </header>
+        <main>
+            <section class="input-section">
+                <h2>إدخال بيانات المنافسين</h2>
+                <form id="pricingForm">
+                    <div class="form-group">
+                        <label for="price1">سعر المنافس الأول:</label>
+                        <input type="number" id="price1" placeholder="100" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="price2">سعر المنافس الثاني:</label>
+                        <input type="number" id="price2" placeholder="200" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="price3">سعر المنافس الثالث:</label>
+                        <input type="number" id="price3" placeholder="300" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="cost">التكلفة:</label>
+                        <input type="number" id="cost" placeholder="150" required>
+                    </div>
+                    <button type="submit" id="calculateBtn">حساب التحليل</button>
+                </form>
+            </section>
+            <section class="results-section">
+                <h2>نتائج التحليل</h2>
+                <div id="statsContainer">
+                    <p>متوسط السعر: <span id="avgResult">0</span> جنيه</p>
+                    <p>هامش الربح: <span id="marginResult">0%</span></p>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -337,6 +337,60 @@
       renderOverview();
     }
 
+    async function loadCrmReport() {
+      const btn = document.querySelector('button[onclick="loadCrmReport"]');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch("/api/joker-automation?action=crm_report", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        }).then((r) => r.json().catch(() => null));
+        const box = document.getElementById("crmLiveReportBox");
+        if (!res || !res.ok) {
+          box.innerHTML = `<div class="empty-state" style="color:#f87171;">تعذر جلب التقرير — تأكد من تشغيل السيرفر.</div>`;
+          box.style.display = "block";
+          return;
+        }
+        const { summaryAr, data } = res;
+        const tierLabels = { A: "🥇 tier A (High)", B: "🥈 tier B (Medium)", C: "🥉 tier C (Low)" };
+        const tierCountsHtml = Object.entries(data.tierCounts || {})
+          .map(([tier, count]) => `<div><strong>${tier}:</strong> ${count || 0}</div>`).join("");
+        box.innerHTML = `
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>📅 التاريخ:</strong> ${summaryAr || data.date || "—"}
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>✨ جدد اليوم:</strong> ${data.newToday || 0}
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>📈 جدد هذا الأسبوع:</strong> ${data.newWeek || 0}
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>👥 إجمالي العملاء:</strong> ${data.totalLeads || 0}
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>📊 التوزيع حسب التصنيف:</strong>
+            ${tierCountsHtml}
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>⏳ المتابعات الجارية:</strong> ${data.pendingFollowups || 0}
+          </div>
+          <div style="font-size:0.88rem; margin-bottom:10px;">
+            <strong>💰 المسار weighted pipeline:</strong> ${(data.weightedPipeline || 0).toLocaleString("en-US")}
+          </div>
+          ${data.file ? `<div style="font-size:0.88rem; margin-top:8px; color:#93c5fd;"><strong>📄 ملف التقرير:</strong> ${data.file}</div>` : ""}
+        `;
+        box.style.display = "block";
+      } catch (err) {
+        const box = document.getElementById("crmLiveReportBox");
+        box.innerHTML = `<div class="empty-state" style="color:#f87171;">❌ خطأ: ${err?.message || "Unknown error"}</div>`;
+        box.style.display = "block";
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     /* ================= LEADS (SALES) ================= */
     async function loadLeads() {
       const res = await sbFetch("/rest/v1/leads?select=*&order=created_at.desc&limit=50");
@@ -685,8 +739,27 @@
       e.preventDefault();
       const btn = document.getElementById("saveLeadBtn");
       const desc = document.getElementById("newLeadDesc").value.trim() || "طلب تنفيذ مشروع جديد";
+      const leadService = document.getElementById("newLeadService").value;
+      const leadValue = Number(document.getElementById("newLeadVal").value || 0);
       btn.disabled = true;
       try {
+        // 1) تسجيل العميل فوراً في محرك الأوتوميشن المحلي (تصنيف A/B/C + خطة متابعة)
+        try {
+          const localRes = await fetch("/api/joker-automation?action=crm_lead_intake", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              clientName: document.getElementById("newLeadName").value.trim(),
+              phone: document.getElementById("newLeadWa").value.trim() || null,
+              projectTitle: desc,
+              notes: desc,
+              channel: "crm_manual",
+              service_type: leadService,
+              deal_value: leadValue,
+            }),
+          }).then((r) => r.json().catch(() => null));
+          if (localRes && localRes.ok === false) { showToast("فشل إضافة العميل ❌"); return; }
+        } catch (_) { /* المحرك المحلي غير متاح — نكمل الحفظ في جدول المبيعات */ }
         const res = await sbFetch("/rest/v1/leads", {
           method: "POST",
           headers: { Prefer: "return=minimal" },

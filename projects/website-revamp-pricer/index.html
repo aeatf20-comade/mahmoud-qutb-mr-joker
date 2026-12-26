@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>حاسبة ودليل أسعار تعديل وتطوير المواقع | Website Revamp Pricer</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header class="hero-header">
+    <div class="container">
+      <div class="badge"><i class="fa-solid fa-calculator"></i> دليل وحاسبة الأسعار التفاعلية</div>
+      <h1>حاسبة تكلفة تعديل وتطوير المواقع الإلكترونية</h1>
+      <p>احسب تكلفة تعديل موقعك بالتفصيل بناءً على حجم الموقع، التعديلات المطلوبة، التصميم، والسرعة والأمان.</p>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Tier Cards Section -->
+    <section class="tiers-grid" id="tiersSection">
+      <!-- Dynmically rendered package cards -->
+    </section>
+
+    <!-- Interactive Calculator -->
+    <section class="calculator-card">
+      <h2><i class="fa-solid fa-sliders"></i> حاسبة التكلفة المخصصة (Custom Quote Calculator)</h2>
+      <p class="section-desc">اختر تفاصيل مشروعك للحصول على تقدير دقيق للتكلفة والوقت المحدد:</p>
+
+      <form id="calculatorForm" onsubmit="return false;">
+        <div class="form-grid">
+          <!-- Base Scope -->
+          <div class="form-group">
+            <label for="baseTier"><i class="fa-solid fa-cubes"></i> نطاق التعديل الأساسي:</label>
+            <select id="baseTier" class="form-control">
+              <option value="minor">تعديلات بسيطة وشكلية (Minor Revamp)</option>
+              <option value="standard" selected>تعديل وتطوير متوسط (Standard Revamp)</option>
+              <option value="major">تطوير كامل وإعادة هيكلة (Major Overhaul)</option>
+              <option value="enterprise">تطوير برمجيات ومتاجر ضخمة (Enterprise Solution)</option>
+            </select>
+          </div>
+
+          <!-- Number of Pages -->
+          <div class="form-group">
+            <label for="pageCount"><i class="fa-solid fa-file-lines"></i> عدد الصفحات المراد تعديلها:</label>
+            <input type="number" id="pageCount" class="form-control" min="1" max="100" value="5">
+          </div>
+
+          <!-- Urgency Speed -->
+          <div class="form-group">
+            <label for="urgency"><i class="fa-solid fa-bolt"></i> السرعة ومعدل التسليم:</label>
+            <select id="urgency" class="form-control">
+              <option value="normal" selected>عادي (جدول عمل قياسي)</option>
+              <option value="fast">سريع (Urgent - تسليم أسرع 40%)</option>
+              <option value="express">مستعجل جداً (Express - طوارئ)</option>
+            </select>
+          </div>
+
+          <!-- Tech Stack -->
+          <div class="form-group">
+            <label for="techStack"><i class="fa-solid fa-code"></i> تقنية الموقع الحالي / المطلوبة:</label>
+            <select id="techStack" class="form-control">
+              <option value="html_css">HTML / CSS / JavaScript ستايل مباشر</option>
+              <option value="wordpress" selected>Wordpress / CMS</option>
+              <option value="custom_code">React / Vue / Node.js (Custom Code)</option>
+              <option value="ecommerce">متجر إلكتروني (Shopify / WooCommerce / Salla)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Add-ons Selection -->
+        <h3 class="sub-title"><i class="fa-solid fa-square-plus"></i> الخدمات والإضافات المتخصصة:</h3>
+        <div class="addons-grid" id="addonsContainer">
+          <!-- Addon Checkboxes dynamic insertion -->
+        </div>
+
+        <!-- Output Result Box -->
+        <div class="result-box" id="resultBox">
+          <div class="price-header">
+            <div class="total-label">التكلفة التقديرية الإجمالية:</div>
+            <div class="total-amount"><span id="totalPriceUSD">$0</span> <small>(~<span id="totalPriceEGP">0</span> ج.م)</small></div>
+          </div>
+          <div class="price-breakdown">
+            <div class="breakdown-item"><span>السعر الأساسي للنطاق:</span> <strong id="breakdownBase">$0</strong></div>
+            <div class="breakdown-item"><span>تكلفة الصفحات الإضافية:</span> <strong id="breakdownPages">$0</strong></div>
+            <div class="breakdown-item"><span>تكلفة الخدمات المضافة:</span> <strong id="breakdownAddons">$0</strong></div>
+            <div class="breakdown-item"><span>رسوم الاستعجال/التقنية:</span> <strong id="breakdownMultipliers">$0</strong></div>
+            <div class="breakdown-item highlight"><span>الوقت المتوقع للتنفيذ:</span> <strong id="breakdownDays">0 أيام</strong></div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Standard Pricing Tables -->
+    <section class="pricing-guide">
+      <h2><i class="fa-solid fa-list-check"></i> جدول الخدمات والتكلفة بالتفصيل</h2>
+      <div class="table-responsive">
+        <table class="pricing-table">
+          <thead>
+            <tr>
+              <th>نوع التعديل / الخدمة</th>
+              <th>الوصف والتفاصيل</th>
+              <th>السعر التقريبي بالدولار ($)</th>
+              <th>السعر بالجنيه المصري (ج.م)</th>
+              <th>مدة التنفيذ</th>
+            </tr>
+          </thead>
+          <tbody id="servicesTableBody">
+            <!-- Dynamic Table rows -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>تطوير مهندس برمجيات مستر جوكر &copy; 2025 | جميع الأسعار شفافة ومبنية على نطاق العمل الفعلي.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

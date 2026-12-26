@@ -43,11 +43,11 @@ function connect(url) {
   });
 }
 
-function send(method, params = {}) {
+function send(method, params = {}, sessionId = undefined) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ id, method, params }));
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error("timeout: " + method)); } }, 15000);
   });
 }
@@ -78,27 +78,19 @@ async function main() {
   const sessionId = attach.result.sessionId;
   console.log("Session:", sessionId);
 
-  // Page-scoped send
-  const pageSend = (method, params) =>
-    send("Target.sendMessageToTarget", { sessionId, message: JSON.stringify({ method, ...params, id: Date.now() }) })
-      .then(r => { console.log("RAW RESPONSE for", method, ":", JSON.stringify(r).slice(0, 200)); return r; });
+  // Flat CDP protocol: attach once, then send page-scoped commands with sessionId.
+  const pageSend = (method, params = {}) => send(method, params, sessionId);
 
-  try {
-    await pageSend("Page.enable");
-    console.log("Page.enable OK");
-  } catch (e) { console.log("Page.enable ERROR:", e.message); }
-
-  try {
-    const cap = await pageSend("Page.captureScreenshot", { format: "png" });
-    console.log("captureScreenshot result keys:", Object.keys(cap.result || {}));
-    if (cap.result && cap.result.data) {
-      const buf = Buffer.from(cap.result.data, "base64");
-      fs.default.writeFileSync(TMP + "/test-screenshot.png", buf);
-      console.log("Screenshot saved:", TMP + "/test-screenshot.png", buf.length, "bytes");
-    } else {
-      console.log("No screenshot data. Full response:", JSON.stringify(cap).slice(0, 500));
-    }
-  } catch (e) { console.log("captureScreenshot ERROR:", e.message); }
+  await pageSend("Page.enable");
+  console.log("Page.enable OK");
+  const cap = await pageSend("Page.captureScreenshot", { format: "png" });
+  if (!cap.result || !cap.result.data) {
+    throw new Error("Page.captureScreenshot returned no image data");
+  }
+  const buf = Buffer.from(cap.result.data, "base64");
+  fs.default.writeFileSync(TMP + "/test-screenshot.png", buf);
+  console.log("Screenshot saved:", TMP + "/test-screenshot.png", buf.length, "bytes");
+  console.log("E2E_MINIMAL_PASS");
 
   ws.close();
   proc.kill();

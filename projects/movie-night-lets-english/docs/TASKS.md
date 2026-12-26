@@ -1,3 +1,7 @@
-1. إعداد الواجهة الرئيسية (Hero Section).
-2. برمجة مكتبة الأفلام (Movie Rows).
-3. ربط مشغل الفيديو التفاعلي.
+# Task List
+
+- [x] Initialize project structure and documentation
+- [x] Configure Supabase schema and security policies
+- [x] Build backend API handler with validation
+- [x] Develop frontend interface with responsive design
+- [x] Run full-stack smoke and verification tests

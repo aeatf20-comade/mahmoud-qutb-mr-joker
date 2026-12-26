@@ -35,7 +35,7 @@
         radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.15), transparent 40%),
         var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      min-height: 100dvh;
       line-height: 1.7;
     }
     a { color: inherit; text-decoration: none; }
@@ -280,6 +280,286 @@
     }
   </script>
   <script defer src="js/joker-voiceprint.js?v=20261206_v35_vp"></script>
+  <script>
+  (function () {
+    // 통제 الحية للأسعار والتصميم — مستر جوكر لايف كونترول
+    const LIVE_PANEL_KEY = "mqLivePanelOpen";
+    const cfg = window.SITE_CONFIG || {};
+    const liveCfg = cfg.LIVE_CONFIG || {};
+
+    function createLivePanel() {
+      if (document.getElementById("mqLivePanel")) return;
+      const panel = document.createElement("div");
+      panel.id = "mqLivePanel";
+      panel.style.cssText = "position:fixed;right:20px;bottom:180px;width:340px;max-height:72vh;overflow:auto;z-index:10000;background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:16px;box-shadow:var(--glow);color:var(--text);font-family:'Cairo','Inter',sans-serif;display:none;";
+      panel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong style="color:var(--cyan);font-size:1rem;">التحكم الحي</strong>
+          <button id="mqClosePanel" style="background:none;border:none;color:var(--text);font-size:1.4rem;cursor:pointer;">✕</button>
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:14px;">تعديل الأسعار والألوان والاحفظ حياً</div>
+        <div id="mqPriceControls" style="margin-bottom:14px;"></div>
+        <div id="mqColorControls" style="margin-bottom:12px;"></div>
+        <button id="mqPublishBtn" class="btn btn-primary" style="width:100%;padding:10px;">حفظ ونشر حياً</button>
+        <div id="mqStatus" style="margin-top:10px;font-size:0.85rem;min-height:18px;"></div>
+      `;
+      document.body.appendChild(panel);
+      document.getElementById("mqClosePanel").onclick = () => { panel.style.display = "none"; localStorage.setItem(LIVE_PANEL_KEY, "0"); };
+      document.getElementById("mqPublishBtn").onclick = publishLiveChanges;
+    }
+
+    function openLivePanel() {
+      createLivePanel();
+      const panel = document.getElementById("mqLivePanel");
+      panel.style.display = "block";
+      loadPricingControls();
+      loadColorControls();
+      localStorage.setItem(LIVE_PANEL_KEY, "1");
+    }
+
+    async function loadPricingControls() {
+      const container = document.getElementById("mqPriceControls");
+      container.innerHTML = '<div style="font-size:0.8rem;color:var(--muted);margin-bottom:8px;">الأسعار (من pricing.json)</div>';
+      try {
+        const res = await fetch("/data/pricing.json?v=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) throw new Error("فشل تحميل الأسعار");
+        const data = await res.json();
+
+        const allPkgs = [...(data.saasPackages || []), ...(data.customPackages || [])];
+        allPkgs.forEach(pkg => {
+          const div = document.createElement("div");
+          div.style.cssText = "border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:rgba(12,23,42,0.6);";
+          const name = document.createElement("div");
+          name.textContent = pkg.id;
+          name.style.fontWeight = "700";
+          name.style.color = "var(--cyan)";
+          name.style.marginBottom = "6px";
+          div.appendChild(name);
+
+          ["priceEGP", "priceUSD", "monthlyEGP", "monthlyUSD", "yearlyEGP", "yearlyUSD", "discountPct"].forEach(key => {
+            if (pkg[key] !== undefined) {
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;align-items:center;gap:6px;margin-bottom:4px;";
+              const lbl = document.createElement("span");
+              lbl.textContent = key + ":";
+              lbl.style.fontSize = "0.75rem";
+              lbl.style.width = "95px";
+              lbl.style.color = "var(--muted)";
+              const inp = document.createElement("input");
+              inp.type = "number";
+              inp.value = pkg[key];
+              inp.style.width = "80px";
+              inp.style.padding = "4px";
+              inp.style.background = "rgba(5,11,22,0.8)";
+              inp.style.color = "var(--text)";
+              inp.style.border = "1px solid var(--border)";
+              inp.style.borderRadius = "6px";
+              inp.dataset.pkgId = pkg.id;
+              inp.dataset.key = key;
+              row.appendChild(lbl);
+              row.appendChild(inp);
+              div.appendChild(row);
+            }
+          });
+          container.appendChild(div);
+        });
+
+        // Banner discount
+        if (data.bannerOffer && data.bannerOffer.enabled) {
+          const div = document.createElement("div");
+          div.style.cssText = "border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:rgba(12,23,42,0.6);";
+          const name = document.createElement("div");
+          name.textContent = "العرض الترويجي";
+          name.style.fontWeight = "700";
+          name.style.color = "var(--cyan)";
+          name.style.marginBottom = "6px";
+          div.appendChild(name);
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;align-items:center;gap:6px;";
+          const lbl = document.createElement("span");
+          lbl.textContent = "خصم العرض:";
+          lbl.style.fontSize = "0.75rem";
+          lbl.style.width = "95px";
+          lbl.style.color = "var(--muted)";
+          const inp = document.createElement("input");
+          inp.type = "number";
+          inp.value = data.bannerOffer.discountPct || 0;
+          inp.style.width = "80px";
+          inp.style.padding = "4px";
+          inp.style.background = "rgba(5,11,22,0.8)";
+          inp.style.color = "var(--text)";
+          inp.style.border = "1px solid var(--border)";
+          inp.style.borderRadius = "6px";
+          inp.dataset.pkgId = "bannerOffer";
+          inp.dataset.key = "discountPct";
+          row.appendChild(lbl);
+          row.appendChild(inp);
+          div.appendChild(row);
+          container.appendChild(div);
+        }
+      } catch (err) {
+        container.innerHTML = '<div style="color:#ef4444;font-size:0.8rem;">❌ ' + err.message + '</div>';
+      }
+    }
+
+    function loadColorControls() {
+      const container = document.getElementById("mqColorControls");
+      container.innerHTML = '<div style="font-size:0.8rem;color:var(--muted);margin-bottom:8px;">الألوان (من LIVE_CONFIG)</div>';
+      const colors = [
+        { name: "designPrimaryColor", label: "اللون الأساسي", def: "#22d3ee", rootVar: "--cyan" },
+        { name: "designSecondaryColor", label: "اللون الثانوي", def: "#3b82f6", rootVar: "--blue" },
+        { name: "designBackground", label: "اللون الخلفي", def: "#050b16", rootVar: "--bg" },
+        { name: "designTextColor", label: "لون النص", def: "#f1f5f9", rootVar: "--text" },
+        { name: "designCardBackground", label: "لون البطاقات", def: "#0c172a", rootVar: "--bg-card" },
+        { name: "designBorderColor", label: "لون الحدود", def: "rgba(34, 211, 238, 0.24)", rootVar: "--border" },
+      ];
+      colors.forEach(c => {
+        const div = document.createElement("div");
+        div.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:6px;";
+        const lbl = document.createElement("span");
+        lbl.textContent = c.label + ":";
+        lbl.style.fontSize = "0.75rem";
+        lbl.style.width = "95px";
+        lbl.style.color = "var(--muted)";
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.value = liveCfg[c.name] || c.def;
+        inp.style.width = "130px";
+        inp.style.padding = "4px";
+        inp.style.background = "rgba(5,11,22,0.8)";
+        inp.style.color = "var(--text)";
+        inp.style.border = "1px solid var(--border)";
+        inp.style.borderRadius = "6px";
+        inp.dataset.configName = c.name;
+        inp.dataset.rootVar = c.rootVar;
+        // apply immediately on input
+        inp.addEventListener("input", () => {
+          document.documentElement.style.setProperty(c.rootVar, inp.value);
+        });
+        div.appendChild(lbl);
+        div.appendChild(inp);
+        container.appendChild(div);
+      });
+    }
+
+    async function publishLiveChanges() {
+      const btn = document.getElementById("mqPublishBtn");
+      const status = document.getElementById("mqStatus");
+      const originalText = btn.textContent;
+
+      try {
+        btn.disabled = true;
+        btn.textContent = "جاري الحفظ...";
+        status.textContent = "";
+
+        const pkgUpdates = {};
+        let bannerDiscountPct = null;
+
+        // Collect pricing inputs grouped by package
+        const inputs = document.querySelectorAll("#mqPriceControls input");
+        inputs.forEach(inp => {
+          const val = parseFloat(inp.value);
+          if (Number.isNaN(val)) return;
+          if (inp.dataset.pkgId === "bannerOffer") {
+            bannerDiscountPct = val;
+          } else {
+            if (!pkgUpdates[inp.dataset.pkgId]) pkgUpdates[inp.dataset.pkgId] = {};
+            pkgUpdates[inp.dataset.pkgId][inp.dataset.key] = val;
+          }
+        });
+
+        // Collect color inputs and push live
+        const colorValues = {};
+        const colorInputs = document.querySelectorAll("#mqColorControls input");
+        colorInputs.forEach(inp => {
+          if (!inp.dataset.configName) return;
+          colorValues[inp.dataset.configName] = inp.value;
+          if (inp.dataset.rootVar) document.documentElement.style.setProperty(inp.dataset.rootVar, inp.value);
+        });
+
+        // Save colors locally as fallback + immediate preview
+        try {
+          localStorage.setItem("mqLiveDesign", JSON.stringify(colorValues));
+        } catch (_) {}
+
+        // Call website.update_landing via /api/joker-core (once per package)
+        const pkgIds = Object.keys(pkgUpdates);
+        const results = [];
+        for (let i = 0; i < pkgIds.length; i++) {
+          const pkgId = pkgIds[i];
+          const params = Object.assign({ packageId: pkgId }, pkgUpdates[pkgId]);
+          if (bannerDiscountPct !== null) params.bannerDiscountPct = bannerDiscountPct;
+          const res = await fetch("/api/joker-core", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "website.update_landing",
+              params: params
+            })
+          });
+          results.push(await res.json().catch(() => ({ ok: false, error: "استجابة غير صالحة" })));
+        }
+
+        // Banner-only update when no package changed
+        if (pkgIds.length === 0 && bannerDiscountPct !== null) {
+          const res = await fetch("/api/joker-core", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "website.update_landing",
+              params: { bannerDiscountPct: bannerDiscountPct }
+            })
+          });
+          results.push(await res.json().catch(() => ({ ok: false, error: "استجابة غير صالحة" })));
+        }
+
+        const okCount = results.filter(r => r && r.ok).length;
+        if (results.length > 0 && okCount === results.length) {
+          status.style.color = "#22d3ee";
+          status.textContent = "✅ تم الحفظ والنشر الحي بنجاح (" + okCount + ")";
+          // Persist locally as fallback
+          localStorage.setItem("mqLastLiveUpdate", JSON.stringify({
+            packages: pkgUpdates,
+            design: colorValues,
+            updatedAt: new Date().toISOString()
+          }));
+          // Refresh pricing display
+          loadPricingControls();
+          if (typeof hydrateDynamicPricing === "function") hydrateDynamicPricing();
+        } else if (results.length === 0) {
+          status.textContent = "لا توجد تغييرات لحفظها";
+        } else {
+          status.style.color = "#ef4444";
+          status.textContent = "❌ فشل الحفظ: تحقق من السيرفر";
+        }
+      } catch (err) {
+        status.style.color = "#ef4444";
+        status.textContent = "❌ خطأ: " + err.message;
+        // Local fallback
+        try {
+          localStorage.setItem("mqLastLiveUpdate", JSON.stringify({ error: err.message, updatedAt: new Date().toISOString() }));
+        } catch (_) {}
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    // Toggle panel button
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.textContent = "⚙️";
+    toggleBtn.title = "التحكم الحي في الأسعار والتصميم";
+    toggleBtn.style.cssText = "position:fixed;right:20px;bottom:120px;z-index:10001;width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(34,211,238,.7);background:rgba(7,13,31,.88);color:#22d3ee;font-size:20px;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.5);backdrop-filter:blur(8px);";
+    toggleBtn.onclick = openLivePanel;
+    document.body.appendChild(toggleBtn);
+
+    // Restore panel state
+    if (localStorage.getItem(LIVE_PANEL_KEY) === "1") {
+      setTimeout(openLivePanel, 500);
+    }
+  })();
+  </script>
   <script defer src="mr-joker-live.js?v=20261206_v35_vp"></script>
   <style>body{padding-bottom:180px !important;}</style>
   <style>#mrJokerHumanStage{width:150px !important;left:10px !important;bottom:10px !important;opacity:.94}#mrJokerHumanStage .joker-character-wrap{width:68px !important;height:68px !important}#mrJokerHumanStage .joker-avatar-portal{width:62px !important;height:62px !important}#mrJokerHumanStage .joker-live-pill,#mrJokerHumanStage .joker-wave-bars{display:none !important}</style>

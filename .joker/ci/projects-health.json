@@ -1,0 +1,317 @@
+{
+  "checkedAt": "2026-12-26T13:53:39.914Z",
+  "ok": true,
+  "total": 20,
+  "healthy": 20,
+  "repaired": 0,
+  "failed": 0,
+  "projects": [
+    {
+      "slug": "aqar-crm-pro",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for aqar-crm-pro!"
+      ]
+    },
+    {
+      "slug": "competitor-pricing-analyzer",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for competitor-pricing-analyzer!"
+      ]
+    },
+    {
+      "slug": "crm-sales-pipeline",
+      "ok": true,
+      "passedCount": 7,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "بدء اختبارات النظام...",
+        "PASS | الملف موجود: index.html",
+        "PASS | الملف موجود: style.css",
+        "PASS | الملف موجود: app.js",
+        "PASS | الملف موجود: tests/smoke.test.mjs",
+        "PASS | تم التحقق من وجود dir=\"rtl\" في index.html",
+        "PASS | سلامة صياغة الملف: app.js",
+        "PASS | سلامة صياغة الملف: tests/smoke.test.mjs",
+        "جميع الاختبارات تمت بنجاح!"
+      ]
+    },
+    {
+      "slug": "crm-system",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for crm-system!"
+      ]
+    },
+    {
+      "slug": "crm-system-074v",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend DOM matches app.js IDs & zero forbidden dialogs",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema (deals + tasks + cached RLS + indexes)",
+        "PASS | Backend API handler real CRUD persistence (tasks & deals)",
+        "All full-stack smoke tests passed for crm-system-074v!"
+      ]
+    },
+    {
+      "slug": "english-translator-pro",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for english-translator-pro!"
+      ]
+    },
+    {
+      "slug": "expense-tracker-pro",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for expense-tracker-pro!"
+      ]
+    },
+    {
+      "slug": "facebook-post-design",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for facebook-post-design!"
+      ]
+    },
+    {
+      "slug": "freelance-offer-pricer",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for freelance-offer-pricer!"
+      ]
+    },
+    {
+      "slug": "kanban-team-board",
+      "ok": true,
+      "passedCount": 7,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | الملف موجود: index.html",
+        "PASS | الملف موجود: style.css",
+        "PASS | الملف موجود: app.js",
+        "PASS | الملف موجود: tests/smoke.test.mjs",
+        "PASS | تم التحقق من وجود اتجاه الواجهة RTL في index.html",
+        "PASS | سلامة صياغة ملف JavaScript: app.js",
+        "PASS | جميع اختبارات التحقق السريع تمت بنجاح تام"
+      ]
+    },
+    {
+      "slug": "movie-night-lets-english",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for movie-night-lets-english!"
+      ]
+    },
+    {
+      "slug": "mr-joker-crm-banner",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for mr-joker-crm-banner!"
+      ]
+    },
+    {
+      "slug": "notes-pro",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for notes-pro!"
+      ]
+    },
+    {
+      "slug": "notes-pro-7nsh",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for notes-pro-7nsh!"
+      ]
+    },
+    {
+      "slug": "qutbstream-enterprise",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for qutbstream-enterprise!"
+      ]
+    },
+    {
+      "slug": "qutbstream-enterprise-t9tx",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for qutbstream-enterprise-t9tx!"
+      ]
+    },
+    {
+      "slug": "service-pricing-suite",
+      "ok": true,
+      "passedCount": 8,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | الملف موجود: index.html",
+        "PASS | الملف موجود: style.css",
+        "PASS | الملف موجود: app.js",
+        "PASS | الملف موجود: tests/smoke.test.mjs",
+        "PASS | تم التحقق من وجود الاتجاه RTL في index.html",
+        "PASS | سلامة الصياغة صحيحة للملف: app.js",
+        "PASS | سلامة الصياغة صحيحة للملف: tests/smoke.test.mjs",
+        "PASS | كافة اختبارات الدخان تمت بنجاح."
+      ]
+    },
+    {
+      "slug": "smoke-mini",
+      "ok": true,
+      "passedCount": 6,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Calculator addition behavior",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for smoke-mini!"
+      ]
+    },
+    {
+      "slug": "task-master-pro",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for task-master-pro!"
+      ]
+    },
+    {
+      "slug": "todo-pro",
+      "ok": true,
+      "passedCount": 5,
+      "failedCount": 0,
+      "repaired": [],
+      "logs": [
+        "PASS | Spec docs (PRD, ARCHITECTURE, TASKS) exist",
+        "PASS | Frontend index.html & Electron-safe dialog guard",
+        "PASS | JavaScript syntax check (node --check)",
+        "PASS | Supabase PostgreSQL schema & RLS best practices",
+        "PASS | Backend API handler (GET & POST smoke execution)",
+        "All full-stack smoke tests passed for todo-pro!"
+      ]
+    }
+  ]
+}

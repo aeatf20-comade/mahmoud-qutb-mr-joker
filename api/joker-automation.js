@@ -23,6 +23,16 @@ import {
 } from "./_shared.js";
 import { runProjectSmokeTests } from "./_fullstack-scaffold.js";
 import { publishLiveEvent } from "./joker-hub.js";
+import {
+  crmLeadIntake,
+  crmFollowupPlan,
+  crmDailyReport,
+  buildCrmSectionForProposal,
+  crmSnapshot,
+} from "./_crm-automation.js";
+import { runCiPipeline, getLastCiRun, normalizeStages } from "./_ci-pipeline.js";
+import { runEngineerQa, resolveLatestProjectSlug } from "./_engineer-qa.js";
+import { runAllProjectsHealth } from "./_project-self-heal.js";
 
 const PRIMARY_JOKER_DIR = path.join(ROOT_DIR, ".joker");
 const FALLBACK_JOKER_DIR = path.join(os.tmpdir(), "mr-joker-automation");
@@ -48,6 +58,22 @@ const WEBHOOK_REPLAY_WINDOW_MS = 5 * 60 * 1000;
 const CIRCUIT_COOLDOWN_MS = Math.max(30 * 1000, Number(process.env.JOKER_AUTOMATION_CIRCUIT_COOLDOWN_MS || 5 * 60 * 1000));
 const MAX_QUEUE_DEPTH = Math.max(25, Number(process.env.JOKER_AUTOMATION_QUEUE_MAX || 250));
 const RETRY_BASE_MS = Math.max(50, Number(process.env.JOKER_AUTOMATION_RETRY_BASE_MS || 250));
+export const AUTOMATION_ENGINE_VERSION = "3.1.0";
+const DLQ_AUTO_REPLAY_MAX = Math.max(0, Math.min(5, Number(process.env.JOKER_AUTOMATION_DLQ_REPLAY_MAX ?? 2)));
+const DLQ_AUTO_REPLAY_COOLDOWN_MS = Math.max(5000, Number(process.env.JOKER_AUTOMATION_DLQ_REPLAY_COOLDOWN_MS || 60 * 1000));
+const DLQ_AUTO_REPLAY_MAX_ATTEMPTS = 3;
+const dlqAutoReplayState = globalThis.__jokerDlqAutoReplayState || (globalThis.__jokerDlqAutoReplayState = {
+  replays: 0,
+  recovered: 0,
+  lastAt: 0,
+});
+const automationCapabilities = [
+  "24/7 scheduler + heartbeat + circuit breaker + DLQ auto-replay",
+  "AI engineer loop + independent build QA gate (5 checks + acceptance)",
+  "CI/CD allowlisted pipeline (preflight/unit/security/e2e/build/gated deploy)",
+  "CRM lead intake + PERT pricing + proposal + 14-day follow-up + daily report",
+  "Signed webhooks + SSRF guard + secret redaction + live SSE events",
+];
 
 const runningIds = globalThis.__jokerAutomationRunning || (globalThis.__jokerAutomationRunning = new Set());
 let schedulerTimer = globalThis.__jokerAutomationTimer || null;
@@ -111,7 +137,7 @@ export const DEFAULT_AUTOMATIONS = [
     enabled: true,
     maxRetries: 0,
     steps: [
-      { type: "build_project", labelAr: "بناء المشروع وفحصه بـ 3 دورات إصلاح ذاتي" },
+      { type: "build_project", labelAr: "بناء المشروع + بوابة فحص الجودة QA", requires: ["prompt"] },
       { type: "cloud_backup", labelAr: "مزامنة النسخة الاحتياطية مع السحابة (إن فُعّلت)" },
     ],
   },
@@ -139,6 +165,75 @@ export const DEFAULT_AUTOMATIONS = [
     maxRetries: 1,
     steps: [
       { type: "workspace_digest", labelAr: "تجميع تقرير المشاريع والأداء وحساب مؤشرات EVM" },
+    ],
+  },
+  {
+    id: "auto_crm_lead_pipeline",
+    name: "🧲 خط استقبال وتأهيل العملاء وعروضهم آلياً (CRM)",
+    descriptionAr: "يستقبل بيانات العميل ← يقيّم أولويته ← يحسب PERT والتسعير ← يصدر عرضاً فنياً ← يجدول 14 يوماً من المتابعة.",
+    trigger: "webhook",
+    intervalMinutes: 0,
+    hookKey: "crm-lead",
+    enabled: true,
+    maxRetries: 1,
+    steps: [
+      { type: "crm_lead_intake", labelAr: "تسجيل وتأهيل العميل وتصنيفه A/B/C" },
+      { type: "calculate_quote", labelAr: "حساب PERT والتسعير والربح الصافي" },
+      { type: "generate_proposal", labelAr: "إصدار العرض الفني والمالي" },
+      { type: "crm_followup_plan", labelAr: "جدولة خطة متابعة 0/2/7/14 يوم" },
+    ],
+  },
+  {
+    id: "auto_crm_daily_report",
+    name: "📈 التقرير التجاري اليومي للعملاء وخط العروض",
+    descriptionAr: "يجمع العملاء الجدد وتصنيفاتهم والقيمة المرجّحة للخط وخطوات المتابعة المعلّقة يومياً الساعة 9 صباحاً.",
+    trigger: "interval",
+    intervalMinutes: 720,
+    schedule: "daily@09:00",
+    hookKey: "crm-daily-report",
+    enabled: true,
+    maxRetries: 1,
+    steps: [
+      { type: "crm_daily_report", labelAr: "توليد التقرير التجاري اليومي (CRM)" },
+    ],
+  },
+  {
+    id: "auto_ci_cd",
+    name: "🚀 خط الاختبار والنشر الآلي (CI/CD)",
+    descriptionAr: "يفحص صياغة كل الملفات ← يشغّل اختبارات الوحدة والأمان وE2E ← يولّد بصمة البناء ← ينشر على Vercel عند التفعيل.",
+    trigger: "webhook",
+    intervalMinutes: 0,
+    hookKey: "ci-cd",
+    enabled: true,
+    maxRetries: 0,
+    steps: [
+      { type: "ci_pipeline", labelAr: "تشغيل مراحل CI/CD الآلية" },
+    ],
+  },
+  {
+    id: "auto_projects_self_heal",
+    name: "🛠️ فحص وإصلاح جميع المشاريع الفرعية ذاتياً",
+    descriptionAr: "يشغّل اختبارات الدخان على كل مشروع داخل projects/ ويصلح تلقائياً معالجات API أو سياسات RLS أو التكرارات المكسورة مع حفظ نسخة احتياطية قبل أي تعديل.",
+    trigger: "interval",
+    intervalMinutes: 360,
+    hookKey: "projects-heal",
+    enabled: true,
+    maxRetries: 0,
+    steps: [
+      { type: "project_self_heal", labelAr: "فحص شامل + إصلاح ذاتي للمشاريع" },
+    ],
+  },
+  {
+    id: "auto_engineer_qa",
+    name: "🔬 بوابة فحص جودة المشاريع المبنية بالذكاء الاصطناعي",
+    descriptionAr: "تفحص أي مشروع مبني حديثاً: الهيكل، الصياغة، audit_web_project، npm test، وقائمة القبول مع تقرير إثبات بناء.",
+    trigger: "manual",
+    intervalMinutes: 0,
+    hookKey: "engineer-qa",
+    enabled: true,
+    maxRetries: 0,
+    steps: [
+      { type: "engineer_qa", labelAr: "فحص جودة المشروع + إثبات البناء" },
     ],
   },
 ];
@@ -225,8 +320,11 @@ export function loadAutomations() {
     });
   }
   const list = Array.from(byId.values());
-  if (!fs.existsSync(AUTOMATIONS_FILE)) {
-    saveAutomations(list);
+  const missingDefaults = DEFAULT_AUTOMATIONS.some((def) => !saved.some((s) => s && s.id === def.id));
+  if (!fs.existsSync(AUTOMATIONS_FILE) || missingDefaults) {
+    try {
+      atomicWriteJson(AUTOMATIONS_FILE, list);
+    } catch (_) {}
   }
   return list;
 }
@@ -714,11 +812,12 @@ async function executeSingleStep(step, contextPayload = {}, sharedBag = {}, sign
 - إجمالي ساعات الهندسة والتطوير المقدّرة: **${q.hours} ساعة**
 - القيمة الإجمالية للمشروع: **${Math.round(q.pricing.suggestedPrice).toLocaleString("en-US")} جنيه مصري**
 `;
-    fs.writeFileSync(filePath, md, "utf8");
+    const crmSection = buildCrmSectionForProposal(sharedBag.crmLead, sharedBag.crmFollowups);
+    fs.writeFileSync(filePath, `${md}${crmSection}`, "utf8");
     return {
       ok: true,
       summaryAr: `تم إصدار وحفظ العرض الفني لـ (${clientName}) في .joker/proposals/${fileSlug}.md`,
-      data: { clientName, projectTitle, fileName: `${fileSlug}.md`, suggestedPrice: Math.round(q.pricing.suggestedPrice) },
+      data: { clientName, projectTitle, fileName: `${fileSlug}.md`, suggestedPrice: Math.round(q.pricing.suggestedPrice), leadId: sharedBag.crmLead?.id || "" },
     };
   }
 
@@ -734,17 +833,26 @@ async function executeSingleStep(step, contextPayload = {}, sharedBag = {}, sign
       emit: () => {},
       ...(typeof contextPayload?.__llmRunner === "function" ? { llmRunner: contextPayload.__llmRunner } : {}),
     });
-    const ok = out.status === 200 && out.payload?.ok === true;
+    const buildOk = out.status === 200 && out.payload?.ok === true;
     sharedBag.builtSlug = out.payload?.slug || "";
+    let qa = null;
+    if (buildOk && sharedBag.builtSlug && contextPayload?.__skipBuildQa !== true) {
+      qa = runEngineerQa({ slug: sharedBag.builtSlug });
+      sharedBag.builtQa = qa;
+    }
+    const ok = buildOk && (!qa || qa.ok);
+    const baseSummary = out.payload?.message || (buildOk ? `تم بناء (${sharedBag.builtSlug}) بنجاح` : "فشل البناء التلقائي");
     return {
       ok,
-      summaryAr: out.payload?.message || (ok ? `تم بناء (${sharedBag.builtSlug}) بنجاح` : "فشل البناء التلقائي"),
+      summaryAr: qa ? `${baseSummary} · بوابة QA: ${qa.summaryAr}` : baseSummary,
       data: {
         slug: out.payload?.slug,
         previewUrl: out.payload?.previewUrl,
         downloadUrl: out.payload?.downloadUrl,
         filesCount: (out.payload?.filesCreated || []).length,
         passedTests: out.payload?.qa?.testReport?.passedCount ?? 0,
+        qaScore: qa ? qa.data?.score : null,
+        qaProof: qa ? qa.data : null,
       },
     };
   }
@@ -869,6 +977,94 @@ async function executeSingleStep(step, contextPayload = {}, sharedBag = {}, sign
     };
   }
 
+  if (type === "crm_lead_intake") {
+    const res = crmLeadIntake(contextPayload, sharedBag);
+    if (res.ok && sharedBag.crmLead?.qualification) {
+      try {
+        publishLiveEvent(
+          "live_equation",
+          {
+            kind: "lead_score",
+            name: "Lead Qualification Score",
+            formula: "Score = Base25 + Contact(25) + Scope(20) + Budget(15) + Complexity(10)",
+            substitution: `عميل ${sharedBag.crmLead.clientName} · تصنيف ${sharedBag.crmLead.qualification.tier}`,
+            result: `= ${sharedBag.crmLead.qualification.score}/100 (${sharedBag.crmLead.qualification.priority})`,
+          },
+          { source: "joker-crm-automation" }
+        );
+      } catch (_) {}
+    }
+    return res;
+  }
+
+  if (type === "crm_followup_plan") {
+    return crmFollowupPlan(contextPayload, sharedBag);
+  }
+
+  if (type === "crm_daily_report") {
+    return crmDailyReport(contextPayload);
+  }
+
+  if (type === "ci_pipeline") {
+    const report = await runCiPipeline({
+      stages: step?.stages || contextPayload?.stages,
+      dryRun: Boolean(step?.dryRun || contextPayload?.dryRun || contextPayload?.__dryRun),
+      trigger: `automation:${contextPayload?.triggerSource || "ci_pipeline"}`,
+    });
+    sharedBag.ciReport = report;
+    return {
+      ok: report.ok,
+      summaryAr: `خط CI/CD: ${report.ok ? "ناجح" : "فاشل"} (${report.passed}/${report.stages.length} مرحلة · ${report.durationMs}ms)`,
+      data: {
+        runId: report.runId,
+        score: report.score,
+        durationMs: report.durationMs,
+        stages: report.stages.map((s) => ({ stage: s.stage, ok: s.ok, skipped: s.skipped, summaryAr: s.summaryAr })),
+      },
+    };
+  }
+
+  if (type === "engineer_qa") {
+    const slug = String(step?.slug || contextPayload?.slug || sharedBag.builtSlug || resolveLatestProjectSlug() || "").trim();
+    if (!slug) return { ok: false, summaryAr: "لا يوجد مشروع محدد أو حديث لفحص جودته" };
+    const qa = runEngineerQa({ slug, message: contextPayload?.prompt || "" });
+    sharedBag.engineerQa = qa;
+    return qa;
+  }
+
+  if (type === "project_self_heal") {
+    const summary = runAllProjectsHealth({
+      applyFixes: step?.applyFixes !== false && contextPayload?.applyFixes !== false,
+    });
+    return {
+      ok: summary.ok,
+      summaryAr: `صحة المشاريع: ${summary.healthy}/${summary.total} سليم · ${summary.repaired} أُصلح ذاتياً${summary.failed ? ` · ${summary.failed} لا يزال فاشلاً` : ""}`,
+      data: {
+        total: summary.total,
+        healthy: summary.healthy,
+        repaired: summary.repaired,
+        failed: summary.failed,
+        broken: summary.projects.filter((p) => !p.ok).map((p) => p.slug),
+        report: ".joker/ci/projects-health.json",
+      },
+    };
+  }
+
+  if (type === "alert_notify") {
+    const severity = String(step?.severity || contextPayload?.severity || "info").trim();
+    const title = String(step?.title || contextPayload?.title || `إشعار أوتوميشن: ${step?.labelAr || "مستر جوكر"}`).trim();
+    const detail = String(step?.detail || contextPayload?.summaryAr || contextPayload?.message || "").slice(0, 1500);
+    try {
+      publishLiveEvent("live_alert", { severity, title, detail }, { source: "joker-automation" });
+    } catch (_) {}
+    const url = String(step?.url || contextPayload?.webhookUrl || "").trim();
+    if (url && (await isSafeOutboundWebhookUrl(url))) {
+      const delivery = await deliverOutboundWebhook(url, { severity, title, detail, at: new Date().toISOString() }, { signal });
+      return { ok: true, summaryAr: `تم إرسال التنبيه محلياً وخارجياً (HTTP ${delivery.status})`, data: { severity, title, status: delivery.status } };
+    }
+    return { ok: true, summaryAr: `تم إرسال التنبيه: ${title}`, data: { severity, title, localOnly: !url } };
+  }
+
   return { ok: false, summaryAr: `نوع خطوة غير معروف في الأوتوميشن: ${type}` };
 }
 
@@ -956,6 +1152,20 @@ function evaluateCondition(condition, context) {
   return Boolean(resolved && !/^false$|^0$|^none$|^null$/i.test(resolved));
 }
 
+function validateRequiredFields(steps, payload) {
+  const missing = [];
+  for (const step of steps || []) {
+    const required = Array.isArray(step?.requires) ? step.requires : [];
+    for (const field of required) {
+      const value = getPathValue(payload, String(field));
+      if (value === undefined || value === null || (typeof value === "string" && !value.trim())) {
+        if (!missing.includes(String(field))) missing.push(String(field));
+      }
+    }
+  }
+  return missing;
+}
+
 function getStepOutput(step, index, result) {
   const id = String(step?.id || step?.stepId || `step_${index + 1}`);
   return {
@@ -1035,6 +1245,9 @@ function markRuleActive(ruleId, active) {
 async function executeWorkflowSteps(steps, payload, sharedBag, context, stepResults, runContext) {
   let overallOk = true;
   for (let index = 0; index < (steps || []).length; index++) {
+    if (runContext?.signal?.aborted) {
+      return false;
+    }
     const rawStep = steps[index];
     const step = resolveDynamicValue(rawStep, context);
     const stepId = String(step?.id || step?.stepId || `step_${index + 1}`);
@@ -1122,6 +1335,7 @@ export async function runAutomationById(id, {
   dryRun = false,
   idempotencyKey = "",
   deduplicationWindowMs = 0,
+  signal = undefined,
 } = {}) {
   const list = loadAutomations();
   const idx = list.findIndex((a) => a.id === id || (a.hookKey && a.hookKey === id));
@@ -1129,6 +1343,17 @@ export async function runAutomationById(id, {
     return { status: 404, payload: { ok: false, error: `قاعدة الأوتوميشن غير موجودة: ${id}` } };
   }
   const rule = list[idx];
+  const missingFields = validateRequiredFields(rule.steps, payload);
+  if (missingFields.length) {
+    return {
+      status: 400,
+      payload: {
+        ok: false,
+        error: `بيانات الإدخال ناقصة لتشغيل (${rule.name}): ${missingFields.join(", ")}`,
+        missingFields,
+      },
+    };
+  }
   if (rule.paused === true || rule.enabled === false) {
     return { status: 403, payload: { ok: false, error: `الأوتوميشن (${rule.name}) متوقف حالياً.` } };
   }
@@ -1200,7 +1425,7 @@ export async function runAutomationById(id, {
         sharedBag,
         context,
         stepResults,
-        { dryRun: Boolean(dryRun) }
+        { dryRun: Boolean(dryRun), signal }
       );
 
       if (overallOk) break;
@@ -1322,6 +1547,82 @@ export async function runAutomationById(id, {
   }
 }
 
+/**
+ * Auto-triage the Dead Letter Queue:
+ * - replay failed runs whose payload can succeed once the underlying issue is fixed
+ * - quarantine stuck_job_timeout entries (never blindly replayed)
+ * - respect cooldown, max attempts and per-tick budget
+ */
+export async function autoReplayDlq({ force = false } = {}) {
+  if (!force && DLQ_AUTO_REPLAY_MAX <= 0) return { replayed: 0, recovered: 0, quarantined: 0, skipped: 0 };
+  const dlq = loadDlq();
+  if (!dlq.length) return { replayed: 0, recovered: 0, quarantined: 0, skipped: 0 };
+  const now = Date.now();
+  const list = loadAutomations();
+  const byId = new Map(list.map((a) => [a.id, a]));
+  let replayed = 0;
+  let recovered = 0;
+  let quarantined = 0;
+  let skipped = 0;
+  const removeRunIds = new Set();
+
+  for (const entry of dlq) {
+    if (force ? false : replayed >= DLQ_AUTO_REPLAY_MAX) break;
+    if (entry.reason === "stuck_job_timeout") {
+      quarantined++;
+      continue;
+    }
+    if (!entry.payload || typeof entry.payload !== "object" || !Object.keys(entry.payload).length) {
+      // Empty payload usually means a malformed webhook; skip instead of infinite retry.
+      quarantined++;
+      continue;
+    }
+    const attempts = Number(entry.autoReplayAttempts || 0);
+    if (attempts >= DLQ_AUTO_REPLAY_MAX_ATTEMPTS) {
+      quarantined++;
+      continue;
+    }
+    const rule = byId.get(entry.automationId);
+    if (!rule || !rule.enabled || rule.paused) {
+      skipped++;
+      continue;
+    }
+    if (!force && now - Number(entry.autoReplayLastAt || Date.parse(entry.failedAt || 0) || 0) < DLQ_AUTO_REPLAY_COOLDOWN_MS) {
+      skipped++;
+      continue;
+    }
+    const out = await runAutomationById(entry.automationId, {
+      triggerSource: "dlq_auto_replay",
+      payload: entry.payload,
+    });
+    replayed++;
+    dlqAutoReplayState.replays++;
+    dlqAutoReplayState.lastAt = new Date().toISOString();
+    if (out.status === 200 && out.payload?.ok) {
+      recovered++;
+      dlqAutoReplayState.recovered++;
+      removeRunIds.add(entry.runId);
+    } else {
+      entry.autoReplayAttempts = attempts + 1;
+      entry.autoReplayLastAt = new Date().toISOString();
+      entry.autoReplayLastError = String(out.payload?.error || out.payload?.run?.summaryAr || "").slice(0, 300);
+    }
+  }
+
+  if (removeRunIds.size) {
+    await queueAtomicWrite(DLQ_FILE, () => dlq.filter((item) => !removeRunIds.has(item.runId)));
+    automationMetrics.dlqEntries = Math.max(0, automationMetrics.dlqEntries - removeRunIds.size);
+    try {
+      publishLiveEvent(
+        "live_step",
+        { phase: "dlq_auto_recovered", recovered: removeRunIds.size, title: `♻️ استرداد ${removeRunIds.size} عنصر من DLQ تلقائياً` },
+        { source: "joker-automation" }
+      );
+    } catch (_) {}
+  }
+  return { replayed, recovered, quarantined, skipped };
+}
+
 export async function tickScheduledAutomations(nowMs = Date.now()) {
   const list = loadAutomations();
   const jobs = [];
@@ -1335,8 +1636,8 @@ export async function tickScheduledAutomations(nowMs = Date.now()) {
     const due = rule.schedule ? isCronLikeDue(rule, nowMs) : intervalDue;
     if (due && !runningIds.has(rule.id)) {
       jobs.push(
-        enqueueSchedulerJob(rule.id, () =>
-          runAutomationById(rule.id, { triggerSource: "schedule" })
+        enqueueSchedulerJob(rule.id, (signal) =>
+          runAutomationById(rule.id, { triggerSource: "schedule", signal })
         )
       );
     }
@@ -1345,7 +1646,14 @@ export async function tickScheduledAutomations(nowMs = Date.now()) {
   globalThis.__jokerAutomationHeartbeatAt = schedulerHeartbeatAt;
   await persistHeartbeat(schedulerHeartbeatAt);
   const results = await Promise.all(jobs);
-  return results.map((out) => ({ id: out.id, ok: out.payload?.ok }));
+  // Keep DLQ healthy by replaying recoverable entries on each scheduler tick.
+  let dlqTriage = null;
+  try {
+    dlqTriage = await autoReplayDlq();
+  } catch (error) {
+    console.warn("[Mr. Joker DLQ Triage]", sanitizeForLogs(error?.message || error));
+  }
+  return results.map((out) => ({ id: out.id, ok: out.payload?.ok, dlqTriage }));
 }
 
 function enqueueSchedulerJob(id, jobFn) {
@@ -1354,7 +1662,7 @@ function enqueueSchedulerJob(id, jobFn) {
       reject(Object.assign(new Error(`Automation queue limit reached (${MAX_QUEUE_DEPTH})`), { code: "QUEUE_LIMIT" }));
       return;
     }
-    schedulerQueue.push({ id, jobFn, resolve, reject, queuedAt: Date.now() });
+    schedulerQueue.push({ id, jobFn, resolve, reject, queuedAt: Date.now(), abortController: new AbortController() });
     processSchedulerQueue();
   });
 }
@@ -1368,15 +1676,18 @@ function processSchedulerQueue() {
       id: job.id,
       startedAt: Date.now(),
       timeout: null,
+      abortController: job.abortController,
     };
     schedulerActiveJobs.set(job.id, active);
     active.timeout = setTimeout(async () => {
       if (!schedulerActiveJobs.has(job.id)) return;
       try {
+        job.abortController.abort();
         await appendDlqRecord({
           runId: `dlq_${crypto.randomBytes(8).toString("hex")}`,
           automationId: job.id,
           reason: "stuck_job_timeout",
+          quarantined: true,
           queuedAt: new Date(job.queuedAt).toISOString(),
           stuckAt: new Date().toISOString(),
           timeoutMs: STUCK_JOB_TIMEOUT_MS,
@@ -1387,13 +1698,13 @@ function processSchedulerQueue() {
       schedulerActiveJobs.delete(job.id);
       schedulerActiveCount--;
       globalThis.__jokerAutomationSchedulerActiveCount = schedulerActiveCount;
-      job.resolve({ id: job.id, payload: { ok: false, error: "Stuck scheduler job moved to DLQ" } });
+      job.resolve({ id: job.id, payload: { ok: false, error: "Stuck scheduler job aborted and quarantined in DLQ" } });
       processSchedulerQueue();
     }, STUCK_JOB_TIMEOUT_MS);
     if (typeof active.timeout.unref === "function") active.timeout.unref();
 
     Promise.resolve()
-      .then(job.jobFn)
+      .then(() => job.jobFn(job.abortController.signal))
       .then((out) => job.resolve({ id: job.id, payload: out.payload }))
       .catch((error) => job.reject(error))
       .finally(() => {
@@ -1417,6 +1728,13 @@ export function startAutomationScheduler() {
   void persistHeartbeat(schedulerHeartbeatAt);
   loadAutomations();
   schedulerTimer = setInterval(() => {
+    const hb = readHeartbeat();
+    if (hb && Date.now() - Date.parse(hb) > TICK_INTERVAL_MS * 6) {
+      console.warn("[Mr. Joker Automation] Stale heartbeat detected — restarting scheduler");
+      stopAutomationScheduler();
+      startAutomationScheduler();
+      return;
+    }
     tickScheduledAutomations().catch((e) => {
       console.warn("[Mr. Joker Automation Tick]", sanitizeForLogs(e?.message || e));
       stopAutomationScheduler();
@@ -1459,12 +1777,25 @@ export function getAutomationServerStatus() {
     .slice(0, 5)
     .map(([automationId, failures]) => ({ automationId, failures }));
   const heartbeatAt = schedulerHeartbeatAt || readHeartbeat();
+  const heartbeatAgeMs = heartbeatAt ? Math.max(0, Date.now() - Date.parse(heartbeatAt)) : null;
+  const heartbeatStale = heartbeatAgeMs !== null && heartbeatAgeMs > TICK_INTERVAL_MS * 4;
   return {
     ok: true,
+    version: AUTOMATION_ENGINE_VERSION,
+    capabilities: automationCapabilities,
     schedulerRunning: Boolean(schedulerTimer),
     schedulerStartedAt,
     schedulerHeartbeatAt: heartbeatAt,
-    schedulerHealth: schedulerTimer && heartbeatAt ? "healthy" : "stopped",
+    schedulerHealth: !schedulerTimer ? "stopped" : heartbeatStale ? "stale" : "healthy",
+    heartbeatAgeMs,
+    heartbeatStale,
+    dlqAutoReplay: {
+      enabled: DLQ_AUTO_REPLAY_MAX > 0,
+      maxPerTick: DLQ_AUTO_REPLAY_MAX,
+      cooldownMs: DLQ_AUTO_REPLAY_COOLDOWN_MS,
+      maxAttempts: DLQ_AUTO_REPLAY_MAX_ATTEMPTS,
+      ...dlqAutoReplayState,
+    },
     schedulerConcurrency: SCHEDULER_CONCURRENCY,
     schedulerActiveCount,
     stuckJobTimeoutMs: STUCK_JOB_TIMEOUT_MS,
@@ -1501,6 +1832,11 @@ export function getAutomationServerStatus() {
     },
     automations,
     recentRuns: runs.slice(0, 20),
+    pipeline: (() => {
+      const last = getLastCiRun();
+      return last ? { lastRunId: last.runId, ok: last.ok, score: last.score, startedAt: last.startedAt } : null;
+    })(),
+    crm: crmSnapshot(),
   };
 }
 
@@ -1533,6 +1869,13 @@ const VALID_STEP_TYPES = new Set([
   "code_health_audit",
   "workspace_digest",
   "outbound_webhook",
+  "crm_lead_intake",
+  "crm_followup_plan",
+  "crm_daily_report",
+  "ci_pipeline",
+  "engineer_qa",
+  "project_self_heal",
+  "alert_notify",
 ]);
 
 function resolveAdapterTarget(adapter, body) {
@@ -1658,6 +2001,19 @@ export default async function handler(req, res) {
     }
     if (action === "runs") {
       return res.status(200).json({ ok: true, runs: loadRunHistory().slice(0, 40) });
+    }
+    if (action === "crm_leads") {
+      const { loadLeads, loadFollowups } = await import("./_crm-automation.js");
+      return res.status(200).json({ ok: true, leads: loadLeads(), followups: loadFollowups() });
+    }
+    if (action === "pipeline_status") {
+      return res.status(200).json({ ok: true, pipeline: getLastCiRun(), stages: normalizeStages() });
+    }
+    if (action === "projects_health") {
+      const base = process.env.JOKER_STORAGE_DIR ? path.resolve(process.env.JOKER_STORAGE_DIR) : path.join(ROOT_DIR, ".joker");
+      const file = path.join(base, "ci", "projects-health.json");
+      const health = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+      return res.status(200).json({ ok: true, health });
     }
     return res.status(200).json(getAutomationServerStatus());
   }
@@ -1845,6 +2201,11 @@ export default async function handler(req, res) {
         ...(s.onError ? { onError: String(s.onError) } : {}),
         ...(s.fallback ? { fallback: s.fallback } : {}),
         ...(s.ifElse ? { ifElse: s.ifElse } : {}),
+        ...(Array.isArray(s.requires) ? { requires: s.requires.map(String).slice(0, 8) } : {}),
+        ...(s.stages !== undefined ? { stages: normalizeStages(s.stages) } : {}),
+        ...(s.severity ? { severity: String(s.severity) } : {}),
+        ...(s.title ? { title: String(s.title) } : {}),
+        ...(s.detail ? { detail: String(s.detail) } : {}),
       }));
     if (!steps.length) {
       return res.status(400).json({ ok: false, error: "اختر خطوة تنفيذية صالحة واحدة على الأقل للأوتوميشن" });
@@ -1902,6 +2263,57 @@ export default async function handler(req, res) {
     const enable = body.enable !== false;
     const state = enable ? startAutomationScheduler() : stopAutomationScheduler();
     return res.status(200).json({ ok: true, ...state });
+  }
+
+  if (action === "dlq_triage") {
+    const triage = await autoReplayDlq({ force: body.force === true });
+    return res.status(200).json({ ok: true, triage });
+  }
+
+  if (action === "pipeline_run") {
+    const report = await runCiPipeline({
+      stages: body.stages,
+      dryRun: body.dryRun === true,
+      trigger: "api_manual",
+    });
+    return res.status(report.ok ? 200 : 422).json(report);
+  }
+
+  if (action === "engineer_qa") {
+    const slug = String(body.slug || resolveLatestProjectSlug() || "").trim();
+    const qa = runEngineerQa({ slug, message: body.prompt || "" });
+    return res.status(qa.ok ? 200 : 422).json(qa);
+  }
+
+  if (action === "crm_report") {
+    const report = crmDailyReport(body);
+    return res.status(200).json(report);
+  }
+
+  if (action === "crm_lead_intake") {
+    const { crmLeadIntake } = await import("./_crm-automation.js");
+    const mappedBody = {
+      clientName: body.full_name || body.name || body.clientName || "",
+      email: body.email || body.email || "",
+      phone: body.whatsapp_number || body.phone || body.mobile || body.whatsapp || "",
+      projectTitle: body.projectTitle || body.project_description || body.idea || body.projectName || body.service_type || "",
+      notes: body.notes || body.project_description || "",
+      hours: body.hours !== undefined ? body.hours : 80,
+      hourlyRate: body.hourlyRate !== undefined ? body.hourlyRate : 300,
+      toolsCost: body.toolsCost !== undefined ? body.toolsCost : 3000,
+      targetMargin: body.targetMargin !== undefined ? body.targetMargin : 35,
+      budget: body.deal_value !== undefined ? body.deal_value : 0,
+      complexity: "medium",
+      channel: "crm_manual",
+    };
+    const result = crmLeadIntake(mappedBody, {});
+    return res.status(200).json(result);
+  }
+
+  if (action === "upgrade_defaults") {
+    const merged = loadAutomations();
+    await saveAutomations(merged);
+    return res.status(200).json({ ok: true, version: AUTOMATION_ENGINE_VERSION, totalAutomations: merged.length });
   }
 
   return res.status(400).json({ ok: false, error: `إجراء غير معروف في سيرفر الأوتوميشن: ${action}` });

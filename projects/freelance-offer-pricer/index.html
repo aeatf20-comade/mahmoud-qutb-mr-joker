@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>حاسبة ومقيم عروض العمل الحر (Freelance Offer Pricer Pro)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <h1>💰 حاسبة وتسعير عروض العمل الحر (Freelance Offer Pricer)</h1>
+      <p>احسب السعر الخالي من الخسارة، قَيّم خطورة وعائد العرض، واحصل على توصية تسعير فورية!</p>
+    </header>
+
+    <main class="main-grid">
+      <!-- Inputs Form -->
+      <section class="card input-section">
+        <h2>📋 بيانات المشروع وتكاليفك</h2>
+        <form id="calculator-form">
+          <div class="form-group">
+            <label for="desiredMonthlyIncome">الراتب/الدخل الشهري المستهدف (جنيه/دولار):</label>
+            <input type="number" id="desiredMonthlyIncome" value="30000" min="0" step="500">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="billableHoursPerWeek">ساعات العمل السريعة الأسبوعية (Billable):</label>
+              <input type="number" id="billableHoursPerWeek" value="30" min="1" max="100">
+            </div>
+            <div class="form-group">
+              <label for="overheadMonthly">المصاريف الإدارية والخدمات شهرياً:</label>
+              <input type="number" id="overheadMonthly" value="3000" min="0">
+            </div>
+          </div>
+
+          <hr>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="estimatedHours">ساعات التقدير للمشروع (Base Hours):</label>
+              <input type="number" id="estimatedHours" value="40" min="0.5" step="0.5">
+            </div>
+            <div class="form-group">
+              <label for="offeredPrice">السعر المعروض من العميل (أو الصفر للتسعير):</label>
+              <input type="number" id="offeredPrice" value="15000" min="0">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="scopeRiskFactor">تعقيد النطاق والمخاطر (Scope Risk):</label>
+              <select id="scopeRiskFactor">
+                <option value="1.1">منخفض (متطلبات واضحة جداً)</option>
+                <option value="1.25" selected>متوسط (تعديلات محتملة)</option>
+                <option value="1.5">عالي (متطلبات غامضة أو تقنيات جديدة)</option>
+                <option value="2.0">حرج جداً (تخبيص عميل/استعجال شديد)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="platformFeePercent">عمولة المنصة / تحويل الأموال (%):</label>
+              <input type="number" id="platformFeePercent" value="20" min="0" max="50">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="clientRatingScore">تقييم العميل وموثوقيته (1 - 5):</label>
+              <input type="number" id="clientRatingScore" value="4.5" min="1" max="5" step="0.1">
+            </div>
+            <div class="form-group">
+              <label for="urgentDeadlineDays">أيام التسليم (أقل من 3 = مستعجل):</label>
+              <input type="number" id="urgentDeadlineDays" value="7" min="1">
+            </div>
+          </div>
+
+          <button type="submit" class="btn-submit">🚀 احسب وقَيّم العرض الآن</button>
+        </form>
+      </section>
+
+      <!-- Results Section -->
+      <section class="card result-section">
+        <h2>📊 نتيجة التحليل والتوصية الفنية</h2>
+        <div id="results-container" class="results-grid">
+          <div class="result-box highlight">
+            <h3>سعر الساعة الأدنى المطلوب</h3>
+            <div class="value" id="res-minHourlyRate">0</div>
+          </div>
+          <div class="result-box">
+            <h3>السعر الأدنى المقترح للمشروع</h3>
+            <div class="value" id="res-suggestedPrice">0</div>
+          </div>
+          <div class="result-box">
+            <h3>صافي الربح بعد العمولات</h3>
+            <div class="value" id="res-netProfit">0</div>
+          </div>
+          <div class="result-box">
+            <h3>هامش الربح (Profit Margin)</h3>
+            <div class="value" id="res-profitMargin">0%</div>
+          </div>
+          <div class="result-box">
+            <h3>مؤشر القيمة مقابل الجهد (ROI Ratio)</h3>
+            <div class="value" id="res-roi">0</div>
+          </div>
+          <div class="result-box status-box" id="status-box">
+            <h3>تقييم التوصية النهائية</h3>
+            <div class="value" id="res-recommendation">-</div>
+            <p id="res-recDetail" class="rec-detail"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

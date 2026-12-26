@@ -6,7 +6,12 @@
   "scripts": {
     "dev": "node dev-server.mjs",
     "start": "node dev-server.mjs",
-    "test": "node scripts/smoke-test.mjs && node scripts/test-lightweight-checks.mjs && node scripts/test-handler-repair.mjs && node scripts/test-engineer-model-routing.mjs && node scripts/test-devserver-engineer-model.mjs && node scripts/test-cc-routing.mjs && node scripts/test-cc-target-guard.mjs && node scripts/test-automation-server.mjs && node scripts/test-security-hardening.mjs"
+    "test": "node scripts/smoke-test.mjs && node scripts/test-lightweight-checks.mjs && node scripts/test-handler-repair.mjs && node scripts/test-engineer-model-routing.mjs && node scripts/test-devserver-engineer-model.mjs && node scripts/test-cc-routing.mjs && node scripts/test-cc-target-guard.mjs && node scripts/test-automation-server.mjs && node scripts/test-security-hardening.mjs && node scripts/test-automation-v3.mjs",
+    "ci": "node scripts/ci-cd-pipeline.mjs",
+    "ci:deploy": "node scripts/ci-cd-pipeline.mjs --deploy",
+    "automation:check": "node scripts/ci-cd-pipeline.mjs --stages preflight,unit,security,build",
+    "engineer:qa": "node scripts/engineer-qa-cli.mjs",
+    "projects:heal": "node scripts/projects-heal.mjs"
   },
   "dependencies": {
     "edge-tts-universal": "^1.4.0",

@@ -1,0 +1,1 @@
+const app = document.getElementById('app'); const state = { profile: null, subs: 1200, revenue: 15000 }; function calculateMetrics() { return { mrr: state.subs * 12.99, arpu: state.revenue / state.subs }; } app.innerHTML = `<div class='card'><h1>QutbStream</h1><button onclick='selectProfile("Admin")'>دخول الأدمن</button></div>`;

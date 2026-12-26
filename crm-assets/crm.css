@@ -23,7 +23,7 @@
         radial-gradient(circle at 88% 15%, rgba(59, 130, 246, 0.13), transparent 38%),
         var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      min-height: 100dvh;
       line-height: 1.6;
     }
     .hidden { display: none !important; }
@@ -68,7 +68,7 @@
 
     /* Auth Screen */
     .auth-wrap {
-      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+      min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px;
     }
     .auth-card {
       width: 100%; max-width: 470px;
@@ -109,12 +109,12 @@
 
     /* App Layout: Sidebar + Main */
     .app-shell {
-      display: grid; grid-template-columns: 260px 1fr; min-height: 100vh;
+      display: grid; grid-template-columns: 260px 1fr; min-height: 100dvh;
     }
     .sidebar {
       background: var(--bg-sidebar); border-left: 1px solid var(--border);
       padding: 16px 14px; display: flex; flex-direction: column; justify-content: space-between;
-      position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 50;
+      position: sticky; top: 0; height: 100dvh; overflow-y: auto; z-index: 50;
     }
     .sb-brand {
       display: flex; align-items: center; gap: 11px; padding-bottom: 14px;

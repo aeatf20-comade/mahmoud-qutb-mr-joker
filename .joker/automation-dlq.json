@@ -1,0 +1,20 @@
+[
+  {
+    "runId": "run_3da14e450a7f080e",
+    "automationId": "auto_ci_cd",
+    "automationName": "🚀 خط الاختبار والنشر الآلي (CI/CD)",
+    "reason": "automation_failed",
+    "failedAt": "2026-12-24T14:34:48.747Z",
+    "summaryAr": "خط CI/CD: فاشل (1/2 مرحلة · 20586ms)",
+    "payload": {}
+  },
+  {
+    "runId": "run_54023cd42f7dc29e",
+    "automationId": "auto_ci_cd",
+    "automationName": "🚀 خط الاختبار والنشر الآلي (CI/CD)",
+    "reason": "automation_failed",
+    "failedAt": "2026-12-24T14:34:28.144Z",
+    "summaryAr": "خط CI/CD: فاشل (1/2 مرحلة · 21444ms)",
+    "payload": {}
+  }
+]

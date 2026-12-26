@@ -1,0 +1,102 @@
+[
+  {
+    "id": "lead_my0yjzt9_e6c567",
+    "status": "new",
+    "createdAt": "2026-12-24T02:44:09.357Z",
+    "lastSeenAt": "2026-12-24T02:44:09.357Z",
+    "touchCount": 1,
+    "clientName": "???? ?????? v3",
+    "company": "",
+    "email": "",
+    "phone": "01098765432",
+    "projectTitle": "???? ?????? ???????",
+    "hours": 100,
+    "hourlyRate": 200,
+    "toolsCost": 6000,
+    "targetMargin": 35,
+    "budget": 0,
+    "complexity": "medium",
+    "channel": "webhook",
+    "notes": "",
+    "qualification": {
+      "score": 52,
+      "tier": "B",
+      "priority": "مجدول — تواصل خلال 3 أيام"
+    }
+  },
+  {
+    "id": "lead_my4kxdmf_407c8e",
+    "status": "new",
+    "createdAt": "2026-12-26T15:33:43.863Z",
+    "lastSeenAt": "2026-12-26T15:33:43.863Z",
+    "touchCount": 1,
+    "clientName": "??????",
+    "company": "",
+    "email": "",
+    "phone": "01199999999",
+    "projectTitle": "???? CRM",
+    "hours": 80,
+    "hourlyRate": 300,
+    "toolsCost": 3000,
+    "targetMargin": 35,
+    "budget": 1000,
+    "complexity": "medium",
+    "channel": "crm_manual",
+    "notes": "??????",
+    "qualification": {
+      "score": 52,
+      "tier": "B",
+      "priority": "مجدول — تواصل خلال 3 أيام"
+    }
+  },
+  {
+    "id": "lead_my4m711o_81f230",
+    "status": "new",
+    "createdAt": "2026-12-26T16:09:13.740Z",
+    "lastSeenAt": "2026-12-26T16:09:13.740Z",
+    "touchCount": 1,
+    "clientName": "???? ????????",
+    "company": "",
+    "email": "",
+    "phone": "01112345678",
+    "projectTitle": "??? ????? ???? ????",
+    "hours": 80,
+    "hourlyRate": 300,
+    "toolsCost": 3000,
+    "targetMargin": 35,
+    "budget": 5000,
+    "complexity": "medium",
+    "channel": "crm_manual",
+    "notes": "??? ????? ???? ????",
+    "qualification": {
+      "score": 52,
+      "tier": "B",
+      "priority": "مجدول — تواصل خلال 3 أيام"
+    }
+  },
+  {
+    "id": "lead_my4qog8q_9f3ef5",
+    "status": "new",
+    "createdAt": "2026-12-26T18:14:45.050Z",
+    "lastSeenAt": "2026-12-26T18:14:45.050Z",
+    "touchCount": 1,
+    "clientName": "Test",
+    "company": "",
+    "email": "test@test.com",
+    "phone": "12345",
+    "projectTitle": "منصة رقمية متكاملة",
+    "hours": 80,
+    "hourlyRate": 300,
+    "toolsCost": 3000,
+    "targetMargin": 35,
+    "budget": 0,
+    "complexity": "medium",
+    "channel": "crm_manual",
+    "notes": "",
+    "qualification": {
+      "score": 62,
+      "tier": "B",
+      "priority": "مجدول — تواصل خلال 3 أيام"
+    }
+  }
+]

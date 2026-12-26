@@ -1,7 +1,7 @@
 {
   "currencyDefault": "EGP",
   "usdRate": 50,
-  "updatedAt": "2026-12-17T18:48:57.361Z",
+  "updatedAt": "2026-12-26T14:04:17.226Z",
   "updatedBy": "mr-joker",
   "bannerOffer": {
     "enabled": true,
@@ -9,7 +9,7 @@
     "badgeEn": "Launch Offer",
     "textAr": "خصم 20% على الاشتراك السنوي لأنظمة الـ CRM والتأجير الشهري — لفترة محدودة",
     "textEn": "20% OFF Annual CRM & SaaS Subscriptions — Limited Time",
-    "discountPct": 20
+    "discountPct": 35
   },
   "saasPackages": [
     {
@@ -35,7 +35,9 @@
         "Automatic profit & commission calculator",
         "Up to 5 users with role permissions",
         "Continuous updates & technical support"
-      ]
+      ],
+      "priceEGP": 299,
+      "priceUSD": 6
     },
     {
       "id": "saas-crm-pro",

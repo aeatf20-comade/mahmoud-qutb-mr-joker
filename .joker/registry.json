@@ -1,11 +1,11 @@
 {
   "disabled": [
-    "skill:crm-operations-manager",
     "skill:full-stack-builder",
     "skill:honest-system-auditor",
     "skill:surgical-code-editor",
     "skill:ui-vision-replicator",
+    "skill:engineering-formulas-reference",
     "rule:core-discipline",
-    "skill:engineering-formulas-reference"
+    "skill:crm-operations-manager"
   ]
 }

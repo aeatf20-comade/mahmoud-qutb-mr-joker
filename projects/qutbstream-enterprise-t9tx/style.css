@@ -1,0 +1,1 @@
+:root { --bg: #0B0D12; --accent: #E50914; --gold: #D4AF37; } body { background: var(--bg); color: #F8FAFC; font-family: sans-serif; } .card { background: #121722; padding: 20px; border-radius: 8px; }

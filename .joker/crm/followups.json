@@ -1,0 +1,50 @@
+[
+  {
+    "id": "fu_my0yjztm_1",
+    "leadId": "lead_my0yjzt9_e6c567",
+    "clientName": "???? ?????? v3",
+    "status": "scheduled",
+    "dueAt": "2026-12-24T02:44:09.370Z",
+    "step": 1,
+    "dayOffset": 0,
+    "channel": "whatsapp",
+    "subject": "تأكيد استلام الطلب والعرض المبدئي",
+    "message": "أهلاً ????، استلمت طلبك بخصوص «???? ?????? ???????» وهجهز لك العرض الفني والمالي اليوم. أي تفاصيل إضافية تفضل تشاركها؟"
+  },
+  {
+    "id": "fu_my0yjztm_2",
+    "leadId": "lead_my0yjzt9_e6c567",
+    "clientName": "???? ?????? v3",
+    "status": "scheduled",
+    "dueAt": "2026-12-26T02:44:09.370Z",
+    "step": 2,
+    "dayOffset": 2,
+    "channel": "whatsapp",
+    "subject": "متابعة العرض الفني والمالي",
+    "message": "????، العرض جاهز بقيمة 40,000 جنيه ومدة تسليم 21.2 يوم عمل. تحب نراجع نطاق العمل سوا؟"
+  },
+  {
+    "id": "fu_my0yjztm_3",
+    "leadId": "lead_my0yjzt9_e6c567",
+    "clientName": "???? ?????? v3",
+    "status": "scheduled",
+    "dueAt": "2026-12-31T02:44:09.370Z",
+    "step": 3,
+    "dayOffset": 7,
+    "channel": "call",
+    "subject": "مكالمة توضيح نطاق التنفيذ",
+    "message": "مكالمة قصيرة 15 دقيقة لمراجعة المتطلبات والمعادلات المعتمدة وخطوات التسليم لمشروع «???? ?????? ???????»."
+  },
+  {
+    "id": "fu_my0yjztm_4",
+    "leadId": "lead_my0yjzt9_e6c567",
+    "clientName": "???? ?????? v3",
+    "status": "scheduled",
+    "dueAt": "2027-01-07T02:44:09.370Z",
+    "step": 4,
+    "dayOffset": 14,
+    "channel": "whatsapp",
+    "subject": "تحديث آخر موعد للعرض",
+    "message": "????، العرض الفني ساري لمدة 14 يوم. لو حابب نبدأ التنفيذ أقدر أثبّت لك الجدول الزمني اليوم."
+  }
+]
